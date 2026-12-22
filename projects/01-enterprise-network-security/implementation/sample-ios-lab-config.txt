@@ -1,0 +1,63 @@
+! Cisco IOS-style illustrative configuration template
+! LAB ONLY — adapt interface names and platform syntax to your licensed image.
+! Documentation subnets only. Do not paste into production equipment.
+!
+hostname R1-LAB
+no ip domain-lookup
+service timestamps log datetime msec
+!
+vlan 10
+ name USER
+vlan 20
+ name SERVER
+vlan 30
+ name GUEST
+vlan 40
+ name MANAGEMENT
+vlan 60
+ name MONITORING
+!
+! Example routed interfaces; replace interface IDs to match the virtual topology.
+interface GigabitEthernet0/0
+ description LAB-TRUNK-TO-SW1
+ no shutdown
+!
+interface GigabitEthernet0/0.10
+ encapsulation dot1Q 10
+ ip address 192.0.2.1 255.255.255.0
+!
+interface GigabitEthernet0/0.20
+ encapsulation dot1Q 20
+ ip address 198.51.100.1 255.255.255.0
+!
+interface GigabitEthernet0/0.30
+ encapsulation dot1Q 30
+ ip address 203.0.113.1 255.255.255.0
+!
+interface GigabitEthernet0/0.40
+ encapsulation dot1Q 40
+ ip address 10.40.0.1 255.255.255.0
+!
+interface GigabitEthernet0/0.60
+ encapsulation dot1Q 60
+ ip address 10.60.0.1 255.255.255.0
+!
+! Example: only the admin workstation subnet may initiate SSH to router VTY.
+ip access-list standard LAB-ADMIN-SSH
+ permit 10.40.0.0 0.0.0.255
+ deny any log
+!
+line vty 0 4
+ access-class LAB-ADMIN-SSH in
+ transport input ssh
+ login local
+!
+! IMPORTANT:
+! This is a teaching skeleton, not a complete secure configuration.
+! Add platform-appropriate authentication, key generation, routing,
+! switch trunk/access-port assignments, and inter-zone ACLs only after
+! reviewing the topology. Avoid locking yourself out; test on a disposable
+! node and keep console access available.
+!
+! Do not enable SSH with weak credentials. Use unique lab-only credentials
+! and supported modern key settings. Never commit secrets.
