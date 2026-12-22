@@ -1,4 +1,4 @@
-name: Markdown quality
+name: Repository quality
 
 on:
   push:
@@ -11,8 +11,8 @@ permissions:
   contents: read
 
 jobs:
-  markdownlint:
-    name: Lint Markdown
+  quality:
+    name: Markdown and XML validation
     runs-on: ubuntu-latest
     steps:
       - name: Check out repository
@@ -23,3 +23,26 @@ jobs:
           config: .markdownlint-cli2.jsonc
           globs: |
             **/*.md
+      - name: Validate XML files are well-formed
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          import sys
+          import xml.etree.ElementTree as ET
+
+          files = sorted(Path(".").rglob("*.xml"))
+          if not files:
+              print("No XML files found; nothing to validate.")
+              sys.exit(0)
+
+          failed = False
+          for path in files:
+              try:
+                  ET.parse(path)
+                  print(f"PASS: {path}")
+              except ET.ParseError as exc:
+                  failed = True
+                  print(f"FAIL: {path}: {exc}")
+
+          sys.exit(1 if failed else 0)
+          PY
