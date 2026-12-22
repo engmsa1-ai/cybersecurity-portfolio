@@ -1,51 +1,69 @@
 # Portfolio Implementation Roadmap
 
 ## Objective
-Build a verifiable defensive cybersecurity portfolio demonstrating computer engineering, Cisco networking, enterprise infrastructure, endpoint protection, and secure software engineering.
+
+Build a verifiable defensive cybersecurity portfolio covering enterprise networking, security monitoring, endpoint controls, cloud security, and secure software engineering.
 
 ## Phase 1 — Repository foundation
-- [x] Establish repository overview and project briefs.
-- [x] Establish evidence and data-handling rules.
-- [ ] Verify biography, certification names, tracks, and status.
-- [ ] Add a consistent report format.
+
+- [x] Establish repository overview and five project briefs.
+- [x] Establish evidence, safety, and data-handling rules.
+- [x] Add report and release-checklist templates.
+- [x] Add Markdown quality workflow and Dependabot configuration.
+- [ ] Review repository visibility and public-release privacy settings.
+- [ ] Confirm whether an open-source license is desired.
 
 ## Phase 2 — Enterprise network security
-- [x] Document lab topology and fictional asset inventory (design artifact).
-- [x] Define VLAN and trust-zone boundaries (design artifact).
-- [x] Create a least-privilege inter-zone access matrix (design artifact).
-- [x] Document secure administrative access and device hardening (baseline only).
-- [ ] Validate permitted and denied flows in an isolated lab (pending lab execution).
-- [ ] Publish sanitized diagrams and genuine test evidence (diagram prepared; test evidence pending).
+
+- [x] Document illustrative lab topology and asset inventory.
+- [x] Define VLAN and trust-zone boundaries.
+- [x] Create least-privilege inter-zone access matrix.
+- [x] Document secure administrative access and device hardening.
+- [ ] Validate permitted and denied flows in an isolated lab.
+- [ ] Publish sanitized diagrams and genuine test evidence.
 
 ## Phase 3 — SOC monitoring
-- [ ] Deploy Wazuh in an isolated lab using official guidance.
+
+- [x] Document isolated Wazuh lab architecture.
+- [x] Prepare benign event validation plan.
+- [ ] Deploy Wazuh using official guidance.
 - [ ] Connect disposable test endpoints.
-- [ ] Generate benign test events.
-- [ ] Document alert triage and escalation.
+- [ ] Generate benign test events and review alerts.
 - [ ] Publish sanitized screenshots and a sample incident report.
 
 ## Phase 4 — Endpoint security
-- [ ] Document endpoint inventory and baseline controls.
-- [ ] Define update, protection, and alert-review policies.
-- [ ] Use vendor-approved benign validation methods.
-- [ ] Publish policy rationale and sanitized evidence.
+
+- [x] Document endpoint control baseline.
+- [x] Prepare a benign validation plan.
+- [ ] Configure a disposable endpoint lab.
+- [ ] Verify update, protection, firewall, identity, and recovery controls.
+- [ ] Publish sanitized evidence and findings.
 
 ## Phase 5 — Cloud security
-- [ ] Choose a provider and budget-controlled lab.
-- [ ] Define identity roles and least-privilege permissions.
-- [ ] Review logging, encryption, network exposure, and backup controls.
+
+- [x] Document cloud reference architecture and identity principles.
+- [x] Prepare configuration review checklist.
+- [ ] Create a budget-controlled test environment.
+- [ ] Review identity, network exposure, encryption, logging, and backup controls.
 - [ ] Document findings and remediation priorities.
 
 ## Phase 6 — Secure software engineering
-- [ ] Define a secure software development lifecycle.
-- [ ] Add static analysis and dependency checks to a sample application.
-- [ ] Document threat modeling and remediation.
-- [ ] Publish a sanitized CI workflow and results.
+
+- [x] Prepare threat-model template.
+- [x] Prepare secure-SDLC checklist.
+- [ ] Select or create an owned sample application.
+- [ ] Add appropriate static analysis and dependency checks.
+- [ ] Run local tests and document remediation.
+- [ ] Publish sanitized results.
 
 ## Definition of done
+
 A project is complete only when it includes scope and authorization, architecture, environment/version details, reproducible defensive tests, genuine evidence, findings, limitations, and a sanitization review.
 
 ## Status vocabulary
-- **Planned:** brief exists; work has not started.
-- **In progress:** implementation is underway.
-- **Completed:** implementation and evidence have been reviewed.
+
+- **Planned:** Brief exists; work has not started.
+- **In progress:** Design or implementation work is underway.
+- **Implemented:** Configured in the stated lab; validation may still be pending.
+- **Validated:** Relevant tests were run and evidence was reviewed.
+- **Completed:** Scope, implementation, tests, evidence, findings, and limitations are documented.
