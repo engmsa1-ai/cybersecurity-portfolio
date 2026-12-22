@@ -95,7 +95,7 @@ Capture sanitized output and compare it with the intended state:
 | Platform identity | `show version` | Exact image/version recorded | Not run |
 | Interfaces | `show ip interface brief` | Actual interface map recorded | Not run |
 | SSH state | `show ip ssh` | SSH enabled; version 2 | Not run |
-| VTY policy | `show running-config | section line vty` | SSH only, timeout, approved ACL | Not run |
+| VTY policy | `show running-config \\| section line vty` | SSH only, timeout, approved ACL | Not run |
 | ACL contents | `show access-lists` | Only approved admin source permitted | Not run |
 | Routes | `show ip route` | Only intended lab routes present | Not run |
 | Logging | `show logging` | Collector destination/state visible if configured | Not run |
