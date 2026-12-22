@@ -61,7 +61,7 @@ Respect the platform's node limits and use only images licensed for the chosen l
 | NET-05 | Device log to collector | Received | Not run |
 | NET-06 | Unlisted inter-zone flow | Blocked | Not run |
 
-## 7. Evidence checklist
+## 7. Detailed policy and test plan\nSee [Inter-Zone Policy and Isolated-Lab Test Plan](implementation/inter-zone-policy-and-test-plan.md) for the scoped service assumptions, default-deny policy matrix, management-plane controls, validation cases, and rollback criteria. This remains a design artifact; no lab tests have been run.\n\n## 8. Evidence checklist
 - Topology screenshot with no real public addresses or secrets.
 - VLAN and interface membership output.
 - Sanitized policy configuration.
@@ -69,8 +69,8 @@ Respect the platform's node limits and use only images licensed for the chosen l
 - Log collector receipt.
 - Findings, remediation, and retest notes.
 
-## 8. Completion gate
+## 9. Completion gate
 Mark **Validated** only after all required tests are run in the isolated lab, evidence is reviewed, and exceptions are documented. Until then the project status remains **Design complete / lab pending**.
 
-## 9. Risk controls
+## 10. Risk controls
 No production connectivity, no third-party targets, no real credentials, no customer data, and no unlicensed device images.
