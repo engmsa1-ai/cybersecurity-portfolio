@@ -1,39 +1,33 @@
 # 01 — Enterprise Network Security Architecture
 
-**Status:** Planned  
+**Status:** In progress — design and documentation prepared; lab deployment and validation pending  
 **Focus:** Cisco enterprise networking and defensive network security
 
 ## Objective
-Design and validate a small enterprise network-security architecture in an isolated lab. Demonstrate segmentation, least-privilege traffic policy, secure device administration, and operational documentation.
+Design and validate a small enterprise network-security architecture in an isolated lab. Demonstrate segmentation, least-privilege traffic policy, secure device administration, centralized logging, and operational documentation.
 
-## Proposed lab zones
-Use fictional names and private lab-only addressing:
-- Users
-- Servers
-- Network management
-- Guest
-- Security monitoring
+## Work packages and deliverables
 
-No production network or third-party system is in scope.
+1. Logical topology and trust boundaries — [topology and data flows](design/network-topology-and-data-flows.md).
+2. VLANs, subnet plan, and access matrix — [design baseline](design/enterprise-network-security-lab-design.md).
+3. Lab inventory, port mapping, and safe validation plan — [implementation and test pack](implementation/implementation-and-test-pack.md).
+4. Defensive device controls — [hardening baseline](implementation/device-hardening-baseline.md).
+5. Evidence and results — [validation report template](reports/validation-report-template.md).
 
-## Work packages
-1. Create a logical topology and sanitized asset inventory.
-2. Define VLANs and layer-3 boundaries.
-3. Build an inter-zone access matrix based on business requirements.
-4. Document management-plane protections and administrative access.
-5. Define logging, time synchronization, configuration backup, and change control.
-6. Validate permitted and denied flows using benign connectivity tests.
-7. Record sanitized configurations and genuine test evidence.
+## Current state
 
-## Deliverables
-- Architecture diagram
-- VLAN and subnet plan
-- Inter-zone policy matrix
-- Device-hardening checklist
-- Validation report
-- Lessons learned
+- [x] Logical topology documented.
+- [x] VLAN and private IPv4 plan documented.
+- [x] Inter-zone policy matrix documented.
+- [x] Management-plane and device-hardening baseline documented.
+- [x] Benign validation cases and evidence template prepared.
+- [ ] Select and record the actual lab platform, models, and software versions.
+- [ ] Implement in an isolated, authorized lab.
+- [ ] Run tests and attach genuine, sanitized evidence.
+- [ ] Review findings, remediation, and retest results.
 
 ## Validation criteria
+
 - Each zone has a documented purpose.
 - Access is denied by default where appropriate.
 - Only required flows are permitted.
@@ -41,5 +35,6 @@ No production network or third-party system is in scope.
 - Logging and configuration backup requirements are documented.
 - Results are supported by genuine lab evidence.
 
-## Evidence
-Pending implementation. No lab results are claimed yet.
+## Evidence integrity
+
+All current deliverables are design and planning documents. No device configuration has been applied, no connectivity tests have been run, and no deployment or certification is claimed. Keep the project **In progress** until implementation and evidence review are complete.
