@@ -7,7 +7,7 @@
 
 ## Executive summary
 
-The five project packs were reviewed against their stated defensive objectives. A static validator was added at `tools/validate_portfolio.py` and wired into the repository quality workflow. The successful CI run confirms the tested repository assertions, Markdown lint, and XML well-formedness checks. A separate Gitleaks run scanned 103 commits across fetched refs and reported no leaks.
+The five project packs were reviewed against their stated defensive objectives. A static validator was added at `tools/validate_portfolio.py` and wired into the repository quality workflow. The successful CI run confirms the tested repository assertions, Markdown lint, and XML well-formedness checks. A separate Gitleaks run scanned 107 commits across fetched refs and reported no leaks.
 
 These results do not establish that a live network, SOC, endpoint, cloud tenant, or application is secure. No lab was deployed, no production or third-party system was contacted, and the PowerShell audit script was not executed.
 
@@ -26,7 +26,7 @@ These results do not establish that a live network, SOC, endpoint, cloud tenant,
 - Markdown lint: **Passed**.
 - XML well-formedness: **Passed** for the repository XML example.
 - Static defensive portfolio validator: **Passed**.
-- Gitleaks full reachable-history scan: **Passed — 103 commits scanned; no leaks found**.
+- Gitleaks full reachable-history scan: **Passed — 107 commits scanned; no leaks found**.
 - Workflow token permissions observed: `contents: read`.
 
 Workflow evidence:
@@ -37,7 +37,7 @@ Workflow evidence:
 
 ### NET-01 — Network isolation is not yet demonstrated
 **Priority:** High  
-The IOS sample is explicitly a teaching skeleton. It restricts router VTY management access, but it does not itself implement the full user/server/guest/management inter-zone policy matrix. Add platform-appropriate ACL/firewall policy only after topology and traffic requirements are confirmed, then validate both permitted and denied flows in the isolated lab.
+The IOS sample is explicitly a teaching skeleton. It restricts router VTY management access, but it does not itself implement the full user/server/guest/management inter-zone policy matrix. A detailed default-deny policy matrix, explicit lab-only service assumptions, management-plane controls, ten validation cases, and rollback criteria have now been documented in `projects/01-enterprise-network-security/implementation/inter-zone-policy-and-test-plan.md`. This advances the design only; platform-specific rules still require topology and image/version confirmation, followed by permitted/denied flow tests in the isolated lab.
 
 ### SOC-01 — Wazuh rule runtime compatibility is unverified
 **Priority:** Medium  
