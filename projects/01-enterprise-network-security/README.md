@@ -1,6 +1,6 @@
 # 01 — Enterprise Network Security
 
-**Status:** In progress — design and documentation prepared; lab deployment and validation pending  
+**Status:** In progress — design and execution documentation prepared; lab deployment and validation pending  
 **Scope:** Defensive, isolated, owned or explicitly authorized learning environment
 
 ## Objective
@@ -16,6 +16,7 @@ Design and validate an enterprise-style network security architecture that demon
 ### 2. Implementation planning and device baseline
 - [Implementation worksheet and safe validation plan](implementation/implementation-and-test-pack.md)
 - [Defensive device hardening baseline](implementation/device-hardening-baseline.md)
+- [Lab execution workbook](implementation/lab-execution-workbook.md)
 
 ### 3. Reporting
 - [Validation report template](reports/validation-report-template.md)
@@ -28,6 +29,7 @@ Design and validate an enterprise-style network security architecture that demon
 - [x] Management-plane and device-hardening baseline documented.
 - [x] Lab inventory and logical port-mapping worksheets prepared.
 - [x] Benign validation cases and report template prepared.
+- [x] Platform-neutral execution workbook and isolation gates prepared.
 - [ ] Select and document the actual simulator or owned lab equipment.
 - [ ] Record exact platform, model, software version, and lab interfaces.
 - [ ] Implement the design in an isolated lab.
@@ -47,4 +49,4 @@ The project may be marked **Validated** only after:
 
 ## Important limitation
 
-All current files are design, planning, and reporting artifacts. No device configuration has been applied, no lab tests have been run, and no production deployment or certification is claimed.
+All current files are design, planning, execution-workbook, and reporting artifacts. No device configuration has been applied, no lab tests have been run, and no production deployment or certification is claimed.
