@@ -1,0 +1,30 @@
+name: Documentation improvement
+description: Report a documentation error or suggest a clear improvement.
+title: "[Docs]: "
+labels: ["documentation"]
+body:
+  - type: markdown
+    attributes:
+      value: "Do not include credentials, personal data, customer information, or confidential configurations."
+  - type: input
+    id: location
+    attributes:
+      label: Document or project
+      description: Link or path to the affected document.
+      placeholder: docs/example.md
+    validations:
+      required: true
+  - type: textarea
+    id: issue
+    attributes:
+      label: What needs to change?
+      description: Explain the issue and the proposed correction.
+    validations:
+      required: true
+  - type: textarea
+    id: context
+    attributes:
+      label: Supporting context
+      description: Include public references or sanitized context only.
+    validations:
+      required: false
