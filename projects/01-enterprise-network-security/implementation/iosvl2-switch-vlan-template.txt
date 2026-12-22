@@ -1,0 +1,80 @@
+! Cisco IOSvL2-style illustrative switch template
+! ISOLATED, DISPOSABLE LAB ONLY — NOT FOR PRODUCTION.
+! IMPORTANT: Replace every <PLACEHOLDER> using the actual CML interface map.
+! Confirm syntax against the exact licensed image/version before applying.
+! No credentials, keys, or secrets belong in this file.
+
+hostname SW1-LAB
+no ip domain-lookup
+service timestamps log datetime msec
+!
+! VLAN definitions
+vlan 10
+ name USER
+vlan 20
+ name SERVER
+vlan 30
+ name GUEST
+vlan 40
+ name MANAGEMENT
+vlan 60
+ name MONITORING
+!
+! Endpoint access ports — substitute actual interfaces.
+! Configure one block per endpoint after confirming the CML link register.
+interface <PC-USER-PORT>
+ description LAB-PC-USER
+ switchport mode access
+ switchport access vlan 10
+ spanning-tree portfast
+!
+interface <SRV-DEMO-PORT>
+ description LAB-SRV-DEMO
+ switchport mode access
+ switchport access vlan 20
+ spanning-tree portfast
+!
+interface <PC-GUEST-PORT>
+ description LAB-PC-GUEST
+ switchport mode access
+ switchport access vlan 30
+ spanning-tree portfast
+!
+interface <PC-ADMIN-PORT>
+ description LAB-PC-ADMIN
+ switchport mode access
+ switchport access vlan 40
+ spanning-tree portfast
+!
+interface <SYSLOG-PORT>
+ description LAB-SYSLOG
+ switchport mode access
+ switchport access vlan 60
+ spanning-tree portfast
+!
+! Trunk toward the approved routing / firewall boundary.
+! Confirm the peer, trunk encapsulation support, and allowed VLANs first.
+interface <POLICY-BOUNDARY-PORT>
+ description LAB-TRUNK-TO-APPROVED-POLICY-BOUNDARY
+ switchport mode trunk
+ switchport trunk allowed vlan 10,20,30,40,60
+!
+! Optional: administratively shut down unused ports only after confirming
+! that no required CML node or management path uses them.
+! Do not apply a guessed interface range.
+!
+! Read-only review commands (image support may vary):
+! show vlan brief
+! show interfaces switchport
+! show interfaces trunk
+! show running-config
+!
+! Before saving:
+! - verify actual interface IDs against the topology link register;
+! - verify endpoint VLAN membership and trunk allowed VLAN list;
+! - confirm console recovery and no external bridge/cloud connection;
+! - retain a known-good lab snapshot.
+!
+! This template does not implement inter-zone firewall policy.
+! Enforce approved inter-zone rules at the designated policy device.
+! Stateless VLAN separation alone is not proof of isolation.
