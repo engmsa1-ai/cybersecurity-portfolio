@@ -3,14 +3,16 @@
 **Repository:** `engmsa1-ai/cybersecurity-portfolio`  
 **Review type:** Documentation and repository-configuration review  
 **Review date:** 2026-12-23  
-**Latest reviewed change:** `3d7057b12b422175eef38f5c3e31d08e9e35318e`  
+**Latest workflow change reviewed:** `7a9129b5edf8f44c65370336fd85bbb841fda981`  
 **Disposition:** **Not security-certified. Remediation and hands-on validation remain open.**
 
 ## 1. Executive result
 
-A limited read-only review of the repository's visible documentation, selected implementation examples, ignore rules, Dependabot configuration, security policy, and Markdown quality workflow was completed.
+A limited read-only review of the repository's visible documentation, selected implementation examples, ignore rules, Dependabot configuration, security policy, and GitHub Actions workflow was completed.
 
-The Markdown quality workflow passed in run #65 on the preceding README revision. The workflow grants `contents: read`, an appropriate least-privilege permission for this lint job. After that successful run, both workflow actions were pinned to immutable commit SHAs verified against their upstream Git references.
+The Markdown quality workflow passed in run #66 after both actions were pinned to immutable commit SHAs. The workflow now also runs a Python standard-library XML parser against repository XML files. This checks XML well-formedness only; it does not validate Wazuh rule semantics, schemas, decoder compatibility, or runtime behavior. The latest run for the XML-validation change is pending at the time of this report update.
+
+The workflow grants `contents: read`, an appropriate least-privilege permission for these read-only checks.
 
 This is not a penetration test, source-code security audit, cloud configuration assessment, endpoint assessment, Cisco configuration review, or independent certification. No lab systems were deployed or tested. No claim is made that the repository is free of secrets or vulnerabilities.
 
@@ -20,12 +22,13 @@ This is not a penetration test, source-code security audit, cloud configuration 
 |---|---|---|
 | Documentation accuracy | Root README, delivery dashboard, five project packs | Design and pending-test states are clearly distinguished |
 | GitHub Actions permissions | `.github/workflows/markdown-quality.yml` | `contents: read` observed |
-| CI execution | Markdown quality run #65 | Passed on preceding README revision; pinned-workflow run pending |
+| Markdown CI | Run #66 | Passed |
+| XML syntax CI | Python standard-library parser added | Workflow run pending; Wazuh semantic validation remains pending |
 | Workflow action pinning | Upstream Git references for both actions | Full commit SHAs applied |
 | Secret-handling guidance | `.gitignore`, SECURITY.md, repository operations guide | Baseline guidance present |
 | Dependency update configuration | `.github/dependabot.yml` | Weekly GitHub Actions updates configured |
 | Cisco lab example | Sample IOS-style lab config | Explicitly labelled illustrative and lab-only |
-| Wazuh example | Local rule XML | Explicitly labelled illustrative; version/decoder validation pending |
+| Wazuh example | Local rule XML | Illustrative; version/decoder validation pending |
 | Endpoint audit script | Read-only PowerShell script | Intended to query posture only; not executed |
 | Cloud review template | Cloud review record | No cloud account assessed |
 | Secure software checklist | Local verification checklist | No application security tests executed |
@@ -44,7 +47,7 @@ The v25 annotated tag's upstream GitHub verification metadata reports a valid si
 **Priority:** High before public release  
 Branch protection/rulesets, required status checks, secret scanning, push protection, Dependabot alerts, private vulnerability reporting, and collaborator permissions have not been confirmed from repository settings.
 
-**Recommended action:** Review and record each setting in GitHub. Require the Markdown workflow before merging to `main`; restrict force pushes; keep Actions permissions read-only unless a workflow has a documented need.
+**Recommended action:** Review and record each setting in GitHub. Require the repository-quality workflow before merging to `main`; restrict force pushes; keep Actions permissions read-only unless a workflow has a documented need.
 
 ### R-03 — No historical secret scan has been evidenced
 **Priority:** High before public release  
@@ -58,9 +61,9 @@ The Cisco CML, Wazuh, endpoint, cloud, and secure software projects are design/d
 
 **Recommended action:** Execute each project only in an isolated, owned test environment. Capture sanitized evidence and record platform versions, observed results, exceptions, remediation, and retest outcomes. Update the dashboard only from that evidence.
 
-### R-05 — Software supply-chain and application checks are not yet present
+### R-05 — Software supply-chain and application checks remain incomplete
 **Priority:** Medium  
-The inspected workflow performs Markdown linting only. It does not run secret scanning, dependency vulnerability checks, PowerShell static analysis, XML validation, unit tests, or an SBOM generation step.
+The workflow now checks Markdown formatting and XML well-formedness. It does not run secret scanning, dependency vulnerability checks, PowerShell static analysis, unit tests, or SBOM generation.
 
 **Recommended action:** Add narrowly scoped automated checks appropriate to the actual code and configuration assets. Review tool permissions and third-party actions before enabling them.
 
@@ -79,9 +82,10 @@ Do not mark this portfolio as security-approved until all applicable gates are c
 
 ## 5. Current security disposition
 
-- Repository Markdown CI: **Pass on run #65 (preceding workflow revision)**
-- Workflow permission review: **Pass for the inspected lint job**
-- Immutable workflow action pinning: **Applied; post-change CI pending**
+- Markdown CI: **Pass on run #66**
+- XML well-formedness CI: **Added; latest run pending**
+- Workflow permission review: **Pass for the inspected read-only job**
+- Immutable workflow action pinning: **Applied**
 - Documentation evidence discipline: **Pass**
 - GitHub repository security settings: **Unverified**
 - Current and historical secret scan: **Not run**
@@ -92,4 +96,4 @@ Do not mark this portfolio as security-approved until all applicable gates are c
 - Secure software verification: **Not run**
 - Independent security certification: **Not performed**
 
-**Final decision:** This repository has passed a narrow documentation CI check and received a preliminary configuration review. Workflow action pinning has now been improved. It is **not security-certified and must not be presented as fully operational or independently security-approved** until the open gates are completed.
+**Final decision:** The repository has passed Markdown CI, and workflow action pinning has been improved. XML well-formedness validation has been added but its first run is pending. The portfolio is **not security-certified and must not be presented as fully operational or independently security-approved** until the open gates are completed.
