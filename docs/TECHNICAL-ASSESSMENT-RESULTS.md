@@ -2,12 +2,14 @@
 
 **Repository:** `engmsa1-ai/cybersecurity-portfolio`  
 **Assessment date:** 2026-12-23  
+**Reviewed commit:** `71b9bc0f4010782c5c704faa0261de3efcb56cb6`  
+**Repository visibility:** Public  
 **Assessment type:** Read-only static review of repository artifacts and automated CI checks  
-**Overall disposition:** **Static checks passed; hands-on lab validation remains pending.**
+**Overall disposition:** **Repository static checks passed; hands-on lab validation remains pending.**
 
 ## Executive summary
 
-The five project packs were reviewed against their stated defensive objectives. A static validator was added at `tools/validate_portfolio.py` and wired into the repository quality workflow. The successful CI run confirms the tested repository assertions, Markdown lint, and XML well-formedness checks. A separate Gitleaks run scanned 107 commits across fetched refs and reported no leaks.
+The five project packs were reviewed against their stated defensive objectives. The repository quality workflow passed Markdown lint, XML well-formedness, and the static defensive portfolio validator on the reviewed commit. A separate Gitleaks run scanned **124 commits** across fetched refs and reported no leaks.
 
 These results do not establish that a live network, SOC, endpoint, cloud tenant, or application is secure. No lab was deployed, no production or third-party system was contacted, and the PowerShell audit script was not executed.
 
@@ -24,22 +26,22 @@ These results do not establish that a live network, SOC, endpoint, cloud tenant,
 ## CI evidence
 
 - Markdown lint: **Passed**.
-- XML well-formedness: **Passed** for the repository XML example.
+- XML well-formedness: **Passed**.
 - Static defensive portfolio validator: **Passed**.
-- Gitleaks full reachable-history scan: **Passed — 107 commits scanned; no leaks found**.
+- Gitleaks full reachable-history scan: **Passed — 124 commits scanned; no leaks found**.
 - Workflow token permissions observed: `contents: read`.
 
-Workflow evidence:
-- [Repository quality run](https://github.com/engmsa1-ai/cybersecurity-portfolio/actions/runs/51191107981)
-- [Gitleaks history scan](https://github.com/engmsa1-ai/cybersecurity-portfolio/actions/runs/51191108051)
+Evidence:
+- [Repository quality run #102](https://github.com/engmsa1-ai/cybersecurity-portfolio/actions/runs/51198821873)
+- [Gitleaks history scan run #31](https://github.com/engmsa1-ai/cybersecurity-portfolio/actions/runs/51198821835)
 
 ## Findings and next actions
 
 ### NET-01 — Network isolation is not yet demonstrated
 **Priority:** High  
-The IOS sample is explicitly a teaching skeleton. It restricts router VTY management access, but it does not itself implement the full user/server/guest/management inter-zone policy matrix. A detailed default-deny policy matrix, explicit lab-only service assumptions, management-plane controls, ten validation cases, and rollback criteria are documented in `projects/01-enterprise-network-security/implementation/inter-zone-policy-and-test-plan.md`. A logical Cisco CML topology, node inventory, VLAN/address plan, link register, and safe build order are documented in `projects/01-enterprise-network-security/implementation/cml-isolated-reference-topology.md`. A device configuration workbook provides switch, router, and firewall worksheets; read-only verification evidence requirements; and change/rollback controls in `projects/01-enterprise-network-security/implementation/device-configuration-workbook.md`. An illustrative IOSvL2 VLAN/access/trunk template with explicit interface placeholders is available at `projects/01-enterprise-network-security/implementation/iosvl2-switch-vlan-template.txt`. An R1 management-plane worksheet covering SSH-only VTY access, admin-source restrictions, logging, read-only checks, and rollback is available at `projects/01-enterprise-network-security/implementation/r1-router-management-baseline.md`. Neither artifact has been parsed or validated against a specific IOS image.
+The IOS sample is a teaching skeleton. It restricts router VTY management access, but it does not itself implement the full user/server/guest/management inter-zone policy matrix. A detailed default-deny policy matrix, lab-only service assumptions, management-plane controls, ten validation cases, and rollback criteria are documented in `projects/01-enterprise-network-security/implementation/inter-zone-policy-and-test-plan.md`. A logical Cisco CML topology, node inventory, VLAN/address plan, link register, and safe build order are documented in `projects/01-enterprise-network-security/implementation/cml-isolated-reference-topology.md`. A device configuration workbook provides switch, router, and firewall worksheets; read-only verification evidence requirements; and change/rollback controls in `projects/01-enterprise-network-security/implementation/device-configuration-workbook.md`. An illustrative IOSvL2 VLAN/access/trunk template with interface placeholders is available in `projects/01-enterprise-network-security/implementation/iosvl2-switch-vlan-template.txt`. An R1 management-plane worksheet is available in `projects/01-enterprise-network-security/implementation/r1-router-management-baseline.md`. These artifacts have not been validated against a specific IOS image.
 
-These additions advance the design and preparation only. Exact CML node templates, licensed image versions, interface IDs, and firewall capabilities must be confirmed before device-specific configuration. No CML nodes have been created, no device configuration has been deployed, and no runtime tests have been run. Stateless ACL filtering must not be represented as equivalent to stateful firewall enforcement.
+Exact CML node templates, licensed image versions, interface IDs, and firewall capabilities must be confirmed before device-specific configuration. No CML nodes have been created, no device configuration has been deployed, and no runtime tests have been run. Stateless ACL filtering must not be represented as equivalent to stateful firewall enforcement.
 
 ### SOC-01 — Wazuh rule runtime compatibility is unverified
 **Priority:** Medium  
@@ -47,7 +49,7 @@ The XML parser confirms syntax well-formedness only. Confirm the rule against th
 
 ### EP-01 — Endpoint audit requires parser and runtime validation
 **Priority:** Medium  
-The script is intended to be read-only and now leaves query errors visible. Confirm PowerShell syntax and expected permissions on a disposable endpoint before relying on its output.
+The script is intended to be read-only and leaves query errors visible. Confirm PowerShell syntax and expected permissions on a disposable endpoint before relying on its output.
 
 ### CLOUD-01 — No cloud evidence exists
 **Priority:** High before any cloud-security completion claim  
@@ -66,4 +68,4 @@ A project may be marked **Validated for the documented test scope** only after:
 4. Findings are remediated or explicitly accepted with rationale.
 5. Retests are recorded.
 
-**Final status:** The repository's static checks are passing. All five projects remain **implementation / hands-on validation pending**. No penetration test, independent audit, or security certification has been performed.
+**Final status:** Repository static checks and the reachable-history secret scan passed on the reviewed commit. All five projects remain **implementation / hands-on validation pending**. No penetration test, independent audit, or security certification has been performed.
