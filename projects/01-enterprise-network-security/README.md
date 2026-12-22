@@ -3,6 +3,10 @@
 **Status:** In progress — design and execution documentation prepared; lab deployment and validation pending  
 **Scope:** Defensive, isolated, owned or explicitly authorized learning environment
 
+## Implementation starter asset
+
+- [Cisco IOS lab configuration template](implementation/sample-ios-lab-config.txt)
+
 ## Objective
 
 Design and validate an enterprise-style network security architecture that demonstrates segmentation, least-privilege traffic policy, secure device administration, logging, and evidence-based reporting.
