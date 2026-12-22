@@ -4,6 +4,10 @@
 
 **Focus:** Secure design, code hygiene, dependency review, and local verification.
 
+## Implementation starter asset
+
+- [Local secure software verification checklist](implementation/local-security-checklist.md)
+
 ## Objective
 
 Apply secure development practices to a small, owned sample application using synthetic data.
