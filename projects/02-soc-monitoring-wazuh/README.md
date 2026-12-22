@@ -1,10 +1,14 @@
 # 02 — SOC Monitoring with Wazuh
 
-**Status:** Planned  
+**Status:** In progress — architecture and validation plan prepared; lab deployment pending  
 **Focus:** Defensive security monitoring and alert triage
 
 ## Objective
 Build an isolated monitoring lab to learn log collection, alert review, endpoint visibility, and incident documentation using Wazuh.
+
+## Architecture and validation documents
+- [SOC lab architecture](design/soc-lab-architecture.md)
+- [SOC validation plan](implementation/soc-validation-plan.md)
 
 ## Proposed components
 - Wazuh server and dashboard
