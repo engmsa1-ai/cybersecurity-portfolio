@@ -4,6 +4,10 @@
 
 **Focus:** Defensive endpoint configuration, monitoring, and operational review.
 
+## Implementation starter asset
+
+- [Read-only Windows endpoint audit script](implementation/Read-Only-Endpoint-Audit.ps1)
+
 ## Objective
 
 Create a repeatable endpoint-security baseline and validate it only in a disposable, authorized lab.
