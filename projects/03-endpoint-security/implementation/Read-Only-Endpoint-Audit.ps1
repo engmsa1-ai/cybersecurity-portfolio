@@ -3,7 +3,7 @@
 # This script queries local security posture; it does not change settings.
 # Review output before sharing because OS/build details may be identifying.
 
-$ErrorActionPreference = "SilentlyContinue"
+$ErrorActionPreference = "Continue"
 
 Write-Output "=== Endpoint Security Posture (Read-only) ==="
 Write-Output ("Timestamp: {0}" -f (Get-Date -Format "yyyy-MM-dd HH:mm:ss"))
