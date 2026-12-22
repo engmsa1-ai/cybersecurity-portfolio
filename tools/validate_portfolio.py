@@ -70,6 +70,8 @@ mutating = re.findall(
     ps,
 )
 require(not mutating, "endpoint audit has no obvious state-changing PowerShell cmdlets")
+require('$ErrorActionPreference = "SilentlyContinue"' not in ps,
+        "endpoint audit does not globally suppress query errors")
 dangerous = ("Invoke-Expression", "DownloadString", "Start-Process", "Set-ExecutionPolicy", "FromBase64String")
 require(not any(token.lower() in ps.lower() for token in dangerous),
         "endpoint audit contains no dynamic execution or download indicators")
