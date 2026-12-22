@@ -79,7 +79,7 @@ cloud = read("projects/04-cloud-security/implementation/cloud-configuration-revi
 sdlc = read("projects/05-secure-software-engineering/implementation/local-security-checklist.md")
 require("Not run" in cloud and "Never include access tokens" in cloud,
         "cloud review remains explicitly unexecuted and warns against secret disclosure")
-require("Synthetic test data only" in sdlc and "Do not claim the application is secure" in sdlc,
+require("Use synthetic test data only" in sdlc and "Do not claim the application is secure merely" in sdlc,
         "secure software checklist requires synthetic data and evidence-based claims")
 
 if errors:
