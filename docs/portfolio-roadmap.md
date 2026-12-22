@@ -56,6 +56,17 @@ Build a verifiable defensive cybersecurity portfolio covering enterprise network
 - [ ] Run local tests and document remediation.
 - [ ] Publish sanitized results.
 
+## Phase 7 — Repository governance and release readiness
+
+- [x] Document repository maintenance and recommended security settings.
+- [x] Add structured documentation and lab-evidence issue forms.
+- [x] Add a reusable evidence register template.
+- [x] Confirm Markdown quality workflow passes.
+- [ ] Verify branch protection and required status checks in GitHub settings.
+- [ ] Review secret scanning, push protection, Dependabot alerts, and private reporting settings.
+- [ ] Complete a full Git-history privacy review before any public release.
+- [ ] Decide whether to add an open-source license.
+
 ## Definition of done
 
 A project is complete only when it includes scope and authorization, architecture, environment/version details, reproducible defensive tests, genuine evidence, findings, limitations, and a sanitization review.
