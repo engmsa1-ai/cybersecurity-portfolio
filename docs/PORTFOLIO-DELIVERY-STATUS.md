@@ -1,56 +1,73 @@
-# Cybersecurity Portfolio — Delivery Status
+# Cybersecurity Portfolio — Final Delivery Status
 
-**Repository:** engmsa1-ai/cybersecurity-portfolio  
-**Overall status:** Five project design packs prepared; hands-on implementation and validation remain pending where indicated.
+**Repository:** `engmsa1-ai/cybersecurity-portfolio`  
+**Review date:** 2026-12-23  
+**Portfolio status:** **Documentation package delivered; lab operations and formal security approval remain open.**
 
-## Executive summary
-This portfolio contains five defensive cybersecurity learning projects. Documentation, reference designs, build sequences, validation matrices, and evidence requirements are being standardized. No document in this dashboard should be interpreted as proof that a tool was installed, a cloud resource was provisioned, a device was configured, or a test was executed unless an evidence record explicitly says so.
+## 1. Final delivery summary
 
-## Project dashboard
-| # | Project | Design pack | Build/deployment | Validation |
-|---:|---|---|---|---|
-| 1 | Enterprise Network Security / Cisco CML | Prepared | Pending | Not run |
-| 2 | SOC Monitoring / Wazuh | Prepared | Pending | Not run |
-| 3 | Endpoint Security | Prepared | Pending | Not run |
-| 4 | Cloud Security | Prepared | Pending | Not run |
-| 5 | Secure Software Engineering | Prepared | Pending | Not run |
+The repository contains five defensive cybersecurity project packs, implementation starter assets, evidence templates, operating guidance, and a preliminary repository security review. GitHub Actions now validates Markdown formatting and XML well-formedness. Both third-party workflow actions are pinned to immutable commit SHAs.
 
-## Project entry points
+The latest completed workflow evidence at this review is run #68: Markdown and XML validation passed. This is repository-content CI only; it is not evidence that the labs or their security controls were deployed or functionally tested.
+
+No software was installed on the user's laptop and no local device changes were made.
+
+## 2. Project delivery dashboard
+
+| # | Project | Design and documentation | Starter asset | Deployment | Functional validation |
+|---:|---|---|---|---|---|
+| 1 | Enterprise Network Security / Cisco CML | Delivered | Sample lab configuration and build record | Not deployed | Not run |
+| 2 | SOC Monitoring / Wazuh | Delivered | Illustrative local rule and run log | Not deployed | Not run |
+| 3 | Endpoint Security | Delivered | Read-only PowerShell audit script | Not deployed | Not run |
+| 4 | Cloud Security | Delivered | Cloud review and evidence template | No cloud account assessed | Not run |
+| 5 | Secure Software Engineering | Delivered | Secure development checklist | No sample application tested | Not run |
+
+## 3. Repository controls completed
+
+- Markdown linting runs on pushes and pull requests to `main`.
+- XML well-formedness is checked using Python's standard library.
+- Workflow permissions are restricted to `contents: read` for this read-only job.
+- Third-party workflow actions are pinned to immutable commit SHAs.
+- `SECURITY.md`, `CONTRIBUTING.md`, `SUPPORT.md`, and Dependabot configuration are present.
+- Evidence templates and safety boundaries are documented.
+- Security review findings and outstanding gates are recorded.
+
+## 4. CI evidence
+
+- Run #66: Markdown lint passed.
+- Run #67: Markdown lint passed after workflow changes.
+- Run #68: Markdown lint and XML well-formedness validation passed.
+
+[Open the latest completed CI run](https://github.com/engmsa1-ai/cybersecurity-portfolio/actions/runs/51187033449).
+
+## 5. Outstanding work that cannot be truthfully marked complete
+
+The following require access to the relevant GitHub settings, isolated lab infrastructure, or a separately authorized human review:
+
+1. Verify branch protection/rulesets, required checks, collaborator permissions, secret scanning, push protection, Dependabot alerts, and private vulnerability reporting. The current GitHub integration could not read branch protection settings.
+2. Run a secret scan against the current repository and full Git history. No such scan is evidenced yet.
+3. Deploy and validate Cisco CML, Wazuh, endpoint, cloud, and secure software scenarios in isolated environments.
+4. Record actual versions, observed results, sanitized evidence, findings, remediation, and retests.
+5. Obtain qualified independent review before making any formal security certification or assurance claim.
+
+## 6. Final release decision
+
+**Documentation handover:** Complete.  
+**Repository CI baseline:** Passed for Markdown and XML syntax on run #68.  
+**Operational implementation:** Pending.  
+**Full security validation:** Pending.  
+**Independent security certification:** Not performed.
+
+Do not present this portfolio as fully operational, penetration-tested, vulnerability-free, or security-certified. The correct public description at this stage is: **Five cybersecurity project documentation packs with starter assets and automated repository-quality checks; hands-on validation pending.**
+
+## 7. Project entry points
+
 1. [Enterprise Network Security](../projects/01-enterprise-network-security/PROJECT-PACK.md)
 2. [SOC Monitoring with Wazuh](../projects/02-soc-monitoring-wazuh/PROJECT-PACK.md)
 3. [Endpoint Security Baseline](../projects/03-endpoint-security/PROJECT-PACK.md)
 4. [Cloud Security Foundations](../projects/04-cloud-security/PROJECT-PACK.md)
 5. [Secure Software Engineering](../projects/05-secure-software-engineering/PROJECT-PACK.md)
 
-## Evidence standard
-Every test record must include:
-- Unique test ID and date/time.
-- Lab platform, software version, and configuration scope.
-- Preconditions and the benign test action.
-- Expected result and actual observed result.
-- Pass/fail/blocked status.
-- Sanitized evidence reference.
-- Reviewer notes and retest status where applicable.
+## 8. Security review
 
-Use **Not run**, **Blocked**, **Pass**, or **Fail**. Never replace **Not run** with an expected outcome. Do not fabricate screenshots, logs, command output, cloud resources, or test results.
-
-## Global safety controls
-- Use isolated labs and disposable endpoints.
-- Use only owned systems or systems with explicit authorization.
-- No production data, customer telemetry, real credentials, or personal data.
-- No malware execution or destructive testing.
-- Apply budget controls before creating cloud resources.
-- Respect software and vendor image licensing.
-- Sanitize evidence before publishing.
-
-## Definition of done
-A project is complete for portfolio purposes only when its implementation notes, version inventory, actual test evidence, findings/remediation, and final review are present. Documentation-only completion must remain labelled **Design package prepared**.
-
-## Next implementation sequence
-1. Confirm the host can run the selected virtualization platform.
-2. Build the smallest isolated network lab and capture real evidence.
-3. Deploy Wazuh and enroll one disposable endpoint.
-4. Apply the endpoint baseline to the same disposable endpoint.
-5. Complete a cloud security review using a test account only, with budget and cleanup controls.
-6. Create a small owned sample application and run local secure-SDLC checks.
-7. Update this dashboard only from verified evidence.
+See [Preliminary Repository Security Review](./SECURITY-REVIEW-STATUS.md) for findings, evidence, and acceptance gates.
