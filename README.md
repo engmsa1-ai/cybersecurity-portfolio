@@ -16,6 +16,10 @@ This repository presents a structured collection of defensive security designs, 
 | [04 — Cloud Security](projects/04-cloud-security/README.md) | Identity, least privilege, logging, encryption, configuration review | In progress — architecture ready; cloud review pending |
 | [05 — Secure Software Engineering](projects/05-secure-software-engineering/README.md) | Threat modeling, secure SDLC, dependency hygiene | In progress — templates ready; sample app pending |
 
+## Current delivery dashboard
+
+See the [portfolio delivery status](docs/PORTFOLIO-DELIVERY-STATUS.md) for the current state of all five project work packages. Each project now has a consolidated [PROJECT-PACK.md](projects/01-enterprise-network-security/PROJECT-PACK.md) or corresponding file in its project folder. These packs define architecture, build sequence, validation cases, evidence requirements, and completion gates. They do not claim unperformed tests.
+
 ## Start here
 
 1. Read the [portfolio roadmap](docs/portfolio-roadmap.md).
