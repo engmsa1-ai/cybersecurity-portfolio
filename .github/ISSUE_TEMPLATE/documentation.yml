@@ -1,7 +1,6 @@
 name: Documentation improvement
 description: Report a documentation error or suggest a clear improvement.
 title: "[Docs]: "
-labels: ["documentation"]
 body:
   - type: markdown
     attributes:
