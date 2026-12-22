@@ -16,7 +16,8 @@ Design and validate an enterprise-style network security architecture that demon
 ### 2. Implementation planning and device baseline
 - [Implementation worksheet and safe validation plan](implementation/implementation-and-test-pack.md)
 - [Defensive device hardening baseline](implementation/device-hardening-baseline.md)
-- [Lab execution workbook](implementation/lab-execution-workbook.md)
+- [Platform-neutral lab execution workbook](implementation/lab-execution-workbook.md)
+- [Cisco Modeling Labs build record](implementation/cml-lab-build-record.md)
 
 ### 3. Reporting
 - [Validation report template](reports/validation-report-template.md)
@@ -30,10 +31,12 @@ Design and validate an enterprise-style network security architecture that demon
 - [x] Lab inventory and logical port-mapping worksheets prepared.
 - [x] Benign validation cases and report template prepared.
 - [x] Platform-neutral execution workbook and isolation gates prepared.
-- [ ] Select and document the actual simulator or owned lab equipment.
-- [ ] Record exact platform, model, software version, and lab interfaces.
-- [ ] Implement the design in an isolated lab.
-- [ ] Run applicable tests and record genuine results.
+- [x] Cisco Modeling Labs build record and evidence register prepared.
+- [ ] Confirm host virtualization support and available resources.
+- [ ] Install CML-Free and record the exact version.
+- [ ] Deploy the topology using supported node images.
+- [ ] Implement segmentation and management restrictions in the isolated lab.
+- [ ] Run benign allow/deny tests and record genuine results.
 - [ ] Review sanitized evidence, findings, remediation, and retests.
 
 ## Validation requirements
@@ -49,4 +52,4 @@ The project may be marked **Validated** only after:
 
 ## Important limitation
 
-All current files are design, planning, execution-workbook, and reporting artifacts. No device configuration has been applied, no lab tests have been run, and no production deployment or certification is claimed.
+The current files are design and execution-planning artifacts. CML has not yet been installed, no topology has been deployed, no device configuration has been applied, and no lab tests have been run. No production deployment or certification is claimed.
