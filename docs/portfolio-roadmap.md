@@ -19,6 +19,8 @@ Build a verifiable defensive cybersecurity portfolio covering enterprise network
 - [x] Define VLAN and trust-zone boundaries.
 - [x] Create least-privilege inter-zone access matrix.
 - [x] Document secure administrative access and device hardening.
+- [x] Prepare a platform-neutral lab execution workbook with isolation gates, staged implementation, rollback, and evidence handling.
+- [ ] Select and document the actual simulator or owned lab equipment.
 - [ ] Validate permitted and denied flows in an isolated lab.
 - [ ] Publish sanitized diagrams and genuine test evidence.
 
