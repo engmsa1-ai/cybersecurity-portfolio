@@ -3,14 +3,14 @@
 **Repository:** `engmsa1-ai/cybersecurity-portfolio`  
 **Review date:** 2026-12-23  
 **Visibility:** **Public**  
-**Reviewed commit:** `71b9bc0f4010782c5c704faa0261de3efcb56cb6`  
+**Reviewed commit:** `22e7d95eab362b3a7da3212cbaa01a5ca50e7672`  
 **Portfolio status:** **Documentation package delivered; lab operations and formal security approval remain open.**
 
 ## 1. Delivery summary
 
 The repository contains five defensive cybersecurity project packs, implementation starter assets, evidence templates, operating guidance, and repository security review documentation.
 
-The latest confirmed repository quality workflow passed Markdown lint, XML well-formedness, and static defensive portfolio checks. The corrected Gitleaks workflow scanned 124 commits across fetched refs and reported no leaks. These are repository-level checks only; they do not prove that the labs or their security controls were deployed or functionally tested.
+The latest confirmed repository quality workflow passed Markdown lint, XML well-formedness, and static defensive portfolio checks. The corrected Gitleaks workflow scanned 128 commits across fetched refs and reported no leaks. These are repository-level checks only; they do not prove that the labs or their security controls were deployed or functionally tested.
 
 No software was installed on the user's laptop and no local device changes were made.
 
@@ -36,8 +36,8 @@ No software was installed on the user's laptop and no local device changes were 
 
 ## 4. Latest CI evidence
 
-- **Repository quality — run #102: Passed.** Markdown lint, XML validation, and static defensive portfolio validation all completed successfully. [Open run](https://github.com/engmsa1-ai/cybersecurity-portfolio/actions/runs/51198821873).
-- **Full Git history secret scan — run #31: Passed.** Gitleaks scanned 124 commits (about 208.23 KB) and reported no leaks. [Open run](https://github.com/engmsa1-ai/cybersecurity-portfolio/actions/runs/51198821835).
+- **Repository quality — run #106: Passed.** Markdown lint, XML validation, and static defensive portfolio validation all completed successfully. [Open run](https://github.com/engmsa1-ai/cybersecurity-portfolio/actions/runs/51199533423).
+- **Full Git history secret scan — run #35: Passed.** Gitleaks scanned 128 commits (about 208.23 KB) and reported no leaks. [Open run](https://github.com/engmsa1-ai/cybersecurity-portfolio/actions/runs/51199533193).
 
 ## 5. Outstanding work
 
@@ -51,7 +51,7 @@ No software was installed on the user's laptop and no local device changes were 
 
 **Documentation handover:** Complete.  
 **Repository quality CI:** Passed on reviewed commit.  
-**Reachable-history secret scan:** Passed on reviewed commit; 124 commits scanned.  
+**Reachable-history secret scan:** Passed on reviewed commit; 128 commits scanned.  
 **Operational implementation:** Pending.  
 **Full security validation:** Pending.  
 **Independent security certification:** Not performed.
