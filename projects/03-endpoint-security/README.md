@@ -1,29 +1,29 @@
 # 03 — Endpoint Security Baseline
 
-**Status:** Planned  
-**Focus:** Endpoint protection policy and defensive operations
+**Status:** In progress — baseline and validation plan prepared; lab execution pending.
+
+**Focus:** Defensive endpoint configuration, monitoring, and operational review.
 
 ## Objective
-Document a practical endpoint-security baseline and evaluate it in a disposable test environment.
 
-## Work packages
-1. Define supported endpoint operating systems and lab assets.
-2. Document update, malware protection, host firewall, disk encryption, and least-privilege controls.
-3. Define alert ownership and review cadence.
-4. Review endpoint health and policy compliance.
-5. Use vendor-approved benign validation methods.
-6. Document exception handling and recovery.
-7. Produce a sanitized security baseline report.
+Create a repeatable endpoint-security baseline and validate it only in a disposable, authorized lab.
+
+## Project documents
+
+- [Endpoint security control baseline](design/endpoint-security-baseline.md)
+- [Endpoint validation plan](implementation/endpoint-validation-plan.md)
 
 ## Deliverables
-- Endpoint control matrix
-- Policy rationale
-- Monitoring and response workflow
-- Validation report
-- Sanitized evidence
 
-## Vendor products
-Sophos may be discussed where the author has verified training or credentials and access to a properly licensed lab. Do not imply current vendor partnership or certification status without evidence.
+- Control matrix and policy rationale
+- Endpoint health and alert-review workflow
+- Validation records
+- Sanitized report and evidence
+
+## Safety and scope
+
+Use disposable lab systems and synthetic data. Do not use real malware, production telemetry, or personal data. Vendor products may be referenced only when the selected lab is properly licensed and current product claims are verified.
 
 ## Evidence
-Pending implementation.
+
+No endpoint product has been deployed or validated in this repository. All validation cases remain Not run.
