@@ -1,32 +1,32 @@
-# Mohammad Amin Salehi — Cybersecurity & Network Engineering Portfolio
+# Cybersecurity & Network Engineering Portfolio
 
 **Focus:** Cisco networking · Enterprise infrastructure · Defensive cybersecurity · Secure software engineering
 
-This repository is a structured portfolio of defensive security designs, isolated lab exercises, validation plans, and technical reports. Its purpose is to demonstrate clear engineering methods and evidence-based security work.
+This repository presents a structured collection of defensive security designs, isolated lab plans, validation checklists, and technical reports. It emphasizes clear engineering methods and evidence-based work.
 
-> **Evidence and accuracy:** Design documents and templates are not proof of deployment. A project is marked Validated or Completed only after its tests have been performed and genuine, sanitized evidence has been reviewed. No customer or production environment is represented here.
+> **Evidence and accuracy:** Design documents and templates are not proof of deployment. A project is marked Validated or Completed only after tests have been performed and genuine, sanitized evidence has been reviewed. No customer or production environment is represented here.
 
 ## Portfolio overview
 
 | Project | Focus | Current status |
 |---|---|---|
-| [01 — Enterprise Network Security](projects/01-enterprise-network-security/README.md) | Network segmentation, trust boundaries, management-plane hardening, validation | **In progress — design package prepared; lab execution pending** |
-| [02 — SOC Monitoring with Wazuh](projects/02-soc-monitoring-wazuh/README.md) | Defensive log collection, alert review, incident documentation | Planned |
-| [03 — Endpoint Security](projects/03-endpoint-security/README.md) | Endpoint protection baselines and defensive monitoring | Planned |
-| [04 — Cloud Security](projects/04-cloud-security/README.md) | Identity, least privilege, logging, encryption, configuration review | Planned |
-| [05 — Secure Software Engineering](projects/05-secure-software-engineering/README.md) | Secure SDLC, dependency hygiene, code review | Planned |
+| [01 — Enterprise Network Security](projects/01-enterprise-network-security/README.md) | Segmentation, trust boundaries, management-plane hardening | In progress — design ready; lab validation pending |
+| [02 — SOC Monitoring with Wazuh](projects/02-soc-monitoring-wazuh/README.md) | Defensive log collection, alert review, incident documentation | In progress — architecture ready; deployment pending |
+| [03 — Endpoint Security](projects/03-endpoint-security/README.md) | Endpoint protection baselines and defensive monitoring | In progress — baseline ready; lab validation pending |
+| [04 — Cloud Security](projects/04-cloud-security/README.md) | Identity, least privilege, logging, encryption, configuration review | In progress — architecture ready; cloud review pending |
+| [05 — Secure Software Engineering](projects/05-secure-software-engineering/README.md) | Threat modeling, secure SDLC, dependency hygiene | In progress — templates ready; sample app pending |
 
 ## Start here
 
 1. Read the [portfolio roadmap](docs/portfolio-roadmap.md).
 2. Review the [architecture and evidence standard](docs/architecture-and-evidence-standard.md).
-3. Explore the [report template](docs/report-template.md).
-4. Check the [release checklist](docs/portfolio-release-checklist.md).
-5. Open the individual project README for scope and deliverables.
+3. Use the [report template](docs/report-template.md).
+4. Review the [release checklist](docs/portfolio-release-checklist.md).
+5. Open each project README for its scope, artifacts, and evidence status.
 
 ## Featured project: Enterprise Network Security
 
-The first project contains a complete design and documentation package:
+The first project contains a design and documentation package:
 
 - [Enterprise network design and VLAN plan](projects/01-enterprise-network-security/design/enterprise-network-security-lab-design.md)
 - [Topology and trust boundaries](projects/01-enterprise-network-security/design/network-topology-and-data-flows.md)
@@ -34,7 +34,7 @@ The first project contains a complete design and documentation package:
 - [Device hardening baseline](projects/01-enterprise-network-security/implementation/device-hardening-baseline.md)
 - [Validation report template](projects/01-enterprise-network-security/reports/validation-report-template.md)
 
-**Current limitation:** The design package is prepared, but no Cisco device or simulator has yet been configured or tested in this repository. The project remains In progress.
+**Current limitation:** No Cisco device or simulator has been configured or tested in this repository.
 
 ## Repository structure
 
@@ -42,6 +42,10 @@ The first project contains a complete design and documentation package:
 cybersecurity-portfolio/
 ├── README.md
 ├── .gitignore
+├── .github/
+│   ├── dependabot.yml
+│   ├── PULL_REQUEST_TEMPLATE.md
+│   └── workflows/
 ├── SECURITY.md
 ├── CONTRIBUTING.md
 ├── SUPPORT.md
@@ -52,9 +56,6 @@ cybersecurity-portfolio/
 │   └── report-template.md
 └── projects/
     ├── 01-enterprise-network-security/
-    │   ├── design/
-    │   ├── implementation/
-    │   └── reports/
     ├── 02-soc-monitoring-wazuh/
     ├── 03-endpoint-security/
     ├── 04-cloud-security/
@@ -68,7 +69,7 @@ cybersecurity-portfolio/
 - Use synthetic data and private example address ranges.
 - Never commit passwords, API keys, tokens, private keys, customer data, or confidential configurations.
 - Record platform versions, assumptions, test steps, observed results, and limitations.
-- Do not claim a certification, deployment, test result, or professional credential without verifiable evidence.
+- Do not claim a certification, deployment, test result, or credential without verifiable evidence.
 
 ## Project status definitions
 
@@ -85,11 +86,10 @@ cybersecurity-portfolio/
 - [Support information](SUPPORT.md)
 - [Portfolio release checklist](docs/portfolio-release-checklist.md)
 
-## Professional links
+## Project profile
 
-- LinkedIn: [Mohammad Amin Salehi](https://www.linkedin.com/in/mohammad-amin-salehi/)
-- GitHub: [@engmsa1-ai](https://github.com/engmsa1-ai)
+This repository is maintained under the GitHub account [@engmsa1-ai](https://github.com/engmsa1-ai).
 
 ## License and reuse
 
-No open-source license has been selected for this repository. Unless a license is added, do not assume that repository content may be reused, redistributed, or modified. Contact the repository owner for permission.
+No open-source license has been selected. Unless a license is added, do not assume repository content may be reused, redistributed, or modified. Contact the repository owner for permission.
