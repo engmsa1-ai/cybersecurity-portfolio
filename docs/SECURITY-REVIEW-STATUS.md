@@ -3,14 +3,14 @@
 **Repository:** `engmsa1-ai/cybersecurity-portfolio`  
 **Review type:** Documentation and repository-configuration review  
 **Review date:** 2026-12-23  
-**Reviewed revision:** `e5bdbf5bced5260716b8125a2673b483e719d3ec`  
+**Latest reviewed change:** `3d7057b12b422175eef38f5c3e31d08e9e35318e`  
 **Disposition:** **Not security-certified. Remediation and hands-on validation remain open.**
 
 ## 1. Executive result
 
 A limited read-only review of the repository's visible documentation, selected implementation examples, ignore rules, Dependabot configuration, security policy, and Markdown quality workflow was completed.
 
-The Markdown quality workflow completed successfully on the reviewed revision. Its workflow grants `contents: read`, which is an appropriate least-privilege permission for the lint job.
+The Markdown quality workflow passed in run #65 on the preceding README revision. The workflow grants `contents: read`, an appropriate least-privilege permission for this lint job. After that successful run, both workflow actions were pinned to immutable commit SHAs verified against their upstream Git references.
 
 This is not a penetration test, source-code security audit, cloud configuration assessment, endpoint assessment, Cisco configuration review, or independent certification. No lab systems were deployed or tested. No claim is made that the repository is free of secrets or vulnerabilities.
 
@@ -20,7 +20,8 @@ This is not a penetration test, source-code security audit, cloud configuration 
 |---|---|---|
 | Documentation accuracy | Root README, delivery dashboard, five project packs | Design and pending-test states are clearly distinguished |
 | GitHub Actions permissions | `.github/workflows/markdown-quality.yml` | `contents: read` observed |
-| CI execution | Markdown quality run #63 | Passed |
+| CI execution | Markdown quality run #65 | Passed on preceding README revision; pinned-workflow run pending |
+| Workflow action pinning | Upstream Git references for both actions | Full commit SHAs applied |
 | Secret-handling guidance | `.gitignore`, SECURITY.md, repository operations guide | Baseline guidance present |
 | Dependency update configuration | `.github/dependabot.yml` | Weekly GitHub Actions updates configured |
 | Cisco lab example | Sample IOS-style lab config | Explicitly labelled illustrative and lab-only |
@@ -31,11 +32,13 @@ This is not a penetration test, source-code security audit, cloud configuration 
 
 ## 3. Findings and required actions
 
-### R-01 — Workflow actions are referenced by version tags
-**Priority:** Medium  
-The Markdown workflow references third-party actions using version tags (`actions/checkout@v7` and `DavidAnson/markdownlint-cli2-action@v25`). Version tags are convenient but are not immutable references.
+### R-01 — Workflow actions previously used mutable version tags
+**Priority:** Resolved for the inspected workflow  
+The workflow now pins:
+- `actions/checkout` to `3d3c42e5aac5ba805825da76410c181273ba90b1` (v7)
+- `DavidAnson/markdownlint-cli2-action` to `3ce8f712b5d8f31acd8e201be6d97e3d2bb23eb7` (v25)
 
-**Recommended action:** Verify the upstream release and pin each action to its full reviewed commit SHA. Use Dependabot to propose controlled updates and review the diff before merging.
+The v25 annotated tag's upstream GitHub verification metadata reports a valid signature. Pinning reduces the risk of a tag being moved, but does not replace review of action source code or controlled updates.
 
 ### R-02 — Repository security settings are not verified
 **Priority:** High before public release  
@@ -67,7 +70,7 @@ Do not mark this portfolio as security-approved until all applicable gates are c
 
 1. Verify repository access, branch rules, required checks, and GitHub security features.
 2. Complete current-tree and historical secret scanning; resolve any exposed credentials.
-3. Pin third-party workflow actions to reviewed immutable commit SHAs.
+3. Keep third-party workflow actions pinned to reviewed immutable commit SHAs.
 4. Validate configuration examples against the exact lab platform/version.
 5. Execute all five projects in isolated test environments.
 6. Run the relevant benign functional and security checks; preserve sanitized evidence.
@@ -76,10 +79,10 @@ Do not mark this portfolio as security-approved until all applicable gates are c
 
 ## 5. Current security disposition
 
-- Repository Markdown CI: **Pass**
+- Repository Markdown CI: **Pass on run #65 (preceding workflow revision)**
 - Workflow permission review: **Pass for the inspected lint job**
+- Immutable workflow action pinning: **Applied; post-change CI pending**
 - Documentation evidence discipline: **Pass**
-- Immutable workflow action pinning: **Open**
 - GitHub repository security settings: **Unverified**
 - Current and historical secret scan: **Not run**
 - Cisco CML validation: **Not run**
@@ -89,4 +92,4 @@ Do not mark this portfolio as security-approved until all applicable gates are c
 - Secure software verification: **Not run**
 - Independent security certification: **Not performed**
 
-**Final decision:** This repository has passed a narrow documentation CI check and received a preliminary configuration review. It is **not security-certified and must not be presented as fully operational or independently security-approved** until the open gates are completed.
+**Final decision:** This repository has passed a narrow documentation CI check and received a preliminary configuration review. Workflow action pinning has now been improved. It is **not security-certified and must not be presented as fully operational or independently security-approved** until the open gates are completed.
