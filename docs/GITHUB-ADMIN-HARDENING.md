@@ -28,14 +28,14 @@ Because source and history are publicly readable:
 
 ## Confirmed scan evidence
 
-The corrected full-history Gitleaks workflow completed successfully on reviewed commit `71b9bc0f4010782c5c704faa0261de3efcb56cb6`.
+The corrected full-history Gitleaks workflow completed successfully on reviewed commit `22e7d95eab362b3a7da3212cbaa01a5ca50e7672`.
 
-- Run #31: [Full Git history secret scan](https://github.com/engmsa1-ai/cybersecurity-portfolio/actions/runs/51198821835).
-- Result: **124 commits scanned; no leaks found**.
+- Run #35: [Full Git history secret scan](https://github.com/engmsa1-ai/cybersecurity-portfolio/actions/runs/51199533193).
+- Result: **128 commits scanned; no leaks found**.
 - This result covers commits reachable from refs fetched for that run. It does not cover deleted/unreachable Git objects, other repositories, external systems, or credentials exposed elsewhere.
 
 The repository quality workflow also passed on that commit:
-- Run #102: [Repository quality](https://github.com/engmsa1-ai/cybersecurity-portfolio/actions/runs/51198821873).
+- Run #102: [Repository quality](https://github.com/engmsa1-ai/cybersecurity-portfolio/actions/runs/51199533423).
 - Markdown lint, XML well-formedness, and static defensive portfolio validation: **Passed**.
 
 ## Required GitHub web settings
@@ -98,7 +98,7 @@ Do not mark any setting complete until GitHub Settings UI or an authorized API r
 |---|---|
 | Public repository visibility | Confirmed by GitHub repository metadata |
 | Corrected full-history Gitleaks workflow | Implemented and passed on reviewed commit |
-| Latest reachable-history scan | Passed; 124 commits scanned; no leaks found |
+| Latest reachable-history scan | Passed; 128 commits scanned; no leaks found |
 | Repository quality workflow | Passed: Markdown, XML, and static portfolio checks |
 | Branch protection / ruleset | Not verified |
 | Secret scanning / push protection | Not verified |
