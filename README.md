@@ -18,7 +18,7 @@ This repository presents a structured collection of defensive security designs, 
 
 ## Current delivery dashboard
 
-See the [portfolio delivery status](docs/PORTFOLIO-DELIVERY-STATUS.md) for the current state of all five project work packages. Each project now has a consolidated [PROJECT-PACK.md](projects/01-enterprise-network-security/PROJECT-PACK.md) or corresponding file in its project folder. These packs define architecture, build sequence, validation cases, evidence requirements, and completion gates. They do not claim unperformed tests.
+See the [portfolio delivery status](docs/PORTFOLIO-DELIVERY-STATUS.md) for the current state of all five project work packages. The [preliminary repository security review](docs/SECURITY-REVIEW-STATUS.md) records the checks performed, open risks, and evidence gates required before any security-approval claim. Each project now has a consolidated [PROJECT-PACK.md](projects/01-enterprise-network-security/PROJECT-PACK.md) or corresponding file in its project folder. These packs define architecture, build sequence, validation cases, evidence requirements, and completion gates. They do not claim unperformed tests.
 
 ## Start here
 
