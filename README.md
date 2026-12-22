@@ -45,6 +45,7 @@ cybersecurity-portfolio/
 ├── README.md
 ├── .gitignore
 ├── .github/
+│   ├── ISSUE_TEMPLATE/
 │   ├── dependabot.yml
 │   ├── PULL_REQUEST_TEMPLATE.md
 │   └── workflows/
@@ -55,6 +56,8 @@ cybersecurity-portfolio/
 │   ├── architecture-and-evidence-standard.md
 │   ├── portfolio-roadmap.md
 │   ├── portfolio-release-checklist.md
+│   ├── repository-operations.md
+│   ├── evidence-register-template.md
 │   └── report-template.md
 └── projects/
     ├── 01-enterprise-network-security/
@@ -87,6 +90,8 @@ cybersecurity-portfolio/
 - [Contribution guidelines](CONTRIBUTING.md)
 - [Support information](SUPPORT.md)
 - [Portfolio release checklist](docs/portfolio-release-checklist.md)
+- [Repository operations and security baseline](docs/repository-operations.md)
+- [Evidence register template](docs/evidence-register-template.md)
 
 ## Project profile
 
