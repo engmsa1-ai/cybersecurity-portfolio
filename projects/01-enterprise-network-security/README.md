@@ -1,40 +1,50 @@
-# 01 — Enterprise Network Security Architecture
+# 01 — Enterprise Network Security
 
 **Status:** In progress — design and documentation prepared; lab deployment and validation pending  
-**Focus:** Cisco enterprise networking and defensive network security
+**Scope:** Defensive, isolated, owned or explicitly authorized learning environment
 
 ## Objective
-Design and validate a small enterprise network-security architecture in an isolated lab. Demonstrate segmentation, least-privilege traffic policy, secure device administration, centralized logging, and operational documentation.
 
-## Work packages and deliverables
+Design and validate an enterprise-style network security architecture that demonstrates segmentation, least-privilege traffic policy, secure device administration, logging, and evidence-based reporting.
 
-1. Logical topology and trust boundaries — [topology and data flows](design/network-topology-and-data-flows.md).
-2. VLANs, subnet plan, and access matrix — [design baseline](design/enterprise-network-security-lab-design.md).
-3. Lab inventory, port mapping, and safe validation plan — [implementation and test pack](implementation/implementation-and-test-pack.md).
-4. Defensive device controls — [hardening baseline](implementation/device-hardening-baseline.md).
-5. Evidence and results — [validation report template](reports/validation-report-template.md).
+## Deliverables
 
-## Current state
+### 1. Architecture and addressing
+- [Enterprise network design and VLAN/IP plan](design/enterprise-network-security-lab-design.md)
+- [Topology and trust boundaries](design/network-topology-and-data-flows.md)
+
+### 2. Implementation planning and device baseline
+- [Implementation worksheet and safe validation plan](implementation/implementation-and-test-pack.md)
+- [Defensive device hardening baseline](implementation/device-hardening-baseline.md)
+
+### 3. Reporting
+- [Validation report template](reports/validation-report-template.md)
+
+## Progress
 
 - [x] Logical topology documented.
-- [x] VLAN and private IPv4 plan documented.
-- [x] Inter-zone policy matrix documented.
+- [x] Trust zones and VLAN/subnet plan documented.
+- [x] Inter-zone access policy matrix documented.
 - [x] Management-plane and device-hardening baseline documented.
-- [x] Benign validation cases and evidence template prepared.
-- [ ] Select and record the actual lab platform, models, and software versions.
-- [ ] Implement in an isolated, authorized lab.
-- [ ] Run tests and attach genuine, sanitized evidence.
-- [ ] Review findings, remediation, and retest results.
+- [x] Lab inventory and logical port-mapping worksheets prepared.
+- [x] Benign validation cases and report template prepared.
+- [ ] Select and document the actual simulator or owned lab equipment.
+- [ ] Record exact platform, model, software version, and lab interfaces.
+- [ ] Implement the design in an isolated lab.
+- [ ] Run applicable tests and record genuine results.
+- [ ] Review sanitized evidence, findings, remediation, and retests.
 
-## Validation criteria
+## Validation requirements
 
-- Each zone has a documented purpose.
-- Access is denied by default where appropriate.
-- Only required flows are permitted.
-- Administrative access is restricted to the management zone.
-- Logging and configuration backup requirements are documented.
-- Results are supported by genuine lab evidence.
+The project may be marked **Validated** only after:
+1. The actual lab platform and versions are recorded.
+2. VLAN membership and addressing are verified.
+3. Permitted and denied traffic cases are tested between lab endpoints.
+4. Administrative access is shown to be restricted as intended.
+5. Relevant logs are received by the monitoring collector.
+6. Evidence is sanitized and reviewed.
+7. Failed tests have documented remediation and retest results.
 
-## Evidence integrity
+## Important limitation
 
-All current deliverables are design and planning documents. No device configuration has been applied, no connectivity tests have been run, and no deployment or certification is claimed. Keep the project **In progress** until implementation and evidence review are complete.
+All current files are design, planning, and reporting artifacts. No device configuration has been applied, no lab tests have been run, and no production deployment or certification is claimed.
