@@ -21,6 +21,9 @@ Use this checklist before presenting or making the repository public.
 - [ ] Sanitize screenshots, logs, hostnames, and configuration excerpts.
 - [ ] Confirm .gitignore covers local artifacts and secret files.
 - [ ] Review GitHub security features and repository permissions.
+- [ ] Review all historical commits for removed personal data and secrets; current-file cleanup alone is insufficient.
+- [ ] Verify branch protection and required status checks in repository settings.
+- [ ] Verify Dependabot alerts, secret scanning, push protection, and private vulnerability reporting availability.
 
 ## Repository quality
 - [ ] Root README links to all important project documents.
