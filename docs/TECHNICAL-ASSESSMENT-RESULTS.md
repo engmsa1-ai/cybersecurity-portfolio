@@ -2,14 +2,14 @@
 
 **Repository:** `engmsa1-ai/cybersecurity-portfolio`  
 **Assessment date:** 2026-12-23  
-**Reviewed commit:** `71b9bc0f4010782c5c704faa0261de3efcb56cb6`  
+**Reviewed commit:** `22e7d95eab362b3a7da3212cbaa01a5ca50e7672`  
 **Repository visibility:** Public  
 **Assessment type:** Read-only static review of repository artifacts and automated CI checks  
 **Overall disposition:** **Repository static checks passed; hands-on lab validation remains pending.**
 
 ## Executive summary
 
-The five project packs were reviewed against their stated defensive objectives. The repository quality workflow passed Markdown lint, XML well-formedness, and the static defensive portfolio validator on the reviewed commit. A separate Gitleaks run scanned **124 commits** across fetched refs and reported no leaks.
+The five project packs were reviewed against their stated defensive objectives. The repository quality workflow passed Markdown lint, XML well-formedness, and the static defensive portfolio validator on the reviewed commit. A separate Gitleaks run scanned **128 commits** across fetched refs and reported no leaks.
 
 These results do not establish that a live network, SOC, endpoint, cloud tenant, or application is secure. No lab was deployed, no production or third-party system was contacted, and the PowerShell audit script was not executed.
 
@@ -28,12 +28,12 @@ These results do not establish that a live network, SOC, endpoint, cloud tenant,
 - Markdown lint: **Passed**.
 - XML well-formedness: **Passed**.
 - Static defensive portfolio validator: **Passed**.
-- Gitleaks full reachable-history scan: **Passed — 124 commits scanned; no leaks found**.
+- Gitleaks full reachable-history scan: **Passed — 128 commits scanned; no leaks found**.
 - Workflow token permissions observed: `contents: read`.
 
 Evidence:
-- [Repository quality run #102](https://github.com/engmsa1-ai/cybersecurity-portfolio/actions/runs/51198821873)
-- [Gitleaks history scan run #31](https://github.com/engmsa1-ai/cybersecurity-portfolio/actions/runs/51198821835)
+- [Repository quality run #106](https://github.com/engmsa1-ai/cybersecurity-portfolio/actions/runs/51199533423)
+- [Gitleaks history scan run #35](https://github.com/engmsa1-ai/cybersecurity-portfolio/actions/runs/51199533193)
 
 ## Findings and next actions
 
