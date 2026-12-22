@@ -2,8 +2,11 @@
   "config": {
     "default": true,
     "MD013": false,
+    "MD022": false,
+    "MD032": false,
     "MD033": false,
-    "MD041": false
+    "MD041": false,
+    "MD058": false
   },
   "ignores": [
     "node_modules/**",
