@@ -24,7 +24,7 @@ This repository presents a structured collection of defensive security designs, 
 4. Review the [release checklist](docs/portfolio-release-checklist.md).
 5. Follow the [repository operations and security baseline](docs/repository-operations.md).
 6. Use the [evidence register template](docs/evidence-register-template.md) for genuine lab results.
-5. Open each project README for its scope, artifacts, and evidence status.
+7. Open each project README for its scope, artifacts, and evidence status.
 
 ## Featured project: Enterprise Network Security
 
