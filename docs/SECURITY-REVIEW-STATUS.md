@@ -10,7 +10,7 @@
 
 A limited read-only review of the repository's visible documentation, selected implementation examples, ignore rules, Dependabot configuration, security policy, and GitHub Actions workflow was completed.
 
-The Markdown quality workflow passed in run #66 after both actions were pinned to immutable commit SHAs. The workflow now also runs a Python standard-library XML parser against repository XML files. This checks XML well-formedness only; it does not validate Wazuh rule semantics, schemas, decoder compatibility, or runtime behavior. The latest run for the XML-validation change is pending at the time of this report update.
+The Markdown quality workflow passed in run #66 after both actions were pinned to immutable commit SHAs. The workflow now also runs a Python standard-library XML parser against repository XML files. This checks XML well-formedness only; it does not validate Wazuh rule semantics, schemas, decoder compatibility, or runtime behavior. The XML-validation workflow completed successfully in run #68.
 
 The workflow grants `contents: read`, an appropriate least-privilege permission for these read-only checks.
 
@@ -23,7 +23,7 @@ This is not a penetration test, source-code security audit, cloud configuration 
 | Documentation accuracy | Root README, delivery dashboard, five project packs | Design and pending-test states are clearly distinguished |
 | GitHub Actions permissions | `.github/workflows/markdown-quality.yml` | `contents: read` observed |
 | Markdown CI | Run #66 | Passed |
-| XML syntax CI | Python standard-library parser added | Workflow run pending; Wazuh semantic validation remains pending |
+| XML syntax CI | Python standard-library parser added | Run #68 passed; Wazuh semantic validation remains pending |
 | Workflow action pinning | Upstream Git references for both actions | Full commit SHAs applied |
 | Secret-handling guidance | `.gitignore`, SECURITY.md, repository operations guide | Baseline guidance present |
 | Dependency update configuration | `.github/dependabot.yml` | Weekly GitHub Actions updates configured |
@@ -83,7 +83,7 @@ Do not mark this portfolio as security-approved until all applicable gates are c
 ## 5. Current security disposition
 
 - Markdown CI: **Pass on run #66**
-- XML well-formedness CI: **Added; latest run pending**
+- XML well-formedness CI: **Pass on run #68**
 - Workflow permission review: **Pass for the inspected read-only job**
 - Immutable workflow action pinning: **Applied**
 - Documentation evidence discipline: **Pass**
@@ -96,4 +96,4 @@ Do not mark this portfolio as security-approved until all applicable gates are c
 - Secure software verification: **Not run**
 - Independent security certification: **Not performed**
 
-**Final decision:** The repository has passed Markdown CI, and workflow action pinning has been improved. XML well-formedness validation has been added but its first run is pending. The portfolio is **not security-certified and must not be presented as fully operational or independently security-approved** until the open gates are completed.
+**Final decision:** The repository has passed Markdown CI, and workflow action pinning has been improved. XML well-formedness validation has also passed in CI. The portfolio is **not security-certified and must not be presented as fully operational or independently security-approved** until the open gates are completed.
