@@ -3,6 +3,10 @@
 **Status:** In progress — architecture and validation plan prepared; lab deployment pending  
 **Focus:** Defensive security monitoring and alert triage
 
+## Implementation starter asset
+
+- [Illustrative local Wazuh rule](implementation/local_rules_example.xml)
+
 ## Objective
 Build an isolated monitoring lab to learn log collection, alert review, endpoint visibility, and incident documentation using Wazuh.
 
