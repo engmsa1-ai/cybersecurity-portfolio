@@ -37,7 +37,7 @@ Workflow evidence:
 
 ### NET-01 — Network isolation is not yet demonstrated
 **Priority:** High  
-The IOS sample is explicitly a teaching skeleton. It restricts router VTY management access, but it does not itself implement the full user/server/guest/management inter-zone policy matrix. A detailed default-deny policy matrix, explicit lab-only service assumptions, management-plane controls, ten validation cases, and rollback criteria have now been documented in `projects/01-enterprise-network-security/implementation/inter-zone-policy-and-test-plan.md`. This advances the design only; platform-specific rules still require topology and image/version confirmation, followed by permitted/denied flow tests in the isolated lab.
+The IOS sample is explicitly a teaching skeleton. It restricts router VTY management access, but it does not itself implement the full user/server/guest/management inter-zone policy matrix. A detailed default-deny policy matrix, explicit lab-only service assumptions, management-plane controls, ten validation cases, and rollback criteria are documented in `projects/01-enterprise-network-security/implementation/inter-zone-policy-and-test-plan.md`. A logical Cisco CML topology, node inventory, VLAN/address plan, link register, and safe build order are now documented in `projects/01-enterprise-network-security/implementation/cml-isolated-reference-topology.md`. This advances design only; exact CML node templates, interfaces, and firewall capabilities must be confirmed before device-specific configuration. No CML nodes have been created and no runtime tests have been run.
 
 ### SOC-01 — Wazuh rule runtime compatibility is unverified
 **Priority:** Medium  
