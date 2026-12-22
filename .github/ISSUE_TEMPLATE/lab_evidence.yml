@@ -1,0 +1,53 @@
+name: Lab evidence review
+description: Track a defensive lab test and its evidence review.
+title: "[Lab]: "
+labels: ["lab-validation"]
+body:
+  - type: markdown
+    attributes:
+      value: "Use only owned or explicitly authorized isolated lab environments. Never attach secrets or unredacted sensitive data."
+  - type: input
+    id: project
+    attributes:
+      label: Project
+      placeholder: "01 — Enterprise Network Security"
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Lab platform and version
+      placeholder: "Simulator / product / version"
+    validations:
+      required: true
+  - type: textarea
+    id: scope
+    attributes:
+      label: Scope and authorization
+      description: Identify the lab boundary and authorization basis.
+    validations:
+      required: true
+  - type: textarea
+    id: test
+    attributes:
+      label: Test objective and expected result
+    validations:
+      required: true
+  - type: textarea
+    id: observed
+    attributes:
+      label: Observed result
+      description: State honestly whether the test passed, failed, or was not run.
+    validations:
+      required: true
+  - type: checkboxes
+    id: sanitization
+    attributes:
+      label: Privacy and safety checks
+      options:
+        - label: The work was limited to an owned or explicitly authorized lab.
+          required: true
+        - label: No credentials, personal data, customer data, or confidential configuration is included.
+          required: true
+        - label: All attached evidence is genuine and sanitized.
+          required: true
