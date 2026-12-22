@@ -4,6 +4,10 @@
 
 **Focus:** Identity, least privilege, network exposure, encryption, logging, and cost control.
 
+## Implementation starter asset
+
+- [Cloud security review record template](implementation/cloud-review-record-template.md)
+
 ## Objective
 
 Review a small, isolated cloud learning environment using provider-supported security practices.
