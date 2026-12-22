@@ -73,7 +73,10 @@ See [Device Configuration Workbook](implementation/device-configuration-workbook
 ## 10. IOSvL2 switch template
 See [IOSvL2 Switch VLAN and Trunk Template](implementation/iosvl2-switch-vlan-template.txt) for an illustrative VLAN/access-port/trunk baseline with explicit interface placeholders. It is not device-version validated and must not be applied until the CML interface map and image syntax are confirmed.
 
-## 11. Evidence checklist
+## 11. R1 router management baseline
+See [R1 Router Management-Plane Baseline](implementation/r1-router-management-baseline.md) for the precondition register, SSH-only VTY policy worksheet, admin-source restriction, read-only verification checklist, isolated validation plan, and rollback controls. It is an illustrative worksheet; no router configuration has been deployed or tested.
+
+## 12. Evidence checklist
 - Topology screenshot with no real public addresses or secrets.
 - VLAN and interface membership output.
 - Sanitized policy configuration.
@@ -81,8 +84,8 @@ See [IOSvL2 Switch VLAN and Trunk Template](implementation/iosvl2-switch-vlan-te
 - Log collector receipt.
 - Findings, remediation, and retest notes.
 
-## 12. Completion gate
+## 13. Completion gate
 Mark **Validated** only after all required tests are run in the isolated lab, evidence is reviewed, and exceptions are documented. Until then the project status remains **Design complete / lab pending**.
 
-## 13. Risk controls
+## 14. Risk controls
 No production connectivity, no third-party targets, no real credentials, no customer data, and no unlicensed device images.
