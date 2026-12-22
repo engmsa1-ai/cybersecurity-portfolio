@@ -1,6 +1,6 @@
 # Enterprise Network Security — Project Pack
 
-**Delivery state:** Design package prepared; implementation and validation not run.
+**Delivery state:** Design package prepared; implementation and validation not run.  
 **Environment:** Isolated lab only. All addressing below is documentation examples, not live network data.
 
 ## 1. Outcomes
@@ -61,7 +61,16 @@ Respect the platform's node limits and use only images licensed for the chosen l
 | NET-05 | Device log to collector | Received | Not run |
 | NET-06 | Unlisted inter-zone flow | Blocked | Not run |
 
-## 7. Cisco CML topology\nSee [Cisco CML Isolated Reference Topology](implementation/cml-isolated-reference-topology.md) for the node inventory, VLAN/address plan, link register, safe build order, and pre-test checklist. This is a logical design; no CML nodes have been created.\n\n## 8. Detailed policy and test plan\nSee [Inter-Zone Policy and Isolated-Lab Test Plan](implementation/inter-zone-policy-and-test-plan.md) for the scoped service assumptions, default-deny policy matrix, management-plane controls, validation cases, and rollback criteria. This remains a design artifact; no lab tests have been run.\n\n## 9. Evidence checklist
+## 7. Cisco CML topology
+See [Cisco CML Isolated Reference Topology](implementation/cml-isolated-reference-topology.md) for the node inventory, VLAN/address plan, link register, safe build order, and pre-test checklist. This is a logical design; no CML nodes have been created.
+
+## 8. Detailed policy and test plan
+See [Inter-Zone Policy and Isolated-Lab Test Plan](implementation/inter-zone-policy-and-test-plan.md) for the scoped service assumptions, default-deny policy matrix, management-plane controls, validation cases, and rollback criteria. This remains a design artifact; no lab tests have been run.
+
+## 9. Device configuration workbook
+See [Device Configuration Workbook](implementation/device-configuration-workbook.md) for the prerequisite register, switch/router/firewall worksheets, read-only verification checklist, change control, rollback, and evidence gates. Device-specific commands are intentionally deferred until licensed image versions and actual interface mappings are known.
+
+## 10. Evidence checklist
 - Topology screenshot with no real public addresses or secrets.
 - VLAN and interface membership output.
 - Sanitized policy configuration.
@@ -69,8 +78,8 @@ Respect the platform's node limits and use only images licensed for the chosen l
 - Log collector receipt.
 - Findings, remediation, and retest notes.
 
-## 10. Completion gate
+## 11. Completion gate
 Mark **Validated** only after all required tests are run in the isolated lab, evidence is reviewed, and exceptions are documented. Until then the project status remains **Design complete / lab pending**.
 
-## 11. Risk controls
+## 12. Risk controls
 No production connectivity, no third-party targets, no real credentials, no customer data, and no unlicensed device images.
