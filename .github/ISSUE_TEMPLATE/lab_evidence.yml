@@ -1,7 +1,6 @@
 name: Lab evidence review
 description: Track a defensive lab test and its evidence review.
 title: "[Lab]: "
-labels: ["lab-validation"]
 body:
   - type: markdown
     attributes:
