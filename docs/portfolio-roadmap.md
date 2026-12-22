@@ -10,12 +10,12 @@ Build a verifiable defensive cybersecurity portfolio demonstrating computer engi
 - [ ] Add a consistent report format.
 
 ## Phase 2 — Enterprise network security
-- [ ] Document lab topology and fictional asset inventory.
-- [ ] Define VLAN and trust-zone boundaries.
-- [ ] Create a least-privilege inter-zone access matrix.
-- [ ] Document secure administrative access and device hardening.
-- [ ] Validate permitted and denied flows in an isolated lab.
-- [ ] Publish sanitized diagrams and test evidence.
+- [x] Document lab topology and fictional asset inventory (design artifact).
+- [x] Define VLAN and trust-zone boundaries (design artifact).
+- [x] Create a least-privilege inter-zone access matrix (design artifact).
+- [x] Document secure administrative access and device hardening (baseline only).
+- [ ] Validate permitted and denied flows in an isolated lab (pending lab execution).
+- [ ] Publish sanitized diagrams and genuine test evidence (diagram prepared; test evidence pending).
 
 ## Phase 3 — SOC monitoring
 - [ ] Deploy Wazuh in an isolated lab using official guidance.
