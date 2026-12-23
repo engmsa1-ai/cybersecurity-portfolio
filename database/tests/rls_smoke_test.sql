@@ -22,6 +22,11 @@ INSERT INTO engagements (id, tenant_id, name, created_by) VALUES
  ('aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa','11111111-1111-4111-8111-111111111111','Tenant A engagement','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'),
  ('bbbbbbbb-2222-4222-8222-bbbbbbbbbbbb','22222222-2222-4222-8222-222222222222','Tenant B engagement','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb');
 
+
+INSERT INTO evidence_references (tenant_id, engagement_id, evidence_type, storage_object_key, original_filename, media_type, byte_size)
+VALUES ('11111111-1111-4111-8111-111111111111','aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa',
+        'other','quarantine/11111111-1111-4111-8111-111111111111/ci-evidence-a','synthetic.txt','text/plain',12);
+
 SET ROLE app_runtime;
 BEGIN;
 SELECT set_config('app.user_id','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',true);
@@ -40,7 +45,27 @@ BEGIN
   END IF;
 END $$;
 
-DO $$
+
+DO $
+BEGIN
+  IF (SELECT count(*) FROM evidence_references) <> 1 THEN
+    RAISE EXCEPTION 'tenant A should see only its evidence metadata';
+  END IF;
+END $;
+
+DO $
+BEGIN
+  BEGIN
+    INSERT INTO evidence_references (tenant_id, engagement_id, evidence_type, storage_object_key, original_filename, media_type, byte_size)
+    VALUES ('22222222-2222-4222-8222-222222222222','bbbbbbbb-2222-4222-8222-bbbbbbbbbbbb',
+            'other','quarantine/22222222-2222-4222-8222-222222222222/ci-evidence-b','synthetic.txt','text/plain',12);
+    RAISE EXCEPTION 'cross-tenant evidence write unexpectedly succeeded';
+  EXCEPTION WHEN insufficient_privilege THEN
+    NULL;
+  END;
+END $;
+
+DO $
 BEGIN
   BEGIN
     INSERT INTO findings (tenant_id, engagement_id, title, description, severity)
