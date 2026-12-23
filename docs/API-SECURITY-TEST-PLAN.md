@@ -45,6 +45,10 @@
 | RBAC-05 | Tenant Administrator accesses another tenant's membership | Non-disclosing denial |
 | RBAC-06 | Unknown role value is supplied or encountered | Deny by default |
 | RBAC-07 | Revoked user attempts report download | Denied after fresh authorization check |
+| RBAC-08 | Client Viewer lists tenant engagements without an assignment model | 403; no engagement metadata |
+| RBAC-09 | Client Viewer reads findings, control assessments, or evidence metadata | 403; no restricted content |
+| RBAC-10 | Client Viewer lists reports | Only published report metadata is returned |
+| RBAC-11 | Client Viewer reads remediation details before assignment support exists | 403; no remediation detail |
 
 ## Evidence and report tests
 
