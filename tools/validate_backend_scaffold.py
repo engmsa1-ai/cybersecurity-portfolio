@@ -99,6 +99,13 @@ if (ROOT / "backend/Dockerfile").is_file():
     require("HEALTHCHECK" in dockerfile, "backend container healthcheck missing")
     require("database/migrations/002_evidence_lifecycle.sql" in migration or (ROOT / "database/migrations/002_evidence_lifecycle.sql").is_file(), "evidence lifecycle migration missing")
 
+rls_test_path = ROOT / "database/tests/rls_smoke_test.sql"
+if rls_test_path.is_file():
+    rls_test = rls_test_path.read_text(encoding="utf-8")
+    require("tenant A should see only its evidence metadata" in rls_test, "evidence tenant-isolation assertion missing")
+    require("cross-tenant evidence write unexpectedly succeeded" in rls_test, "cross-tenant evidence write test missing")
+    require("DO $" not in rls_test.replace("DO $", ""), "malformed PostgreSQL dollar-quote block in RLS test")
+
 if errors:
     print("Backend scaffold static validation FAILED:")
     for error in errors:
