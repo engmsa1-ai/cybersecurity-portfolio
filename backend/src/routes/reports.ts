@@ -78,6 +78,8 @@ export const reportRoutes: FastifyPluginAsync = async (app) => {
           [params.data.tenantId, params.data.engagementId]
         );
         if (engagement.rowCount !== 1) { await client.query("ROLLBACK"); return reply.code(404).send({ error: { code: "ENGAGEMENT_NOT_FOUND", message: "Eligible engagement not found." } }); }
+        // Serialize report version allocation per engagement to avoid concurrent duplicate versions.
+        await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [`${params.data.tenantId}:${params.data.engagementId}`]);
         const version = await client.query(
           "SELECT COALESCE(MAX(report_version), 0) + 1 AS next_version FROM assessment_reports WHERE tenant_id = $1 AND engagement_id = $2",
           [params.data.tenantId, params.data.engagementId]
