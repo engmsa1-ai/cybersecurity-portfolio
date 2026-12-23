@@ -12,6 +12,7 @@ import { reportRoutes } from "./routes/reports.js";
 import { memberRoutes } from "./routes/members.js";
 import { auditRoutes } from "./routes/audit.js";
 import { controlAssessmentRoutes } from "./routes/control-assessments.js";
+import { evidenceRoutes } from "./routes/evidence.js";
 import { pool } from "./db.js";
 
 export async function buildApp() {
@@ -46,6 +47,7 @@ export async function buildApp() {
   await app.register(memberRoutes, { prefix: "/api/v1" });
   await app.register(auditRoutes, { prefix: "/api/v1" });
   await app.register(controlAssessmentRoutes, { prefix: "/api/v1" });
+  await app.register(evidenceRoutes, { prefix: "/api/v1" });
 
   app.setNotFoundHandler((_request, reply) => {
     return reply.code(404).send({ error: { code: "NOT_FOUND", message: "Resource not found." } });
