@@ -1,0 +1,2 @@
+evidence_id,assessment_id,control_id,asset_alias,evidence_type,description,source_owner,collected_at_utc,reviewed_by,reviewed_at_utc,integrity_reference,sensitivity,redaction_status,verification_status,limitations,retention_until
+EV-001,ASSESS-DEMO-001,ID.AM-DEMO,Demo-Identity,configuration-review,Fictional sample description,Team-A,,,,,Public,Not-applicable,Unverified,Illustrative record only; not collected from a real system,
