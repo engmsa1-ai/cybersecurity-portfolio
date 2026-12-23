@@ -1,3 +1,7 @@
+## API contract and authorization baseline — draft
+
+The [OpenAPI v1 contract](api/openapi-v1.yaml) defines the proposed HTTP interface. The [server-side role and permission matrix](docs/ROLE-PERMISSION-MATRIX.md) defines deny-by-default access expectations, and the [API security test plan](docs/API-SECURITY-TEST-PLAN.md) records tenant-isolation, role, evidence, report, and audit negative tests. These are specifications and test cases only; no API service has been deployed or runtime-tested.
+
 ## PostgreSQL implementation — draft
 
 The [initial tenant-aware PostgreSQL schema](database/migrations/001_initial_schema.sql), [implementation plan](docs/POSTGRESQL-IMPLEMENTATION-PLAN.md), and [database security checklist](docs/DATABASE-SECURITY-REVIEW-CHECKLIST.md) establish the next implementation baseline. The schema includes tenant-scoped relationships, OIDC identity references, role memberships, assessment records, evidence metadata, reporting, audit events, and row-level security policies. These are draft artifacts only: no database has been provisioned, and the migration has not been executed or runtime-tested. Review and isolated database tests are mandatory before deployment.
