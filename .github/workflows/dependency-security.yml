@@ -1,0 +1,50 @@
+name: Dependency and supply-chain checks
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "backend/package.json"
+      - "backend/package-lock.json"
+      - "portal/package.json"
+      - "portal/package-lock.json"
+      - ".github/workflows/dependency-security.yml"
+  pull_request:
+    branches: [main]
+    paths:
+      - "backend/package.json"
+      - "backend/package-lock.json"
+      - "portal/package.json"
+      - "portal/package-lock.json"
+      - ".github/workflows/dependency-security.yml"
+  schedule:
+    - cron: "23 5 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    name: Audit direct dependency trees
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        component: [backend, portal]
+    defaults:
+      run:
+        working-directory: ${{ matrix.component }}
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: ${{ matrix.component }}/package-lock.json
+      - name: Install dependencies without lifecycle scripts
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Audit installed dependency tree
+        run: npm audit --audit-level=high
