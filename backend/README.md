@@ -19,7 +19,8 @@
 - Tenant-scoped engagement listing and creation at `/api/v1/tenants/{tenantId}/engagements`
 - Tenant-scoped finding listing and creation under an engagement
 - Remediation-action listing and creation under a finding
-- Server-side membership check, transaction-local RLS context, role gate for creation, and audit-event insertion
+- Server-side membership checks, transaction-local RLS context, role gates for creation, and audit-event insertion
+- Explicit single-origin CORS policy and unauthenticated liveness/readiness probes
 - Request authorization-header redaction in logs
 - Bounded request body and request timeout
 - Generic error responses
@@ -29,7 +30,7 @@
 1. Apply only a reviewed database migration in an isolated disposable PostgreSQL environment.
 2. Provision an OIDC provider and confirm issuer, audience, JWKS URI, key rotation, and token claims.
 3. Provision the user and membership lifecycle; this scaffold deliberately does not auto-provision users.
-4. Add server-side tenant selection from a verified active membership, transaction-local RLS context, and per-object authorization before adding tenant-owned CRUD routes.
+4. Review every route's server-side tenant membership resolution, transaction-local RLS context, and per-object authorization before adding tenant-owned CRUD routes.
 5. Configure CORS with an explicit allowlist and CSRF protection if browser cookie sessions are adopted. This bearer-token scaffold does not enable cookie authentication.
 6. Add structured audit-event writes, request correlation, observability, and secrets-manager integration.
 7. Add integration tests for invalid tokens, revoked memberships, tenant isolation, and database outages.
@@ -38,15 +39,15 @@
 
 Copy `.env.example` to a private environment file and replace every placeholder using a secrets manager or local untracked secret file. Never commit credentials or real customer data.
 
-Install dependencies with the approved package manager, run `npm run typecheck`, then `npm run build`. No install or runtime test has been performed as part of this repository commit.
+The repository CI installs the pinned direct dependency versions and runs `npm run typecheck` and `npm run build`. No local install or database-backed runtime test has been performed.
 
 ## Security limitations
 
 - Only initial read/create routes exist for engagements, findings, and remediation actions; update/delete workflows are not implemented.
-- No tenant context is trusted from the client; tenant context resolution is not implemented yet.
+- Tenant context is resolved in each current tenant-owned route using active membership checks; this requires dedicated negative integration tests before production.
 - No automatic account provisioning.
 - No evidence upload or download endpoints.
 - No report generation or release workflow.
-- No audit-event persistence yet.
+- Audit-event persistence is implemented for create operations in the current engagement, finding, and remediation routes; denied/failed actions and read events are not comprehensively audited.
 - No deployment configuration, production secret store, or operational monitoring.
 - The database connection pool uses TLS verification in production mode; certificate and provider-specific connection requirements must be reviewed.
