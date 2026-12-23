@@ -28,20 +28,33 @@ jobs:
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: "22"
+          cache: npm
+          cache-dependency-path: |
+            backend/package-lock.json
+            portal/package-lock.json
+
+      - name: Verify committed dependency lockfiles
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -s backend/package-lock.json
+          test -s portal/package-lock.json
+          node -e "for (const p of ['backend/package-lock.json','portal/package-lock.json']) { const x = require('./' + p); if (x.lockfileVersion !== 3) { throw new Error(p + ': expected npm lockfileVersion 3'); } }"
 
       - name: Install and validate backend
         working-directory: backend
         run: |
-          npm install --ignore-scripts --no-audit --no-fund
+          npm ci --ignore-scripts --no-audit --no-fund
           npm audit --audit-level=high
           npm run typecheck
+          npm test
           npm run build
           npm run preflight:production -- --self-test
 
       - name: Install and validate portal
         working-directory: portal
         run: |
-          npm install --ignore-scripts --no-audit --no-fund
+          npm ci --ignore-scripts --no-audit --no-fund
           npm audit --audit-level=high
           npm run validate:config
           npm run build
@@ -69,6 +82,7 @@ jobs:
           built_at_utc=$(date -u +%Y-%m-%dT%H:%M:%SZ)
           backend_image=global-line-assessment-api:${GITHUB_SHA}
           deployment_status=not_deployed
+          dependency_installation=npm_ci_from_committed_lockfiles
           EOF
           tar -czf release/portal-dist.tar.gz -C release/portal .
           rm -rf release/portal
