@@ -207,6 +207,9 @@ $$;
 REVOKE ALL ON FUNCTION app_can_access_engagement(uuid, uuid) FROM PUBLIC;
 REVOKE ALL ON FUNCTION app_can_manage_engagement(uuid, uuid) FROM PUBLIC;
 
+-- The dedicated scanner role evaluates evidence RLS policies through this helper.
+GRANT EXECUTE ON FUNCTION app_can_access_engagement(uuid, uuid) TO evidence_scanner;
+
 ALTER TABLE engagement_assignments ENABLE ROW LEVEL SECURITY;
 CREATE POLICY assignment_read_self_or_manager ON engagement_assignments
   FOR SELECT
