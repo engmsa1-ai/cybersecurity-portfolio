@@ -1,3 +1,7 @@
+## Release candidate packaging
+
+The `.github/workflows/release-candidate.yml` workflow builds the backend and portal, validates the portal's required public OIDC configuration schema, audits backend and portal dependency trees, packages the backend container image, generated dependency lockfiles, CycloneDX SBOMs, and checksums into a release-candidate bundle on pull requests, manual dispatch, or a `v*` tag. It does not deploy or publish the image. The OIDC values remain placeholders until deployment administrators configure the identity provider. Follow [deployment readiness gates](docs/DEPLOYMENT-READINESS-GATES.md) and verify the artifact in staging before production promotion.
+
 ### Report export and publication safety
 
 The API now provides authenticated, on-demand PDF exports for authorized report viewers. Exports are generated in memory and audited; they are not digitally signed or archived. A licensed Unicode font can be configured server-side with `PDF_FONT_PATH`, but complex-script/RTL shaping must be validated before Persian PDF output is considered customer-ready. Report publication fails closed with `503 REPORT_ARCHIVE_NOT_CONFIGURED` until immutable snapshot generation and private archive storage are implemented. See [deployment readiness gates](docs/DEPLOYMENT-READINESS-GATES.md).
@@ -44,7 +48,7 @@ A dependency-free static validator runs in repository CI. It is not a TypeScript
 
 ## Backend API foundation — initial scaffold
 
-The [backend service](backend/README.md) now contains a strict TypeScript/Fastify foundation, OIDC JWT verification, PostgreSQL connection pooling, health endpoints, and a current-user/membership endpoint. It is code committed to the repository, not a running or deployed service. Dependencies have not been installed and no runtime or database integration tests have been executed. Review the backend README for security limitations and required release gates.
+The [backend service](backend/README.md) contains a strict TypeScript/Fastify foundation, OIDC JWT verification, PostgreSQL connection pooling, health endpoints, tenant-scoped routes, and report/evidence workflow foundations. CI installs dependencies, type-checks and builds the backend, builds its container image, and runs an isolated PostgreSQL migration/RLS integration check. It is not deployed, and these checks do not establish production authorization completeness. Review the backend README for security limitations and required release gates.
 
 ## API contract and authorization baseline — draft
 
@@ -52,7 +56,7 @@ The [OpenAPI v1 contract](api/openapi-v1.yaml) defines the proposed HTTP interfa
 
 ## PostgreSQL implementation — draft
 
-The [initial tenant-aware PostgreSQL schema](database/migrations/001_initial_schema.sql), [implementation plan](docs/POSTGRESQL-IMPLEMENTATION-PLAN.md), and [database security checklist](docs/DATABASE-SECURITY-REVIEW-CHECKLIST.md) establish the next implementation baseline. The schema includes tenant-scoped relationships, OIDC identity references, role memberships, assessment records, evidence metadata, reporting, audit events, and row-level security policies. These are draft artifacts only: no database has been provisioned, and the migration has not been executed or runtime-tested. Review and isolated database tests are mandatory before deployment.
+The [tenant-aware PostgreSQL schema](database/migrations/001_initial_schema.sql), [implementation plan](docs/POSTGRESQL-IMPLEMENTATION-PLAN.md), and [database security checklist](docs/DATABASE-SECURITY-REVIEW-CHECKLIST.md) describe the data layer. CI applies migrations to a disposable PostgreSQL instance and exercises tenant row-level security. No managed production database has been provisioned; review, complete authorization tests, backup/restore validation, and production TLS configuration remain mandatory before deployment.
 
 ## Enterprise assessment platform — design phase
 

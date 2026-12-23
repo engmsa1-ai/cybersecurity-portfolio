@@ -17,12 +17,12 @@
 
 ## Configure before use
 
-Edit public/config.js with values supplied by the deployment administrator:
+Edit config.js with values supplied by the deployment administrator:
 
 - apiBaseUrl: exact HTTPS API base ending in /api/v1.
 - authority: OIDC issuer/discovery authority.
 - clientId: public browser client identifier. This is not a secret.
-- apiAudience: resource audience expected by the API verifier.
+- apiAudience: resource audience expected by the API verifier. This key is required by the portal startup check.
 - redirectUri and postLogoutRedirectUri: exact portal origin and callback path.
 - scope: identity scopes allowed by the provider.
 
@@ -35,7 +35,7 @@ From this directory, with Node.js 22 or later:
     npm install --ignore-scripts --no-audit --no-fund
     npm run build
 
-The static site is written to dist/. The CI workflow builds this output but does not deploy it.
+The static site is written to dist/. Run `npm run validate:config` to verify that all required public OIDC configuration keys exist and no private credential field is present. The CI workflow runs this check, builds the output, and does not deploy it.
 
 ## Hosting and browser security
 

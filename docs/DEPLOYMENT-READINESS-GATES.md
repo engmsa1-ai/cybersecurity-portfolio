@@ -4,6 +4,12 @@
 
 The repository contains a TypeScript/Fastify API, PostgreSQL schema migrations, tenant row-level-security checks, static assessment dashboards, and a non-root container build. CI compiles the API and builds the container image. This is a deployable foundation, not a production service: no hosting account, database instance, OIDC tenant, private evidence bucket, malware scanner, domain, TLS endpoint, or production secrets are configured here.
 
+## Automated production environment preflight
+
+Before starting the API in a production container, run `npm run preflight:production` from the `backend/` directory with environment variables injected by the approved secret manager. The check requires production mode, container binding, a PostgreSQL URL with `sslmode=verify-full`, HTTPS OIDC issuer/JWKS endpoints, an HTTPS portal origin, and non-placeholder values. It does not print credentials. CI runs positive and negative self-tests for this validator.
+
+This is a configuration-shape gate only. It does not connect to PostgreSQL, verify the OIDC discovery/JWKS endpoint, confirm MFA, apply migrations, validate tenant permissions, or prove the application is safe for production. Those checks remain mandatory in staging.
+
 ## Mandatory release gates
 
 | Gate | Required evidence | Current state |
@@ -63,3 +69,18 @@ Migration `003_report_artifact_integrity.sql` adds report artifact digest, size,
 Migration `004_evidence_scan_integrity.sql` adds database constraints that prevent evidence from entering the `available` state unless a clean scan result and upload completion timestamp are present. Malicious results must remain quarantined or rejected. CI includes a negative test for attempting to mark unscanned evidence available. This is a database safety gate only; there is still no file upload, malware scanning engine, quarantine service, or private object store.
 
 The same migration creates a non-login `evidence_scanner` database role and a trigger that blocks application-role changes to upload/scan lifecycle fields. The scanner must use a separate, tightly controlled database identity and tenant-scoped context; the API runtime must not be granted membership in this role. CI verifies that the runtime cannot mark evidence available and that the scanner role can release a clean synthetic record. This is not a malware scanning engine or file transfer implementation.
+
+## Release-candidate artifact pipeline
+
+The `.github/workflows/release-candidate.yml` workflow is the repository's packaging path. It runs on pull requests, manual dispatch, and version tags (`v*`), uses clean npm installs and generates lockfiles for the candidate run, runs high-severity dependency audits, builds the backend and portal, builds the backend container image, and uploads a short-lived artifact with the source commit, workflow metadata, CycloneDX SBOMs, and SHA-256 checksums.
+
+Before staging or production use:
+1. Download the artifact from the exact successful workflow run and verify every entry against `SHA256SUMS`.
+2. Promote the generated backend and portal lockfiles into the reviewed source baseline, then change CI to `npm ci` so later builds consume committed lockfiles rather than regenerating them.
+3. Replace all public OIDC/API placeholders in `portal/config.js` with the approved issuer, audience, client ID, and HTTPS API origin; re-run the portal configuration check.
+4. Confirm the recorded source commit matches the approved release tag and reviewed source.
+5. Inspect the container image and its base-image/dependency contents with an approved vulnerability scanner.
+6. Deploy only to an isolated staging environment with synthetic data; run the full identity, role, tenant-isolation, evidence, report, backup, and rollback tests.
+7. Promote only the exact tested artifact digest after written release approval.
+
+This pipeline packages a candidate; it does not publish an image to a registry or deploy the service. The Dockerfile currently references a moving `node:22-alpine` base tag, so the image is not fully reproducible until the base image is pinned by digest and updated through a reviewed process.
