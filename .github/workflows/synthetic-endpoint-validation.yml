@@ -1,0 +1,30 @@
+name: Synthetic endpoint fixture validation
+
+on:
+  push:
+    paths:
+      - "projects/03-endpoint-security/implementation/synthetic-endpoint-baseline-001.json"
+      - "tools/validate_synthetic_endpoint_fixture.py"
+      - ".github/workflows/synthetic-endpoint-validation.yml"
+  pull_request:
+    paths:
+      - "projects/03-endpoint-security/implementation/synthetic-endpoint-baseline-001.json"
+      - "tools/validate_synthetic_endpoint_fixture.py"
+      - ".github/workflows/synthetic-endpoint-validation.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate-fixture:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Validate synthetic endpoint fixture
+        run: python tools/validate_synthetic_endpoint_fixture.py
