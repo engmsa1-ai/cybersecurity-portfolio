@@ -260,4 +260,109 @@ export const reportRoutes: FastifyPluginAsync = async (app) => {
     }
   );
 
+
+  app.get<{ Params: { tenantId: string; reportId: string } }>(
+    "/tenants/:tenantId/reports/:reportId/pdf",
+    async (request, reply) => {
+      const params = reportParamsSchema.safeParse(request.params);
+      if (!params.success) return reply.code(400).send({ error: { code: "INVALID_PARAMETERS", message: "Valid identifiers are required." } });
+      if (!request.principal) return reply.code(401).send({ error: { code: "UNAUTHORIZED", message: "Authentication required." } });
+      const client = await pool.connect();
+      try {
+        await client.query("BEGIN");
+        const context = await resolveContext(client, request.principal, params.data.tenantId);
+        if (!context) { await client.query("ROLLBACK"); return reply.code(404).send({ error: { code: "REPORT_NOT_FOUND", message: "Report not found." } }); }
+        const report = await client.query(
+          `SELECT r.id, r.report_version, r.status, r.generated_at, e.name AS engagement_name,
+                  e.start_date, e.end_date
+             FROM assessment_reports r
+             JOIN engagements e ON e.tenant_id = r.tenant_id AND e.id = r.engagement_id
+            WHERE r.tenant_id = $1 AND r.id = $2`,
+          [params.data.tenantId, params.data.reportId]
+        );
+        if (report.rowCount !== 1) { await client.query("ROLLBACK"); return reply.code(404).send({ error: { code: "REPORT_NOT_FOUND", message: "Report not found." } }); }
+        const item = report.rows[0] as { id: string; report_version: number; status: string; generated_at: Date | null; engagement_name: string; start_date: string | null; end_date: string | null };
+        if (context.role === "client_viewer" && item.status !== "published") {
+          await client.query("ROLLBACK");
+          return reply.code(404).send({ error: { code: "REPORT_NOT_FOUND", message: "Report not found." } });
+        }
+        const engagement = await client.query(
+          "SELECT engagement_id FROM assessment_reports WHERE tenant_id = $1 AND id = $2",
+          [params.data.tenantId, params.data.reportId]
+        );
+        const engagementId = String(engagement.rows[0].engagement_id);
+        const findings = await client.query(
+          `SELECT title, description, severity, status, likelihood, impact
+             FROM findings WHERE tenant_id = $1 AND engagement_id = $2
+            ORDER BY created_at DESC LIMIT 500`,
+          [params.data.tenantId, engagementId]
+        );
+        const controls = await client.query(
+          `SELECT cd.framework, cd.control_code, cd.title, ca.status, ca.maturity_level, ca.review_status
+             FROM control_assessments ca
+             JOIN control_definitions cd ON cd.id = ca.control_definition_id
+            WHERE ca.tenant_id = $1 AND ca.engagement_id = $2
+            ORDER BY cd.framework, cd.control_code LIMIT 500`,
+          [params.data.tenantId, engagementId]
+        );
+        await audit(client, params.data.tenantId, context.userId, "report.pdf_generated", params.data.reportId, request.id);
+        await client.query("COMMIT");
+
+        // PDFKit's built-in fonts are used here. Non-ASCII characters are replaced
+        // because a licensed Unicode font has not yet been configured.
+        const printable = (value: unknown) => String(value ?? "").replace(/[^\\x20-\\x7E\\n\\r\\t]/g, "?");
+        const PDFDocument = (await import("pdfkit")).default;
+        const pdf = new PDFDocument({ size: "A4", margin: 48, bufferPages: false, info: {
+          Title: `Global Line Assessment Report v${item.report_version}`,
+          Author: "Global Line LTD",
+          Subject: "Security assessment report"
+        } });
+        pdf.font("Helvetica-Bold").fontSize(20).text("GLOBAL LINE LTD", { align: "left" });
+        pdf.moveDown(0.4).fontSize(15).text("SECURITY ASSESSMENT REPORT");
+        pdf.moveDown(0.5).font("Helvetica").fontSize(9).fillColor("#334155")
+          .text(`Report ID: ${item.id}`)
+          .text(`Version: ${item.report_version} | Status: ${item.status}`)
+          .text(`Generated: ${item.generated_at?.toISOString() ?? "Not recorded"}`);
+        pdf.moveDown().font("Helvetica-Bold").fontSize(13).fillColor("#17345b").text("Engagement");
+        pdf.font("Helvetica").fontSize(10).fillColor("#172033")
+          .text(printable(item.engagement_name))
+          .text(`Start: ${item.start_date ?? "Not set"} | End: ${item.end_date ?? "Not set"}`);
+        pdf.moveDown().font("Helvetica-Bold").fontSize(13).fillColor("#17345b").text("Executive Summary");
+        pdf.font("Helvetica").fontSize(10).fillColor("#172033")
+          .text(`Recorded findings: ${findings.rowCount ?? 0}`)
+          .text(`Control assessments: ${controls.rowCount ?? 0}`);
+        pdf.moveDown().font("Helvetica-Bold").fontSize(13).fillColor("#17345b").text("Findings");
+        if (!findings.rows.length) pdf.font("Helvetica").fontSize(9).text("No findings recorded.");
+        for (const [index, finding] of findings.rows.entries()) {
+          pdf.moveDown(0.35).font("Helvetica-Bold").fontSize(10).fillColor("#172033")
+            .text(`${index + 1}. [${printable(finding.severity)}] ${printable(finding.title)}`);
+          pdf.font("Helvetica").fontSize(9).fillColor("#334155")
+            .text(printable(finding.description), { paragraphGap: 2 })
+            .text(`Status: ${printable(finding.status)} | Likelihood: ${finding.likelihood ?? "N/A"} | Impact: ${finding.impact ?? "N/A"}`);
+        }
+        pdf.addPage().font("Helvetica-Bold").fontSize(13).fillColor("#17345b").text("Control Assessments");
+        if (!controls.rows.length) pdf.font("Helvetica").fontSize(9).text("No control assessments recorded.");
+        for (const [index, control] of controls.rows.entries()) {
+          pdf.moveDown(0.35).font("Helvetica-Bold").fontSize(10).fillColor("#172033")
+            .text(`${index + 1}. ${printable(control.framework)} / ${printable(control.control_code)}`);
+          pdf.font("Helvetica").fontSize(9).fillColor("#334155")
+            .text(printable(control.title))
+            .text(`Status: ${printable(control.status)} | Maturity: ${control.maturity_level ?? "N/A"} | Review: ${printable(control.review_status)}`);
+        }
+        pdf.moveDown().font("Helvetica-Bold").fontSize(9).fillColor("#9a3412")
+          .text("NOTICE: On-demand PDF export. This file is not digitally signed or stored as an immutable archive.");
+        pdf.end();
+        return reply
+          .type("application/pdf")
+          .header("Cache-Control", "no-store, private")
+          .header("X-Content-Type-Options", "nosniff")
+          .header("Content-Disposition", `attachment; filename="global-line-assessment-${item.id}.pdf"`)
+          .send(pdf);
+      } catch (error) {
+        await client.query("ROLLBACK").catch(() => undefined);
+        throw error;
+      } finally { client.release(); }
+    }
+  );
+
 };
