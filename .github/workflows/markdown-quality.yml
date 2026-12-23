@@ -78,6 +78,8 @@ jobs:
         run: npm run typecheck
       - name: Build backend
         run: npm run build
+      - name: Build backend container image
+        run: docker build -t global-line-assessment-api:ci .
 
   postgres-rls:
     name: PostgreSQL migration and tenant RLS integration
