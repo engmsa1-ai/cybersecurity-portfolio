@@ -1,3 +1,9 @@
+## Backend API — tenant-scoped foundation
+
+The backend scaffold now includes OIDC token verification, PostgreSQL-backed current-user lookup, transaction-local user/tenant context, tenant-scoped engagement listing and creation, role checks, and audit-event insertion. The SQL migration includes a membership bootstrap RLS policy so the authenticated user's own active memberships can be resolved before a tenant context is selected.
+
+A dependency-free static validator runs in repository CI. It is not a TypeScript compiler, SQL parser, database integration test, or proof of runtime isolation. The API and migration remain unexecuted and require independent security review before deployment. See [backend implementation notes](backend/README.md) and [the migration](database/migrations/001_initial_schema.sql).
+
 ## Backend API foundation — initial scaffold
 
 The [backend service](backend/README.md) now contains a strict TypeScript/Fastify foundation, OIDC JWT verification, PostgreSQL connection pooling, health endpoints, and a current-user/membership endpoint. It is code committed to the repository, not a running or deployed service. Dependencies have not been installed and no runtime or database integration tests have been executed. Review the backend README for security limitations and required release gates.
