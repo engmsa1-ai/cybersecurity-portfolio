@@ -43,3 +43,9 @@ The repository contains a TypeScript/Fastify API, PostgreSQL schema migrations, 
 ## Explicit non-goals of the current repository workflow
 
 CI does not create cloud resources, configure an identity provider, issue production credentials, upload customer files, publish a container image, or deploy the service. Passing CI is not a security certification or a substitute for an authorized independent assessment.
+
+## PDF report export gate
+
+The API now supports an authenticated on-demand PDF export for reports. The file is generated in memory and returned as an attachment; it is not stored, digitally signed, or immutable. Client viewers are restricted to published reports. PDF generation is audited.
+
+The default PDFKit font is suitable for basic Latin text. For Persian and other Unicode scripts, the operator must provide a properly licensed TTF/OTF font through the server-only `PDF_FONT_PATH` environment variable. Mount the font into the container through a controlled read-only path; do not commit proprietary font files to the public repository. Validate glyph coverage, RTL shaping, pagination, and visual output with representative test strings before release. A Unicode font file alone does not guarantee correct complex-script shaping in PDFKit; if shaping is inadequate, use a renderer with tested RTL/complex-script support before treating the PDF as customer-ready.
