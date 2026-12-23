@@ -1,3 +1,7 @@
+## Security control assessment dashboard
+
+Open the [Security Control Assessment Dashboard](docs/security-control-assessment-dashboard.html) for a local-only interactive demo with synthetic control records, maturity and evidence-confidence scoring, status filtering, CSV export, and print-to-PDF. It has no server, authentication, database, or automatic persistence. Do not enter confidential information.
+
 ## Cybersecurity control assessment
 
 Use the [control assessment guide](docs/CONTROL-ASSESSMENT-MODULE-GUIDE.md) and [control matrix](docs/control-assessment-matrix.csv) to assess control design and implementation maturity separately from evidence confidence. The matrix schema is checked automatically; all sample entries are illustrative.
