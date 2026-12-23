@@ -1,3 +1,7 @@
+## Tenant administration and audit API
+
+The backend includes tenant-administrator member listing and role/status changes, with protection against demoting or suspending the last active tenant administrator. It also exposes tenant-scoped audit-event reads to administrators and reviewers. Member management applies to existing provisioned accounts; automated invitations and account provisioning are not implemented. Audit coverage is selective and is not yet a complete immutable audit service.
+
 ## Assessment report review workflow
 
 The backend now contains report workflow records and state transitions for draft creation, submission for review, independent approval, and tenant-administrator publication. The approval route enforces separation of duties so the report creator cannot approve their own report. This is workflow metadata only: PDF rendering, report-content snapshots, secure evidence attachments, and delivery are not yet implemented. The report routes are included in the TypeScript CI and PostgreSQL RLS validation gates.
