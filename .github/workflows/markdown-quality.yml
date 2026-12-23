@@ -101,7 +101,7 @@ jobs:
       - name: Apply PostgreSQL migration
         env:
           PGPASSWORD: postgres
-        run: psql -h localhost -U postgres -d assessment_test -v ON_ERROR_STOP=1 -f database/migrations/001_initial_schema.sql
+        run: for migration in database/migrations/*.sql; do\n            echo "Applying $migration"\n            psql -h localhost -U postgres -d assessment_test -v ON_ERROR_STOP=1 -f "$migration"\n          done
       - name: Verify tenant row-level security
         env:
           PGPASSWORD: postgres
