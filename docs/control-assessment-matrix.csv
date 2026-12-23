@@ -1,0 +1,11 @@
+control_id,domain,control_name,objective,assessment_question,expected_evidence,implementation_score,evidence_confidence,control_owner_alias,finding_status,notes
+GOV-01,Governance,Security ownership,Every control has an accountable owner,Is an accountable role documented?,Approved responsibility matrix,0,0,Team-Governance,Not-assessed,Synthetic template row
+IAM-01,Identity,Access review,Access is reviewed periodically,Is there a documented review cycle and record?,Redacted access-review procedure and sample,0,0,Team-IAM,Not-assessed,
+IAM-02,Identity,Privileged access,Privileged access is limited and reviewed,Are privileged roles restricted and approved?,Role inventory and approval record,0,0,Team-IAM,Not-assessed,
+AST-01,Asset management,Asset inventory,In-scope assets have accountable owners,Is an in-scope asset inventory maintained?,Sanitized asset inventory extract,0,0,Team-IT,Not-assessed,
+NET-01,Network,Segmentation,Trust zones and allowed flows are documented,Are zone boundaries and permitted flows approved?,Network diagram and policy review,0,0,Team-Network,Not-assessed,
+LOG-01,Monitoring,Centralized logging,Security-relevant events are collected and reviewed,Are log sources onboarded and monitored?,Source coverage report and review procedure,0,0,Team-SOC,Not-assessed,
+END-01,Endpoint,Endpoint baseline,Endpoint security settings are consistently managed,Is an approved endpoint baseline defined and reviewed?,Baseline policy and sanitized compliance summary,0,0,Team-Endpoint,Not-assessed,
+CLD-01,Cloud,Cloud configuration,Cloud resources follow approved security baselines,Are configuration controls reviewed against policy?,Sanitized configuration assessment,0,0,Team-Cloud,Not-assessed,
+SDLC-01,Software,Secure development,Security checks are included in the delivery lifecycle,Are code review and dependency checks defined?,Secure SDLC policy and pipeline summary,0,0,Team-Engineering,Not-assessed,
+IR-01,Incident response,Incident readiness,Incident roles and response steps are documented,Is the response plan approved and exercised?,Exercise report and response plan,0,0,Team-Security,Not-assessed,
