@@ -4,7 +4,9 @@ A multi-stage Node 22 Alpine Dockerfile is provided. The runtime image runs as t
 
 # Backend service foundation
 
-**Status:** Initial code scaffold only. It is not deployed, has not been dependency-installed or runtime-tested, and is not production-ready.
+**Status:** Initial code scaffold; CI-validated, not deployed, and not production-ready.
+
+The current GitHub Actions checks install dependencies, run strict TypeScript type-checking, build the backend, build the container image, and exercise the PostgreSQL migration/RLS smoke test. These are automated build and isolated integration checks; they do not establish that a production service is deployed or that every authorization path has been independently security-tested.
 
 ## Stack
 
