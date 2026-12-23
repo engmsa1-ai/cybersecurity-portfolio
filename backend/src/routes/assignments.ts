@@ -1,6 +1,7 @@
 import type { FastifyPluginAsync } from "fastify";
 import { z } from "zod";
 import { pool } from "../db.js";
+import { canGrantAssignmentRole, canManageAssignments } from "../auth/assignment-policy.js";
 
 const paramsSchema = z.object({
   tenantId: z.string().uuid(),
@@ -40,16 +41,6 @@ async function resolveAssignmentContext(
     membershipId: String(membership.rows[0].id),
     role: String(membership.rows[0].role)
   };
-}
-
-function canManageAssignments(context: AssignmentContext): boolean {
-  return context.role === "tenant_administrator" || context.role === "engagement_manager";
-}
-
-function canGrantRole(context: AssignmentContext, assignmentRole: string): boolean {
-  if (context.role === "tenant_administrator") return true;
-  return context.role === "engagement_manager" &&
-    (assignmentRole === "assessor" || assignmentRole === "client_viewer");
 }
 
 export const assignmentRoutes: FastifyPluginAsync = async (app) => {
@@ -97,7 +88,7 @@ export const assignmentRoutes: FastifyPluginAsync = async (app) => {
         await client.query("BEGIN");
         const context = await resolveAssignmentContext(client, request.principal, params.data.tenantId, request.id);
         if (!context) { await client.query("ROLLBACK"); return reply.code(404).send({ error: { code: "TENANT_OR_MEMBERSHIP_NOT_FOUND", message: "Tenant or active membership not found." } }); }
-        if (!canManageAssignments(context) || !canGrantRole(context, body.data.assignmentRole)) {
+        if (!canManageAssignments(context) || !canGrantAssignmentRole(context, body.data.assignmentRole)) {
           await client.query("ROLLBACK");
           return reply.code(403).send({ error: { code: "FORBIDDEN", message: "Your role cannot grant this assignment." } });
         }
