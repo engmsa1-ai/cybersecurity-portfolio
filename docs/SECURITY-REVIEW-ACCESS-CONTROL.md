@@ -19,9 +19,11 @@ The remaining concern is whether the current role model exposes more tenant info
 ### GL-SEC-01 — Tenant-wide read access needs an explicit role policy
 
 **Priority:** High — policy decision and test required  
-**Status:** Open
+**Status:** Partially remediated on the review branch; engagement assignment enforcement remains open.
 
-Several read endpoints authorize any active tenant membership, then return tenant engagement data without a role-specific read filter. Examples include:
+The initial review found several read endpoints authorized any active tenant membership, then returned tenant data without a role-specific read filter. The review branch now denies `client_viewer` access to engagement discovery, findings, control-assessment details, evidence metadata, and remediation details until the schema can represent explicit engagement assignments. Client-viewer report listings are filtered to published reports; existing report preview/PDF handlers independently reject unpublished reports. A static CI invariant now checks these deny-by-default guards and audit read-role restrictions.
+
+The role/permission matrix already exists as a proposed policy baseline, but the application does not yet implement engagement assignment records. This is deliberately conservative: it prevents over-disclosure but does not yet deliver the full client-viewer workflow. Examples include:
 
 - `GET /tenants/:tenantId/engagements`
 - `GET /tenants/:tenantId/engagements/:engagementId/findings`
