@@ -11,6 +11,7 @@ import sys
 DASHBOARDS = (
     Path("projects/02-soc-monitoring-wazuh/implementation/soc-event-review-dashboard.html"),
     Path("projects/03-endpoint-security/implementation/endpoint-baseline-review-dashboard.html"),
+    Path("docs/portfolio-dashboard.html"),
 )
 
 
