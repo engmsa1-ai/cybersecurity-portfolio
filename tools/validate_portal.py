@@ -32,7 +32,7 @@ if main_path.is_file():
         "openEntry(\"finding\")",
         "openEntry(\"evidence\")",
         "openEntry(\"remediation\"",
-        "report.published",
+        "/publish",
         "x.assessor_user_id !== state.profile?.user?.id",
         "x.generated_by !== state.profile?.user?.id",
     ]:
