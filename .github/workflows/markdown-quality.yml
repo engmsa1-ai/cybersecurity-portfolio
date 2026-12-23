@@ -48,3 +48,5 @@ jobs:
           PY
       - name: Run static defensive portfolio checks
         run: python tools/validate_portfolio.py
+      - name: Validate synthetic HTML dashboards
+        run: python tools/validate_static_dashboards.py
