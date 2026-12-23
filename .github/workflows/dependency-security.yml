@@ -8,6 +8,8 @@ on:
       - "backend/package-lock.json"
       - "portal/package.json"
       - "portal/package-lock.json"
+      - "portal/config.js"
+      - "portal/scripts/**"
       - ".github/workflows/dependency-security.yml"
   pull_request:
     branches: [main]
@@ -44,5 +46,8 @@ jobs:
           node-version: "22"
       - name: Install dependencies without lifecycle scripts
         run: npm install --ignore-scripts --no-audit --no-fund
+      - name: Validate portal public configuration
+        if: matrix.component == 'portal'
+        run: npm run validate:config
       - name: Audit installed dependency tree
         run: npm audit --audit-level=high
