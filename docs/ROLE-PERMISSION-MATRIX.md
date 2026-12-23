@@ -27,6 +27,8 @@ Legend: **A** = allowed when assigned to the tenant/engagement; **O** = own-tena
 
 ** Client viewers can see only released reports and specifically authorized remediation summaries; never drafts or restricted evidence by default.
 
+**Implementation gate:** The current schema/API does not yet model engagement-level user assignments. Therefore client-viewer access to engagement discovery, findings, control assessments, evidence metadata, and remediation details is denied by default. The report list is filtered to published reports, and report preview/PDF handlers independently reject unpublished reports. Do not relax these denials until an assignment table, assignment lifecycle, and negative cross-engagement tests are implemented.
+
 ## Mandatory enforcement rules
 
 1. Resolve identity from a validated OIDC token/session; check issuer, audience, expiry, and signature.
