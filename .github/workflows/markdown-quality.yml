@@ -112,3 +112,21 @@ jobs:
         env:
           PGPASSWORD: postgres
         run: psql -h localhost -U postgres -d assessment_test -v ON_ERROR_STOP=1 -f database/tests/rls_smoke_test.sql
+
+  portal:
+    name: Portal frontend build validation
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: portal
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Set up Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: "22"
+      - name: Install portal dependencies
+        run: npm install --ignore-scripts --no-audit --no-fund
+      - name: Build static portal
+        run: npm run build
