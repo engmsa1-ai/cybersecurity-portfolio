@@ -204,6 +204,40 @@ END $;
 ROLLBACK;
 RESET ROLE;
 
+-- Revoke the assignment as tenant administrator; the database appends an audit event.
+SET ROLE app_runtime;
+BEGIN;
+SELECT set_config('app.user_id','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',true);
+SELECT set_config('app.tenant_id','11111111-1111-4111-8111-111111111111',true);
+UPDATE engagement_assignments
+   SET status = 'revoked', revoked_at = now()
+ WHERE tenant_id = '11111111-1111-4111-8111-111111111111'
+   AND engagement_id = 'aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa'
+   AND membership_id = '33333333-3333-4333-8333-333333333333'
+   AND status = 'active';
+DO $
+BEGIN
+  IF (SELECT count(*) FROM audit_events WHERE action = 'engagement.assignment.revoked') <> 1 THEN
+    RAISE EXCEPTION 'assignment revocation must automatically append an audit event';
+  END IF;
+END $;
+COMMIT;
+RESET ROLE;
+
+-- Revocation must immediately remove same-tenant engagement visibility.
+SET ROLE app_runtime;
+BEGIN;
+SELECT set_config('app.user_id','cccccccc-cccc-4ccc-8ccc-cccccccccccc',true);
+SELECT set_config('app.tenant_id','11111111-1111-4111-8111-111111111111',true);
+DO $
+BEGIN
+  IF (SELECT count(*) FROM engagements) <> 0 THEN
+    RAISE EXCEPTION 'revoked assessor assignment still exposes engagement data';
+  END IF;
+END $;
+ROLLBACK;
+RESET ROLE;
+
 -- Verify the database trigger rejects mutation even for a deliberately over-privileged test identity.
 SET ROLE audit_mutator_test;
 BEGIN;
