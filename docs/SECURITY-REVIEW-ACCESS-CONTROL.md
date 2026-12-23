@@ -58,16 +58,11 @@ The disposable RLS smoke test grants its `app_runtime` test role broad `SELECT, 
 ### GL-SEC-03 — Audit pagination cursor is not unique
 
 **Priority:** Medium — correctness and audit completeness  
-**Status:** Open
+**Status:** Code and API contract updated on the review branch; regression test still required.
 
-The audit endpoint orders by `occurred_at DESC, id DESC`, but its `before` cursor filters only `occurred_at < $2` and returns only the last row's timestamp as `nextBefore`.
+The original endpoint ordered by `occurred_at DESC, id DESC`, but filtered only by timestamp. This could skip events sharing a timestamp at a page boundary. The review branch now requires the timestamp and numeric event ID together, applies a matching composite comparison, and returns both values for the next page. The OpenAPI contract has been updated to match.
 
-**Impact:** Events sharing the same timestamp at a page boundary can be skipped because the next page excludes every row with that timestamp. This can make audit review incomplete.
-
-**Required remediation:**
-1. Use a composite cursor containing both `occurred_at` and `id`.
-2. Filter with a lexicographic condition consistent with the sort order.
-3. Add a test with more than one page of events sharing an identical timestamp and verify every event appears exactly once.
+**Remaining verification:** Add an integration test with more than one page of events sharing an identical timestamp and verify every event appears exactly once. CI must pass before this fix is considered closed.
 
 ### GL-SEC-04 — Evidence scanner role exists, but operational integration is absent
 
