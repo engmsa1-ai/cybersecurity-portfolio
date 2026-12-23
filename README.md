@@ -1,3 +1,7 @@
+## Evidence metadata and quarantine lifecycle
+
+The API can register tenant-scoped evidence metadata, enforce engagement and control-assessment ownership, apply filename/media-type/size allowlists, and record a quarantine-first state. Migration 002 adds upload and malware-scan lifecycle fields. The API intentionally issues no upload URL and does not claim a file was stored: private object storage, upload authorization, malware scanning, and release after a clean scan must be configured before file transfer is enabled.
+
 ## Control assessment workflow API
 
 Control assessments can now be listed and created within an engagement. The API checks that optional scope items belong to that engagement and are in scope. Review decisions are restricted to reviewers and tenant administrators, and an assessor cannot review their own assessment. These endpoints are part of the TypeScript build and static validation suite; production readiness still depends on full authorization tests and operational controls.
