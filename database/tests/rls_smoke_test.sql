@@ -75,14 +75,14 @@ BEGIN
 END $$;
 
 SELECT set_config('app.tenant_id','11111111-1111-4111-8111-111111111111',true);
-DO $
+DO $$
 BEGIN
   IF (SELECT count(*) FROM audit_events WHERE action = 'engagement.assignment.created' AND resource_type = 'engagement_assignment') <> 1 THEN
     RAISE EXCEPTION 'assignment creation must automatically append an audit event';
   END IF;
 END $;
 
-DO $
+DO $$
 DECLARE
   first_time timestamptz;
   first_id bigint;
@@ -178,7 +178,7 @@ SET ROLE app_runtime;
 BEGIN;
 SELECT set_config('app.user_id','cccccccc-cccc-4ccc-8ccc-cccccccccccc',true);
 SELECT set_config('app.tenant_id','11111111-1111-4111-8111-111111111111',true);
-DO $
+DO $$
 BEGIN
   IF (SELECT count(*) FROM engagements) <> 1 THEN
     RAISE EXCEPTION 'assessor must see only the explicitly assigned engagement';
@@ -193,7 +193,7 @@ BEGIN
     RAISE EXCEPTION 'assessor must see only their own assignment';
   END IF;
 END $;
-DO $
+DO $$
 BEGIN
   BEGIN
     INSERT INTO findings (tenant_id, engagement_id, title, description, severity)
@@ -218,7 +218,7 @@ UPDATE engagement_assignments
    AND engagement_id = 'aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa'
    AND membership_id = '33333333-3333-4333-8333-333333333333'
    AND status = 'active';
-DO $
+DO $$
 BEGIN
   IF (SELECT count(*) FROM audit_events WHERE action = 'engagement.assignment.revoked') <> 1 THEN
     RAISE EXCEPTION 'assignment revocation must automatically append an audit event';
@@ -232,7 +232,7 @@ SET ROLE app_runtime;
 BEGIN;
 SELECT set_config('app.user_id','cccccccc-cccc-4ccc-8ccc-cccccccccccc',true);
 SELECT set_config('app.tenant_id','11111111-1111-4111-8111-111111111111',true);
-DO $
+DO $$
 BEGIN
   IF (SELECT count(*) FROM engagements) <> 0 THEN
     RAISE EXCEPTION 'revoked assessor assignment still exposes engagement data';
