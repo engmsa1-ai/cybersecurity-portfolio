@@ -58,6 +58,8 @@ BEGIN
      WHERE actor.id = NEW.assigned_by_membership_id
        AND actor.tenant_id = NEW.tenant_id
        AND actor.status = 'active'
+       AND (nullif(current_setting('app.user_id', true), '') IS NULL
+            OR actor.user_id = nullif(current_setting('app.user_id', true), '')::uuid)
   ) THEN
     RAISE EXCEPTION 'assigning membership must be active in the same tenant'
       USING ERRCODE = '23514';
