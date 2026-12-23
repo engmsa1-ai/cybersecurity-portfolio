@@ -139,7 +139,20 @@ async function loadFindings() {
 async function loadControls() {
   const result = await api(`/tenants/${activeTenant()}/engagements/${activeEngagement()}/control-assessments`);
   state.data.controls = result.items || [];
-  setRows("control-list", state.data.controls, x => row(`${x.framework || ""} · ${x.control_code || ""} · ${x.title}`, x.notes || "بدون یادداشت", `بلوغ: ${x.maturity_level ?? "—"} · ${x.status}`));
+  setRows("control-list", state.data.controls, x => {
+    const canReview = ["reviewer", "tenant_administrator"].includes(state.tenant?.role) &&
+      x.review_status === "pending" && x.assessor_user_id !== state.profile?.user?.id;
+    const action = canReview ? button("تأیید کنترل", async () => {
+      try {
+        await api(`/tenants/${activeTenant()}/engagements/${activeEngagement()}/control-assessments/${encodeURIComponent(x.id)}/review`, {
+          method: "POST", body: JSON.stringify({ decision: "accepted" })
+        });
+        notify("تصمیم بازبینی ثبت شد.");
+        await loadControls();
+      } catch (error) { notify(error.message, true); }
+    }) : null;
+    return row(`${x.framework || ""} · ${x.control_code || ""} · ${x.title}`, x.notes || "بدون یادداشت", `بلوغ: ${x.maturity_level ?? "—"} · ${x.review_status || x.status}`, action);
+  });
   updateMetrics();
 }
 async function loadEvidence() {
@@ -150,7 +163,30 @@ async function loadEvidence() {
 async function loadReports() {
   const result = await api(`/tenants/${activeTenant()}/engagements/${activeEngagement()}/reports`);
   state.data.reports = result.items || [];
-  setRows("report-list", state.data.reports, x => row(`گزارش نسخه ${x.report_version}`, `وضعیت: ${x.status} · ایجاد: ${x.generated_at || "—"}`, x.status, button("پیش‌نمایش", () => previewReport(x.id))));
+  setRows("report-list", state.data.reports, x => {
+    const actions = node("div");
+    actions.append(button("پیش‌نمایش", () => previewReport(x.id)));
+    const role = state.tenant?.role;
+    if (x.status === "draft" && ["tenant_administrator", "engagement_manager", "assessor"].includes(role)) {
+      actions.append(button("ارسال برای بازبینی", async () => {
+        try { await api(`/tenants/${activeTenant()}/reports/${encodeURIComponent(x.id)}/submit`, { method: "POST", body: "{}" }); notify("گزارش برای بازبینی ارسال شد."); await loadReports(); }
+        catch (error) { notify(error.message, true); }
+      }));
+    }
+    if (x.status === "in_review" && ["reviewer", "tenant_administrator"].includes(role) && x.generated_by !== state.profile?.user?.id) {
+      actions.append(button("تأیید گزارش", async () => {
+        try { await api(`/tenants/${activeTenant()}/reports/${encodeURIComponent(x.id)}/approve`, { method: "POST", body: "{}" }); notify("گزارش تأیید شد."); await loadReports(); }
+        catch (error) { notify(error.message, true); }
+      }));
+    }
+    if (x.status === "approved" && role === "tenant_administrator") {
+      actions.append(button("انتشار گزارش", async () => {
+        try { await api(`/tenants/${activeTenant()}/reports/${encodeURIComponent(x.id)}/publish`, { method: "POST", body: "{}" }); notify("گزارش منتشر شد."); await loadReports(); }
+        catch (error) { notify(error.message, true); }
+      }));
+    }
+    return row(`گزارش نسخه ${x.report_version}`, `وضعیت: ${x.status} · ایجاد: ${x.generated_at || "—"}`, x.status, actions);
+  });
   updateMetrics();
 }
 async function previewReport(reportId) {
