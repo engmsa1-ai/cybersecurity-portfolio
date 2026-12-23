@@ -371,6 +371,26 @@ paths:
                     type: [string, 'null']
         '403':
           $ref: '#/components/responses/Forbidden'
+  /tenants/{tenantId}/control-definitions:
+    parameters:
+      - name: tenantId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      tags: [Assessments]
+      summary: List active control definitions for an authenticated tenant member
+      operationId: listControlDefinitions
+      responses:
+        '200':
+          description: Active control catalog
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
 components:
   securitySchemes:
     oidcBearer:
