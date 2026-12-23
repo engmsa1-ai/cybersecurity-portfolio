@@ -1,0 +1,76 @@
+#!/usr/bin/env python3
+"""Dependency-free static checks for the backend scaffold; not a compiler or security test."""
+from pathlib import Path
+import json
+import re
+import sys
+
+ROOT = Path(__file__).resolve().parents[1]
+errors: list[str] = []
+
+def require(condition: bool, message: str) -> None:
+    if not condition:
+        errors.append(message)
+
+package_path = ROOT / "backend/package.json"
+tsconfig_path = ROOT / "backend/tsconfig.json"
+require(package_path.is_file(), "backend/package.json is missing")
+require(tsconfig_path.is_file(), "backend/tsconfig.json is missing")
+
+if package_path.is_file():
+    try:
+        package = json.loads(package_path.read_text(encoding="utf-8"))
+        require(package.get("type") == "module", "backend package must declare ESM")
+        require("typecheck" in package.get("scripts", {}), "typecheck script is missing")
+        require("fastify-plugin" in package.get("dependencies", {}), "fastify-plugin dependency is missing")
+    except json.JSONDecodeError as exc:
+        errors.append(f"backend/package.json is invalid JSON: {exc}")
+
+if tsconfig_path.is_file():
+    try:
+        tsconfig = json.loads(tsconfig_path.read_text(encoding="utf-8"))
+        require(tsconfig.get("compilerOptions", {}).get("strict") is True, "TypeScript strict mode must be enabled")
+    except json.JSONDecodeError as exc:
+        errors.append(f"backend/tsconfig.json is invalid JSON: {exc}")
+
+required_files = [
+    "backend/src/config.ts",
+    "backend/src/db.ts",
+    "backend/src/auth/oidc.ts",
+    "backend/src/auth/auth-plugin.ts",
+    "backend/src/routes/me.ts",
+    "backend/src/routes/engagements.ts",
+    "backend/src/app.ts",
+    "backend/src/server.ts",
+]
+for relative in required_files:
+    require((ROOT / relative).is_file(), f"{relative} is missing")
+
+auth_path = ROOT / "backend/src/auth/oidc.ts"
+if auth_path.is_file():
+    auth = auth_path.read_text(encoding="utf-8")
+    for marker in ['issuer: config.OIDC_ISSUER', 'audience: config.OIDC_AUDIENCE', 'algorithms: ["RS256", "ES256"]']:
+        require(marker in auth, f"OIDC verification marker missing: {marker}")
+
+routes_path = ROOT / "backend/src/routes/engagements.ts"
+if routes_path.is_file():
+    routes = routes_path.read_text(encoding="utf-8")
+    for marker in ["set_config('app.user_id'", "set_config('app.tenant_id'", "tenant_administrator", "engagement_manager", "INSERT INTO audit_events"]:
+        require(marker in routes, f"tenant API security marker missing: {marker}")
+
+migration_path = ROOT / "database/migrations/001_initial_schema.sql"
+if migration_path.is_file():
+    migration = migration_path.read_text(encoding="utf-8")
+    require("CREATE POLICY membership_self_or_tenant" in migration, "membership bootstrap RLS policy missing")
+    require("FORCE ROW LEVEL SECURITY" in migration, "FORCE ROW LEVEL SECURITY missing")
+    require(not re.search(r"CHECK\s*\([^;]*\),\s*\n\s*\);", migration, re.IGNORECASE), "possible trailing comma before SQL table close")
+    require("app.tenant_id" in migration and "app.user_id" in migration, "transaction-local RLS context settings missing")
+
+if errors:
+    print("Backend scaffold static validation FAILED:")
+    for error in errors:
+        print(f"- {error}")
+    sys.exit(1)
+
+print("PASS: backend scaffold static invariants")
+print("NOTE: This check does not compile TypeScript, parse SQL, connect to PostgreSQL, or test runtime security.")
