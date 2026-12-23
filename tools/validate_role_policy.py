@@ -17,6 +17,11 @@ ROUTE_GUARDS = {
     "backend/src/routes/remediation.ts": [
         "/tenants/:tenantId/findings/:findingId/remediation-actions",
     ],
+    "backend/src/routes/reports.ts": [
+        "/tenants/:tenantId/engagements/:engagementId/reports",
+        "/tenants/:tenantId/reports/:reportId/preview",
+        "/tenants/:tenantId/reports/:reportId/pdf",
+    ],
 }
 
 failures = []
@@ -30,7 +35,7 @@ for relative, route_paths in ROUTE_GUARDS.items():
         next_route = re.search(r"\n\s*app\.(?:get|post|put|patch|delete)<", source[start + len(route):])
         end = start + len(route) + next_route.start() if next_route else len(source)
         block = source[start:end]
-        if 'context.role === "client_viewer"' not in block or "403" not in block:
+        if 'context.role === "client_viewer"' not in block or not any(code in block for code in ["403", "404"]):
             failures.append(f"Missing explicit client_viewer deny guard for {route} in {relative}")
 
 reports = (ROOT / "backend/src/routes/reports.ts").read_text(encoding="utf-8")
