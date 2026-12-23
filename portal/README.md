@@ -12,6 +12,7 @@
 - Reviewer action for pending control assessments and report submit/approve/publish workflow actions with self-review UI guardrails.
 - Tenant administrator member view with role changes and suspend/reactivate actions; backend protects the final active administrator.
 - Report preview fetched with the authenticated API request and opened from a temporary browser blob URL.
+- Authenticated on-demand PDF export for authorized report viewers; downloads are generated in memory and are not archived.
 - No synthetic records are presented as live customer data.
 
 ## Configure before use
@@ -49,7 +50,7 @@ The static site is written to dist/. The CI workflow builds this output but does
 
 - OIDC provider and client registration are placeholders and must be configured by the operator.
 - Evidence files cannot be uploaded or downloaded. The UI displays metadata only because private object storage and malware scanning are not configured.
-- Reports can be previewed as HTML; immutable PDF generation and artifact storage are not yet implemented.
+- Reports can be previewed as HTML and exported as on-demand PDFs. PDF files are not digitally signed, archived, or immutable; private artifact storage is not configured.
 - Engagement creation, finding editing, control review, remediation updates, and membership administration are not exposed as UI workflows yet.
 - No live service is deployed. Build success does not prove browser, identity-provider, or production integration.
 - Do not enter customer-confidential information until the production security and privacy release gates are completed.
