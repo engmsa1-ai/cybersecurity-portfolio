@@ -73,7 +73,7 @@ jobs:
         with:
           node-version: "22"
       - name: Install pinned package versions
-        run: npm install --ignore-scripts --no-audit --no-fund
+        run: npm install --ignore-scripts --no-audit --no-fund --legacy-peer-deps
       - name: Type-check backend
         run: npm run typecheck
       - name: Build backend
