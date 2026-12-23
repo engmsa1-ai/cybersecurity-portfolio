@@ -18,7 +18,7 @@ Create a repository ruleset in **Settings → Rules → Rulesets → New branch 
 | Required approvals | 0 while the repository has one active maintainer; raise to 1 when an independent trusted reviewer is available |
 | Dismiss stale approvals | Enabled when approvals are required |
 | Require conversation resolution | Enabled |
-| Require status checks to pass | Enabled; add the four exact job names listed below |
+| Require status checks to pass | Enabled; add the five exact job names listed below |
 | Require branches to be up to date | Enabled |
 | Block force pushes | Enabled |
 | Restrict deletions | Enabled |
