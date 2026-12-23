@@ -65,7 +65,7 @@ BEGIN
        SET upload_status = 'available', uploaded_at = now()
      WHERE tenant_id = '11111111-1111-4111-8111-111111111111';
     RAISE EXCEPTION 'unscanned evidence became available unexpectedly';
-  EXCEPTION WHEN check_violation THEN
+  EXCEPTION WHEN insufficient_privilege THEN
     NULL;
   END;
 END $;
@@ -107,4 +107,22 @@ BEGIN
   END;
 END $$;
 ROLLBACK;
+RESET ROLE;
+
+-- Only the dedicated scanner role may advance evidence lifecycle state.
+SET ROLE evidence_scanner;
+BEGIN;
+SELECT set_config('app.tenant_id','11111111-1111-4111-8111-111111111111',true);
+UPDATE evidence_references
+   SET upload_status = 'available', scan_status = 'clean', uploaded_at = now()
+ WHERE tenant_id = '11111111-1111-4111-8111-111111111111';
+DO $$
+BEGIN
+  IF (SELECT count(*) FROM evidence_references
+       WHERE tenant_id = '11111111-1111-4111-8111-111111111111'
+         AND upload_status = 'available' AND scan_status = 'clean') <> 1 THEN
+    RAISE EXCEPTION 'dedicated scanner role could not mark clean evidence available';
+  END IF;
+END $$;
+COMMIT;
 RESET ROLE;
