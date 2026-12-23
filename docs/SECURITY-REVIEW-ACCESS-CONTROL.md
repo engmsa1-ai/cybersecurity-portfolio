@@ -23,7 +23,7 @@ The remaining concern is whether the current role model exposes more tenant info
 
 The initial review found several read endpoints authorized any active tenant membership, then returned tenant data without a role-specific read filter. The review branch now denies `client_viewer` access to engagement discovery, findings, control-assessment details, evidence metadata, and remediation details until the schema can represent explicit engagement assignments. Client-viewer report listings are filtered to published reports; existing report preview/PDF handlers independently reject unpublished reports. A static CI invariant now checks these deny-by-default guards and audit read-role restrictions.
 
-The role/permission matrix already exists as a proposed policy baseline, but the application does not yet implement engagement assignment records. This is deliberately conservative: it prevents over-disclosure but does not yet deliver the full client-viewer workflow. Examples include:
+The role/permission matrix already exists as a proposed policy baseline, but the application does not yet implement engagement assignment records. This is deliberately conservative: it prevents over-disclosure but does not yet deliver the full client-viewer workflow. The current client-viewer restrictions are not a substitute for object-level assignment enforcement for other roles. Affected routes include:
 
 - `GET /tenants/:tenantId/engagements`
 - `GET /tenants/:tenantId/engagements/:engagementId/findings`
@@ -32,30 +32,30 @@ The role/permission matrix already exists as a proposed policy baseline, but the
 - `GET /tenants/:tenantId/findings/:findingId/remediation-actions`
 - `GET /tenants/:tenantId/engagements/:engagementId/reports`
 
-The report preview and PDF routes separately hide non-published reports from `client_viewer`, but the report list still returns report identifiers, versions, and workflow statuses to every active tenant member.
+The report preview and PDF routes separately hide non-published reports from `client_viewer`; the report list now also filters client-viewer results to published reports.
 
 **Impact:** If `client_viewer` represents an external customer contact, or if some tenant members should only see assigned engagements, they may learn metadata or assessment content beyond their intended business need. This is a role-policy ambiguity confirmed by the current route code; whether it is a defect depends on the intended customer-access model.
 
 **Required remediation:**
-1. Approve a role-to-resource/action matrix, including whether client viewers may read findings, evidence metadata, control assessments, remediation actions, and report workflow metadata.
-2. Enforce the matrix in API routes (and engagement-level assignment checks if required), not only in the portal.
-3. Add negative tests for every role against every read and write route. Include two tenants and at least two engagements in one tenant.
-4. Ensure unpublished report metadata is not returned to client viewers unless explicitly approved.
+1. Approve the existing role-to-resource/action matrix with the system owner and security reviewer.
+2. Implement tenant/engagement assignment records and enforce them for every object-level read/write; current read guards are conservative but do not implement assignments for administrators, managers, assessors, or reviewers.
+3. Add executable negative tests for every role against every read and write route, including two tenants and multiple engagements.
+4. Keep client-viewer access denied for unassigned sensitive resources; keep report listings limited to published reports.
 
-### GL-SEC-02 — Production database grants and audit-event immutability are not yet demonstrated
+### GL-SEC-02 — Production database grants and audit-event immutability require staging proof
 
 **Priority:** High — production configuration gate  
-**Status:** Open
+**Status:** Code-level controls added on the review branch; production-equivalent staging verification pending.
 
-The disposable RLS smoke test grants its `app_runtime` test role broad `SELECT, INSERT, UPDATE, DELETE` privileges on all tables. The migration comments correctly state that the production runtime role must not own tables or have `BYPASSRLS`, but the repository does not yet provide a production grant manifest proving least privilege. The audit table has tenant RLS, but no database-level append-only protection is defined in the reviewed migrations.
+The review branch adds a `NOLOGIN`, `NOBYPASSRLS` `assessment_api_runtime` group role and a separate production grant baseline. The API runtime receives no UPDATE/DELETE/TRUNCATE rights on audit events and no UPDATE/DELETE rights on evidence metadata. Migration 005 adds a database trigger rejecting audit-event UPDATE/DELETE. The disposable CI test now uses the least-privilege group role and a deliberately over-privileged test identity to verify the append-only trigger independently.
 
-**Impact:** RLS limits rows by tenant; it does not by itself prevent a database role with table-level UPDATE/DELETE rights from modifying or deleting that tenant's audit rows. If the production runtime identity receives broad DML rights, application-level route restrictions are not a sufficient audit-integrity control.
+**Impact:** RLS limits rows by tenant; it does not by itself prevent a database role with table-level UPDATE/DELETE rights from modifying or deleting that tenant's audit rows. The new grant baseline and trigger reduce this risk, but actual deployment login-role membership, object ownership, default privileges, and break-glass controls still need verification.
 
 **Required remediation:**
-1. Add a reviewed production grants migration or deployment script with separate migration, API runtime, and audit-writer identities.
-2. Give the API runtime no UPDATE/DELETE rights on `audit_events`; use a narrowly scoped append-only writer mechanism.
-3. Add a database trigger or equivalent control rejecting UPDATE/DELETE on audit events, with a documented break-glass procedure.
-4. Test privileges using the actual non-owner production-equivalent roles. Verify runtime cannot read across tenants, alter audit history, or bypass RLS.
+1. Have a DBA/security reviewer validate `database/deployment/production-runtime-grants.sql` against every production route and required background worker.
+2. Provision the actual application login identity separately and grant only membership in `assessment_api_runtime`; never make it a table owner or grant `BYPASSRLS`.
+3. Verify ownership, default privileges, sequence access, migration separation, and a documented break-glass procedure in staging.
+4. Pass the RLS and audit-immutability tests using the exact production-equivalent roles.
 
 ### GL-SEC-03 — Audit pagination cursor is not unique
 
