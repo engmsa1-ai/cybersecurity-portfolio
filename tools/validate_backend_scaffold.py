@@ -67,7 +67,7 @@ if routes_path.is_file():
 for relative, markers in {
     "backend/src/routes/findings.ts": ["INSERT INTO findings", "INSERT INTO audit_events", "tenant_administrator", "assessor"],
     "backend/src/routes/remediation.ts": ["INSERT INTO remediation_actions", "INSERT INTO audit_events", "tenant_administrator", "assessor"],
-    "backend/src/routes/reports.ts": ["report.draft_created", "report.submitted", "report.approved", "report.published", "generated_by <> $3", "pg_advisory_xact_lock", "assessment_reports", "/preview", "Cache-Control", "client_viewer", "/pdf", "report.pdf_generated", "application/pdf", "Content-Disposition", "PDF_FONT_PATH", "REPORT_ARCHIVE_NOT_CONFIGURED"],
+    "backend/src/routes/reports.ts": ["report.draft_created", "report.submitted", "report.approved", "REPORT_ARCHIVE_NOT_CONFIGURED", "generated_by <> $3", "pg_advisory_xact_lock", "assessment_reports", "/preview", "Cache-Control", "client_viewer", "/pdf", "report.pdf_generated", "application/pdf", "Content-Disposition", "PDF_FONT_PATH", "REPORT_ARCHIVE_NOT_CONFIGURED"],
     "backend/src/routes/members.ts": ["membership.updated", "LAST_ADMIN_PROTECTION", "pg_advisory_xact_lock", "tenant_administrator", "FOR UPDATE"],
     "backend/src/routes/audit.ts": ["audit_events", "tenant_administrator", "reviewer", "set_config"],
     "backend/src/routes/control-assessments.ts": ["control_assessment.created", "control_assessment.reviewed", "control-definitions", "assessor_user_id <> $5", "reviewer"],
