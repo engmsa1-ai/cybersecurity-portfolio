@@ -31,6 +31,32 @@ async function resolveContext(client: import("pg").PoolClient, principal: { issu
 }
 
 export const controlAssessmentRoutes: FastifyPluginAsync = async (app) => {
+
+  app.get<{ Params: { tenantId: string } }>(
+    "/tenants/:tenantId/control-definitions",
+    async (request, reply) => {
+      const tenant = z.object({ tenantId: z.string().uuid() }).safeParse(request.params);
+      if (!tenant.success) return reply.code(400).send({ error: { code: "INVALID_TENANT_ID", message: "A valid tenant identifier is required." } });
+      if (!request.principal) return reply.code(401).send({ error: { code: "UNAUTHORIZED", message: "Authentication required." } });
+      const client = await pool.connect();
+      try {
+        await client.query("BEGIN");
+        const context = await resolveContext(client, request.principal, tenant.data.tenantId);
+        if (!context) { await client.query("ROLLBACK"); return reply.code(404).send({ error: { code: "TENANT_NOT_FOUND", message: "Tenant or active membership not found." } }); }
+        const result = await client.query(
+          `SELECT id, framework, framework_version, control_code, title, description
+             FROM control_definitions WHERE active = true
+            ORDER BY framework, framework_version, control_code LIMIT 1000`
+        );
+        await client.query("COMMIT");
+        return { items: result.rows };
+      } catch (error) {
+        await client.query("ROLLBACK").catch(() => undefined);
+        throw error;
+      } finally { client.release(); }
+    }
+  );
+
   app.get<{ Params: { tenantId: string; engagementId: string } }>(
     "/tenants/:tenantId/engagements/:engagementId/control-assessments",
     async (request, reply) => {
