@@ -58,7 +58,7 @@ BEGIN
   END IF;
 END $$;
 
-DO $
+DO $$
 BEGIN
   BEGIN
     UPDATE assessment_reports
@@ -69,9 +69,9 @@ BEGIN
   EXCEPTION WHEN check_violation THEN
     NULL;
   END;
-END $;
+END $$;
 
-DO $
+DO $$
 BEGIN
   BEGIN
     INSERT INTO evidence_references (tenant_id, engagement_id, evidence_type, storage_object_key, original_filename, media_type, byte_size)
