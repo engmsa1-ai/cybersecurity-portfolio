@@ -117,7 +117,6 @@ CREATE TABLE evidence_references (
   FOREIGN KEY (tenant_id, engagement_id) REFERENCES engagements(tenant_id, id) ON DELETE CASCADE,
   FOREIGN KEY (tenant_id, control_assessment_id) REFERENCES control_assessments(tenant_id, id),
   CHECK (sha256_hex IS NULL OR sha256_hex ~ '^[0-9a-f]{64}$'),
-  CHECK ((review_status_placeholder()) IS NULL)
 );
 
 CREATE TABLE findings (
@@ -214,7 +213,7 @@ $rls$;
 COMMIT;
 
 -- Deployment notes:
--- 1. Remove the placeholder CHECK line above before execution; see migration review notes.
+-- 1. Treat this as a draft until independently reviewed and tested.
 -- 2. Apply only using a dedicated migration role and reviewed migration process.
 -- 3. Runtime role must not own tables, bypass RLS, or have BYPASSRLS.
 -- 4. Do not grant direct public access to storage_object_key or audit metadata.
