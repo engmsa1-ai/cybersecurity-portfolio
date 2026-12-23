@@ -250,6 +250,20 @@ BEGIN
 END
 $$;
 
+-- The dedicated scanner is a service identity, not a human engagement member.
+-- Its separate tenant-scoped queue policy permits only the scanner role; column grants
+-- and the evidence lifecycle trigger still constrain which fields it can change.
+CREATE POLICY evidence_scanner_tenant_queue ON evidence_references
+  FOR ALL
+  USING (
+    current_user = 'evidence_scanner'
+    AND tenant_id = nullif(current_setting('app.tenant_id', true), '')::uuid
+  )
+  WITH CHECK (
+    current_user = 'evidence_scanner'
+    AND tenant_id = nullif(current_setting('app.tenant_id', true), '')::uuid
+  );
+
 DROP POLICY IF EXISTS tenant_isolation ON remediation_actions;
 CREATE POLICY engagement_assignment_isolation ON remediation_actions
   USING (
