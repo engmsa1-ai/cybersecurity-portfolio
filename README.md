@@ -22,6 +22,10 @@ Open the [interactive portfolio dashboard](docs/portfolio-dashboard.html) for a 
 
 See the [Executive Portfolio Overview](docs/PORTFOLIO-EXECUTIVE-OVERVIEW.md) for the consolidated five-project status, latest CI evidence, limitations, and next delivery priorities. The [GitHub repository governance review](docs/GITHUB-REPOSITORY-GOVERNANCE-REVIEW.md) records verified settings, inaccessible controls, and recommended protections. See the [portfolio delivery status](docs/PORTFOLIO-DELIVERY-STATUS.md) for the current state of all five project work packages. The [preliminary repository security review](docs/SECURITY-REVIEW-STATUS.md) records the checks performed, open risks, and evidence gates required before any security-approval claim. Each project now has a consolidated [PROJECT-PACK.md](projects/01-enterprise-network-security/PROJECT-PACK.md) or corresponding file in its project folder. These packs define architecture, build sequence, validation cases, evidence requirements, and completion gates. They do not claim unperformed tests.
 
+## Risk assessment framework
+
+Use the [Cybersecurity Risk Assessment Framework](docs/risk-assessment-framework.md) with the [blank risk register template](docs/risk-register-template.csv). A [synthetic example register](docs/synthetic-risk-register-example.json) and offline validator demonstrate scoring arithmetic only; they are not a real organizational assessment.
+
 ## Start here
 
 1. Read the [portfolio roadmap](docs/portfolio-roadmap.md).
