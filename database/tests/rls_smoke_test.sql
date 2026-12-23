@@ -31,8 +31,11 @@ INSERT INTO app_users (id, oidc_issuer, oidc_subject, email, display_name) VALUE
 
 INSERT INTO memberships (tenant_id, user_id, role, status) VALUES
  ('11111111-1111-4111-8111-111111111111','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','tenant_administrator','active'),
- ('22222222-2222-4222-8222-222222222222','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','tenant_administrator','active'),
- ('33333333-3333-4333-8333-333333333333','cccccccc-cccc-4ccc-8ccc-cccccccccccc','assessor','active');
+ ('22222222-2222-4222-8222-222222222222','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','tenant_administrator','active');
+
+INSERT INTO memberships (id, tenant_id, user_id, role, status) VALUES
+ ('33333333-3333-4333-8333-333333333333','11111111-1111-4111-8111-111111111111',
+  'cccccccc-cccc-4ccc-8ccc-cccccccccccc','assessor','active');
 
 INSERT INTO engagements (id, tenant_id, name, created_by) VALUES
  ('aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa','11111111-1111-4111-8111-111111111111','Tenant A engagement','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'),
