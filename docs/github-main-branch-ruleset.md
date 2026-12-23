@@ -67,4 +67,3 @@ If the repository plan or permissions do not expose rulesets, use **Settings →
 | Rulesets returned by GitHub API at inspection | None |
 | Required check names | Observed from successful main-branch CI run `51416668575` and secret-scan run `51416668697` |
 | Activation state | Pending repository-owner configuration and verification |
-
