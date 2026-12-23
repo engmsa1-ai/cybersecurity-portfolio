@@ -54,7 +54,12 @@ export async function buildApp() {
   });
 
   app.setErrorHandler((error, request, reply) => {
-    request.log.error({ err: { name: error.name, code: (error as { code?: string }).code } }, "Request failed");
+    const errorName = error instanceof Error ? error.name : "UnknownError";
+    const errorCode =
+      typeof error === "object" && error !== null && "code" in error && typeof error.code === "string"
+        ? error.code
+        : undefined;
+    request.log.error({ err: { name: errorName, code: errorCode } }, "Request failed");
     return reply.code(500).send({ error: { code: "INTERNAL_ERROR", message: "An unexpected error occurred.", requestId: request.id } });
   });
 
