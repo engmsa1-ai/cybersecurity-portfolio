@@ -52,6 +52,8 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p release/backend release/portal
+          npm --prefix backend sbom --sbom-format=cyclonedx > release/backend-sbom.cdx.json
+          npm --prefix portal sbom --sbom-format=cyclonedx > release/portal-sbom.cdx.json
           cp -R backend/dist release/backend/dist
           cp backend/package.json backend/package-lock.json release/backend/
           cp -R portal/dist/. release/portal/
@@ -69,7 +71,7 @@ jobs:
           rm -rf release/portal
           (
             cd release
-            sha256sum RELEASE-METADATA.txt backend-image.tar portal-dist.tar.gz > SHA256SUMS
+            sha256sum RELEASE-METADATA.txt backend-image.tar portal-dist.tar.gz backend-sbom.cdx.json portal-sbom.cdx.json > SHA256SUMS
           )
 
       - name: Upload release candidate bundle
