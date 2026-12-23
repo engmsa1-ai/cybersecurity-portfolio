@@ -7,7 +7,7 @@
 - Browser session storage for the OIDC user; no access token is written to localStorage or repository files.
 - Tenant membership selection from the authenticated /me response.
 - Tenant-scoped engagement, findings, control assessment, evidence metadata, report, and audit views.
-- Role-gated creation forms for engagements, findings, evidence metadata, and remediation actions.
+- Role-gated creation forms for engagements, findings, control assessments, evidence metadata, and remediation actions, backed by an authenticated control catalog endpoint.
 - Reviewer action for pending control assessments and report submit/approve/publish workflow actions with self-review UI guardrails.
 - Report preview fetched with the authenticated API request and opened from a temporary browser blob URL.
 - No synthetic records are presented as live customer data.
