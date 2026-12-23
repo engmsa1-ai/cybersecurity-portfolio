@@ -270,6 +270,7 @@ export const reportRoutes: FastifyPluginAsync = async (app) => {
         await client.query("BEGIN");
         const context = await resolveContext(client, request.principal, params.data.tenantId);
         if (!context) { await client.query("ROLLBACK"); return reply.code(404).send({ error: { code: "REPORT_NOT_FOUND", message: "Report not found." } }); }
+        if (context.role === "client_viewer") { await client.query("ROLLBACK"); return reply.code(404).send({ error: { code: "REPORT_NOT_FOUND", message: "Report not found." } }); }
         const report = await client.query(
           `SELECT r.id, r.report_version, r.status, r.generated_at, e.name AS engagement_name,
                   e.start_date, e.end_date
