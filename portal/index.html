@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#101d35">
+  <meta name="description" content="Global Line enterprise cybersecurity assessment portal">
+  <title>Global Line | پورتال ارزیابی امنیت</title>
+  <link rel="stylesheet" href="/src/style.css">
+</head>
+<body>
+  <div class="shell">
+    <aside class="sidebar">
+      <a class="brand" href="#"><span class="brand-mark">GL</span><span><b>GLOBAL LINE</b><small>SECURITY ASSESSMENT</small></span></a>
+      <div class="side-label">فضای کاری</div>
+      <button class="nav active" data-view="overview">▦ <span>نمای کلی</span></button>
+      <button class="nav" data-view="engagements">◫ <span>ارزیابی‌ها</span></button>
+      <button class="nav" data-view="findings">⚑ <span>یافته‌های امنیتی</span></button>
+      <button class="nav" data-view="controls">◈ <span>کنترل‌های امنیتی</span></button>
+      <button class="nav" data-view="evidence">▤ <span>مدارک و شواهد</span></button>
+      <button class="nav" data-view="reports">▧ <span>گزارش‌ها</span></button>
+      <button class="nav" data-view="audit">⌁ <span>رویدادهای حسابرسی</span></button>
+      <div class="side-bottom"><span class="status-dot"></span><span id="connection-label">آماده اتصال</span></div>
+    </aside>
+    <main class="main">
+      <header class="topbar"><div><div class="eyebrow">GLOBAL LINE LTD · ENTERPRISE PLATFORM</div><h1 id="page-title">نمای کلی</h1></div><div class="top-actions"><span id="user-label" class="user-label">وارد نشده‌اید</span><button id="login-btn" class="btn primary">ورود امن</button><button id="logout-btn" class="btn ghost hidden">خروج</button></div></header>
+      <section id="notice" class="notice">برای اتصال به محیط سازمانی، تنظیمات OIDC و نشانی API باید توسط مدیر سیستم تکمیل شود. هیچ داده واقعی در حالت نمایشی وجود ندارد.</section>
+      <section id="view-overview" class="view">
+        <div class="hero"><div><span class="hero-kicker">ENTERPRISE SECURITY GOVERNANCE</span><h2>مرکز مدیریت ارزیابی امنیت سایبری</h2><p>مدیریت ارزیابی‌ها، کنترل‌ها، یافته‌ها، شواهد و گزارش‌های سازمانی در یک محیط متمرکز.</p></div><div class="hero-orbit">GL<span>SECURE</span></div></div>
+        <div class="metrics"><article class="metric"><small>ارزیابی‌ها</small><strong id="metric-engagements">—</strong><span>در سازمان انتخاب‌شده</span></article><article class="metric"><small>یافته‌های امنیتی</small><strong id="metric-findings">—</strong><span>ثبت‌شده</span></article><article class="metric"><small>کنترل‌ها</small><strong id="metric-controls">—</strong><span>در حال ارزیابی</span></article><article class="metric"><small>گزارش‌ها</small><strong id="metric-reports">—</strong><span>نسخه‌های ثبت‌شده</span></article></div>
+        <div class="panel"><div class="panel-head"><div><h3>شروع کار</h3><p>ابتدا وارد شوید و یک سازمان مجاز را انتخاب کنید.</p></div><span class="tag">SECURE WORKSPACE</span></div><div class="steps"><div><b>01</b><strong>ورود هویت سازمانی</strong><span>OIDC Authorization Code + PKCE</span></div><div><b>02</b><strong>انتخاب سازمان</strong><span>بر اساس عضویت فعال حساب</span></div><div><b>03</b><strong>انتخاب ارزیابی</strong><span>دسترسی مطابق نقش کاربری</span></div></div></div>
+      </section>
+      <section id="view-engagements" class="view hidden"><div class="panel"><div class="panel-head"><div><h3>ارزیابی‌های سازمان</h3><p>فهرست ارزیابی‌های مجاز برای سازمان انتخاب‌شده.</p></div><button id="refresh-engagements" class="btn ghost">بازخوانی</button></div><div id="engagement-list" class="data-list empty">پس از ورود و انتخاب سازمان، اطلاعات نمایش داده می‌شود.</div></div></section>
+      <section id="view-findings" class="view hidden"><div class="panel"><div class="panel-head"><div><h3>یافته‌های امنیتی</h3><p>یافته‌های ارزیابی انتخاب‌شده.</p></div><button id="refresh-findings" class="btn ghost">بازخوانی</button></div><div id="finding-list" class="data-list empty">یک ارزیابی را انتخاب کنید.</div></div></section>
+      <section id="view-controls" class="view hidden"><div class="panel"><div class="panel-head"><div><h3>کنترل‌های امنیتی</h3><p>وضعیت کنترل‌ها و سطح بلوغ.</p></div><button id="refresh-controls" class="btn ghost">بازخوانی</button></div><div id="control-list" class="data-list empty">یک ارزیابی را انتخاب کنید.</div></div></section>
+      <section id="view-evidence" class="view hidden"><div class="panel"><div class="panel-head"><div><h3>مدارک و شواهد</h3><p>در این نسخه فقط فراداده مدارک ثبت و مشاهده می‌شود؛ انتقال فایل فعال نیست.</p></div><button id="refresh-evidence" class="btn ghost">بازخوانی</button></div><div id="evidence-list" class="data-list empty">یک ارزیابی را انتخاب کنید.</div></div></section>
+      <section id="view-reports" class="view hidden"><div class="panel"><div class="panel-head"><div><h3>گزارش‌های ارزیابی</h3><p>ساخت پیش‌نویس و مشاهده پیش‌نمایش گزارش.</p></div><div><button id="create-report" class="btn primary">ایجاد پیش‌نویس</button><button id="refresh-reports" class="btn ghost">بازخوانی</button></div></div><div id="report-list" class="data-list empty">یک ارزیابی را انتخاب کنید.</div></div></section>
+      <section id="view-audit" class="view hidden"><div class="panel"><div class="panel-head"><div><h3>رویدادهای حسابرسی</h3><p>قابل مشاهده برای مدیر سازمان و بازبین مجاز.</p></div><button id="refresh-audit" class="btn ghost">بازخوانی</button></div><div id="audit-list" class="data-list empty">پس از ورود و انتخاب سازمان، اطلاعات نمایش داده می‌شود.</div></div></section>
+      <footer>© 2026 Global Line LTD · Enterprise Security Assessment Platform <span>نسخه آزمایشی محصول · اطلاعات محرمانه وارد نکنید مگر پس از تأیید محیط تولید</span></footer>
+    </main>
+  </div>
+  <script type="module" src="/src/main.js"></script>
+</body></html>
