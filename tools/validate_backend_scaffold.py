@@ -64,7 +64,7 @@ if routes_path.is_file():
 for relative, markers in {
     "backend/src/routes/findings.ts": ["INSERT INTO findings", "INSERT INTO audit_events", "tenant_administrator", "assessor"],
     "backend/src/routes/remediation.ts": ["INSERT INTO remediation_actions", "INSERT INTO audit_events", "tenant_administrator", "assessor"],
-    "backend/src/routes/reports.ts": ["report.draft_created", "report.submitted", "report.approved", "report.published", "generated_by <> $3", "assessment_reports"],
+    "backend/src/routes/reports.ts": ["report.draft_created", "report.submitted", "report.approved", "report.published", "generated_by <> $3", "assessment_reports", "/preview", "Cache-Control", "client_viewer"],
     "backend/src/routes/members.ts": ["membership.updated", "LAST_ADMIN_PROTECTION", "tenant_administrator", "FOR UPDATE"],
     "backend/src/routes/audit.ts": ["audit_events", "tenant_administrator", "reviewer", "set_config"],
     "backend/src/routes/control-assessments.ts": ["control_assessment.created", "control_assessment.reviewed", "assessor_user_id <> $5", "reviewer"],
