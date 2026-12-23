@@ -186,16 +186,6 @@ export const reportRoutes: FastifyPluginAsync = async (app) => {
         // report storage and snapshot generation are not yet configured.
         await client.query("ROLLBACK");
         return reply.code(503).send({ error: { code: "REPORT_ARCHIVE_NOT_CONFIGURED", message: "Report publication is disabled until private immutable report storage and snapshot generation are configured." } });
-        const result = await client.query(
-          `UPDATE assessment_reports SET status = 'published'
-            WHERE tenant_id = $1 AND id = $2 AND status = 'approved'
-            RETURNING id`,
-          [params.data.tenantId, params.data.reportId]
-        );
-        if (result.rowCount !== 1) { await client.query("ROLLBACK"); return reply.code(409).send({ error: { code: "INVALID_REPORT_STATE", message: "Only approved reports can be published." } }); }
-        await audit(client, params.data.tenantId, context.userId, "report.published", params.data.reportId, request.id);
-        await client.query("COMMIT");
-        return { status: "published" };
       } catch (error) {
         await client.query("ROLLBACK").catch(() => undefined);
         throw error;
