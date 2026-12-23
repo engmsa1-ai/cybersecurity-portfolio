@@ -17,6 +17,8 @@
 - OIDC bearer-token verification (issuer, audience, signature, expiry)
 - Current-user and active-membership lookup at `GET /api/v1/me`
 - Tenant-scoped engagement listing and creation at `/api/v1/tenants/{tenantId}/engagements`
+- Tenant-scoped finding listing and creation under an engagement
+- Remediation-action listing and creation under a finding
 - Server-side membership check, transaction-local RLS context, role gate for creation, and audit-event insertion
 - Request authorization-header redaction in logs
 - Bounded request body and request timeout
@@ -40,7 +42,7 @@ Install dependencies with the approved package manager, run `npm run typecheck`,
 
 ## Security limitations
 
-- No tenant-scoped business CRUD endpoints yet.
+- Only initial read/create routes exist for engagements, findings, and remediation actions; update/delete workflows are not implemented.
 - No tenant context is trusted from the client; tenant context resolution is not implemented yet.
 - No automatic account provisioning.
 - No evidence upload or download endpoints.
