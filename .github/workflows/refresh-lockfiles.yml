@@ -4,6 +4,7 @@ on:
   workflow_dispatch:
 
 permissions:
+  actions: write
   contents: write
 
 concurrency:
@@ -57,7 +58,31 @@ jobs:
           git add backend/package-lock.json portal/package-lock.json
           if git diff --cached --quiet; then
             echo "Committed lockfiles are already current."
-            exit 0
+          else
+            git commit -m "Build: commit npm v3 dependency lockfiles"
+            git push origin "HEAD:${GITHUB_REF_NAME}"
           fi
-          git commit -m "Build: commit npm v3 dependency lockfiles"
-          git push origin "HEAD:${GITHUB_REF_NAME}"
+
+      # GITHUB_TOKEN pushes do not emit a push event that starts other workflows.
+      # Explicitly dispatch every required validation workflow against the updated branch.
+      - name: Dispatch required CI checks for the updated branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          for workflow in \
+            release-candidate.yml \
+            dependency-security.yml \
+            markdown-quality.yml \
+            git-history-secret-scan.yml \
+            synthetic-cloud-validation.yml \
+            synthetic-endpoint-validation.yml \
+            synthetic-secure-software-validation.yml \
+            synthetic-soc-validation.yml
+          do
+            echo "Dispatching ${workflow} for ${GITHUB_REF_NAME}"
+            gh api --method POST \
+              "repos/${GITHUB_REPOSITORY}/actions/workflows/${workflow}/dispatches" \
+              --field "ref=${GITHUB_REF_NAME}"
+          done
