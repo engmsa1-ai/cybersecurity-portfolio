@@ -52,3 +52,5 @@ jobs:
         run: python tools/validate_static_dashboards.py
       - name: Validate synthetic risk register arithmetic
         run: python tools/validate_risk_register.py
+      - name: Validate assessment evidence register
+        run: python tools/validate_assessment_evidence_register.py
