@@ -1,0 +1,23 @@
+{
+  "dataset_id": "CLOUD-SYNTH-001",
+  "dataset_type": "synthetic_cloud_training_fixture",
+  "is_live_tenant_data": false,
+  "tenant_alias": "EXAMPLE-TENANT-01",
+  "provider": "FictionalCloud",
+  "collection_method": "authored example; no cloud tenant queried",
+  "observed_at": "2026-01-20T12:00:00Z",
+  "controls": [
+    {"control_id":"CL-01","name":"Privileged identity MFA","status":"review_required","expected":"MFA is enforced for all privileged identities","evidence":"No identity policy export or sign-in evidence is included.","risk_if_unverified":"Privileged accounts may be more exposed to credential compromise."},
+    {"control_id":"CL-02","name":"Least-privilege role assignment","status":"review_required","expected":"Roles are scoped to documented job needs and reviewed periodically","evidence":"No role assignment inventory is present.","risk_if_unverified":"Excessive permissions may expand the impact of an account compromise."},
+    {"control_id":"CL-03","name":"Public storage exposure","status":"pass","expected":"Storage is private by default and public access is explicitly approved","evidence":"Synthetic example labels public access controls as enabled; no resource inventory exists.","risk_if_unverified":"Unintended public access may expose organizational data."},
+    {"control_id":"CL-04","name":"Audit logging","status":"pass","expected":"Control-plane audit events are enabled and retained per policy","evidence":"Illustrative status only; no audit configuration or events were collected.","risk_if_unverified":"Investigations may lack reliable activity records."},
+    {"control_id":"CL-05","name":"Encryption configuration","status":"review_required","expected":"Data at rest and in transit follow approved encryption standards","evidence":"No key, TLS, or resource configuration evidence is included.","risk_if_unverified":"Sensitive information may not receive required cryptographic protection."},
+    {"control_id":"CL-06","name":"Network ingress restrictions","status":"not_tested","expected":"Administrative and service ingress is limited to approved paths","evidence":"No security group, firewall, or network policy was inspected.","risk_if_unverified":"Unnecessary network exposure may increase attack surface."},
+    {"control_id":"CL-07","name":"Backup restore and budget guardrails","status":"not_tested","expected":"Restore readiness and spend alerts are validated against approved plans","evidence":"No backup restore or billing configuration was accessed.","risk_if_unverified":"Recovery and cost-control readiness remain unproven."}
+  ],
+  "limitations": [
+    "All values are illustrative and synthetic.",
+    "This fixture is not evidence of the security posture of any real cloud tenant.",
+    "No cloud account, identity provider, storage service, network, key vault, backup, or billing system was accessed."
+  ]
+}
