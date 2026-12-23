@@ -22,10 +22,10 @@ jobs:
     timeout-minutes: 20
     steps:
       - name: Check out source
-        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
       - name: Set up Node.js 22
-        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: "22"
 
@@ -39,7 +39,7 @@ jobs:
             const pkg = JSON.parse(fs.readFileSync(file, 'utf8'));
             for (const section of ['dependencies', 'devDependencies']) {
               for (const [name, version] of Object.entries(pkg[section] ?? {})) {
-                if (!/^\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?$/.test(version)) {
+                if (!/^\\d+\\.\\d+\\.\\d+(?:[-+][0-9A-Za-z.-]+)?$/.test(version)) {
                   throw new Error(`${file}: ${name} must use an exact version, got ${version}`);
                 }
               }
@@ -103,7 +103,7 @@ jobs:
           )
 
       - name: Upload release candidate bundle
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: global-line-assessment-release-${{ github.sha }}
           path: release/
