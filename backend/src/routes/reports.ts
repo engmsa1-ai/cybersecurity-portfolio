@@ -47,8 +47,9 @@ export const reportRoutes: FastifyPluginAsync = async (app) => {
           `SELECT id, engagement_id, report_version, status, generated_by, approved_by, generated_at, approved_at, created_at
              FROM assessment_reports
             WHERE tenant_id = $1 AND engagement_id = $2
+              AND ($3::text <> 'client_viewer' OR status = 'published')
             ORDER BY report_version DESC LIMIT 100`,
-          [params.data.tenantId, params.data.engagementId]
+          [params.data.tenantId, params.data.engagementId, context.role]
         );
         await client.query("COMMIT");
         return { items: result.rows };
