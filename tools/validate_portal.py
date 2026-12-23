@@ -28,6 +28,8 @@ if main_path.is_file():
         "/evidence",
         "/reports",
         "/audit-events",
+        "/members",
+        "tenant_administrator",
         "openEntry(\"engagement\")",
         "openEntry(\"finding\")",
         "openEntry(\"evidence\")",
