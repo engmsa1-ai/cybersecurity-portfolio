@@ -27,7 +27,7 @@ Legend: **A** = allowed when assigned to the tenant/engagement; **O** = own-tena
 
 ** Client viewers may see only released reports and specifically authorized remediation summaries; never drafts or restricted evidence.
 
-**Implementation gate:** The current schema/API does not yet model engagement-level user assignments. Therefore client-viewer access to engagement discovery, findings, control assessments, evidence metadata, remediation details, report lists, report previews, and PDF exports is denied by default. Do not relax these denials until an assignment table, assignment lifecycle, and negative cross-engagement tests are implemented. After assignment support is live, report visibility must remain limited to published reports.
+**Implementation status (database foundation):** Migration `006_engagement_assignments.sql` adds explicit, revocable membership-to-engagement assignments and PostgreSQL RLS helpers. Tenant administrators retain tenant-wide visibility; engagement managers, assessors, reviewers, and client viewers must have an active assignment. The CI RLS fixture verifies that an assessor cannot read or write a second engagement in the same tenant. The API assignment-management endpoints, assignment lifecycle audit events, and end-to-end OIDC staging proof are still pending. Until those API workflows are complete and tested, client-viewer access to engagement discovery, findings, control assessments, evidence metadata, remediation details, report lists, report previews, and PDF exports remains denied by the API. Published-only report filtering remains mandatory.
 
 ## Mandatory enforcement rules
 
@@ -41,3 +41,13 @@ Legend: **A** = allowed when assigned to the tenant/engagement; **O** = own-tena
 8. Audit membership, role, scope, evidence, review, approval, export, and deletion events.
 9. Do not implement a general-purpose support impersonation feature. Any emergency access must be time-limited, reason-coded, approved, and audited.
 10. Treat this matrix as a baseline requiring product-owner and security review before implementation.
+
+
+## Engagement assignment lifecycle
+
+- Assignment records bind a tenant membership to one engagement and capture the assigned role, assigning membership, timestamp, and revocation timestamp.
+- Active assignment uniqueness prevents duplicate active grants for the same membership and engagement; revoked records remain available for audit history.
+- Database row-level security filters engagement-bound rows through `app_can_access_engagement` on every query and write, including cross-engagement access inside one tenant.
+- Only a tenant administrator or an actively assigned engagement manager can manage assignments at the database policy layer. API routes must additionally validate the target membership is active, tenant-local, and role-compatible before insert/update.
+- The API must write append-only audit events for assignment creation, role change, and revocation in the same transaction. Assignment management must never be exposed to client viewers, assessors, or reviewers.
+- Never treat this database foundation as proof that the full assignment workflow is complete; API lifecycle endpoints and staging tests remain release gates.
