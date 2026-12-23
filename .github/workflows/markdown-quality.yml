@@ -112,6 +112,10 @@ jobs:
             echo "Applying $migration"
             psql -h localhost -U postgres -d assessment_test -v ON_ERROR_STOP=1 -f "$migration"
           done
+      - name: Apply production runtime privilege baseline in disposable CI database
+        env:
+          PGPASSWORD: postgres
+        run: psql -h localhost -U postgres -d assessment_test -v ON_ERROR_STOP=1 -f database/deployment/production-runtime-grants.sql
       - name: Verify tenant row-level security
         env:
           PGPASSWORD: postgres
