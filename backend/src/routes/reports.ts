@@ -195,4 +195,67 @@ export const reportRoutes: FastifyPluginAsync = async (app) => {
       } finally { client.release(); }
     }
   );
+  app.get<{ Params: { tenantId: string; reportId: string } }>(
+    "/tenants/:tenantId/reports/:reportId/preview",
+    async (request, reply) => {
+      const params = reportParamsSchema.safeParse(request.params);
+      if (!params.success) return reply.code(400).send({ error: { code: "INVALID_PARAMETERS", message: "Valid identifiers are required." } });
+      if (!request.principal) return reply.code(401).send({ error: { code: "UNAUTHORIZED", message: "Authentication required." } });
+      const client = await pool.connect();
+      try {
+        await client.query("BEGIN");
+        const context = await resolveContext(client, request.principal, params.data.tenantId);
+        if (!context) { await client.query("ROLLBACK"); return reply.code(404).send({ error: { code: "REPORT_NOT_FOUND", message: "Report not found." } }); }
+        const report = await client.query(
+          `SELECT r.id, r.report_version, r.status, r.generated_at, e.name AS engagement_name,
+                  e.start_date, e.end_date
+             FROM assessment_reports r
+             JOIN engagements e ON e.tenant_id = r.tenant_id AND e.id = r.engagement_id
+            WHERE r.tenant_id = $1 AND r.id = $2`,
+          [params.data.tenantId, params.data.reportId]
+        );
+        if (report.rowCount !== 1) { await client.query("ROLLBACK"); return reply.code(404).send({ error: { code: "REPORT_NOT_FOUND", message: "Report not found." } }); }
+        const item = report.rows[0] as { report_version: number; status: string; generated_at: Date | null; engagement_name: string; start_date: string | null; end_date: string | null };
+        if (context.role === "client_viewer" && item.status !== "published") {
+          await client.query("ROLLBACK");
+          return reply.code(404).send({ error: { code: "REPORT_NOT_FOUND", message: "Report not found." } });
+        }
+        const engagementId = await client.query(
+          "SELECT engagement_id FROM assessment_reports WHERE tenant_id = $1 AND id = $2",
+          [params.data.tenantId, params.data.reportId]
+        );
+        const id = String(engagementId.rows[0].engagement_id);
+        const findings = await client.query(
+          `SELECT title, description, severity, status, likelihood, impact
+             FROM findings WHERE tenant_id = $1 AND engagement_id = $2
+            ORDER BY created_at DESC LIMIT 500`,
+          [params.data.tenantId, id]
+        );
+        const controls = await client.query(
+          `SELECT cd.framework, cd.control_code, cd.title, ca.status, ca.maturity_level, ca.review_status
+             FROM control_assessments ca
+             JOIN control_definitions cd ON cd.id = ca.control_definition_id
+            WHERE ca.tenant_id = $1 AND ca.engagement_id = $2
+            ORDER BY cd.framework, cd.control_code LIMIT 500`,
+          [params.data.tenantId, id]
+        );
+        const esc = (value: unknown) => String(value ?? "").replace(/[&<>"']/g, ch => ({
+          "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+        })[ch] ?? ch);
+        const findingRows = findings.rows.map(row =>
+          `<tr><td>${esc(row.severity)}</td><td>${esc(row.title)}</td><td>${esc(row.description)}</td><td>${esc(row.status)}</td><td>${esc(row.likelihood ?? "—")}</td><td>${esc(row.impact ?? "—")}</td></tr>`
+        ).join("");
+        const controlRows = controls.rows.map(row =>
+          `<tr><td>${esc(row.framework)}</td><td>${esc(row.control_code)}</td><td>${esc(row.title)}</td><td>${esc(row.status)}</td><td>${esc(row.maturity_level ?? "—")}</td><td>${esc(row.review_status)}</td></tr>`
+        ).join("");
+        const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Security Assessment Report</title><style>body{font:15px/1.5 Arial,sans-serif;max-width:1100px;margin:32px auto;padding:0 20px;color:#172033}h1,h2{color:#17345b}table{border-collapse:collapse;width:100%;margin:14px 0 28px}th,td{border:1px solid #cbd5e1;padding:8px;text-align:left;vertical-align:top}th{background:#edf2f7}@media print{body{margin:0;max-width:none}h2{break-after:avoid}tr{break-inside:avoid}}</style></head><body><h1>Security Assessment Report</h1><p>Version ${esc(item.report_version)} · Status: ${esc(item.status)}</p><h2>Engagement</h2><p>${esc(item.engagement_name)}</p><p>Start: ${esc(item.start_date ?? "Not set")} · End: ${esc(item.end_date ?? "Not set")}</p><p>Generated: ${esc(item.generated_at?.toISOString() ?? "Not recorded")}</p><h2>Executive Summary</h2><p>Recorded findings: ${findings.rowCount ?? 0}. Control assessments: ${controls.rowCount ?? 0}.</p><h2>Findings</h2><table><thead><tr><th>Severity</th><th>Title</th><th>Description</th><th>Status</th><th>Likelihood</th><th>Impact</th></tr></thead><tbody>${findingRows || "<tr><td colspan='6'>No findings recorded.</td></tr>"}</tbody></table><h2>Control Assessments</h2><table><thead><tr><th>Framework</th><th>Code</th><th>Control</th><th>Status</th><th>Maturity</th><th>Review</th></tr></thead><tbody>${controlRows || "<tr><td colspan='6'>No control assessments recorded.</td></tr>"}</tbody></table><p><strong>Notice:</strong> This is a live preview of current records, not a signed, immutable, or archived report artifact.</p></body></html>`;
+        await client.query("COMMIT");
+        return reply.type("text/html; charset=utf-8").header("Cache-Control", "no-store, private").send(html);
+      } catch (error) {
+        await client.query("ROLLBACK").catch(() => undefined);
+        throw error;
+      } finally { client.release(); }
+    }
+  );
+
 };
