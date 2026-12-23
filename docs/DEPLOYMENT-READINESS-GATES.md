@@ -67,7 +67,7 @@ The same migration creates a non-login `evidence_scanner` database role and a tr
 
 ## Release-candidate artifact pipeline
 
-The `.github/workflows/release-candidate.yml` workflow is the repository's packaging path. It runs on manual dispatch and version tags (`v*`), uses locked npm dependency installation, runs high-severity dependency audits, builds the backend and portal, builds the backend container image, and uploads a short-lived artifact with the source commit, workflow metadata, and SHA-256 checksums.
+The `.github/workflows/release-candidate.yml` workflow is the repository's packaging path. It runs on pull requests, manual dispatch, and version tags (`v*`), uses locked npm dependency installation, runs high-severity dependency audits, builds the backend and portal, builds the backend container image, and uploads a short-lived artifact with the source commit, workflow metadata, and SHA-256 checksums.
 
 Before staging or production use:
 1. Download the artifact from the exact successful workflow run and verify every entry against `SHA256SUMS`.
