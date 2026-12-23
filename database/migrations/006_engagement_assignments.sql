@@ -214,12 +214,23 @@ CREATE POLICY assignment_update_manager_only ON engagement_assignments
   );
 
 -- Replace tenant-only visibility with tenant + engagement assignment checks.
+-- Parent and child records use different foreign-key shapes; keep each policy explicit.
+DROP POLICY IF EXISTS tenant_isolation ON engagements;
+CREATE POLICY engagement_assignment_isolation ON engagements
+  USING (
+    tenant_id = nullif(current_setting('app.tenant_id', true), '')::uuid
+    AND app_can_access_engagement(tenant_id, id)
+  )
+  WITH CHECK (
+    tenant_id = nullif(current_setting('app.tenant_id', true), '')::uuid
+    AND app_can_access_engagement(tenant_id, id)
+  );
+
 DO $$
 DECLARE t text;
 BEGIN
   FOREACH t IN ARRAY ARRAY[
-    'engagements','scope_items','control_assessments','evidence_references',
-    'findings','remediation_actions','assessment_reports'
+    'scope_items','control_assessments','evidence_references','findings','assessment_reports'
   ] LOOP
     EXECUTE format('DROP POLICY IF EXISTS tenant_isolation ON %I', t);
     EXECUTE format(
@@ -236,6 +247,27 @@ BEGIN
   END LOOP;
 END
 $$;
+
+DROP POLICY IF EXISTS tenant_isolation ON remediation_actions;
+CREATE POLICY engagement_assignment_isolation ON remediation_actions
+  USING (
+    tenant_id = nullif(current_setting('app.tenant_id', true), '')::uuid
+    AND EXISTS (
+      SELECT 1 FROM findings f
+       WHERE f.tenant_id = remediation_actions.tenant_id
+         AND f.id = remediation_actions.finding_id
+         AND app_can_access_engagement(f.tenant_id, f.engagement_id)
+    )
+  )
+  WITH CHECK (
+    tenant_id = nullif(current_setting('app.tenant_id', true), '')::uuid
+    AND EXISTS (
+      SELECT 1 FROM findings f
+       WHERE f.tenant_id = remediation_actions.tenant_id
+         AND f.id = remediation_actions.finding_id
+         AND app_can_access_engagement(f.tenant_id, f.engagement_id)
+    )
+  );
 
 COMMENT ON TABLE engagement_assignments IS
   'Explicit, revocable user membership assignments to an engagement. Access is enforced by PostgreSQL RLS.';
