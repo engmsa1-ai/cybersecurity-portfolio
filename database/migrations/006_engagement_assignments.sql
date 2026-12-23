@@ -40,7 +40,7 @@ CREATE OR REPLACE FUNCTION validate_engagement_assignment()
 RETURNS trigger
 LANGUAGE plpgsql
 SET search_path = pg_catalog, public
-AS $
+AS $fn$
 BEGIN
   IF NOT EXISTS (
     SELECT 1 FROM public.memberships target
@@ -66,7 +66,7 @@ BEGIN
   END IF;
   RETURN NEW;
 END
-$;
+$fn$;
 
 CREATE TRIGGER engagement_assignment_validate
   BEFORE INSERT OR UPDATE OF membership_id, assignment_role, assigned_by_membership_id, status
@@ -78,7 +78,7 @@ CREATE OR REPLACE FUNCTION audit_engagement_assignment_change()
 RETURNS trigger
 LANGUAGE plpgsql
 SET search_path = pg_catalog, public
-AS $
+AS $fn$
 DECLARE
   event_action text;
 BEGIN
@@ -111,7 +111,7 @@ BEGIN
   );
   RETURN NEW;
 END
-$;
+$fn$;
 
 CREATE TRIGGER engagement_assignment_audit
   AFTER INSERT OR UPDATE ON engagement_assignments
