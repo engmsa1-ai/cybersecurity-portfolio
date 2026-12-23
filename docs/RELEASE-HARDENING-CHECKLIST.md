@@ -8,6 +8,8 @@ This checklist is a release gate, not a declaration that the platform is product
 - [ ] All repository validators pass; failures are investigated rather than bypassed.
 - [ ] Dependency review and vulnerability triage are recorded for backend and portal.
 - [ ] Container image build succeeds; image is scanned and reviewed before deployment.
+- [ ] Release-candidate workflow builds backend and portal, packages the container image, records the source commit, and emits SHA-256 checksums.
+- [ ] Release bundle is downloaded, checksum-verified, inspected, and tested in staging before promotion.
 - [ ] No unpinned runtime dependency, install script, or unreviewed third-party action is introduced.
 
 ## 2. Identity and access
@@ -65,3 +67,16 @@ These results apply only to the recorded commit and checks. They do not satisfy 
 - Date:
 - Open risks accepted by:
 - Decision: NOT APPROVED / APPROVED
+
+
+## Release candidate packaging
+
+The `.github/workflows/release-candidate.yml` workflow can be started manually or by pushing a version tag matching `v*`. It installs locked dependencies, runs high-severity dependency audits, type-checks and builds the backend, builds the portal, builds the backend container image, and uploads a 14-day release-candidate artifact containing:
+
+- backend compiled output and lockfiles;
+- portal production build;
+- backend container image archive;
+- source commit/ref and workflow metadata;
+- SHA-256 checksum manifest.
+
+The workflow does **not** publish to a container registry, deploy to a hosting provider, configure secrets/OIDC, or promote to production. Verify the checksum manifest and test the exact bundle in an isolated staging environment before any production promotion. A successful packaging run is evidence of a build artifact, not production readiness.
