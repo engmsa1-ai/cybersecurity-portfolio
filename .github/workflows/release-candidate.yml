@@ -36,6 +36,7 @@ jobs:
           npm audit --audit-level=high
           npm run typecheck
           npm run build
+          npm run preflight:production -- --self-test
 
       - name: Install and validate portal
         working-directory: portal
