@@ -1,3 +1,7 @@
+## Release candidate packaging
+
+The `.github/workflows/release-candidate.yml` workflow builds the backend and portal, audits locked dependencies, packages the backend container image, and uploads a checksummed release-candidate bundle on manual dispatch or a `v*` tag. It does not deploy or publish the image. Follow [deployment readiness gates](docs/DEPLOYMENT-READINESS-GATES.md) and verify the artifact in staging before production promotion.
+
 ### Report export and publication safety
 
 The API now provides authenticated, on-demand PDF exports for authorized report viewers. Exports are generated in memory and audited; they are not digitally signed or archived. A licensed Unicode font can be configured server-side with `PDF_FONT_PATH`, but complex-script/RTL shaping must be validated before Persian PDF output is considered customer-ready. Report publication fails closed with `503 REPORT_ARCHIVE_NOT_CONFIGURED` until immutable snapshot generation and private archive storage are implemented. See [deployment readiness gates](docs/DEPLOYMENT-READINESS-GATES.md).
