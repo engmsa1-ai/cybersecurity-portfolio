@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Synthetic cybersecurity control assessment dashboard prototype.">
+<title>Security Control Assessment Dashboard — Prototype</title>
+<style>
+:root{color-scheme:dark;--bg:#0a1220;--panel:#111e31;--line:#263a54;--text:#edf4ff;--muted:#9db0c8;--blue:#67b4ff;--green:#69d5a0;--amber:#f2c66d;--red:#ff8585}
+*{box-sizing:border-box}body{margin:0;background:linear-gradient(145deg,#09111e,#10213a);color:var(--text);font:15px/1.5 system-ui,Segoe UI,sans-serif}
+header,main{max-width:1280px;margin:auto;padding:22px}header{padding-bottom:6px}h1{font-size:clamp(1.7rem,4vw,2.5rem);margin:0 0 8px}h2{font-size:1.08rem;margin:0 0 14px}.muted,p{color:var(--muted)}.notice{border:1px solid #806b35;background:#2a2517;color:#ffe6a3;border-radius:12px;padding:12px 15px;margin:16px 0}
+.toolbar{display:flex;gap:10px;flex-wrap:wrap;margin:16px 0}.toolbar button,select{background:#182b43;color:var(--text);border:1px solid var(--line);padding:10px 13px;border-radius:9px;font:inherit}.toolbar button{cursor:pointer}.toolbar button:hover{border-color:var(--blue)}
+.kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:18px 0}.card,.panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px}.kpi strong{display:block;font-size:1.8rem}.kpi span{color:var(--muted);font-size:.9rem}
+.layout{display:grid;grid-template-columns:1.1fr .9fr;gap:14px}.barrow{display:grid;grid-template-columns:145px 1fr 42px;align-items:center;gap:10px;margin:12px 0}.track{height:10px;background:#263750;border-radius:20px;overflow:hidden}.fill{height:100%;background:var(--blue);border-radius:20px}.table-wrap{overflow:auto;margin-top:14px}table{border-collapse:collapse;width:100%;min-width:850px}th,td{text-align:left;padding:11px;border-bottom:1px solid var(--line);vertical-align:top}th{color:#b9cce2;font-size:.86rem}td{font-size:.92rem}input[type=number]{width:66px;background:#0b1728;color:var(--text);border:1px solid var(--line);border-radius:7px;padding:7px}.pill{display:inline-block;padding:3px 8px;border-radius:20px;background:#203650;color:#cde4ff;font-size:.78rem}.small{font-size:.84rem;color:var(--muted)}footer{padding:22px;color:var(--muted);font-size:.84rem}
+@media(max-width:850px){.kpis{grid-template-columns:repeat(2,1fr)}.layout{grid-template-columns:1fr}}@media(max-width:480px){header,main{padding:15px}.kpis{grid-template-columns:1fr 1fr}.barrow{grid-template-columns:110px 1fr 32px}}
+@media print{body{background:white;color:#111}.card,.panel{background:white;border-color:#bbb;color:#111}.muted,p,.small,footer{color:#444}.toolbar,.notice button{display:none}.layout{grid-template-columns:1fr}.track{border:1px solid #aaa}.fill{background:#555}}
+</style>
+</head>
+<body>
+<header>
+<p class="muted">GLOBAL LINE • DEFENSIVE SECURITY PORTFOLIO</p>
+<h1>Security Control Assessment</h1>
+<p class="muted">A lightweight, local-only prototype for reviewing control maturity and evidence confidence.</p>
+<div class="notice"><strong>DEMO DATA ONLY:</strong> All records are synthetic and fictional. This page has no server, authentication, database, or automatic persistence. Do not enter confidential information. Editing scores changes this browser view only.</div>
+<div class="toolbar">
+<button id="reset">Reset demo</button><button id="export">Export CSV</button><button id="print">Print / Save PDF</button>
+<label class="small" for="filter">Filter status</label>
+<select id="filter"><option value="all">All statuses</option><option>Not-assessed</option><option>In-progress</option><option>Needs-improvement</option><option>Meets-expectation</option><option>Out-of-scope</option></select>
+</div>
+</header>
+<main>
+<section class="kpis">
+<div class="card kpi"><strong id="total">9</strong><span>Controls in demo</span></div>
+<div class="card kpi"><strong id="assessed">0</strong><span>Assessed controls</span></div>
+<div class="card kpi"><strong id="average">—</strong><span>Average maturity / 5</span></div>
+<div class="card kpi"><strong id="gaps">0</strong><span>Open improvement items</span></div>
+</section>
+<section class="layout">
+<div class="panel"><h2>Control maturity by domain</h2><div id="bars"></div><p class="small">Only assessed, in-scope controls contribute to the illustrative maturity bars.</p></div>
+<div class="panel"><h2>Assessment guidance</h2>
+<p><span class="pill">0–5</span> Implementation maturity: 0 unknown/not implemented; 1 initial; 2 developing; 3 defined; 4 managed; 5 optimized.</p>
+<p><span class="pill">0–3</span> Evidence confidence is scored separately. A policy document alone does not prove operational effectiveness.</p>
+<p class="small">This prototype does not verify evidence, test controls, or establish that an organization is secure.</p></div>
+</section>
+<section class="panel" style="margin-top:14px">
+<h2>Control register</h2><p class="small">Change the maturity and evidence confidence values to explore the dashboard. Demo records are not real assessment results.</p>
+<div class="table-wrap"><table><thead><tr><th>Control</th><th>Domain</th><th>Assessment focus</th><th>Status</th><th>Maturity</th><th>Evidence confidence</th></tr></thead><tbody id="rows"></tbody></table></div>
+</section>
+</main>
+<footer>Global Line Cybersecurity Portfolio • Prototype only • No live integrations • No real environment assessed.</footer>
+<script>
+const seed=[
+{id:"GOV-01",domain:"Governance",focus:"Security ownership",status:"Not-assessed",maturity:0,confidence:0},
+{id:"IAM-01",domain:"Identity",focus:"Periodic access review",status:"Not-assessed",maturity:0,confidence:0},
+{id:"IAM-02",domain:"Identity",focus:"Privileged access",status:"Not-assessed",maturity:0,confidence:0},
+{id:"AST-01",domain:"Asset management",focus:"Asset inventory",status:"Not-assessed",maturity:0,confidence:0},
+{id:"NET-01",domain:"Network",focus:"Network segmentation",status:"Not-assessed",maturity:0,confidence:0},
+{id:"LOG-01",domain:"Monitoring",focus:"Centralized logging",status:"Not-assessed",maturity:0,confidence:0},
+{id:"END-01",domain:"Endpoint",focus:"Endpoint baseline",status:"Not-assessed",maturity:0,confidence:0},
+{id:"CLD-01",domain:"Cloud",focus:"Cloud configuration",status:"Not-assessed",maturity:0,confidence:0},
+{id:"SDLC-01",domain:"Software",focus:"Secure development",status:"Not-assessed",maturity:0,confidence:0}
+];
+let controls=structuredClone(seed);
+const $=id=>document.getElementById(id);
+function render(){
+ const visible=controls.filter(c=>$("filter").value==="all"||c.status===$("filter").value);
+ $("total").textContent=controls.length;
+ const assessed=controls.filter(c=>!["Not-assessed","Out-of-scope"].includes(c.status));
+ $("assessed").textContent=assessed.length;
+ $("average").textContent=assessed.length?(assessed.reduce((s,c)=>s+c.maturity,0)/assessed.length).toFixed(1):"—";
+ $("gaps").textContent=controls.filter(c=>c.status==="Needs-improvement"||c.status==="In-progress").length;
+ $("rows").innerHTML=visible.map(c=>`<tr><td><strong>${c.id}</strong></td><td>${c.domain}</td><td>${c.focus}</td><td><select aria-label="Status for ${c.id}" data-id="${c.id}" data-key="status">${["Not-assessed","In-progress","Needs-improvement","Meets-expectation","Out-of-scope"].map(s=>`<option ${c.status===s?"selected":""}>${s}</option>`).join("")}</select></td><td><input aria-label="Maturity for ${c.id}" type="number" min="0" max="5" value="${c.maturity}" data-id="${c.id}" data-key="maturity"></td><td><input aria-label="Evidence confidence for ${c.id}" type="number" min="0" max="3" value="${c.confidence}" data-id="${c.id}" data-key="confidence"></td></tr>`).join("");
+ const domains=[...new Set(controls.map(c=>c.domain))];
+ $("bars").innerHTML=domains.map(d=>{const list=controls.filter(c=>c.domain===d&&!["Not-assessed","Out-of-scope"].includes(c.status));const avg=list.length?list.reduce((s,c)=>s+c.maturity,0)/list.length:0;return `<div class="barrow"><span>${d}</span><div class="track"><div class="fill" style="width:${avg*20}%"></div></div><strong>${list.length?avg.toFixed(1):"—"}</strong></div>`}).join("");
+}
+$("rows").addEventListener("change",e=>{const el=e.target,id=el.dataset.id,key=el.dataset.key;if(!id||!key)return;const c=controls.find(x=>x.id===id);if(key==="status")c.status=el.value;else{const n=Number(el.value),max=key==="maturity"?5:3;c[key]=Math.max(0,Math.min(max,Number.isFinite(n)?n:0));}render();});
+$("filter").addEventListener("change",render);
+$("reset").addEventListener("click",()=>{controls=structuredClone(seed);$("filter").value="all";render();});
+$("print").addEventListener("click",()=>window.print());
+$("export").addEventListener("click",()=>{const cols=["id","domain","focus","status","maturity","confidence"];const lines=[cols.join(","),...controls.map(c=>cols.map(k=>'"'+String(c[k]).replaceAll('"','""')+'"').join(","))];const blob=new Blob([lines.join("\n")],{type:"text/csv;charset=utf-8"});const url=URL.createObjectURL(blob);const a=document.createElement("a");a.href=url;a.download="synthetic-control-assessment-demo.csv";a.click();URL.revokeObjectURL(url);});
+render();
+</script>
+</body></html>
