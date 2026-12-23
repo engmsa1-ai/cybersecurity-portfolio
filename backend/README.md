@@ -23,6 +23,7 @@ The current GitHub Actions checks install dependencies, run strict TypeScript ty
 - OIDC bearer-token verification (issuer, audience, signature, expiry)
 - Current-user and active-membership lookup at `GET /api/v1/me`
 - Tenant-scoped engagement listing and creation at `/api/v1/tenants/{tenantId}/engagements`
+- Engagement assignment listing, creation, and revocation at `/api/v1/tenants/{tenantId}/engagements/{engagementId}/assignments`; tenant administrators may grant all supported roles, while engagement managers may grant assessor/client-viewer only; database RLS and append-only triggers enforce assignment scope and audit lifecycle events
 - Tenant-scoped finding listing and creation under an engagement
 - Remediation-action listing and creation under a finding
 - Assessment report records with draft, review, approval, and publication transitions
@@ -56,7 +57,7 @@ The repository CI installs the pinned direct dependency versions and runs `npm r
 
 ## Security limitations
 
-- Only initial read/create routes exist for engagements, findings, and remediation actions; update/delete workflows are not implemented.
+- Only initial read/create routes exist for engagements, findings, and remediation actions; update/delete workflows are not implemented. Assignment list/create/revoke routes are scaffolded but require dedicated API-level negative tests and OIDC-backed staging verification.
 - Tenant context is resolved in each current tenant-owned route using active membership checks; this requires dedicated negative integration tests before production.
 - No automatic account provisioning or invitation delivery; member administration applies to already-provisioned accounts.
 - No evidence file upload/download or object-storage integration. Evidence metadata registration is available, but the API deliberately issues no upload URL while private storage and malware scanning are unconfigured.
