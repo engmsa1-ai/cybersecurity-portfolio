@@ -1,3 +1,7 @@
+## Interactive risk assessment prototype
+
+Open the [Cybersecurity Assessment Portal](docs/cybersecurity-assessment-portal.html) for a local-only demonstration with fictional sample records, risk scoring, a heatmap, CSV export, and print view. It has no server, authentication, database, or live integrations; do not enter confidential information.
+
 # Cybersecurity & Network Engineering Portfolio
 
 **Focus:** Cisco networking · Enterprise infrastructure · Defensive cybersecurity · Secure software engineering
