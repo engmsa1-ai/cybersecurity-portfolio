@@ -1,3 +1,7 @@
+## Control assessment workflow API
+
+Control assessments can now be listed and created within an engagement. The API checks that optional scope items belong to that engagement and are in scope. Review decisions are restricted to reviewers and tenant administrators, and an assessor cannot review their own assessment. These endpoints are part of the TypeScript build and static validation suite; production readiness still depends on full authorization tests and operational controls.
+
 ## Tenant administration and audit API
 
 The backend includes tenant-administrator member listing and role/status changes, with protection against demoting or suspending the last active tenant administrator. It also exposes tenant-scoped audit-event reads to administrators and reviewers. Member management applies to existing provisioned accounts; automated invitations and account provisioning are not implemented. Audit coverage is selective and is not yet a complete immutable audit service.
