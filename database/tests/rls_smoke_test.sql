@@ -72,7 +72,14 @@ BEGIN
 END $$;
 
 SELECT set_config('app.tenant_id','11111111-1111-4111-8111-111111111111',true);
-DO $$
+DO $
+BEGIN
+  IF (SELECT count(*) FROM audit_events WHERE action = 'engagement.assignment.created' AND resource_type = 'engagement_assignment') <> 1 THEN
+    RAISE EXCEPTION 'assignment creation must automatically append an audit event';
+  END IF;
+END $;
+
+DO $
 DECLARE
   first_time timestamptz;
   first_id bigint;
