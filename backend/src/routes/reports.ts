@@ -311,7 +311,7 @@ export const reportRoutes: FastifyPluginAsync = async (app) => {
 
         // A deployment may provide a licensed Unicode TTF/OTF font. Without one,
         // the built-in Helvetica font is used and non-ASCII data is safely replaced.
-        const printable = (value: unknown) => String(value ?? "").replace(/[^\\x20-\\x7E\\n\\r\\t]/g, "?");
+        const printable = (value: unknown) => config.PDF_FONT_PATH ? String(value ?? "") : String(value ?? "").replace(/[^\\x20-\\x7E\\n\\r\\t]/g, "?");
         const PDFDocument = (await import("pdfkit")).default;
         const pdf = new PDFDocument({ size: "A4", margin: 48, bufferPages: false, info: {
           Title: `Global Line Assessment Report v${item.report_version}`,
@@ -320,7 +320,7 @@ export const reportRoutes: FastifyPluginAsync = async (app) => {
         } });
         pdf.font("Helvetica-Bold").fontSize(20).text("GLOBAL LINE LTD", { align: "left" });
         pdf.moveDown(0.4).fontSize(15).text("SECURITY ASSESSMENT REPORT");
-        pdf.moveDown(0.5).font("Helvetica").fontSize(9).fillColor("#334155")
+        pdf.moveDown(0.5).font(config.PDF_FONT_PATH ?? "Helvetica").fontSize(9).fillColor("#334155")
           .text(`Report ID: ${item.id}`)
           .text(`Version: ${item.report_version} | Status: ${item.status}`)
           .text(`Generated: ${item.generated_at?.toISOString() ?? "Not recorded"}`);
