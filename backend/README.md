@@ -20,6 +20,8 @@
 - Tenant-scoped finding listing and creation under an engagement
 - Remediation-action listing and creation under a finding
 - Assessment report records with draft, review, approval, and publication transitions
+- Tenant administrator member listing and role/status management, including last-active-administrator protection
+- Tenant-scoped audit-event reading for tenant administrators and reviewers
 - Reviewer separation-of-duties check: report creator cannot approve their own report
 - Server-side membership checks, transaction-local RLS context, role gates for creation, and audit-event insertion
 - Explicit single-origin CORS policy and unauthenticated liveness/readiness probes
@@ -47,10 +49,10 @@ The repository CI installs the pinned direct dependency versions and runs `npm r
 
 - Only initial read/create routes exist for engagements, findings, and remediation actions; update/delete workflows are not implemented.
 - Tenant context is resolved in each current tenant-owned route using active membership checks; this requires dedicated negative integration tests before production.
-- No automatic account provisioning.
+- No automatic account provisioning or invitation delivery; member administration applies to already-provisioned accounts.
 - No evidence upload/download or object-storage integration.
 - Report lifecycle records are implemented; PDF rendering and report artifact storage are not implemented.
 - Report workflow state transitions are implemented, but no PDF generation, content snapshot, or client delivery channel exists.
-- Audit-event persistence is implemented for create operations in the current engagement, finding, and remediation routes; denied/failed actions and read events are not comprehensively audited.
+- Audit-event persistence is implemented for selected create, membership, and report lifecycle actions; denied/failed actions and read events are not comprehensively audited. A tenant-scoped audit read endpoint is available to administrators and reviewers.
 - No deployment configuration, production secret store, or operational monitoring.
 - The database connection pool uses TLS verification in production mode; certificate and provider-specific connection requirements must be reviewed.
