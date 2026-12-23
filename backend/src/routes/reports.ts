@@ -311,7 +311,7 @@ export const reportRoutes: FastifyPluginAsync = async (app) => {
 
         // A deployment may provide a licensed Unicode TTF/OTF font. Without one,
         // the built-in Helvetica font is used and non-ASCII data is safely replaced.
-        const printable = (value: unknown) => config.PDF_FONT_PATH ? String(value ?? "") : String(value ?? "").replace(/[^\\x20-\\x7E\\n\\r\\t]/g, "?");
+        const printable = (value: unknown) => config.PDF_FONT_PATH ? String(value ?? "") : String(value ?? "").replace(/[^\x20-\x7E\n\r\t]/g, "?");
         const PDFDocument = (await import("pdfkit")).default;
         const pdf = new PDFDocument({ size: "A4", margin: 48, bufferPages: false, info: {
           Title: `Global Line Assessment Report v${item.report_version}`,
