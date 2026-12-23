@@ -34,6 +34,87 @@ CREATE INDEX engagement_assignments_member_lookup_idx
   ON engagement_assignments(tenant_id, membership_id, engagement_id)
   WHERE status = 'active';
 
+
+-- Validate that the assigned role matches the target user's active tenant role.
+CREATE OR REPLACE FUNCTION validate_engagement_assignment()
+RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = pg_catalog, public
+AS $
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM public.memberships target
+     WHERE target.id = NEW.membership_id
+       AND target.tenant_id = NEW.tenant_id
+       AND target.status = 'active'
+       AND target.role = NEW.assignment_role
+  ) THEN
+    RAISE EXCEPTION 'assignment role must match an active tenant membership'
+      USING ERRCODE = '23514';
+  END IF;
+
+  IF NOT EXISTS (
+    SELECT 1 FROM public.memberships actor
+     WHERE actor.id = NEW.assigned_by_membership_id
+       AND actor.tenant_id = NEW.tenant_id
+       AND actor.status = 'active'
+  ) THEN
+    RAISE EXCEPTION 'assigning membership must be active in the same tenant'
+      USING ERRCODE = '23514';
+  END IF;
+  RETURN NEW;
+END
+$;
+
+CREATE TRIGGER engagement_assignment_validate
+  BEFORE INSERT OR UPDATE OF membership_id, assignment_role, assigned_by_membership_id, status
+  ON engagement_assignments
+  FOR EACH ROW EXECUTE FUNCTION validate_engagement_assignment();
+
+-- Persist assignment lifecycle events in the append-only audit stream.
+CREATE OR REPLACE FUNCTION audit_engagement_assignment_change()
+RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = pg_catalog, public
+AS $
+DECLARE
+  event_action text;
+BEGIN
+  IF TG_OP = 'INSERT' THEN
+    event_action := 'engagement.assignment.created';
+  ELSIF OLD.status IS DISTINCT FROM NEW.status AND NEW.status = 'revoked' THEN
+    event_action := 'engagement.assignment.revoked';
+  ELSE
+    event_action := 'engagement.assignment.updated';
+  END IF;
+
+  INSERT INTO public.audit_events (
+    tenant_id, actor_user_id, action, resource_type, resource_id,
+    request_id, outcome, metadata
+  ) VALUES (
+    NEW.tenant_id,
+    nullif(current_setting('app.user_id', true), '')::uuid,
+    event_action,
+    'engagement_assignment',
+    NEW.id,
+    nullif(current_setting('app.request_id', true), ''),
+    'success',
+    jsonb_build_object(
+      'engagement_id', NEW.engagement_id,
+      'membership_id', NEW.membership_id,
+      'assignment_role', NEW.assignment_role,
+      'status', NEW.status,
+      'previous_status', CASE WHEN TG_OP = 'UPDATE' THEN OLD.status ELSE NULL END
+    )
+  );
+  RETURN NEW;
+END
+$;
+
+CREATE TRIGGER engagement_assignment_audit
+  AFTER INSERT OR UPDATE ON engagement_assignments
+  FOR EACH ROW EXECUTE FUNCTION audit_engagement_assignment_change();
+
 CREATE OR REPLACE FUNCTION app_can_access_engagement(p_tenant_id uuid, p_engagement_id uuid)
 RETURNS boolean
 LANGUAGE sql
