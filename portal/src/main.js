@@ -90,9 +90,8 @@ async function saveEntry(event) {
   if (!entryContext) return;
   const data = Object.fromEntries(new FormData($("entry-form")).entries());
   const type = entryContext.type;
-  if (["likelihood", "impact", "byteSize"].some(key => data[key] !== undefined && data[key] !== "")) {
-    for (const key of ["likelihood", "impact", "byteSize"]) if (data[key] !== undefined && data[key] !== "") data[key] = Number(data[key]);
-  }
+  for (const [key, value] of Object.entries(data)) if (value === "") delete data[key];
+  for (const key of ["likelihood", "impact", "byteSize"]) if (data[key] !== undefined) data[key] = Number(data[key]);
   if (type === "engagement") {
     await api(`/tenants/${activeTenant()}/engagements`, { method: "POST", body: JSON.stringify(data) });
     await loadEngagements();
