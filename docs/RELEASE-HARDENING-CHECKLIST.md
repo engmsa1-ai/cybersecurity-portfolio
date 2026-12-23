@@ -46,7 +46,6 @@ This checklist is a release gate, not a declaration that the platform is product
 ## 6. Explicit non-claims
 Until the evidence above exists, do not describe the system as deployed, certified, independently audited, penetration-tested, or production-ready. Passing CI validates only the checks actually run. The current repository still requires a configured OIDC provider, managed production infrastructure, private evidence storage, malware scanning, immutable report archiving, and full authorization/integration testing.
 
-
 ## Verified CI evidence (2026-12-23)
 
 The following results were observed for candidate commit
