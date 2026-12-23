@@ -47,8 +47,9 @@
 | RBAC-07 | Revoked user attempts report download | Denied after fresh authorization check |
 | RBAC-08 | Client Viewer lists tenant engagements without an assignment model | 403; no engagement metadata |
 | RBAC-09 | Client Viewer reads findings, control assessments, or evidence metadata | 403; no restricted content |
-| RBAC-10 | Client Viewer lists reports | Only published report metadata is returned |
+| RBAC-10 | Client Viewer lists reports before assignment support exists | 403; no report metadata |
 | RBAC-11 | Client Viewer reads remediation details before assignment support exists | 403; no remediation detail |
+| RBAC-12 | Client Viewer requests report preview or PDF before assignment support exists | Non-disclosing 404; no report content or export |
 
 ## Evidence and report tests
 
