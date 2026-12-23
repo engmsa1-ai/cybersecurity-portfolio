@@ -1,3 +1,7 @@
+## Enterprise assessment platform — design phase
+
+The next product-design stage is documented in the [platform architecture blueprint](docs/ENTERPRISE-ASSESSMENT-PLATFORM-ARCHITECTURE.md), [logical data model](docs/ENTERPRISE-ASSESSMENT-DATA-MODEL.md), and [draft API contract](docs/ENTERPRISE-ASSESSMENT-API-CONTRACT-DRAFT.md). These documents define tenant isolation, roles, assessment workflow, evidence lifecycle, reporting, and release gates. They are design specifications only; no production backend, database, authentication, or evidence store has been deployed.
+
 ## Security control assessment dashboard
 
 Open the [Security Control Assessment Dashboard](docs/security-control-assessment-dashboard.html) for a local-only interactive demo with synthetic control records, maturity and evidence-confidence scoring, status filtering, CSV export, and print-to-PDF. It has no server, authentication, database, or automatic persistence. Do not enter confidential information.
