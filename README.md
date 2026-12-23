@@ -18,6 +18,8 @@ This repository presents a structured collection of defensive security designs, 
 
 ## Current delivery dashboard
 
+Open the [interactive portfolio dashboard](docs/portfolio-dashboard.html) for a consolidated view of all five work packages, documented deliverables, and open evidence gates. The dashboard is documentation-only and does not represent live monitoring.
+
 See the [Executive Portfolio Overview](docs/PORTFOLIO-EXECUTIVE-OVERVIEW.md) for the consolidated five-project status, latest CI evidence, limitations, and next delivery priorities. The [GitHub repository governance review](docs/GITHUB-REPOSITORY-GOVERNANCE-REVIEW.md) records verified settings, inaccessible controls, and recommended protections. See the [portfolio delivery status](docs/PORTFOLIO-DELIVERY-STATUS.md) for the current state of all five project work packages. The [preliminary repository security review](docs/SECURITY-REVIEW-STATUS.md) records the checks performed, open risks, and evidence gates required before any security-approval claim. Each project now has a consolidated [PROJECT-PACK.md](projects/01-enterprise-network-security/PROJECT-PACK.md) or corresponding file in its project folder. These packs define architecture, build sequence, validation cases, evidence requirements, and completion gates. They do not claim unperformed tests.
 
 ## Start here
