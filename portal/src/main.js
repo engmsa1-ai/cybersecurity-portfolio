@@ -9,7 +9,7 @@ let manager = null;
 function configured() {
   return cfg.apiBaseUrl && !cfg.apiBaseUrl.includes("example.invalid") &&
     cfg.authority && !cfg.authority.includes("example.invalid") &&
-    cfg.clientId && !cfg.clientId.startsWith("REPLACE_");
+    cfg.clientId && !cfg.clientId.startsWith("REPLACE_") && cfg.apiAudience && !cfg.apiAudience.startsWith("REPLACE_");
 }
 function notify(message, bad = false) {
   const el = $("notice");
@@ -215,7 +215,8 @@ async function boot() {
     userStore: new WebStorageStateStore({ store: window.sessionStorage }),
     automaticSilentRenew: false,
     monitorSession: false,
-    loadUserInfo: false
+    loadUserInfo: false,
+    extraQueryParams: { audience: cfg.apiAudience }
   });
   if (window.location.search.includes("code=") || window.location.search.includes("error=")) {
     try { await manager.signinRedirectCallback(); window.history.replaceState({}, document.title, window.location.pathname); }
