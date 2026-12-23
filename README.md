@@ -1,3 +1,7 @@
+## Cybersecurity control assessment
+
+Use the [control assessment guide](docs/CONTROL-ASSESSMENT-MODULE-GUIDE.md) and [control matrix](docs/control-assessment-matrix.csv) to assess control design and implementation maturity separately from evidence confidence. The matrix schema is checked automatically; all sample entries are illustrative.
+
 ## Assessment evidence management
 
 Use the [assessment evidence register guide](docs/ASSESSMENT-EVIDENCE-REGISTER-GUIDE.md) and [CSV template](docs/assessment-evidence-register-template.csv) to track provenance, review, redaction, verification status, limitations, and retention. The schema is checked in CI; no real evidence is included.
