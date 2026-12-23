@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Evidence-aware overview of five defensive cybersecurity portfolio work packages.">
+<title>Cybersecurity Portfolio | Delivery Dashboard</title>
+<style>
+:root{color-scheme:dark;--bg:#08111f;--panel:#101e31;--line:#263b55;--ink:#edf4ff;--muted:#a9bad0;--blue:#68b5ff;--amber:#f0c36b;--green:#81d6ae}
+*{box-sizing:border-box}body{margin:0;background:linear-gradient(140deg,#08111f,#0b1930 65%,#10223a);color:var(--ink);font:15px/1.55 system-ui,-apple-system,Segoe UI,sans-serif}
+main{max-width:1120px;margin:auto;padding:34px 20px 56px}.eyebrow{color:var(--blue);font-size:.78rem;font-weight:700;letter-spacing:.14em;text-transform:uppercase}
+h1{font-size:clamp(2rem,5vw,3.3rem);line-height:1.08;margin:.45rem 0}.lead{max-width:780px;color:var(--muted)}
+.notice{border:1px solid #80612c;background:#2a2114;color:#f8dfac;padding:14px 16px;border-radius:12px;margin:22px 0}
+.metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:22px 0}.metric,.project,.section{background:rgba(16,30,49,.92);border:1px solid var(--line);border-radius:14px;padding:17px}
+.metric strong{display:block;font-size:1.8rem;color:var(--blue)}.metric span{color:var(--muted);font-size:.86rem}
+.toolbar{display:flex;gap:10px;flex-wrap:wrap;margin:22px 0}.toolbar input,.toolbar select{background:#0a1728;color:var(--ink);border:1px solid var(--line);border-radius:9px;padding:11px 12px;min-width:190px}
+.projects{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}.project h2{font-size:1.12rem;margin:0 0 7px}.project p{color:var(--muted);margin:7px 0}.status{display:inline-block;border:1px solid #725a2c;color:var(--amber);border-radius:30px;padding:3px 9px;font-size:.76rem;font-weight:700}
+.project a,.links a{color:var(--blue);text-decoration:none}.project a:hover,.links a:hover{text-decoration:underline}.tag{color:var(--green);font-size:.78rem;font-weight:650}.section{margin-top:18px}.section h2{margin-top:0;font-size:1.15rem}.section li{margin:7px 0;color:var(--muted)}
+footer{color:var(--muted);font-size:.85rem;margin-top:24px;border-top:1px solid var(--line);padding-top:16px}
+@media(max-width:760px){.metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.projects{grid-template-columns:1fr}}@media(max-width:380px){.metrics{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<main>
+<div class="eyebrow">Engineering portfolio · management view</div>
+<h1>Cybersecurity Portfolio</h1>
+<p class="lead">A consolidated view of five defensive security work packages, their documented deliverables, and the evidence still required before any operational completion claim.</p>
+<div class="notice"><strong>Evidence boundary:</strong> This dashboard summarizes repository documentation and synthetic exercises. It does not represent a deployed SOC, assessed endpoint, configured network, reviewed cloud tenant, or tested application. No production environment has been accessed.</div>
+<section class="metrics" aria-label="Portfolio summary">
+<div class="metric"><strong>5</strong><span>Defensive work packages</span></div>
+<div class="metric"><strong>5</strong><span>Synthetic / design evidence streams</span></div>
+<div class="metric"><strong>0</strong><span>Production environments assessed</span></div>
+<div class="metric"><strong>Pending</strong><span>Operational acceptance</span></div>
+</section>
+<div class="toolbar">
+<input id="search" type="search" placeholder="Search projects or deliverables" aria-label="Search projects">
+<select id="filter" aria-label="Filter by evidence status"><option value="all">All work packages</option><option value="design">Design or documentation ready</option><option value="pending">Runtime validation pending</option></select>
+</div>
+<section class="projects" id="projects">
+<article class="project" data-status="design pending">
+<div class="status">Design ready · validation pending</div><h2>01 — Enterprise Network Security</h2>
+<p>Segmentation model, trust boundaries, management-plane baseline, configuration workbook and test plan.</p>
+<p class="tag">Open gate: authorized isolated network validation</p>
+<a href="../projects/01-enterprise-network-security/PROJECT-PACK.md">Open project pack →</a>
+</article>
+<article class="project" data-status="design pending">
+<div class="status">Analysis ready · deployment pending</div><h2>02 — SOC Monitoring / Wazuh</h2>
+<p>Synthetic event fixture, offline analysis, analyst runbook, review dashboard and executive KPI brief.</p>
+<p class="tag">Open gate: verify event decoding, rules and correlation in an authorized lab</p>
+<a href="../projects/02-soc-monitoring-wazuh/PROJECT-PACK.md">Open project pack →</a>
+</article>
+<article class="project" data-status="design pending">
+<div class="status">Baseline ready · endpoint test pending</div><h2>03 — Endpoint Security</h2>
+<p>Read-only audit design, synthetic endpoint baseline, review report and dashboard.</p>
+<p class="tag">Open gate: parser and controlled runtime validation on a disposable authorized endpoint</p>
+<a href="../projects/03-endpoint-security/PROJECT-PACK.md">Open project pack →</a>
+</article>
+<article class="project" data-status="design pending">
+<div class="status">Baseline ready · cloud review pending</div><h2>04 — Cloud Security</h2>
+<p>Synthetic cloud control baseline and review covering identity, storage, logging, encryption and resilience.</p>
+<p class="tag">Open gate: assess a dedicated authorized test tenant</p>
+<a href="../projects/04-cloud-security/PROJECT-PACK.md">Open project pack →</a>
+</article>
+<article class="project" data-status="design pending">
+<div class="status">Review pack ready · source review pending</div><h2>05 — Secure Software Engineering</h2>
+<p>Synthetic secure-software baseline, control review and offline fixture validation.</p>
+<p class="tag">Open gate: review an explicitly authorized sample application and its evidence</p>
+<a href="../projects/05-secure-software-engineering/PROJECT-PACK.md">Open project pack →</a>
+</article>
+</section>
+<section class="section">
+<h2>Quality and governance evidence</h2>
+<ul>
+<li>Repository quality workflow and static dashboard checks are configured.</li>
+<li>Full Git history secret-scan workflow has successful recent runs.</li>
+<li>Synthetic SOC fixture and KPI validation workflow completed successfully for the latest tested commit.</li>
+<li>Repository governance review records the limits of available GitHub settings visibility; branch protection remains unverified.</li>
+</ul>
+<p class="links"><a href="../docs/PORTFOLIO-EXECUTIVE-OVERVIEW.md">Executive overview</a> · <a href="../docs/GITHUB-REPOSITORY-GOVERNANCE-REVIEW.md">Governance review</a> · <a href="../README.md">Repository README</a></p>
+</section>
+<footer>Last content update: 2026-12-23. Status labels reflect documented repository evidence at the time of authoring. A successful CI run validates the configured checks, not the security of a real-world system.</footer>
+</main>
+<script>
+const search=document.getElementById('search');
+const filter=document.getElementById('filter');
+const cards=[...document.querySelectorAll('.project')];
+function update(){
+ const q=search.value.trim().toLowerCase(), f=filter.value;
+ cards.forEach(card=>{
+  const matchesText=card.innerText.toLowerCase().includes(q);
+  const matchesFilter=f==='all'||card.dataset.status.split(' ').includes(f);
+  card.hidden=!(matchesText&&matchesFilter);
+ });
+}
+search.addEventListener('input',update);filter.addEventListener('change',update);
+</script>
+</body>
+</html>
