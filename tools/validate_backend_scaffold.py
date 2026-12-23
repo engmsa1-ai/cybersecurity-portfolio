@@ -40,6 +40,8 @@ required_files = [
     "backend/src/auth/auth-plugin.ts",
     "backend/src/routes/me.ts",
     "backend/src/routes/engagements.ts",
+    "backend/src/routes/findings.ts",
+    "backend/src/routes/remediation.ts",
     "backend/src/app.ts",
     "backend/src/server.ts",
 ]
@@ -57,6 +59,22 @@ if routes_path.is_file():
     routes = routes_path.read_text(encoding="utf-8")
     for marker in ["set_config('app.user_id'", "set_config('app.tenant_id'", "tenant_administrator", "engagement_manager", "INSERT INTO audit_events"]:
         require(marker in routes, f"tenant API security marker missing: {marker}")
+
+for relative, markers in {
+    "backend/src/routes/findings.ts": ["INSERT INTO findings", "INSERT INTO audit_events", "tenant_administrator", "assessor"],
+    "backend/src/routes/remediation.ts": ["INSERT INTO remediation_actions", "INSERT INTO audit_events", "tenant_administrator", "assessor"],
+}.items():
+    path = ROOT / relative
+    if path.is_file():
+        content = path.read_text(encoding="utf-8")
+        for marker in markers:
+            require(marker in content, f"{relative} missing security/feature marker: {marker}")
+
+app_path = ROOT / "backend/src/app.ts"
+if app_path.is_file():
+    app = app_path.read_text(encoding="utf-8")
+    for marker in ["findingRoutes", "remediationRoutes"]:
+        require(marker in app, f"API route registration missing: {marker}")
 
 migration_path = ROOT / "database/migrations/001_initial_schema.sql"
 if migration_path.is_file():
