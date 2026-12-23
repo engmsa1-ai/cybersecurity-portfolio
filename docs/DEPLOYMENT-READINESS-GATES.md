@@ -60,4 +60,7 @@ Migration `003_report_artifact_integrity.sql` adds report artifact digest, size,
 
 ## Evidence scan integrity
 
-Migration `004_evidence_scan_integrity.sql` adds database constraints that prevent evidence from entering the `available` state unless a clean scan result and upload completion timestamp are present. Malicious results must remain quarantined or rejected. CI includes a negative test for attempting to mark unscanned evidence available. This is a database safety gate only; there is still no file upload, malware scanner, quarantine service, or private object store.
+Migration `004_evidence_scan_integrity.sql` adds database constraints that prevent evidence from entering the `available` state unless a clean scan result and upload completion timestamp are present. Malicious results must remain quarantined or rejected. CI includes a negative test for attempting to mark unscanned evidence available. This is a database safety gate only; there is still no file upload, malware scanning engine, quarantine service, or private object store.
+
+
+The same migration creates a non-login `evidence_scanner` database role and a trigger that blocks application-role changes to upload/scan lifecycle fields. The scanner must use a separate, tightly controlled database identity and tenant-scoped context; the API runtime must not be granted membership in this role. CI verifies that the runtime cannot mark evidence available and that the scanner role can release a clean synthetic record. This is not a malware scanning engine or file transfer implementation.
