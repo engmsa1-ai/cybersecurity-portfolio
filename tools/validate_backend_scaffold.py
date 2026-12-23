@@ -68,6 +68,7 @@ for relative, markers in {
     "backend/src/routes/members.ts": ["membership.updated", "LAST_ADMIN_PROTECTION", "tenant_administrator", "FOR UPDATE"],
     "backend/src/routes/audit.ts": ["audit_events", "tenant_administrator", "reviewer", "set_config"],
     "backend/src/routes/control-assessments.ts": ["control_assessment.created", "control_assessment.reviewed", "assessor_user_id <> $5", "reviewer"],
+    "backend/src/routes/evidence.ts": ["evidence.metadata_registered", "storage_not_configured", "quarantine/", "scan_status"],
 }.items():
     path = ROOT / relative
     if path.is_file():
@@ -78,7 +79,7 @@ for relative, markers in {
 app_path = ROOT / "backend/src/app.ts"
 if app_path.is_file():
     app = app_path.read_text(encoding="utf-8")
-    for marker in ["findingRoutes", "remediationRoutes", "reportRoutes", "memberRoutes", "auditRoutes", "controlAssessmentRoutes", "cors", "config.CORS_ORIGIN"]:
+    for marker in ["findingRoutes", "remediationRoutes", "reportRoutes", "memberRoutes", "auditRoutes", "controlAssessmentRoutes", "evidenceRoutes", "cors", "config.CORS_ORIGIN"]:
         require(marker in app, f"API route registration missing: {marker}")
 
 migration_path = ROOT / "database/migrations/001_initial_schema.sql"
@@ -88,6 +89,7 @@ if migration_path.is_file():
     require("FORCE ROW LEVEL SECURITY" in migration, "FORCE ROW LEVEL SECURITY missing")
     require(not re.search(r"CHECK\s*\([^;]*\),\s*\n\s*\);", migration, re.IGNORECASE), "possible trailing comma before SQL table close")
     require("app.tenant_id" in migration and "app.user_id" in migration, "transaction-local RLS context settings missing")
+    require("database/migrations/002_evidence_lifecycle.sql" in migration or (ROOT / "database/migrations/002_evidence_lifecycle.sql").is_file(), "evidence lifecycle migration missing")
 
 if errors:
     print("Backend scaffold static validation FAILED:")
