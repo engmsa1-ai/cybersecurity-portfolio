@@ -1,0 +1,26 @@
+name: Synthetic cloud fixture validation
+
+on:
+  push:
+    paths:
+      - "projects/04-cloud-security/implementation/synthetic-cloud-baseline-001.json"
+      - "tools/validate_synthetic_cloud_fixture.py"
+      - ".github/workflows/synthetic-cloud-validation.yml"
+  pull_request:
+    paths:
+      - "projects/04-cloud-security/implementation/synthetic-cloud-baseline-001.json"
+      - "tools/validate_synthetic_cloud_fixture.py"
+      - ".github/workflows/synthetic-cloud-validation.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Validate synthetic cloud fixture
+        run: python tools/validate_synthetic_cloud_fixture.py
