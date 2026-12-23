@@ -109,7 +109,7 @@ END $$;
 
 -- Tenant administrators may see every engagement in their own tenant,
 -- including engagements that have not been delegated to an individual assessor.
-DO $
+DO $$
 BEGIN
   IF (SELECT count(*) FROM engagements) <> 2 THEN
     RAISE EXCEPTION 'tenant administrator should see both engagements in tenant A';
@@ -120,7 +120,7 @@ BEGIN
   ) THEN
     RAISE EXCEPTION 'tenant B engagement leaked to tenant A administrator';
   END IF;
-END $;
+END $$;
 
 
 DO $$
