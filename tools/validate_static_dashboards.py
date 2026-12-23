@@ -13,6 +13,7 @@ DASHBOARDS = (
     Path("projects/03-endpoint-security/implementation/endpoint-baseline-review-dashboard.html"),
     Path("docs/portfolio-dashboard.html"),
     Path("docs/cybersecurity-assessment-portal.html"),
+    Path("docs/security-control-assessment-dashboard.html"),
 )
 
 
