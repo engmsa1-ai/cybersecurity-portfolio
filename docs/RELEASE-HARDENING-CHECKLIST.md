@@ -77,6 +77,7 @@ The `.github/workflows/release-candidate.yml` workflow runs for pull requests, c
 - portal production build;
 - backend container image archive;
 - source commit/ref and workflow metadata;
+- CycloneDX SBOMs for backend and portal dependencies;
 - SHA-256 checksum manifest.
 
 The workflow does **not** publish to a container registry, deploy to a hosting provider, configure secrets/OIDC, or promote to production. Verify the checksum manifest and test the exact bundle in an isolated staging environment before any production promotion. A successful packaging run is evidence of a build artifact, not production readiness.
