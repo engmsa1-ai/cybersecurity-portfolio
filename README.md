@@ -1,3 +1,7 @@
+## Security findings and remediation API
+
+The backend now includes tenant-scoped read/create routes for security findings and remediation actions. Both use OIDC-authenticated principals, active tenant membership checks, transaction-local RLS context, role checks for creation, parameterized SQL, and audit-event insertion. These are initial endpoints only; evidence upload, workflow updates, and report approvals remain future work. The dependency-free backend validator checks for expected implementation markers but does not replace compilation, SQL parsing, or integration/security tests.
+
 ## Backend API — tenant-scoped foundation
 
 The backend scaffold now includes OIDC token verification, PostgreSQL-backed current-user lookup, transaction-local user/tenant context, tenant-scoped engagement listing and creation, role checks, and audit-event insertion. The SQL migration includes a membership bootstrap RLS policy so the authenticated user's own active memberships can be resolved before a tenant context is selected.
