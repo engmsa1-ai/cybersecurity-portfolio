@@ -83,7 +83,7 @@ function openEntry(type, context = {}) {
     } else input = node("input");
     input.name = name;
     input.type = kind === "number" ? "number" : kind === "date" ? "date" : "text";
-    if (kind === "number") { input.min = name === "byteSize" ? "1" : "1"; input.max = name === "byteSize" ? "25000000" : "5"; input.step = "1"; }
+    if (kind === "number") { input.min = name === "maturityLevel" ? "0" : "1"; input.max = name === "byteSize" ? "25000000" : "5"; input.step = "1"; }
     input.required = required;
     wrapper.append(input);
     host.append(wrapper);
@@ -114,7 +114,7 @@ async function saveEntry(event) {
   const data = Object.fromEntries(new FormData($("entry-form")).entries());
   const type = entryContext.type;
   for (const [key, value] of Object.entries(data)) if (value === "") delete data[key];
-  for (const key of ["likelihood", "impact", "byteSize"]) if (data[key] !== undefined) data[key] = Number(data[key]);
+  for (const key of ["likelihood", "impact", "byteSize", "maturityLevel"]) if (data[key] !== undefined) data[key] = Number(data[key]);
   if (type === "engagement") {
     await api(`/tenants/${activeTenant()}/engagements`, { method: "POST", body: JSON.stringify(data) });
     await loadEngagements();
