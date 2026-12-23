@@ -28,6 +28,11 @@ if main_path.is_file():
         "/evidence",
         "/reports",
         "/audit-events",
+        "openEntry(\"engagement\")",
+        "openEntry(\"finding\")",
+        "openEntry(\"evidence\")",
+        "openEntry(\"remediation\"",
+        "report.published",
         "x.assessor_user_id !== state.profile?.user?.id",
         "x.generated_by !== state.profile?.user?.id",
     ]:
