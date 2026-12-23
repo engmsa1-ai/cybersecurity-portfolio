@@ -1,0 +1,178 @@
+{
+  "dataset_id": "RISK-SYNTH-001",
+  "dataset_type": "synthetic_training_example",
+  "is_real_assessment": false,
+  "organization_alias": "EXAMPLE-ORG",
+  "scoring_model": {
+    "likelihood_min": 1,
+    "likelihood_max": 5,
+    "impact_min": 1,
+    "impact_max": 5,
+    "formula": "likelihood * impact",
+    "bands": [
+      {
+        "min": 1,
+        "max": 4,
+        "label": "low"
+      },
+      {
+        "min": 5,
+        "max": 9,
+        "label": "moderate"
+      },
+      {
+        "min": 10,
+        "max": 16,
+        "label": "high"
+      },
+      {
+        "min": 17,
+        "max": 25,
+        "label": "critical"
+      }
+    ]
+  },
+  "risks": [
+    {
+      "risk_id": "RSK-SYN-001",
+      "asset_alias": "EXAMPLE-IDENTITY-SERVICE",
+      "service_owner_role": "Identity Service Owner",
+      "risk_statement": "Because privileged access reviews may be incomplete, excessive permissions could remain assigned and increase the impact of an account compromise.",
+      "category": "identity_and_access",
+      "inherent_likelihood": 4,
+      "inherent_impact": 5,
+      "inherent_score": 20,
+      "inherent_band": "critical",
+      "existing_controls": [
+        "Documented access review process (illustrative only)"
+      ],
+      "evidence_state": "not_verified",
+      "residual_likelihood": 4,
+      "residual_impact": 5,
+      "residual_score": 20,
+      "residual_band": "critical",
+      "treatment": "mitigate",
+      "action_owner_role": "Identity Service Owner",
+      "target_date": "2027-02-15",
+      "approval_reference": null,
+      "review_date": "2027-01-15",
+      "status": "open",
+      "evidence_reference": null,
+      "assumptions_and_uncertainty": "All scenario details and scores are fictional; no identity tenant reviewed."
+    },
+    {
+      "risk_id": "RSK-SYN-002",
+      "asset_alias": "EXAMPLE-CLOUD-STORAGE",
+      "service_owner_role": "Cloud Platform Owner",
+      "risk_statement": "Because storage access settings may drift from the approved baseline, information could become accessible to unintended parties.",
+      "category": "cloud_configuration",
+      "inherent_likelihood": 3,
+      "inherent_impact": 5,
+      "inherent_score": 15,
+      "inherent_band": "high",
+      "existing_controls": [
+        "Illustrative private-by-default policy"
+      ],
+      "evidence_state": "not_verified",
+      "residual_likelihood": 3,
+      "residual_impact": 5,
+      "residual_score": 15,
+      "residual_band": "high",
+      "treatment": "mitigate",
+      "action_owner_role": "Cloud Platform Owner",
+      "target_date": "2027-02-28",
+      "approval_reference": null,
+      "review_date": "2027-01-31",
+      "status": "open",
+      "evidence_reference": null,
+      "assumptions_and_uncertainty": "No cloud storage resource or policy was inspected."
+    },
+    {
+      "risk_id": "RSK-SYN-003",
+      "asset_alias": "EXAMPLE-SOC-PIPELINE",
+      "service_owner_role": "SOC Manager",
+      "risk_statement": "Because log ingestion and alert rules may not be validated end to end, security-relevant activity could be missed or misclassified.",
+      "category": "security_monitoring",
+      "inherent_likelihood": 3,
+      "inherent_impact": 4,
+      "inherent_score": 12,
+      "inherent_band": "high",
+      "existing_controls": [
+        "Documented event review process"
+      ],
+      "evidence_state": "not_verified",
+      "residual_likelihood": 3,
+      "residual_impact": 4,
+      "residual_score": 12,
+      "residual_band": "high",
+      "treatment": "mitigate",
+      "action_owner_role": "SOC Engineering Lead",
+      "target_date": "2027-03-15",
+      "approval_reference": null,
+      "review_date": "2027-02-01",
+      "status": "open",
+      "evidence_reference": null,
+      "assumptions_and_uncertainty": "No SIEM or production telemetry reviewed."
+    },
+    {
+      "risk_id": "RSK-SYN-004",
+      "asset_alias": "EXAMPLE-ENDPOINT-FLEET",
+      "service_owner_role": "Endpoint Security Owner",
+      "risk_statement": "Because endpoint security baselines may not be consistently checked, configuration drift could weaken device protection.",
+      "category": "endpoint_security",
+      "inherent_likelihood": 3,
+      "inherent_impact": 3,
+      "inherent_score": 9,
+      "inherent_band": "moderate",
+      "existing_controls": [
+        "Illustrative endpoint baseline checklist"
+      ],
+      "evidence_state": "not_verified",
+      "residual_likelihood": 3,
+      "residual_impact": 3,
+      "residual_score": 9,
+      "residual_band": "moderate",
+      "treatment": "mitigate",
+      "action_owner_role": "Endpoint Security Owner",
+      "target_date": "2027-03-31",
+      "approval_reference": null,
+      "review_date": "2027-02-15",
+      "status": "open",
+      "evidence_reference": null,
+      "assumptions_and_uncertainty": "No real endpoint or device fleet assessed."
+    },
+    {
+      "risk_id": "RSK-SYN-005",
+      "asset_alias": "EXAMPLE-SOFTWARE-DELIVERY",
+      "service_owner_role": "Application Owner",
+      "risk_statement": "Because secure release checks may be inconsistently applied, defects or vulnerable dependencies could reach a production release.",
+      "category": "secure_development",
+      "inherent_likelihood": 3,
+      "inherent_impact": 4,
+      "inherent_score": 12,
+      "inherent_band": "high",
+      "existing_controls": [
+        "Illustrative peer review and dependency review steps"
+      ],
+      "evidence_state": "not_verified",
+      "residual_likelihood": 3,
+      "residual_impact": 4,
+      "residual_score": 12,
+      "residual_band": "high",
+      "treatment": "mitigate",
+      "action_owner_role": "Application Security Lead",
+      "target_date": "2027-03-15",
+      "approval_reference": null,
+      "review_date": "2027-02-01",
+      "status": "open",
+      "evidence_reference": null,
+      "assumptions_and_uncertainty": "No source repository or application was assessed."
+    }
+  ],
+  "limitations": [
+    "All organization, asset, role, scenario, and score values are fictional.",
+    "This dataset is not a real organizational risk assessment.",
+    "No network, identity provider, endpoint, cloud tenant, SOC, or application was accessed.",
+    "Scores demonstrate arithmetic and workflow only; they are not measured probabilities."
+  ]
+}
