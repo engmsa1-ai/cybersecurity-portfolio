@@ -93,6 +93,17 @@ if migration_path.is_file():
     require(not re.search(r"CHECK\s*\([^;]*\),\s*\n\s*\);", migration, re.IGNORECASE), "possible trailing comma before SQL table close")
     require("app.tenant_id" in migration and "app.user_id" in migration, "transaction-local RLS context settings missing")
 
+for migration_name in ["003_report_artifact_integrity.sql", "004_evidence_scan_integrity.sql"]:
+    migration_file = ROOT / "database/migrations" / migration_name
+    require(migration_file.is_file(), f"{migration_name} is missing")
+
+evidence_migration_path = ROOT / "database/migrations/004_evidence_scan_integrity.sql"
+if evidence_migration_path.is_file():
+    evidence_migration = evidence_migration_path.read_text(encoding="utf-8")
+    require("evidence_scanner" in evidence_migration, "dedicated evidence scanner role missing")
+    require("evidence_scanner_actor_guard" in evidence_migration, "scanner actor trigger missing")
+    require("42501" in evidence_migration, "scanner actor privilege denial missing")
+
 if (ROOT / "backend/Dockerfile").is_file():
     dockerfile = (ROOT / "backend/Dockerfile").read_text(encoding="utf-8")
     require("USER node" in dockerfile, "backend container must run as non-root")
