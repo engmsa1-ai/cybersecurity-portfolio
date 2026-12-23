@@ -57,6 +57,7 @@ jobs:
           npm --prefix portal sbom --sbom-format=cyclonedx > release/portal-sbom.cdx.json
           cp -R backend/dist release/backend/dist
           cp backend/package.json backend/package-lock.json release/backend/
+          cp portal/package-lock.json release/portal-package-lock.json
           cp -R portal/dist/. release/portal/
           docker save "global-line-assessment-api:${GITHUB_SHA}" -o release/backend-image.tar
           cat > release/RELEASE-METADATA.txt <<EOF
@@ -72,7 +73,7 @@ jobs:
           rm -rf release/portal
           (
             cd release
-            sha256sum RELEASE-METADATA.txt backend-image.tar portal-dist.tar.gz backend-sbom.cdx.json portal-sbom.cdx.json > SHA256SUMS
+            sha256sum RELEASE-METADATA.txt backend-image.tar portal-dist.tar.gz portal-package-lock.json backend-sbom.cdx.json portal-sbom.cdx.json > SHA256SUMS
           )
 
       - name: Upload release candidate bundle
