@@ -1,3 +1,7 @@
+## Backend API foundation — initial scaffold
+
+The [backend service](backend/README.md) now contains a strict TypeScript/Fastify foundation, OIDC JWT verification, PostgreSQL connection pooling, health endpoints, and a current-user/membership endpoint. It is code committed to the repository, not a running or deployed service. Dependencies have not been installed and no runtime or database integration tests have been executed. Review the backend README for security limitations and required release gates.
+
 ## API contract and authorization baseline — draft
 
 The [OpenAPI v1 contract](api/openapi-v1.yaml) defines the proposed HTTP interface. The [server-side role and permission matrix](docs/ROLE-PERMISSION-MATRIX.md) defines deny-by-default access expectations, and the [API security test plan](docs/API-SECURITY-TEST-PLAN.md) records tenant-isolation, role, evidence, report, and audit negative tests. These are specifications and test cases only; no API service has been deployed or runtime-tested.
