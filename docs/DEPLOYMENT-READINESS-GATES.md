@@ -64,7 +64,6 @@ Migration `004_evidence_scan_integrity.sql` adds database constraints that preve
 
 The same migration creates a non-login `evidence_scanner` database role and a trigger that blocks application-role changes to upload/scan lifecycle fields. The scanner must use a separate, tightly controlled database identity and tenant-scoped context; the API runtime must not be granted membership in this role. CI verifies that the runtime cannot mark evidence available and that the scanner role can release a clean synthetic record. This is not a malware scanning engine or file transfer implementation.
 
-
 ## Release-candidate artifact pipeline
 
 The `.github/workflows/release-candidate.yml` workflow is the repository's packaging path. It runs on pull requests, manual dispatch, and version tags (`v*`), uses locked npm dependency installation, runs high-severity dependency audits, builds the backend and portal, builds the backend container image, and uploads a short-lived artifact with the source commit, workflow metadata, CycloneDX SBOMs, and SHA-256 checksums.
