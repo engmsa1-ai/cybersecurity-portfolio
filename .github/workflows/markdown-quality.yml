@@ -56,3 +56,5 @@ jobs:
         run: python tools/validate_assessment_evidence_register.py
       - name: Validate control assessment matrix
         run: python tools/validate_control_assessment_matrix.py
+      - name: Validate backend scaffold static invariants
+        run: python tools/validate_backend_scaffold.py
