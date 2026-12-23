@@ -1,5 +1,6 @@
 import Fastify from "fastify";
 import helmet from "@fastify/helmet";
+import cors from "@fastify/cors";
 import rateLimit from "@fastify/rate-limit";
 import { config } from "./config.js";
 import { authPlugin } from "./auth/auth-plugin.js";
@@ -18,6 +19,7 @@ export async function buildApp() {
   });
 
   await app.register(helmet);
+  await app.register(cors, { origin: config.CORS_ORIGIN, credentials: false, methods: ["GET", "POST", "PATCH"], allowedHeaders: ["Authorization", "Content-Type"] });
   await app.register(rateLimit, { max: 100, timeWindow: "1 minute" });
   await app.register(authPlugin);
 
