@@ -1,0 +1,44 @@
+import Fastify from "fastify";
+import helmet from "@fastify/helmet";
+import rateLimit from "@fastify/rate-limit";
+import { config } from "./config.js";
+import { authPlugin } from "./auth/auth-plugin.js";
+import { meRoutes } from "./routes/me.js";
+import { pool } from "./db.js";
+
+export async function buildApp() {
+  const app = Fastify({
+    logger: { level: config.LOG_LEVEL, redact: ["req.headers.authorization"] },
+    trustProxy: false,
+    bodyLimit: 1_000_000,
+    requestTimeout: 15_000
+  });
+
+  await app.register(helmet);
+  await app.register(rateLimit, { max: 100, timeWindow: "1 minute" });
+  await app.register(authPlugin);
+
+  app.get("/health/live", async () => ({ status: "ok" }));
+
+  app.get("/health/ready", async (_request, reply) => {
+    try {
+      await pool.query("SELECT 1");
+      return { status: "ready" };
+    } catch {
+      return reply.code(503).send({ status: "not_ready" });
+    }
+  });
+
+  await app.register(meRoutes, { prefix: "/api/v1" });
+
+  app.setNotFoundHandler((_request, reply) => {
+    return reply.code(404).send({ error: { code: "NOT_FOUND", message: "Resource not found." } });
+  });
+
+  app.setErrorHandler((error, request, reply) => {
+    request.log.error({ err: { name: error.name, code: (error as { code?: string }).code } }, "Request failed");
+    return reply.code(500).send({ error: { code: "INTERNAL_ERROR", message: "An unexpected error occurred.", requestId: request.id } });
+  });
+
+  return app;
+}
