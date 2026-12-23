@@ -78,3 +78,31 @@ jobs:
         run: npm run typecheck
       - name: Build backend
         run: npm run build
+
+  postgres-rls:
+    name: PostgreSQL migration and tenant RLS integration
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: assessment_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d assessment_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Apply PostgreSQL migration
+        env:
+          PGPASSWORD: postgres
+        run: psql -h localhost -U postgres -d assessment_test -v ON_ERROR_STOP=1 -f database/migrations/001_initial_schema.sql
+      - name: Verify tenant row-level security
+        env:
+          PGPASSWORD: postgres
+        run: psql -h localhost -U postgres -d assessment_test -v ON_ERROR_STOP=1 -f database/tests/rls_smoke_test.sql
