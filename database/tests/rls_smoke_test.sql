@@ -72,7 +72,7 @@ BEGIN
   IF second_count <> 1 THEN
     RAISE EXCEPTION 'composite audit cursor skipped a same-timestamp event';
   END IF;
-END $;
+END $$;
 
 DO $$
 BEGIN
