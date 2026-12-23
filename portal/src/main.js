@@ -3,7 +3,7 @@ import { UserManager, WebStorageStateStore } from "oidc-client-ts";
 const cfg = window.GLOBAL_LINE_CONFIG ?? {};
 const $ = (id) => document.getElementById(id);
 const state = { user: null, profile: null, tenant: null, engagement: null, data: {} };
-const titleMap = { overview: "نمای کلی", engagements: "ارزیابی‌ها", findings: "یافته‌های امنیتی", controls: "کنترل‌های امنیتی", evidence: "مدارک و شواهد", reports: "گزارش‌ها", audit: "رویدادهای حسابرسی" };
+const titleMap = { overview: "نمای کلی", engagements: "ارزیابی‌ها", findings: "یافته‌های امنیتی", controls: "کنترل‌های امنیتی", evidence: "مدارک و شواهد", reports: "گزارش‌ها", audit: "رویدادهای حسابرسی", members: "اعضای سازمان" };
 let manager = null;
 
 function configured() {
@@ -293,6 +293,37 @@ async function previewReport(reportId) {
   if (!opened) notify("مرورگر پنجره جدید را مسدود کرد؛ اجازه بازشدن پنجره را فعال کنید.", true);
   setTimeout(() => URL.revokeObjectURL(url), 60000);
 }
+
+async function loadMembers() {
+  if (state.tenant?.role !== "tenant_administrator") throw new Error("دسترسی مدیریت اعضا فقط برای مدیر سازمان مجاز است.");
+  const result = await api(`/tenants/${activeTenant()}/members`);
+  state.data.members = result.items || [];
+  setRows("member-list", state.data.members, member => {
+    const actions = node("div");
+    const roles = ["tenant_administrator", "engagement_manager", "assessor", "reviewer", "client_viewer"];
+    const select = node("select", "tenant-picker");
+    for (const role of roles) { const option = node("option", "", role); option.value = role; select.append(option); }
+    select.value = member.role;
+    const updateRole = button("ذخیره نقش", async () => {
+      try {
+        await api(`/tenants/${activeTenant()}/members/${encodeURIComponent(member.id)}`, { method: "PATCH", body: JSON.stringify({ role: select.value }) });
+        notify("نقش عضو به‌روزرسانی شد.");
+        await loadMembers();
+      } catch (error) { notify(error.message, true); }
+    });
+    const statusButton = button(member.status === "active" ? "تعلیق عضو" : "فعال‌سازی عضو", async () => {
+      try {
+        const next = member.status === "active" ? "suspended" : "active";
+        await api(`/tenants/${activeTenant()}/members/${encodeURIComponent(member.id)}`, { method: "PATCH", body: JSON.stringify({ status: next }) });
+        notify("وضعیت عضویت به‌روزرسانی شد.");
+        await loadMembers();
+      } catch (error) { notify(error.message, true); }
+    });
+    actions.append(select, updateRole, statusButton);
+    return row(member.display_name || member.email || member.user_id, member.email || "بدون ایمیل ثبت‌شده", member.status, actions);
+  });
+}
+
 async function loadAudit() {
   const result = await api(`/tenants/${activeTenant()}/audit-events?limit=50`);
   setRows("audit-list", result.items || [], x => row(x.action, `${x.resource_type} · ${x.occurred_at}`, x.outcome));
@@ -306,6 +337,7 @@ async function refresh(name) {
     else if (name === "evidence") await loadEvidence();
     else if (name === "reports") await loadReports();
     else if (name === "audit") await loadAudit();
+    else if (name === "members") await loadMembers();
     showView(name);
   } catch (error) { notify(error.message, true); }
 }
@@ -324,6 +356,7 @@ async function boot() {
   $("refresh-evidence").addEventListener("click", () => refresh("evidence"));
   $("refresh-reports").addEventListener("click", () => refresh("reports"));
   $("refresh-audit").addEventListener("click", () => refresh("audit"));
+  $("refresh-members").addEventListener("click", () => refresh("members"));
   $("entry-close").addEventListener("click", closeEntry);
   $("entry-form").addEventListener("submit", event => saveEntry(event).catch(error => notify(error.message, true)));
   $("create-engagement").addEventListener("click", () => {
