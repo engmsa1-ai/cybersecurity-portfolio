@@ -1,0 +1,30 @@
+name: Synthetic SOC fixture validation
+
+on:
+  push:
+    paths:
+      - "projects/02-soc-monitoring-wazuh/implementation/synthetic-events-001.json"
+      - "tools/validate_synthetic_soc_fixture.py"
+      - ".github/workflows/synthetic-soc-validation.yml"
+  pull_request:
+    paths:
+      - "projects/02-soc-monitoring-wazuh/implementation/synthetic-events-001.json"
+      - "tools/validate_synthetic_soc_fixture.py"
+      - ".github/workflows/synthetic-soc-validation.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate-fixture:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Validate synthetic SOC fixture
+        run: python tools/validate_synthetic_soc_fixture.py
