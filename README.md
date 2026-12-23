@@ -1,3 +1,7 @@
+## Backend container and deployment preparation
+
+A non-root multi-stage Docker build and CI image-build check have been added. This prepares a repeatable artifact but does not deploy it. Production credentials, OIDC configuration, managed database, private evidence storage, malware scanning, and an approved hosting environment remain external deployment gates.
+
 ## Evidence metadata and quarantine lifecycle
 
 The API can register tenant-scoped evidence metadata, enforce engagement and control-assessment ownership, apply filename/media-type/size allowlists, and record a quarantine-first state. Migration 002 adds upload and malware-scan lifecycle fields. The API intentionally issues no upload URL and does not claim a file was stored: private object storage, upload authorization, malware scanning, and release after a clean scan must be configured before file transfer is enabled.
