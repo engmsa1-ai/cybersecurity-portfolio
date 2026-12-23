@@ -58,11 +58,11 @@ The disposable RLS smoke test grants its `app_runtime` test role broad `SELECT, 
 ### GL-SEC-03 — Audit pagination cursor is not unique
 
 **Priority:** Medium — correctness and audit completeness  
-**Status:** Code and API contract updated on the review branch; regression test still required.
+**Status:** Code, API contract, and same-timestamp database regression test added on the review branch; CI verification pending.
 
 The original endpoint ordered by `occurred_at DESC, id DESC`, but filtered only by timestamp. This could skip events sharing a timestamp at a page boundary. The review branch now requires the timestamp and numeric event ID together, applies a matching composite comparison, and returns both values for the next page. The OpenAPI contract has been updated to match.
 
-**Remaining verification:** Add an integration test with more than one page of events sharing an identical timestamp and verify every event appears exactly once. CI must pass before this fix is considered closed.
+**Verification:** The PostgreSQL RLS smoke test now seeds two audit events with the same timestamp and exercises the composite tuple cursor to ensure the next page still contains the second event. CI must pass before this fix is considered closed.
 
 ### GL-SEC-04 — Evidence scanner role exists, but operational integration is absent
 
