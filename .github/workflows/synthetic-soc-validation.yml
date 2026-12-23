@@ -28,3 +28,5 @@ jobs:
           python-version: "3.12"
       - name: Validate synthetic SOC fixture
         run: python tools/validate_synthetic_soc_fixture.py
+      - name: Validate synthetic SOC executive KPI calculations
+        run: python tools/validate_soc_kpi_metrics.py
