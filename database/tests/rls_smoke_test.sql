@@ -7,6 +7,19 @@ CREATE ROLE audit_mutator_test NOLOGIN NOSUPERUSER NOBYPASSRLS;
 GRANT USAGE ON SCHEMA public TO audit_mutator_test;
 GRANT SELECT, UPDATE, DELETE ON audit_events TO audit_mutator_test;
 
+DO $
+BEGIN
+  IF has_table_privilege('app_runtime', 'audit_events', 'UPDATE')
+     OR has_table_privilege('app_runtime', 'audit_events', 'DELETE')
+     OR has_table_privilege('app_runtime', 'audit_events', 'TRUNCATE') THEN
+    RAISE EXCEPTION 'API runtime has forbidden audit-event mutation privileges';
+  END IF;
+  IF has_table_privilege('app_runtime', 'evidence_references', 'UPDATE')
+     OR has_table_privilege('app_runtime', 'evidence_references', 'DELETE') THEN
+    RAISE EXCEPTION 'API runtime has forbidden evidence lifecycle privileges';
+  END IF;
+END $;
+
 INSERT INTO tenants (id, slug, display_name) VALUES
  ('11111111-1111-4111-8111-111111111111','rls-tenant-a','RLS Tenant A'),
  ('22222222-2222-4222-8222-222222222222','rls-tenant-b','RLS Tenant B');
