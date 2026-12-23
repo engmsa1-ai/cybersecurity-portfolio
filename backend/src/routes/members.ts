@@ -62,6 +62,8 @@ export const memberRoutes: FastifyPluginAsync = async (app) => {
         await client.query("BEGIN");
         const context = await resolveAdmin(client, request.principal, params.data.tenantId);
         if (!context) { await client.query("ROLLBACK"); return reply.code(403).send({ error: { code: "FORBIDDEN", message: "Tenant administrator access is required." } }); }
+        // Serialize membership mutations per tenant so two administrators cannot concurrently remove each other.
+        await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [params.data.tenantId]);
         const current = await client.query(
           "SELECT id, role, status FROM memberships WHERE tenant_id = $1 AND id = $2 FOR UPDATE",
           [params.data.tenantId, params.data.membershipId]
