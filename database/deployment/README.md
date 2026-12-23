@@ -44,3 +44,8 @@ The database trigger on `audit_events` is a second control, not a substitute for
 ## Current limitation
 
 The SQL baseline and CI role simulation are repository artifacts. No real managed database, production login role, cloud secret manager, backup target, or restore drill has been configured or verified. This document is not evidence that production controls are active.
+
+
+## Engagement assignment migration
+
+Apply `database/migrations/006_engagement_assignments.sql` after the existing schema and audit/evidence/report integrity migrations. The migration creates the assignment table, revocation metadata, manager-only assignment write policies, and RLS helper functions. The production runtime grant script grants only the execution and table privileges needed by the API; the API login must not own these objects. CI exercises same-tenant cross-engagement read and write denial using a non-admin assessor. Do not enable client-viewer API routes until assignment lifecycle endpoints, transaction-bound audit events, role compatibility checks, and OIDC-backed staging tests are complete.
