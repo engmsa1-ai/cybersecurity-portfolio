@@ -1,3 +1,5 @@
+راهنمای فارسی استفاده و پیکربندی پورتال: [راهنمای کاربری پورتال Global Line](docs/PORTAL-USER-GUIDE-FA.md).
+
 ## Enterprise assessment web portal
 
 A Persian RTL OIDC/PKCE web portal is available in [portal/](portal/README.md). It includes tenant selection and read-oriented engagement, findings, control, evidence metadata, report, and audit views. Configure the public OIDC and API values before use. The portal build is CI-validated but not deployed; file transfer and immutable PDF generation remain gated on production storage and report services.
