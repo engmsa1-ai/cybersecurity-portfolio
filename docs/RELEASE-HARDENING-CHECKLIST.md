@@ -4,11 +4,11 @@ This checklist is a release gate, not a declaration that the platform is product
 
 ## 1. Build and code quality
 - [ ] Backend TypeScript type-check and production build pass in GitHub Actions.
-- [ ] Portal production build passes in GitHub Actions.
+- [ ] Portal public OIDC configuration schema check and production build pass in GitHub Actions; real issuer, audience, client ID, and API URL are configured before deployment.
 - [ ] All repository validators pass; failures are investigated rather than bypassed.
 - [ ] Dependency review and vulnerability triage are recorded for backend and portal.
 - [ ] Container image build succeeds; image is scanned and reviewed before deployment.
-- [ ] Release-candidate workflow builds backend and portal, packages the container image, records the source commit, and emits SHA-256 checksums.
+- [ ] Release-candidate workflow builds backend and portal, validates the portal OIDC config schema, packages the container image and generated dependency lockfiles, records the source commit, and emits CycloneDX SBOMs plus SHA-256 checksums.
 - [ ] Release bundle is downloaded, checksum-verified, inspected, and tested in staging before promotion.
 - [ ] No unpinned runtime dependency, install script, or unreviewed third-party action is introduced.
 
@@ -48,10 +48,10 @@ This checklist is a release gate, not a declaration that the platform is product
 ## 6. Explicit non-claims
 Until the evidence above exists, do not describe the system as deployed, certified, independently audited, penetration-tested, or production-ready. Passing CI validates only the checks actually run. The current repository still requires a configured OIDC provider, managed production infrastructure, private evidence storage, malware scanning, immutable report archiving, and full authorization/integration testing.
 
-## Verified CI evidence (2026-12-23)
+## Historical CI evidence (2026-12-23)
 
-The following results were observed for candidate commit
-`857828a4c130b1b5e719c528ed0c45b09faa8847` on the release-hardening pull request:
+The following results were observed for an earlier candidate commit
+`857828a4c130b1b5e719c528ed0c45b09faa8847` on the release-hardening pull request. Later commits have additional CI runs; consult the pull request for the latest evidence.
 
 - [Repository quality workflow](https://github.com/engmsa1-ai/cybersecurity-portfolio/actions/runs/51315778546): **success** — backend type-check/build/container build, portal build, PostgreSQL migration and tenant RLS smoke test, and documentation/static validators.
 - [Dependency and supply-chain checks](https://github.com/engmsa1-ai/cybersecurity-portfolio/actions/runs/51315778432): **success** — backend and portal dependency audits.
