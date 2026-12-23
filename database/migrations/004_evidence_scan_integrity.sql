@@ -23,12 +23,12 @@ COMMENT ON CONSTRAINT evidence_available_requires_clean_scan ON evidence_referen
   'Evidence cannot become available until a malware scanner marks it clean and upload completion is recorded.';
 
 
-DO $
+DO $$
 BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'evidence_scanner') THEN
     CREATE ROLE evidence_scanner NOLOGIN NOSUPERUSER NOBYPASSRLS;
   END IF;
-END $;
+END $$;
 
 GRANT USAGE ON SCHEMA public TO evidence_scanner;
 GRANT SELECT ON evidence_references TO evidence_scanner;
@@ -38,7 +38,7 @@ GRANT UPDATE (upload_status, scan_status, uploaded_at, updated_at)
 CREATE OR REPLACE FUNCTION enforce_evidence_scanner_actor()
 RETURNS trigger
 LANGUAGE plpgsql
-AS $
+AS $$
 BEGIN
   IF (
     NEW.upload_status IS DISTINCT FROM OLD.upload_status
@@ -49,7 +49,7 @@ BEGIN
       USING ERRCODE = '42501';
   END IF;
   RETURN NEW;
-END $;
+END $$;
 
 CREATE TRIGGER evidence_scanner_actor_guard
   BEFORE UPDATE OF upload_status, scan_status, uploaded_at
