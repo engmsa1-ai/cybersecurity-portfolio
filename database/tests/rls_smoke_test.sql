@@ -7,7 +7,7 @@ CREATE ROLE audit_mutator_test NOLOGIN NOSUPERUSER NOBYPASSRLS;
 GRANT USAGE ON SCHEMA public TO audit_mutator_test;
 GRANT SELECT, UPDATE, DELETE ON audit_events TO audit_mutator_test;
 
-DO $
+DO $$
 BEGIN
   IF has_table_privilege('app_runtime', 'audit_events', 'UPDATE')
      OR has_table_privilege('app_runtime', 'audit_events', 'DELETE')
@@ -158,7 +158,7 @@ RESET ROLE;
 SET ROLE audit_mutator_test;
 BEGIN;
 SELECT set_config('app.tenant_id','11111111-1111-4111-8111-111111111111',true);
-DO $
+DO $$
 BEGIN
   BEGIN
     UPDATE audit_events SET outcome = 'failure'
