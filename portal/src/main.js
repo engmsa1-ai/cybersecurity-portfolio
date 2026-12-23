@@ -262,6 +262,7 @@ async function loadReports() {
   setRows("report-list", state.data.reports, x => {
     const actions = node("div");
     actions.append(button("پیش‌نمایش", () => previewReport(x.id)));
+    actions.append(button("دریافت PDF", () => downloadReportPdf(x.id).catch(error => notify(error.message, true))));
     const role = state.tenant?.role;
     if (x.status === "draft" && ["tenant_administrator", "engagement_manager", "assessor"].includes(role)) {
       actions.append(button("ارسال برای بازبینی", async () => {
@@ -293,6 +294,25 @@ async function previewReport(reportId) {
   link.href = url;
   link.target = "_blank";
   link.rel = "noopener noreferrer";
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
+}
+
+async function downloadReportPdf(reportId) {
+  const response = await fetch(apiUrl(`/tenants/${activeTenant()}/reports/${encodeURIComponent(reportId)}/pdf`), {
+    headers: { Authorization: `Bearer ${state.user.access_token}` },
+    cache: "no-store"
+  });
+  if (!response.ok) {
+    let message = `درخواست PDF با خطای ${response.status} روبه‌رو شد.`;
+    try { const body = await response.json(); message = body.error?.message || message; } catch {}
+    throw new Error(message);
+  }
+  const blob = await response.blob();
+  const url = URL.createObjectURL(blob);
+  const link = node("a");
+  link.href = url;
+  link.download = `global-line-assessment-${reportId}.pdf`;
   link.click();
   setTimeout(() => URL.revokeObjectURL(url), 60000);
 }
