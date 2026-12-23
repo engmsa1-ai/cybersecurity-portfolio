@@ -1,0 +1,79 @@
+name: Build release candidate
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-candidate-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  package:
+    name: Build and package release candidate
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out source
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: "22"
+
+      - name: Install and validate backend
+        working-directory: backend
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm audit --audit-level=high
+          npm run typecheck
+          npm run build
+
+      - name: Install and validate portal
+        working-directory: portal
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm audit --audit-level=high
+          npm run build
+
+      - name: Build runtime container
+        run: docker build --pull --tag global-line-assessment-api:${GITHUB_SHA} backend
+
+      - name: Assemble release bundle
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p release/backend release/portal
+          cp -R backend/dist release/backend/dist
+          cp backend/package.json backend/package-lock.json release/backend/
+          cp -R portal/dist/. release/portal/
+          docker save "global-line-assessment-api:${GITHUB_SHA}" -o release/backend-image.tar
+          cat > release/RELEASE-METADATA.txt <<EOF
+          project=Global Line Enterprise Assessment Platform
+          source_commit=${GITHUB_SHA}
+          source_ref=${GITHUB_REF}
+          workflow_run=${GITHUB_RUN_ID}
+          built_at_utc=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+          backend_image=global-line-assessment-api:${GITHUB_SHA}
+          deployment_status=not_deployed
+          EOF
+          tar -czf release/portal-dist.tar.gz -C release/portal .
+          rm -rf release/portal
+          (
+            cd release
+            sha256sum RELEASE-METADATA.txt backend-image.tar portal-dist.tar.gz > SHA256SUMS
+          )
+
+      - name: Upload release candidate bundle
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: global-line-assessment-release-${{ github.sha }}
+          path: release/
+          if-no-files-found: error
+          retention-days: 14
