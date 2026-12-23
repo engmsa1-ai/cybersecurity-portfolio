@@ -182,6 +182,10 @@ export const reportRoutes: FastifyPluginAsync = async (app) => {
           await client.query("ROLLBACK");
           return reply.code(403).send({ error: { code: "FORBIDDEN", message: "Only a tenant administrator can publish reports." } });
         }
+        // Fail closed: publication would imply a fixed report artifact, but private immutable
+        // report storage and snapshot generation are not yet configured.
+        await client.query("ROLLBACK");
+        return reply.code(503).send({ error: { code: "REPORT_ARCHIVE_NOT_CONFIGURED", message: "Report publication is disabled until private immutable report storage and snapshot generation are configured." } });
         const result = await client.query(
           `UPDATE assessment_reports SET status = 'published'
             WHERE tenant_id = $1 AND id = $2 AND status = 'approved'
