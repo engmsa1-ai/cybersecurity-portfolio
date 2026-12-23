@@ -23,6 +23,7 @@ if package_path.is_file():
         require(package.get("type") == "module", "backend package must declare ESM")
         require("typecheck" in package.get("scripts", {}), "typecheck script is missing")
         require("fastify-plugin" in package.get("dependencies", {}), "fastify-plugin dependency is missing")
+        require("@fastify/cors" in package.get("dependencies", {}), "CORS middleware dependency is missing")
     except json.JSONDecodeError as exc:
         errors.append(f"backend/package.json is invalid JSON: {exc}")
 
@@ -73,7 +74,7 @@ for relative, markers in {
 app_path = ROOT / "backend/src/app.ts"
 if app_path.is_file():
     app = app_path.read_text(encoding="utf-8")
-    for marker in ["findingRoutes", "remediationRoutes"]:
+    for marker in ["findingRoutes", "remediationRoutes", "cors", "config.CORS_ORIGIN"]:
         require(marker in app, f"API route registration missing: {marker}")
 
 migration_path = ROOT / "database/migrations/001_initial_schema.sql"
