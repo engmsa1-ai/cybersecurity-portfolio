@@ -16,6 +16,8 @@ package_path = ROOT / "backend/package.json"
 tsconfig_path = ROOT / "backend/tsconfig.json"
 require(package_path.is_file(), "backend/package.json is missing")
 require(tsconfig_path.is_file(), "backend/tsconfig.json is missing")
+require((ROOT / "backend/Dockerfile").is_file(), "backend/Dockerfile is missing")
+require((ROOT / "backend/.dockerignore").is_file(), "backend/.dockerignore is missing")
 
 if package_path.is_file():
     try:
@@ -89,6 +91,12 @@ if migration_path.is_file():
     require("FORCE ROW LEVEL SECURITY" in migration, "FORCE ROW LEVEL SECURITY missing")
     require(not re.search(r"CHECK\s*\([^;]*\),\s*\n\s*\);", migration, re.IGNORECASE), "possible trailing comma before SQL table close")
     require("app.tenant_id" in migration and "app.user_id" in migration, "transaction-local RLS context settings missing")
+
+if (ROOT / "backend/Dockerfile").is_file():
+    dockerfile = (ROOT / "backend/Dockerfile").read_text(encoding="utf-8")
+    require("USER node" in dockerfile, "backend container must run as non-root")
+    require("FROM node:22-alpine AS build" in dockerfile, "pinned Node 22 build image missing")
+    require("HEALTHCHECK" in dockerfile, "backend container healthcheck missing")
     require("database/migrations/002_evidence_lifecycle.sql" in migration or (ROOT / "database/migrations/002_evidence_lifecycle.sql").is_file(), "evidence lifecycle migration missing")
 
 if errors:
