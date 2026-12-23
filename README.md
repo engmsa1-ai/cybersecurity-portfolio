@@ -1,3 +1,7 @@
+## Production deployment readiness
+
+The release gates, external prerequisites, and deployment procedure are documented in [Deployment Readiness and Release Gates](docs/DEPLOYMENT-READINESS-GATES.md). Passing CI does not mean the service is deployed or certified.
+
 ## Backend container and deployment preparation
 
 A non-root multi-stage Docker build and CI image-build check have been added. This prepares a repeatable artifact but does not deploy it. Production credentials, OIDC configuration, managed database, private evidence storage, malware scanning, and an approved hosting environment remain external deployment gates.
