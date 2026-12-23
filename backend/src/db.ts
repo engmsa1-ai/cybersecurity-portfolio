@@ -6,7 +6,7 @@ export const pool = new pg.Pool({
   max: 10,
   idleTimeoutMillis: 30_000,
   connectionTimeoutMillis: 5_000,
-  ssl: config.NODE_ENV === "production" ? { rejectUnauthorized: true } : undefined
+  ssl: config.NODE_ENV === "production" ? { rejectUnauthorized: true } : false
 });
 
 pool.on("error", (error) => {
