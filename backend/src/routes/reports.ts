@@ -335,7 +335,7 @@ export const reportRoutes: FastifyPluginAsync = async (app) => {
         pdf.moveDown().font("Helvetica-Bold").fontSize(13).fillColor("#17345b").text("Findings");
         if (!findings.rows.length) pdf.font(config.PDF_FONT_PATH ?? "Helvetica").fontSize(9).text("No findings recorded.");
         for (const [index, finding] of findings.rows.entries()) {
-          pdf.moveDown(0.35).font("Helvetica-Bold").fontSize(10).fillColor("#172033")
+          pdf.moveDown(0.35).font(config.PDF_FONT_PATH ?? "Helvetica-Bold").fontSize(10).fillColor("#172033")
             .text(`${index + 1}. [${printable(finding.severity)}] ${printable(finding.title)}`);
           pdf.font(config.PDF_FONT_PATH ?? "Helvetica").fontSize(9).fillColor("#334155")
             .text(printable(finding.description), { paragraphGap: 2 })
