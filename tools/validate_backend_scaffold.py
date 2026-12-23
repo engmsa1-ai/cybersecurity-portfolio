@@ -26,6 +26,7 @@ if package_path.is_file():
         require("typecheck" in package.get("scripts", {}), "typecheck script is missing")
         require("fastify-plugin" in package.get("dependencies", {}), "fastify-plugin dependency is missing")
         require("@fastify/cors" in package.get("dependencies", {}), "CORS middleware dependency is missing")
+        require("pdfkit" in package.get("dependencies", {}), "PDF report generation dependency is missing")
     except json.JSONDecodeError as exc:
         errors.append(f"backend/package.json is invalid JSON: {exc}")
 
@@ -66,7 +67,7 @@ if routes_path.is_file():
 for relative, markers in {
     "backend/src/routes/findings.ts": ["INSERT INTO findings", "INSERT INTO audit_events", "tenant_administrator", "assessor"],
     "backend/src/routes/remediation.ts": ["INSERT INTO remediation_actions", "INSERT INTO audit_events", "tenant_administrator", "assessor"],
-    "backend/src/routes/reports.ts": ["report.draft_created", "report.submitted", "report.approved", "report.published", "generated_by <> $3", "pg_advisory_xact_lock", "assessment_reports", "/preview", "Cache-Control", "client_viewer"],
+    "backend/src/routes/reports.ts": ["report.draft_created", "report.submitted", "report.approved", "report.published", "generated_by <> $3", "pg_advisory_xact_lock", "assessment_reports", "/preview", "Cache-Control", "client_viewer", "/pdf", "report.pdf_generated", "application/pdf", "Content-Disposition"],
     "backend/src/routes/members.ts": ["membership.updated", "LAST_ADMIN_PROTECTION", "pg_advisory_xact_lock", "tenant_administrator", "FOR UPDATE"],
     "backend/src/routes/audit.ts": ["audit_events", "tenant_administrator", "reviewer", "set_config"],
     "backend/src/routes/control-assessments.ts": ["control_assessment.created", "control_assessment.reviewed", "control-definitions", "assessor_user_id <> $5", "reviewer"],
