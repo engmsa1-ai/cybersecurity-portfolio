@@ -1,0 +1,231 @@
+import { UserManager, WebStorageStateStore } from "oidc-client-ts";
+
+const cfg = window.GLOBAL_LINE_CONFIG ?? {};
+const $ = (id) => document.getElementById(id);
+const state = { user: null, profile: null, tenant: null, engagement: null, data: {} };
+const titleMap = { overview: "نمای کلی", engagements: "ارزیابی‌ها", findings: "یافته‌های امنیتی", controls: "کنترل‌های امنیتی", evidence: "مدارک و شواهد", reports: "گزارش‌ها", audit: "رویدادهای حسابرسی" };
+let manager = null;
+
+function configured() {
+  return cfg.apiBaseUrl && !cfg.apiBaseUrl.includes("example.invalid") &&
+    cfg.authority && !cfg.authority.includes("example.invalid") &&
+    cfg.clientId && !cfg.clientId.startsWith("REPLACE_");
+}
+function notify(message, bad = false) {
+  const el = $("notice");
+  el.textContent = message;
+  el.classList.toggle("error", bad);
+  el.classList.remove("hidden");
+}
+function apiUrl(path) { return cfg.apiBaseUrl.replace(/\/$/, "") + path; }
+async function api(path, options = {}) {
+  if (!state.user?.access_token) throw new Error("ابتدا وارد حساب سازمانی شوید.");
+  const response = await fetch(apiUrl(path), {
+    ...options,
+    headers: { "Authorization": `Bearer ${state.user.access_token}`, ...(options.body ? { "Content-Type": "application/json" } : {}), ...(options.headers || {}) },
+    cache: "no-store"
+  });
+  if (!response.ok) {
+    let message = `درخواست با خطای ${response.status} روبه‌رو شد.`;
+    try { const body = await response.json(); message = body.error?.message || message; } catch {}
+    throw new Error(message);
+  }
+  const type = response.headers.get("content-type") || "";
+  return type.includes("application/json") ? response.json() : response.text();
+}
+function node(tag, className, text) {
+  const el = document.createElement(tag);
+  if (className) el.className = className;
+  if (text !== undefined) el.textContent = String(text);
+  return el;
+}
+function showView(name) {
+  document.querySelectorAll(".view").forEach(v => v.classList.add("hidden"));
+  $(`view-${name}`).classList.remove("hidden");
+  document.querySelectorAll(".nav").forEach(b => b.classList.toggle("active", b.dataset.view === name));
+  $("page-title").textContent = titleMap[name] || "نمای کلی";
+}
+function setRows(id, items, makeRow) {
+  const host = $(id);
+  host.replaceChildren();
+  if (!items?.length) { host.className = "data-list empty"; host.textContent = "موردی برای نمایش وجود ندارد."; return; }
+  host.className = "data-list";
+  for (const item of items) host.append(makeRow(item));
+}
+function row(title, subtitle, tag, action) {
+  const wrap = node("div", "data-row");
+  const left = node("div");
+  left.append(node("strong", "", title), node("small", "", subtitle || ""));
+  wrap.append(left);
+  const right = node("div");
+  if (tag) right.append(node("span", "pill", tag));
+  if (action) right.append(action);
+  wrap.append(right);
+  return wrap;
+}
+function button(label, handler) {
+  const b = node("button", "btn ghost", label);
+  b.type = "button";
+  b.addEventListener("click", handler);
+  return b;
+}
+function activeTenant() {
+  if (!state.tenant) throw new Error("ابتدا سازمان را انتخاب کنید.");
+  return encodeURIComponent(state.tenant.tenantId);
+}
+function activeEngagement() {
+  if (!state.engagement) throw new Error("ابتدا ارزیابی را انتخاب کنید.");
+  return encodeURIComponent(state.engagement.id);
+}
+async function loadProfile() {
+  state.profile = await api("/me");
+  const memberships = state.profile.memberships || [];
+  if (memberships.length) {
+    const prior = state.tenant?.tenantId;
+    state.tenant = memberships.find(x => x.tenantId === prior) || memberships[0];
+  } else state.tenant = null;
+  $("user-label").textContent = state.profile.user?.displayName || state.profile.user?.email || "کاربر سازمانی";
+  $("login-btn").classList.add("hidden");
+  $("logout-btn").classList.remove("hidden");
+  $("connection-label").textContent = "اتصال برقرار است";
+  $("connection-label").previousElementSibling.style.background = "#39c68a";
+  if (state.tenant) {
+    const picker = node("select", "tenant-picker");
+    picker.setAttribute("aria-label", "انتخاب سازمان");
+    memberships.forEach(m => { const o = node("option", "", m.tenantName); o.value = m.tenantId; picker.append(o); });
+    picker.value = state.tenant.tenantId;
+    const old = $("tenant-picker"); if (old) old.remove();
+    picker.id = "tenant-picker";
+    picker.addEventListener("change", async () => {
+      state.tenant = memberships.find(m => m.tenantId === picker.value) || null;
+      state.engagement = null;
+      await loadEngagements();
+      updateMetrics();
+    });
+    $("topbar-tenant")?.remove();
+    picker.id = "topbar-tenant";
+    $("user-label").after(picker);
+    await loadEngagements();
+  } else notify("حساب شما فعال است، اما عضویت فعال در هیچ سازمانی ثبت نشده است.", true);
+  updateMetrics();
+}
+function updateMetrics() {
+  $("metric-engagements").textContent = state.data.engagements?.length ?? "—";
+  $("metric-findings").textContent = state.data.findings?.length ?? "—";
+  $("metric-controls").textContent = state.data.controls?.length ?? "—";
+  $("metric-reports").textContent = state.data.reports?.length ?? "—";
+}
+async function loadEngagements() {
+  if (!state.tenant) return;
+  const result = await api(`/tenants/${activeTenant()}/engagements`);
+  state.data.engagements = result.items || [];
+  setRows("engagement-list", state.data.engagements, item => {
+    const b = button("انتخاب ارزیابی", async () => {
+      state.engagement = item;
+      notify(`ارزیابی «${item.name}» انتخاب شد.`);
+      await loadEngagements();
+      updateMetrics();
+    });
+    return row(item.name, `شناسه: ${item.id} · تاریخ آغاز: ${item.start_date || "ثبت نشده"}`, item.status, b);
+  });
+  updateMetrics();
+}
+async function loadFindings() {
+  const result = await api(`/tenants/${activeTenant()}/engagements/${activeEngagement()}/findings`);
+  state.data.findings = result.items || [];
+  setRows("finding-list", state.data.findings, x => row(x.title, x.description, x.severity));
+  updateMetrics();
+}
+async function loadControls() {
+  const result = await api(`/tenants/${activeTenant()}/engagements/${activeEngagement()}/control-assessments`);
+  state.data.controls = result.items || [];
+  setRows("control-list", state.data.controls, x => row(`${x.framework || ""} · ${x.control_code || ""} · ${x.title}`, x.notes || "بدون یادداشت", `بلوغ: ${x.maturity_level ?? "—"} · ${x.status}`));
+  updateMetrics();
+}
+async function loadEvidence() {
+  const result = await api(`/tenants/${activeTenant()}/engagements/${activeEngagement()}/evidence`);
+  state.data.evidence = result.items || [];
+  setRows("evidence-list", state.data.evidence, x => row(x.original_filename, `${x.media_type} · ${x.byte_size} bytes`, `${x.upload_status} / scan: ${x.scan_status}`));
+}
+async function loadReports() {
+  const result = await api(`/tenants/${activeTenant()}/engagements/${activeEngagement()}/reports`);
+  state.data.reports = result.items || [];
+  setRows("report-list", state.data.reports, x => row(`گزارش نسخه ${x.report_version}`, `وضعیت: ${x.status} · ایجاد: ${x.generated_at || "—"}`, x.status, button("پیش‌نمایش", () => previewReport(x.id))));
+  updateMetrics();
+}
+async function previewReport(reportId) {
+  const html = await api(`/tenants/${activeTenant()}/reports/${encodeURIComponent(reportId)}/preview`);
+  const blob = new Blob([html], { type: "text/html" });
+  const url = URL.createObjectURL(blob);
+  const opened = window.open(url, "_blank", "noopener,noreferrer");
+  if (!opened) notify("مرورگر پنجره جدید را مسدود کرد؛ اجازه بازشدن پنجره را فعال کنید.", true);
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
+}
+async function loadAudit() {
+  const result = await api(`/tenants/${activeTenant()}/audit-events?limit=50`);
+  setRows("audit-list", result.items || [], x => row(x.action, `${x.resource_type} · ${x.occurred_at}`, x.outcome));
+}
+async function refresh(name) {
+  try {
+    if (!state.user) throw new Error("برای مشاهده اطلاعات سازمانی ابتدا وارد شوید.");
+    if (name === "engagements") await loadEngagements();
+    else if (name === "findings") await loadFindings();
+    else if (name === "controls") await loadControls();
+    else if (name === "evidence") await loadEvidence();
+    else if (name === "reports") await loadReports();
+    else if (name === "audit") await loadAudit();
+    showView(name);
+  } catch (error) { notify(error.message, true); }
+}
+async function login() {
+  if (!configured()) return notify("تنظیمات OIDC و API هنوز با مقادیر واقعی جایگزین نشده‌اند. مدیر سیستم باید portal/config.js را تنظیم کند.", true);
+  await manager.signinRedirect();
+}
+async function logout() { if (manager) await manager.signoutRedirect(); }
+async function boot() {
+  document.querySelectorAll(".nav").forEach(b => b.addEventListener("click", () => refresh(b.dataset.view)));
+  $("login-btn").addEventListener("click", () => login().catch(e => notify(e.message, true)));
+  $("logout-btn").addEventListener("click", () => logout().catch(e => notify(e.message, true)));
+  $("refresh-engagements").addEventListener("click", () => refresh("engagements"));
+  $("refresh-findings").addEventListener("click", () => refresh("findings"));
+  $("refresh-controls").addEventListener("click", () => refresh("controls"));
+  $("refresh-evidence").addEventListener("click", () => refresh("evidence"));
+  $("refresh-reports").addEventListener("click", () => refresh("reports"));
+  $("refresh-audit").addEventListener("click", () => refresh("audit"));
+  $("create-report").addEventListener("click", async () => {
+    try {
+      const result = await api(`/tenants/${activeTenant()}/engagements/${activeEngagement()}/reports`, { method: "POST", body: "{}" });
+      notify(`پیش‌نویس گزارش نسخه ${result.item.report_version} ایجاد شد.`);
+      await loadReports();
+    } catch (error) { notify(error.message, true); }
+  });
+  if (!configured()) {
+    $("login-btn").disabled = true;
+    $("login-btn").textContent = "تنظیمات لازم است";
+    $("connection-label").textContent = "پیکربندی نشده";
+    return;
+  }
+  manager = new UserManager({
+    authority: cfg.authority,
+    client_id: cfg.clientId,
+    redirect_uri: cfg.redirectUri,
+    post_logout_redirect_uri: cfg.postLogoutRedirectUri,
+    response_type: "code",
+    scope: cfg.scope || "openid profile email",
+    userStore: new WebStorageStateStore({ store: window.sessionStorage }),
+    automaticSilentRenew: false,
+    monitorSession: false,
+    loadUserInfo: false
+  });
+  if (window.location.search.includes("code=") || window.location.search.includes("error=")) {
+    try { await manager.signinRedirectCallback(); window.history.replaceState({}, document.title, window.location.pathname); }
+    catch (error) { notify("ورود سازمانی تکمیل نشد: " + error.message, true); }
+  }
+  state.user = await manager.getUser();
+  if (state.user && !state.user.expired) {
+    try { await loadProfile(); } catch (error) { notify(error.message, true); }
+  } else {
+    $("connection-label").textContent = "آماده ورود";
+  }
+}
+boot().catch(error => notify(error.message, true));
