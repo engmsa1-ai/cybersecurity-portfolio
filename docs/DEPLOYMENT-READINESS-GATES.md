@@ -70,9 +70,11 @@ The `.github/workflows/release-candidate.yml` workflow is the repository's packa
 
 Before staging or production use:
 1. Download the artifact from the exact successful workflow run and verify every entry against `SHA256SUMS`.
-2. Confirm the recorded source commit matches the approved release tag and reviewed source.
-3. Inspect the container image and its base-image/dependency contents with an approved vulnerability scanner.
-4. Deploy only to an isolated staging environment with synthetic data; run the full identity, role, tenant-isolation, evidence, report, backup, and rollback tests.
-5. Promote only the exact tested artifact digest after written release approval.
+2. Promote the generated backend and portal lockfiles into the reviewed source baseline, then change CI to `npm ci` so later builds consume committed lockfiles rather than regenerating them.
+3. Replace all public OIDC/API placeholders in `portal/config.js` with the approved issuer, audience, client ID, and HTTPS API origin; re-run the portal configuration check.
+4. Confirm the recorded source commit matches the approved release tag and reviewed source.
+5. Inspect the container image and its base-image/dependency contents with an approved vulnerability scanner.
+6. Deploy only to an isolated staging environment with synthetic data; run the full identity, role, tenant-isolation, evidence, report, backup, and rollback tests.
+7. Promote only the exact tested artifact digest after written release approval.
 
 This pipeline packages a candidate; it does not publish an image to a registry or deploy the service. The Dockerfile currently references a moving `node:22-alpine` base tag, so the image is not fully reproducible until the base image is pinned by digest and updated through a reviewed process.
