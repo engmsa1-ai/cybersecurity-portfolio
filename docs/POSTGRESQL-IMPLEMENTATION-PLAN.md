@@ -19,7 +19,7 @@ This is an implementation-ready design review pack, not a deployed database or a
 Before execution, a database engineer must:
 
 1. Review every constraint and relationship against the approved logical model.
-2. Remove the clearly marked placeholder constraint in `001_initial_schema.sql`; it is a deliberate review sentinel and makes the draft non-executable as committed.
+2. Execute the migration only in a disposable test database after peer review; verify syntax and behavior against the target PostgreSQL major version.
 3. Review RLS policy coverage, transaction-local tenant context, connection-pool reset behavior, and behavior when tenant context is absent or malformed.
 4. Confirm the migration role, runtime role, ownership, grants, and `BYPASSRLS` privileges.
 5. Add explicit policies for global reference tables only if required; do not expose them by default.
