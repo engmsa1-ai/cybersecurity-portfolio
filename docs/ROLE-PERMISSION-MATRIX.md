@@ -42,12 +42,11 @@ Legend: **A** = allowed when assigned to the tenant/engagement; **O** = own-tena
 9. Do not implement a general-purpose support impersonation feature. Any emergency access must be time-limited, reason-coded, approved, and audited.
 10. Treat this matrix as a baseline requiring product-owner and security review before implementation.
 
-
 ## Engagement assignment lifecycle
 
-- Assignment records bind a tenant membership to one engagement and capture the assigned role, assigning membership, timestamp, and revocation timestamp.
-- Active assignment uniqueness prevents duplicate active grants for the same membership and engagement; revoked records remain available for audit history.
-- Database row-level security filters engagement-bound rows through `app_can_access_engagement` on every query and write, including cross-engagement access inside one tenant.
-- Only a tenant administrator or an actively assigned engagement manager can manage assignments at the database policy layer. API routes must additionally validate the target membership is active, tenant-local, and role-compatible before insert/update.
-- The API must write append-only audit events for assignment creation, role change, and revocation in the same transaction. Assignment management must never be exposed to client viewers, assessors, or reviewers.
-- Never treat this database foundation as proof that the full assignment workflow is complete; API lifecycle endpoints and staging tests remain release gates.
+* Assignment records bind a tenant membership to one engagement and capture the assigned role, assigning membership, timestamp, and revocation timestamp.
+* Active assignment uniqueness prevents duplicate active grants for the same membership and engagement; revoked records remain available for audit history.
+* Database row-level security filters engagement-bound rows through `app_can_access_engagement` on every query and write, including cross-engagement access inside one tenant.
+* Only a tenant administrator or an actively assigned engagement manager can manage assignments at the database policy layer. API routes must additionally validate the target membership is active, tenant-local, and role-compatible before insert/update.
+* The API must write append-only audit events for assignment creation, role change, and revocation in the same transaction. Assignment management must never be exposed to client viewers, assessors, or reviewers.
+* Never treat this database foundation as proof that the full assignment workflow is complete; API lifecycle endpoints and staging tests remain release gates.
