@@ -7,30 +7,47 @@ export const meRoutes: FastifyPluginAsync = async (app) => {
       return reply.code(401).send({ error: { code: "UNAUTHORIZED", message: "Authentication required." } });
     }
 
-    const result = await pool.query(
-      `SELECT u.id AS user_id, u.email, u.display_name,
-              m.tenant_id, t.display_name AS tenant_name, m.role, m.status
-         FROM app_users u
-         LEFT JOIN memberships m ON m.user_id = u.id AND m.status = 'active'
-         LEFT JOIN tenants t ON t.id = m.tenant_id AND t.status = 'active'
-        WHERE u.oidc_issuer = $1 AND u.oidc_subject = $2 AND u.status = 'active'
-        ORDER BY t.display_name`,
-      [request.principal.issuer, request.principal.subject]
-    );
+    const client = await pool.connect();
+    try {
+      await client.query("BEGIN");
+      const userResult = await client.query(
+        `SELECT id, email, display_name
+           FROM app_users
+          WHERE oidc_issuer = $1 AND oidc_subject = $2 AND status = 'active'`,
+        [request.principal.issuer, request.principal.subject]
+      );
 
-    if (result.rowCount === 0) {
-      return reply.code(403).send({ error: { code: "MEMBERSHIP_REQUIRED", message: "No active platform account or membership." } });
+      if (userResult.rowCount !== 1) {
+        await client.query("ROLLBACK");
+        return reply.code(403).send({ error: { code: "ACCOUNT_NOT_ACTIVE", message: "No active platform account." } });
+      }
+
+      const user = userResult.rows[0] as { id: string; email: string | null; display_name: string | null };
+      await client.query("SELECT set_config('app.user_id', $1, true)", [user.id]);
+
+      const memberships = await client.query(
+        `SELECT m.tenant_id, t.display_name AS tenant_name, m.role
+           FROM memberships m
+           JOIN tenants t ON t.id = m.tenant_id AND t.status = 'active'
+          WHERE m.user_id = $1 AND m.status = 'active'
+          ORDER BY t.display_name`,
+        [user.id]
+      );
+
+      await client.query("COMMIT");
+      return {
+        user: { id: user.id, email: user.email, displayName: user.display_name },
+        memberships: memberships.rows.map(row => ({
+          tenantId: row.tenant_id,
+          tenantName: row.tenant_name,
+          role: row.role
+        }))
+      };
+    } catch (error) {
+      await client.query("ROLLBACK").catch(() => undefined);
+      throw error;
+    } finally {
+      client.release();
     }
-
-    const first = result.rows[0] as { user_id: string; email: string | null; display_name: string | null };
-    return {
-      user: { id: first.user_id, email: first.email, displayName: first.display_name },
-      memberships: result.rows.filter(row => row.tenant_id !== null).map(row => ({
-        tenantId: row.tenant_id,
-        tenantName: row.tenant_name,
-        role: row.role,
-        status: row.status
-      }))
-    };
   });
 };
