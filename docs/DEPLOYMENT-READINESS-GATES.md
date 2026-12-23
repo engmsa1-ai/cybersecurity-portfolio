@@ -12,7 +12,7 @@ The repository contains a TypeScript/Fastify API, PostgreSQL schema migrations, 
 | Database | Managed PostgreSQL, TLS verification, least-privilege runtime role, backups and tested restore | CI database only |
 | Tenant isolation | Cross-tenant read/write tests for every tenant table using a non-owner runtime role | Initial RLS smoke test; broader test matrix required |
 | Evidence storage | Private bucket, encryption, scoped short-lived upload/download, quarantine, malware scan, retention and deletion | Metadata only; no file transfer |
-| Reports | Immutable report snapshot, PDF artifact storage, signature/integrity and release authorization | Dynamic printable HTML preview only |
+| Reports | Immutable report snapshot, PDF artifact storage, signature/integrity and release authorization | On-demand PDF export; publication disabled until immutable private archive is configured |
 | Application security | API integration tests, rate-limit review, CSRF/CORS review, dependency and container scanning, external penetration test | Build and static checks; no independent test |
 | Operations | Monitoring, alerting, incident response, log retention, backup restore, disaster recovery | Not configured |
 | Legal and privacy | Customer authorization, data-processing terms, retention schedule, jurisdiction and privacy review | Not completed |
