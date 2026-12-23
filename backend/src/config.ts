@@ -9,7 +9,8 @@ const schema = z.object({
   OIDC_ISSUER: z.string().url(),
   OIDC_AUDIENCE: z.string().min(1),
   OIDC_JWKS_URL: z.string().url(),
-  CORS_ORIGIN: z.string().url()
+  CORS_ORIGIN: z.string().url(),
+  PDF_FONT_PATH: z.string().min(1).optional()
 });
 
 const parsed = schema.safeParse(process.env);
