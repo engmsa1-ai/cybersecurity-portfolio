@@ -37,7 +37,7 @@ if main_path.is_file():
         "openEntry(\"control\")",
         "async function loadMembers()",
         "openEntry(\"remediation\"",
-        "/publish",
+        "انتشار پس از راه‌اندازی آرشیو امن فعال می‌شود.",
         "x.assessor_user_id !== state.profile?.user?.id",
         "x.generated_by !== state.profile?.user?.id",
     ]:
