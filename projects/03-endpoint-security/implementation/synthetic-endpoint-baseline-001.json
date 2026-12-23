@@ -1,0 +1,77 @@
+{
+  "dataset_id": "ENDPOINT-SYNTH-001",
+  "dataset_type": "synthetic_training_fixture",
+  "is_live_endpoint_data": false,
+  "asset_alias": "TEST-WIN-01",
+  "collection_method": "authored example; no endpoint queried",
+  "observed_at": "2026-01-20T12:00:00Z",
+  "platform": {
+    "family": "Windows",
+    "edition": "Fictional Enterprise Evaluation",
+    "version": "10.0.example",
+    "build": "SYNTHETIC"
+  },
+  "controls": [
+    {
+      "control_id": "EP-01",
+      "name": "Daily account privilege",
+      "status": "review_required",
+      "expected": "Daily work account is not a local administrator",
+      "evidence": "No account membership data is included in this fixture.",
+      "risk_if_unverified": "Unnecessary privilege may increase the impact of account compromise."
+    },
+    {
+      "control_id": "EP-02",
+      "name": "Host firewall",
+      "status": "pass",
+      "expected": "All applicable host firewall profiles are enabled",
+      "evidence": "Synthetic example indicates Domain, Private, and Public profiles enabled.",
+      "risk_if_unverified": "Unfiltered inbound traffic may increase exposure."
+    },
+    {
+      "control_id": "EP-03",
+      "name": "Security updates",
+      "status": "review_required",
+      "expected": "Supported operating system with current security updates",
+      "evidence": "Patch inventory is intentionally absent.",
+      "risk_if_unverified": "Unpatched vulnerabilities may remain."
+    },
+    {
+      "control_id": "EP-04",
+      "name": "Endpoint protection",
+      "status": "pass",
+      "expected": "Supported endpoint protection is active and healthy",
+      "evidence": "Synthetic status only; no product telemetry was collected.",
+      "risk_if_unverified": "Threat visibility and prevention may be reduced."
+    },
+    {
+      "control_id": "EP-05",
+      "name": "Disk encryption",
+      "status": "review_required",
+      "expected": "Encryption aligns with documented device policy",
+      "evidence": "No volume-level details or recovery material are present.",
+      "risk_if_unverified": "Data-at-rest protection may not meet policy."
+    },
+    {
+      "control_id": "EP-06",
+      "name": "Security event visibility",
+      "status": "not_tested",
+      "expected": "A benign test event can be reviewed by an authorized analyst",
+      "evidence": "No event logs were collected.",
+      "risk_if_unverified": "Security-relevant activity may be difficult to investigate."
+    },
+    {
+      "control_id": "EP-07",
+      "name": "Backup restore readiness",
+      "status": "not_tested",
+      "expected": "A benign sample file can be restored and integrity checked",
+      "evidence": "No backup system was accessed.",
+      "risk_if_unverified": "Recovery capability is unproven."
+    }
+  ],
+  "limitations": [
+    "All values are illustrative and synthetic.",
+    "This fixture is not evidence of the security posture of any real computer.",
+    "No endpoint, account, registry, firewall, encryption, or backup system was accessed."
+  ]
+}
