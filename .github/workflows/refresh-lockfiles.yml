@@ -1,0 +1,63 @@
+name: Refresh committed dependency lockfiles
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: refresh-lockfiles-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  refresh-lockfiles:
+    name: Generate and commit npm lockfiles
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out selected branch
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: true
+
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 22
+
+      - name: Pin npm lockfile generator
+        run: npm install --global npm@10.9.4
+
+      - name: Generate backend lockfile
+        working-directory: backend
+        run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+
+      - name: Generate portal lockfile
+        working-directory: portal
+        run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+
+      - name: Validate lockfiles with clean installs
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(node -p "require('./backend/package-lock.json').lockfileVersion")" = "3"
+          test "$(node -p "require('./portal/package-lock.json').lockfileVersion")" = "3"
+          npm --prefix backend ci --ignore-scripts --no-audit --no-fund
+          npm --prefix portal ci --ignore-scripts --no-audit --no-fund
+          npm --prefix backend audit --audit-level=high
+          npm --prefix portal audit --audit-level=high
+
+      - name: Commit lockfiles to selected branch
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add backend/package-lock.json portal/package-lock.json
+          if git diff --cached --quiet; then
+            echo "Committed lockfiles are already current."
+            exit 0
+          fi
+          git commit -m "Build: commit npm v3 dependency lockfiles"
+          git push origin "HEAD:${GITHUB_REF_NAME}"
