@@ -50,3 +50,5 @@ jobs:
         run: python tools/validate_portfolio.py
       - name: Validate synthetic HTML dashboards
         run: python tools/validate_static_dashboards.py
+      - name: Validate synthetic risk register arithmetic
+        run: python tools/validate_risk_register.py
