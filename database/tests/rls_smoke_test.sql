@@ -46,14 +46,14 @@ BEGIN
 END $$;
 
 
-DO $
+DO $$
 BEGIN
   IF (SELECT count(*) FROM evidence_references) <> 1 THEN
     RAISE EXCEPTION 'tenant A should see only its evidence metadata';
   END IF;
-END $;
+END $$;
 
-DO $
+DO $$
 BEGIN
   BEGIN
     INSERT INTO evidence_references (tenant_id, engagement_id, evidence_type, storage_object_key, original_filename, media_type, byte_size)
@@ -63,9 +63,9 @@ BEGIN
   EXCEPTION WHEN insufficient_privilege THEN
     NULL;
   END;
-END $;
+END $$;
 
-DO $
+DO $$
 BEGIN
   BEGIN
     INSERT INTO findings (tenant_id, engagement_id, title, description, severity)
