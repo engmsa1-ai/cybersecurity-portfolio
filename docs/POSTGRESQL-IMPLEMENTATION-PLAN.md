@@ -43,3 +43,15 @@ Before execution, a database engineer must:
 - Do not place credentials, production connection strings, customer records, raw evidence, or sensitive configuration in this public repository.
 - Do not run this draft against production or a personal workstation database.
 - Do not claim a migration is applied until the exact migration version and test evidence are recorded.
+
+## Added report artifact integrity migration
+
+The migration sequence now includes:
+
+- `001_initial_schema.sql` — tenant-aware relational schema and RLS policies.
+- `002_evidence_lifecycle.sql` — evidence upload and malware-scan lifecycle metadata.
+- `003_report_artifact_integrity.sql` — PDF artifact digest, size, media type, storage timestamp and publication provenance, plus a database constraint preventing publication without complete artifact metadata.
+
+The GitHub CI PostgreSQL job applies all migrations in order and runs the RLS smoke test, including a negative test that publication without artifact metadata is rejected. This validates the disposable CI database only; it does not provision a production database or prove object-store immutability.
+
+Add **DB-06 — Report artifact integrity:** verify stored object existence, SHA-256 digest, private access policy, immutable retention/lock, publication actor and timestamp, and failure behavior before enabling the publication route.
