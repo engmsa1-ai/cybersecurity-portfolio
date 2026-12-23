@@ -277,10 +277,7 @@ async function loadReports() {
       }));
     }
     if (x.status === "approved" && role === "tenant_administrator") {
-      actions.append(button("انتشار گزارش", async () => {
-        try { await api(`/tenants/${activeTenant()}/reports/${encodeURIComponent(x.id)}/publish`, { method: "POST", body: "{}" }); notify("گزارش منتشر شد."); await loadReports(); }
-        catch (error) { notify(error.message, true); }
-      }));
+      actions.append(node("span", "muted-note", "انتشار پس از راه‌اندازی آرشیو امن فعال می‌شود."));
     }
     return row(`گزارش نسخه ${x.report_version}`, `وضعیت: ${x.status} · ایجاد: ${x.generated_at || "—"}`, x.status, actions);
   });
