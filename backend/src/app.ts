@@ -6,6 +6,7 @@ import { authPlugin } from "./auth/auth-plugin.js";
 import { meRoutes } from "./routes/me.js";
 import { engagementRoutes } from "./routes/engagements.js";
 import { findingRoutes } from "./routes/findings.js";
+import { remediationRoutes } from "./routes/remediation.js";
 import { pool } from "./db.js";
 
 export async function buildApp() {
@@ -34,6 +35,7 @@ export async function buildApp() {
   await app.register(meRoutes, { prefix: "/api/v1" });
   await app.register(engagementRoutes, { prefix: "/api/v1" });
   await app.register(findingRoutes, { prefix: "/api/v1" });
+  await app.register(remediationRoutes, { prefix: "/api/v1" });
 
   app.setNotFoundHandler((_request, reply) => {
     return reply.code(404).send({ error: { code: "NOT_FOUND", message: "Resource not found." } });
