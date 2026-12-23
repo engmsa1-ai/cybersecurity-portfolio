@@ -58,3 +58,23 @@ jobs:
         run: python tools/validate_control_assessment_matrix.py
       - name: Validate backend scaffold static invariants
         run: python tools/validate_backend_scaffold.py
+
+  backend:
+    name: Backend TypeScript build validation
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Set up Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: "22"
+      - name: Install pinned package versions
+        run: npm install --ignore-scripts --no-audit --no-fund
+      - name: Type-check backend
+        run: npm run typecheck
+      - name: Build backend
+        run: npm run build
