@@ -2,9 +2,10 @@
 \set ON_ERROR_STOP on
 
 CREATE ROLE app_runtime NOLOGIN NOSUPERUSER NOBYPASSRLS;
-GRANT USAGE ON SCHEMA public TO app_runtime;
-GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO app_runtime;
-GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO app_runtime;
+GRANT assessment_api_runtime TO app_runtime;
+CREATE ROLE audit_mutator_test NOLOGIN NOSUPERUSER NOBYPASSRLS;
+GRANT USAGE ON SCHEMA public TO audit_mutator_test;
+GRANT SELECT, UPDATE, DELETE ON audit_events TO audit_mutator_test;
 
 INSERT INTO tenants (id, slug, display_name) VALUES
  ('11111111-1111-4111-8111-111111111111','rls-tenant-a','RLS Tenant A'),
@@ -137,6 +138,30 @@ BEGIN
     NULL;
   END;
 END $$;
+ROLLBACK;
+RESET ROLE;
+
+-- Verify the database trigger rejects mutation even for a deliberately over-privileged test identity.
+SET ROLE audit_mutator_test;
+BEGIN;
+SELECT set_config('app.tenant_id','11111111-1111-4111-8111-111111111111',true);
+DO $
+BEGIN
+  BEGIN
+    UPDATE audit_events SET outcome = 'failure'
+     WHERE tenant_id = '11111111-1111-4111-8111-111111111111' AND action = 'test.page_one';
+    RAISE EXCEPTION 'audit event update unexpectedly succeeded';
+  EXCEPTION WHEN insufficient_privilege THEN
+    NULL;
+  END;
+  BEGIN
+    DELETE FROM audit_events
+     WHERE tenant_id = '11111111-1111-4111-8111-111111111111' AND action = 'test.page_one';
+    RAISE EXCEPTION 'audit event delete unexpectedly succeeded';
+  EXCEPTION WHEN insufficient_privilege THEN
+    NULL;
+  END;
+END $;
 ROLLBACK;
 RESET ROLE;
 
