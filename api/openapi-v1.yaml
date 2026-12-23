@@ -228,6 +228,101 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '403':
           $ref: '#/components/responses/Forbidden'
+  /tenants/{tenantId}/engagements/{engagementId}/evidence:
+    parameters:
+      - name: tenantId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - $ref: '#/components/parameters/EngagementId'
+    get:
+      tags: [Evidence]
+      summary: List evidence metadata for an authorized engagement
+      operationId: listEvidenceMetadata
+      responses:
+        '200':
+          description: Evidence metadata only; no file content or storage key is exposed
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    post:
+      tags: [Evidence]
+      summary: Register evidence metadata in pending quarantine state
+      operationId: registerEvidenceMetadata
+      description: No upload URL is issued until private storage and malware scanning are configured.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [evidenceType, filename, mediaType, byteSize]
+              properties:
+                evidenceType:
+                  type: string
+                  enum: [configuration, screenshot, log_export, policy_document, interview_note, other]
+                filename:
+                  type: string
+                  minLength: 1
+                  maxLength: 255
+                mediaType:
+                  type: string
+                  enum: [application/pdf, text/plain, text/csv, application/json, image/png, image/jpeg, image/webp, application/zip]
+                byteSize:
+                  type: integer
+                  minimum: 1
+                  maximum: 25000000
+                controlAssessmentId:
+                  type: string
+                  format: uuid
+                sensitivity:
+                  type: string
+                  enum: [internal, confidential, restricted]
+                  default: confidential
+                retentionUntil:
+                  type: string
+                  format: date-time
+      responses:
+        '201':
+          description: Metadata registered; storage remains unconfigured
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /tenants/{tenantId}/reports/{reportId}/preview:
+    parameters:
+      - name: tenantId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: reportId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      tags: [Reports]
+      summary: Preview an authorized assessment report as HTML
+      operationId: previewAssessmentReport
+      description: Client viewers can preview published reports only. Response is no-store and dynamically rendered.
+      responses:
+        '200':
+          description: Printable HTML report preview
+          content:
+            text/html:
+              schema:
+                type: string
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
   /reports/{reportId}/download:
     parameters:
       - name: reportId
