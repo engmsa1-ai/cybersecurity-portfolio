@@ -1,0 +1,45 @@
+# Deployment Readiness and Release Gates
+
+## Current delivery state
+
+The repository contains a TypeScript/Fastify API, PostgreSQL schema migrations, tenant row-level-security checks, static assessment dashboards, and a non-root container build. CI compiles the API and builds the container image. This is a deployable foundation, not a production service: no hosting account, database instance, OIDC tenant, private evidence bucket, malware scanner, domain, TLS endpoint, or production secrets are configured here.
+
+## Mandatory release gates
+
+| Gate | Required evidence | Current state |
+|---|---|---|
+| Identity provider | OIDC issuer, audience, JWKS, MFA policy, account recovery and logout design | Not configured |
+| Database | Managed PostgreSQL, TLS verification, least-privilege runtime role, backups and tested restore | CI database only |
+| Tenant isolation | Cross-tenant read/write tests for every tenant table using a non-owner runtime role | Initial RLS smoke test; broader test matrix required |
+| Evidence storage | Private bucket, encryption, scoped short-lived upload/download, quarantine, malware scan, retention and deletion | Metadata only; no file transfer |
+| Reports | Immutable report snapshot, PDF artifact storage, signature/integrity and release authorization | Dynamic printable HTML preview only |
+| Application security | API integration tests, rate-limit review, CSRF/CORS review, dependency and container scanning, external penetration test | Build and static checks; no independent test |
+| Operations | Monitoring, alerting, incident response, log retention, backup restore, disaster recovery | Not configured |
+| Legal and privacy | Customer authorization, data-processing terms, retention schedule, jurisdiction and privacy review | Not completed |
+| Deployment | Approved host, DNS, TLS, secrets, rollback and operator access | Not deployed |
+
+## Production configuration requirements
+
+- Use a managed secret store. Never commit .env files, credentials, tokens, customer evidence or real assessment records.
+- Configure DATABASE_URL with certificate verification and a dedicated runtime database role. The runtime role must not own tables and must not have BYPASSRLS.
+- Set the exact OIDC issuer, audience and JWKS URL from the selected identity provider. Require MFA and define secure account recovery.
+- Set CORS_ORIGIN to the exact HTTPS portal origin; do not use wildcards.
+- Terminate TLS at a trusted ingress or load balancer. Restrict database and object-store network access.
+- Enable backups, point-in-time recovery where supported, restore drills, security monitoring and incident escalation before onboarding customers.
+- Run migrations with a dedicated migration identity. Do not run migrations as the application runtime role.
+
+## Release procedure
+
+1. Review all pending changes and migration diffs.
+2. Run all repository CI jobs, including TypeScript typecheck/build, container build, PostgreSQL migrations and RLS tests.
+3. Deploy to a separate staging environment with synthetic data.
+4. Run authenticated API tests for every role and cross-tenant denial scenarios.
+5. Validate evidence quarantine and malware scanning before enabling any upload capability.
+6. Validate report snapshot immutability, approval separation, PDF rendering and client access.
+7. Perform backup restore and rollback drills.
+8. Obtain independent security review and written deployment authorization.
+9. Promote the exact tested image digest to production, monitor, and keep a rollback path.
+
+## Explicit non-goals of the current repository workflow
+
+CI does not create cloud resources, configure an identity provider, issue production credentials, upload customer files, publish a container image, or deploy the service. Passing CI is not a security certification or a substitute for an authorized independent assessment.
