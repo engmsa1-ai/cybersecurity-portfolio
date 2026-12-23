@@ -71,7 +71,7 @@ These results apply only to the recorded commit and checks. They do not satisfy 
 
 ## Release candidate packaging
 
-The `.github/workflows/release-candidate.yml` workflow can be started manually or by pushing a version tag matching `v*`. It installs locked dependencies, runs high-severity dependency audits, type-checks and builds the backend, builds the portal, builds the backend container image, and uploads a 14-day release-candidate artifact containing:
+The `.github/workflows/release-candidate.yml` workflow runs for pull requests, can be started manually, and runs when a version tag matching `v*` is pushed. It installs locked dependencies, runs high-severity dependency audits, type-checks and builds the backend, builds the portal, builds the backend container image, and uploads a 14-day release-candidate artifact containing:
 
 - backend compiled output and lockfiles;
 - portal production build;
