@@ -39,6 +39,77 @@ function node(tag, className, text) {
   if (text !== undefined) el.textContent = String(text);
   return el;
 }
+
+const entryDefinitions = {
+  engagement: { title: "ایجاد ارزیابی جدید", fields: [
+    ["name", "نام ارزیابی", "text", true], ["startDate", "تاریخ آغاز", "date", false], ["endDate", "تاریخ پایان", "date", false]
+  ] },
+  finding: { title: "ثبت یافته امنیتی", fields: [
+    ["title", "عنوان یافته", "text", true], ["description", "شرح یافته", "textarea", true],
+    ["severity", "شدت", "select", true, ["informational", "low", "moderate", "high", "critical"]],
+    ["likelihood", "احتمال (۱ تا ۵)", "number", false], ["impact", "تأثیر (۱ تا ۵)", "number", false]
+  ] },
+  evidence: { title: "ثبت مشخصات مدرک", fields: [
+    ["evidenceType", "نوع مدرک", "select", true, ["configuration", "screenshot", "log_export", "policy_document", "interview_note", "other"]],
+    ["filename", "نام فایل", "text", true], ["mediaType", "نوع محتوا", "select", true, ["application/pdf", "text/plain", "text/csv", "application/json", "image/png", "image/jpeg", "image/webp", "application/zip"]],
+    ["byteSize", "اندازه فایل به بایت", "number", true], ["sensitivity", "حساسیت", "select", true, ["internal", "confidential", "restricted"]]
+  ] },
+  remediation: { title: "ثبت اقدام اصلاحی", fields: [
+    ["description", "شرح اقدام اصلاحی", "textarea", true], ["dueDate", "تاریخ هدف", "date", false]
+  ] }
+};
+let entryContext = null;
+function openEntry(type, context = {}) {
+  const definition = entryDefinitions[type];
+  if (!definition) return;
+  entryContext = { type, ...context };
+  $("entry-title").textContent = definition.title;
+  const host = $("entry-fields");
+  host.replaceChildren();
+  for (const [name, label, kind, required, options] of definition.fields) {
+    const wrapper = node("label", "entry-field");
+    wrapper.append(node("span", "", label));
+    let input;
+    if (kind === "textarea") input = node("textarea");
+    else if (kind === "select") {
+      input = node("select");
+      for (const value of options) { const option = node("option", "", value); option.value = value; input.append(option); }
+    } else input = node("input");
+    input.name = name;
+    input.type = kind === "number" ? "number" : kind === "date" ? "date" : "text";
+    if (kind === "number") { input.min = name === "byteSize" ? "1" : "1"; input.max = name === "byteSize" ? "25000000" : "5"; input.step = "1"; }
+    input.required = required;
+    wrapper.append(input);
+    host.append(wrapper);
+  }
+  $("entry-dialog").showModal();
+}
+function closeEntry() { $("entry-dialog").close(); entryContext = null; }
+async function saveEntry(event) {
+  event.preventDefault();
+  if (!entryContext) return;
+  const data = Object.fromEntries(new FormData($("entry-form")).entries());
+  const type = entryContext.type;
+  if (["likelihood", "impact", "byteSize"].some(key => data[key] !== undefined && data[key] !== "")) {
+    for (const key of ["likelihood", "impact", "byteSize"]) if (data[key] !== undefined && data[key] !== "") data[key] = Number(data[key]);
+  }
+  if (type === "engagement") {
+    await api(`/tenants/${activeTenant()}/engagements`, { method: "POST", body: JSON.stringify(data) });
+    await loadEngagements();
+  } else if (type === "finding") {
+    await api(`/tenants/${activeTenant()}/engagements/${activeEngagement()}/findings`, { method: "POST", body: JSON.stringify(data) });
+    await loadFindings();
+  } else if (type === "evidence") {
+    await api(`/tenants/${activeTenant()}/engagements/${activeEngagement()}/evidence`, { method: "POST", body: JSON.stringify(data) });
+    await loadEvidence();
+  } else if (type === "remediation") {
+    await api(`/tenants/${activeTenant()}/findings/${encodeURIComponent(entryContext.findingId)}/remediation-actions`, { method: "POST", body: JSON.stringify(data) });
+    notify("اقدام اصلاحی ثبت شد.");
+  }
+  closeEntry();
+  notify("اطلاعات با موفقیت ثبت شد.");
+}
+
 function showView(name) {
   document.querySelectorAll(".view").forEach(v => v.classList.add("hidden"));
   $(`view-${name}`).classList.remove("hidden");
@@ -133,7 +204,7 @@ async function loadEngagements() {
 async function loadFindings() {
   const result = await api(`/tenants/${activeTenant()}/engagements/${activeEngagement()}/findings`);
   state.data.findings = result.items || [];
-  setRows("finding-list", state.data.findings, x => row(x.title, x.description, x.severity));
+  setRows("finding-list", state.data.findings, x => row(x.title, x.description, x.severity, button("اقدام اصلاحی", () => openEntry("remediation", { findingId: x.id }))));
   updateMetrics();
 }
 async function loadControls() {
@@ -228,6 +299,22 @@ async function boot() {
   $("refresh-evidence").addEventListener("click", () => refresh("evidence"));
   $("refresh-reports").addEventListener("click", () => refresh("reports"));
   $("refresh-audit").addEventListener("click", () => refresh("audit"));
+  $("entry-close").addEventListener("click", closeEntry);
+  $("entry-form").addEventListener("submit", event => saveEntry(event).catch(error => notify(error.message, true)));
+  $("create-engagement").addEventListener("click", () => {
+    if (!["tenant_administrator", "engagement_manager"].includes(state.tenant?.role)) return notify("نقش شما اجازه ایجاد ارزیابی را ندارد.", true);
+    openEntry("engagement");
+  });
+  $("create-finding").addEventListener("click", () => {
+    if (!state.engagement) return notify("ابتدا یک ارزیابی را انتخاب کنید.", true);
+    if (!["tenant_administrator", "engagement_manager", "assessor"].includes(state.tenant?.role)) return notify("نقش شما اجازه ثبت یافته را ندارد.", true);
+    openEntry("finding");
+  });
+  $("create-evidence").addEventListener("click", () => {
+    if (!state.engagement) return notify("ابتدا یک ارزیابی را انتخاب کنید.", true);
+    if (!["tenant_administrator", "engagement_manager", "assessor"].includes(state.tenant?.role)) return notify("نقش شما اجازه ثبت مدرک را ندارد.", true);
+    openEntry("evidence");
+  });
   $("create-report").addEventListener("click", async () => {
     try {
       const result = await api(`/tenants/${activeTenant()}/engagements/${activeEngagement()}/reports`, { method: "POST", body: "{}" });
