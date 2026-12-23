@@ -1,3 +1,7 @@
+## Enterprise assessment web portal
+
+A Persian RTL OIDC/PKCE web portal is available in [portal/](portal/README.md). It includes tenant selection and read-oriented engagement, findings, control, evidence metadata, report, and audit views. Configure the public OIDC and API values before use. The portal build is CI-validated but not deployed; file transfer and immutable PDF generation remain gated on production storage and report services.
+
 ## Production deployment readiness
 
 The release gates, external prerequisites, and deployment procedure are documented in [Deployment Readiness and Release Gates](docs/DEPLOYMENT-READINESS-GATES.md). Passing CI does not mean the service is deployed or certified.
