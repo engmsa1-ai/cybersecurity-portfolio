@@ -42,6 +42,7 @@ jobs:
         run: |
           npm install --ignore-scripts --no-audit --no-fund
           npm audit --audit-level=high
+          npm run validate:config
           npm run build
 
       - name: Build runtime container
