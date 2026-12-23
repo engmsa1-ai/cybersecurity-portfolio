@@ -42,15 +42,21 @@ LANGUAGE plpgsql
 SET search_path = pg_catalog, public
 AS $fn$
 BEGIN
-  IF NOT EXISTS (
-    SELECT 1 FROM public.memberships target
-     WHERE target.id = NEW.membership_id
-       AND target.tenant_id = NEW.tenant_id
-       AND target.status = 'active'
-       AND target.role = NEW.assignment_role
-  ) THEN
-    RAISE EXCEPTION 'assignment role must match an active tenant membership'
-      USING ERRCODE = '23514';
+  -- Revocation must remain possible after the target membership is suspended.
+  -- New grants and reactivations require an active membership with a matching role.
+  IF TG_OP = 'INSERT' OR NEW.status = 'active'
+     OR NEW.membership_id IS DISTINCT FROM OLD.membership_id
+     OR NEW.assignment_role IS DISTINCT FROM OLD.assignment_role THEN
+    IF NOT EXISTS (
+      SELECT 1 FROM public.memberships target
+       WHERE target.id = NEW.membership_id
+         AND target.tenant_id = NEW.tenant_id
+         AND target.status = 'active'
+         AND target.role = NEW.assignment_role
+    ) THEN
+      RAISE EXCEPTION 'assignment role must match an active tenant membership'
+        USING ERRCODE = '23514';
+    END IF;
   END IF;
 
   IF NOT EXISTS (
