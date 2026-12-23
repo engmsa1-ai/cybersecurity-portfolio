@@ -49,3 +49,7 @@ CI does not create cloud resources, configure an identity provider, issue produc
 The API now supports an authenticated on-demand PDF export for reports. The file is generated in memory and returned as an attachment; it is not stored, digitally signed, or immutable. Client viewers are restricted to published reports. PDF generation is audited.
 
 The default PDFKit font is suitable for basic Latin text. For Persian and other Unicode scripts, the operator must provide a properly licensed TTF/OTF font through the server-only `PDF_FONT_PATH` environment variable. Mount the font into the container through a controlled read-only path; do not commit proprietary font files to the public repository. Validate glyph coverage, RTL shaping, pagination, and visual output with representative test strings before release. A Unicode font file alone does not guarantee correct complex-script shaping in PDFKit; if shaping is inadequate, use a renderer with tested RTL/complex-script support before treating the PDF as customer-ready.
+
+## Publication is intentionally disabled
+
+The API now rejects report publication with `503 REPORT_ARCHIVE_NOT_CONFIGURED` until immutable report snapshot generation and private archive storage are implemented and tested. The portal reflects this gate and does not offer a publish action. This prevents a mutable live preview from being represented as a final published artifact. The report approval workflow remains available, but approval is not publication.
