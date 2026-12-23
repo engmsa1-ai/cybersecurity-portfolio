@@ -56,6 +56,12 @@ const entryDefinitions = {
   ] },
   remediation: { title: "ثبت اقدام اصلاحی", fields: [
     ["description", "شرح اقدام اصلاحی", "textarea", true], ["dueDate", "تاریخ هدف", "date", false]
+  ] },
+  control: { title: "ارزیابی کنترل امنیتی", fields: [
+    ["controlDefinitionId", "کنترل", "select", true, []],
+    ["maturityLevel", "سطح بلوغ (۰ تا ۵)", "number", false],
+    ["status", "وضعیت", "select", true, ["not_assessed", "in_progress", "needs_improvement", "meets_expectation", "out_of_scope"]],
+    ["notes", "یادداشت ارزیاب", "textarea", false]
   ] }
 };
 let entryContext = null;
@@ -84,6 +90,23 @@ function openEntry(type, context = {}) {
   }
   $("entry-dialog").showModal();
 }
+async function openControlEntry() {
+  if (!state.engagement) return notify("ابتدا یک ارزیابی را انتخاب کنید.", true);
+  if (!["tenant_administrator", "engagement_manager", "assessor"].includes(state.tenant?.role)) return notify("نقش شما اجازه ارزیابی کنترل را ندارد.", true);
+  try {
+    const result = await api(`/tenants/${activeTenant()}/control-definitions`);
+    openEntry("control");
+    const select = $("entry-form").elements.namedItem("controlDefinitionId");
+    select.replaceChildren();
+    for (const item of result.items || []) {
+      const option = node("option", "", `${item.framework} · ${item.control_code} · ${item.title}`);
+      option.value = item.id;
+      select.append(option);
+    }
+    if (!select.options.length) notify("هیچ کنترل فعالی در فهرست کنترل‌ها ثبت نشده است.", true);
+  } catch (error) { notify(error.message, true); }
+}
+
 function closeEntry() { $("entry-dialog").close(); entryContext = null; }
 async function saveEntry(event) {
   event.preventDefault();
@@ -98,6 +121,9 @@ async function saveEntry(event) {
   } else if (type === "finding") {
     await api(`/tenants/${activeTenant()}/engagements/${activeEngagement()}/findings`, { method: "POST", body: JSON.stringify(data) });
     await loadFindings();
+  } else if (type === "control") {
+    await api(`/tenants/${activeTenant()}/engagements/${activeEngagement()}/control-assessments`, { method: "POST", body: JSON.stringify(data) });
+    await loadControls();
   } else if (type === "evidence") {
     await api(`/tenants/${activeTenant()}/engagements/${activeEngagement()}/evidence`, { method: "POST", body: JSON.stringify(data) });
     await loadEvidence();
@@ -304,6 +330,7 @@ async function boot() {
     if (!["tenant_administrator", "engagement_manager"].includes(state.tenant?.role)) return notify("نقش شما اجازه ایجاد ارزیابی را ندارد.", true);
     openEntry("engagement");
   });
+  $("create-control").addEventListener("click", () => openControlEntry());
   $("create-finding").addEventListener("click", () => {
     if (!state.engagement) return notify("ابتدا یک ارزیابی را انتخاب کنید.", true);
     if (!["tenant_administrator", "engagement_manager", "assessor"].includes(state.tenant?.role)) return notify("نقش شما اجازه ثبت یافته را ندارد.", true);
