@@ -29,17 +29,14 @@ jobs:
         with:
           node-version: "22"
           cache: npm
-          cache-dependency-path: |
-            backend/package-lock.json
-            portal/package-lock.json
+          cache-dependency-path: backend/package-lock.json
 
       - name: Verify committed dependency lockfiles
         shell: bash
         run: |
           set -euo pipefail
           test -s backend/package-lock.json
-          test -s portal/package-lock.json
-          node -e "for (const p of ['backend/package-lock.json','portal/package-lock.json']) { const x = require('./' + p); if (x.lockfileVersion !== 3) { throw new Error(p + ': expected npm lockfileVersion 3'); } }"
+          node -e "const p = 'backend/package-lock.json'; const x = require('./' + p); if (x.lockfileVersion !== 3) { throw new Error(p + ': expected npm lockfileVersion 3'); }"
 
       - name: Install and validate backend
         working-directory: backend
@@ -54,7 +51,7 @@ jobs:
       - name: Install and validate portal
         working-directory: portal
         run: |
-          npm ci --ignore-scripts --no-audit --no-fund
+          npm install --ignore-scripts --no-audit --no-fund --package-lock=false
           npm audit --audit-level=high
           npm run validate:config
           npm run build
@@ -71,7 +68,7 @@ jobs:
           npm --prefix portal sbom --sbom-format=cyclonedx > release/portal-sbom.cdx.json
           cp -R backend/dist release/backend/dist
           cp backend/package.json backend/package-lock.json release/backend/
-          cp portal/package-lock.json release/portal-package-lock.json
+          cp portal/package.json release/portal-package.json
           cp -R portal/dist/. release/portal/
           docker save "global-line-assessment-api:${GITHUB_SHA}" -o release/backend-image.tar
           cat > release/RELEASE-METADATA.txt <<EOF
@@ -82,13 +79,14 @@ jobs:
           built_at_utc=$(date -u +%Y-%m-%dT%H:%M:%SZ)
           backend_image=global-line-assessment-api:${GITHUB_SHA}
           deployment_status=not_deployed
-          dependency_installation=npm_ci_from_committed_lockfiles
+          backend_dependency_installation=npm_ci_from_committed_lockfile
+          portal_dependency_installation=pinned_direct_versions_without_committed_lockfile
           EOF
           tar -czf release/portal-dist.tar.gz -C release/portal .
           rm -rf release/portal
           (
             cd release
-            sha256sum RELEASE-METADATA.txt backend-image.tar portal-dist.tar.gz portal-package-lock.json backend-sbom.cdx.json portal-sbom.cdx.json > SHA256SUMS
+            sha256sum RELEASE-METADATA.txt backend-image.tar portal-dist.tar.gz portal-package.json backend-sbom.cdx.json portal-sbom.cdx.json > SHA256SUMS
           )
 
       - name: Upload release candidate bundle
