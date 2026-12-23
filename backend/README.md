@@ -1,3 +1,7 @@
+## Container packaging
+
+A multi-stage Node 22 Alpine Dockerfile is provided. The runtime image runs as the unprivileged `node` user, exposes only the API port, and has a liveness health check. CI builds the image without publishing it. The `.env.example` file contains placeholders only; production must use a managed secret store, a verified PostgreSQL TLS connection, a real OIDC issuer, and an exact trusted CORS origin. No image is deployed or pushed by this repository workflow.
+
 # Backend service foundation
 
 **Status:** Initial code scaffold only. It is not deployed, has not been dependency-installed or runtime-tested, and is not production-ready.
