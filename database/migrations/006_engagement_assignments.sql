@@ -77,9 +77,16 @@ BEGIN
        AND actor.status = 'active'
        AND (nullif(current_setting('app.user_id', true), '') IS NULL
             OR actor.user_id = nullif(current_setting('app.user_id', true), '')::uuid)
+       AND (
+         actor.role = 'tenant_administrator'
+         OR (
+           actor.role = 'engagement_manager'
+           AND NEW.assignment_role IN ('assessor','client_viewer')
+         )
+       )
   ) THEN
-    RAISE EXCEPTION 'assigning membership must be active in the same tenant'
-      USING ERRCODE = '23514';
+    RAISE EXCEPTION 'actor is not permitted to grant this assignment role'
+      USING ERRCODE = '42501';
   END IF;
   RETURN NEW;
 END
