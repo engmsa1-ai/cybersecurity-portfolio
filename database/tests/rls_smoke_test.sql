@@ -18,7 +18,7 @@ BEGIN
      OR has_table_privilege('app_runtime', 'evidence_references', 'DELETE') THEN
     RAISE EXCEPTION 'API runtime has forbidden evidence lifecycle privileges';
   END IF;
-END $;
+END $$;
 
 INSERT INTO tenants (id, slug, display_name) VALUES
  ('11111111-1111-4111-8111-111111111111','rls-tenant-a','RLS Tenant A'),
@@ -174,7 +174,7 @@ BEGIN
   EXCEPTION WHEN insufficient_privilege THEN
     NULL;
   END;
-END $;
+END $$;
 ROLLBACK;
 RESET ROLE;
 
