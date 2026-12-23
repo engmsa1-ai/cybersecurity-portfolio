@@ -58,7 +58,19 @@ BEGIN
   END IF;
 END $$;
 
-DO $$
+DO $
+BEGIN
+  BEGIN
+    UPDATE evidence_references
+       SET upload_status = 'available', uploaded_at = now()
+     WHERE tenant_id = '11111111-1111-4111-8111-111111111111';
+    RAISE EXCEPTION 'unscanned evidence became available unexpectedly';
+  EXCEPTION WHEN check_violation THEN
+    NULL;
+  END;
+END $;
+
+DO $
 BEGIN
   BEGIN
     UPDATE assessment_reports
