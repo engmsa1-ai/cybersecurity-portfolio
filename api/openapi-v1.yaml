@@ -391,6 +391,39 @@ paths:
         '403':
           $ref: '#/components/responses/Forbidden'
 
+  /tenants/{tenantId}/reports/{reportId}/pdf:
+    parameters:
+      - name: tenantId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: reportId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      tags: [Reports]
+      summary: Generate an authenticated on-demand PDF export
+      operationId: downloadAssessmentReportPdf
+      responses:
+        '200':
+          description: PDF report attachment
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
 components:
   securitySchemes:
     oidcBearer:
