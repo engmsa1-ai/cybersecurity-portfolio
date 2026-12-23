@@ -1,0 +1,22 @@
+{
+  "dataset_id": "SWE-SYNTH-001",
+  "dataset_type": "synthetic_secure_software_training_fixture",
+  "is_live_application_data": false,
+  "application_alias": "DEMO-PORTAL-01",
+  "collection_method": "authored example; no source repository or application queried",
+  "observed_at": "2026-01-20T12:00:00Z",
+  "controls": [
+    {"control_id":"SWE-01","name":"Authentication design review","status":"review_required","expected":"Authentication uses approved, secure identity flows and safe session handling","evidence":"No application code or identity configuration was reviewed.","risk_if_unverified":"Weak authentication or session handling may expose user accounts."},
+    {"control_id":"SWE-02","name":"Server-side authorization","status":"review_required","expected":"Every sensitive operation enforces authorization on the server","evidence":"No route handlers, policies, or access-control tests were provided.","risk_if_unverified":"Users may access functions or records outside their permissions."},
+    {"control_id":"SWE-03","name":"Input validation and output encoding","status":"pass","expected":"Untrusted input is validated and output is encoded for its context","evidence":"Illustrative training label only; no source code or test output exists.","risk_if_unverified":"Untrusted data may cause application integrity or browser-rendering issues."},
+    {"control_id":"SWE-04","name":"Dependency and build provenance","status":"review_required","expected":"Dependencies are inventoried, supported, and reviewed for known risks","evidence":"No lockfile, software bill of materials, or dependency scan was supplied.","risk_if_unverified":"Known vulnerable or untrusted components may enter releases."},
+    {"control_id":"SWE-05","name":"Secret management","status":"pass","expected":"Credentials and tokens are kept outside source code and protected in approved secret stores","evidence":"Synthetic label only; repository history and deployment settings were not inspected.","risk_if_unverified":"Exposed credentials may enable unauthorized access."},
+    {"control_id":"SWE-06","name":"Security test coverage","status":"not_tested","expected":"Unit and integration tests cover authentication, authorization, and input boundaries","evidence":"No test suite or execution results are included.","risk_if_unverified":"Security regressions may go undetected."},
+    {"control_id":"SWE-07","name":"Release and change controls","status":"not_tested","expected":"Protected review, reproducible build, and release approval are documented","evidence":"No branch policy, build attestation, or release record was examined.","risk_if_unverified":"Unreviewed or untraceable changes may reach users."}
+  ],
+  "limitations": [
+    "All values are illustrative and synthetic.",
+    "This fixture is not evidence of the security of any real application or repository.",
+    "No source code, repository history, build pipeline, identity provider, deployment environment, or secret store was accessed."
+  ]
+}
