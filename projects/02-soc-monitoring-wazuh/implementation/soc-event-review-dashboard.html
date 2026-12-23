@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Global Line | SOC Synthetic Event Dashboard</title>
+<style>
+:root{color-scheme:dark;--bg:#0b1220;--panel:#121d30;--line:#263650;--text:#e8eef8;--muted:#9aabc2;--blue:#69a7ff;--amber:#f4c66b;--red:#ff8585;--green:#7bd6ad}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px/1.5 system-ui,Segoe UI,Arial,sans-serif}
+main{max-width:1180px;margin:auto;padding:28px 18px 48px}.eyebrow{color:var(--blue);font-weight:700;letter-spacing:.12em;text-transform:uppercase;font-size:12px}
+h1{margin:6px 0;font-size:clamp(25px,4vw,36px)}.sub{color:var(--muted);margin:0 0 22px}
+.notice{border:1px solid #775f2e;background:#2b2417;color:#f5dba6;border-radius:10px;padding:12px 14px;margin:18px 0 22px}
+.grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}.card,.panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px}
+.metric{font-size:30px;font-weight:750;margin-top:5px}.muted{color:var(--muted);font-size:13px}
+.controls{display:flex;gap:10px;flex-wrap:wrap;margin:18px 0}.controls input,.controls select{background:#0c1627;color:var(--text);border:1px solid var(--line);border-radius:8px;padding:10px;min-width:180px}
+.panel{padding:0;overflow:hidden}table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:12px 14px;border-bottom:1px solid var(--line);vertical-align:top}th{font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em}tr:last-child td{border-bottom:0}
+.pill{display:inline-block;padding:3px 8px;border-radius:99px;font-size:12px;font-weight:700}.alert{color:var(--red);background:#3b2028}.clear{color:var(--green);background:#17352d}.low{color:var(--amber);background:#3b301b}.medium{color:#ffaaaa;background:#48252c}
+footer{margin-top:20px;color:var(--muted);font-size:12px}
+@media(max-width:760px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}.panel{overflow-x:auto}table{min-width:780px}}
+</style>
+</head>
+<body>
+<main>
+<div class="eyebrow">Global Line · Cybersecurity Portfolio</div>
+<h1>SOC Event Review Dashboard</h1>
+<p class="sub">Offline analysis view · Synthetic dataset SOC-SYNTH-001</p>
+<div class="notice"><strong>Training data only.</strong> These records are fictional and are not live telemetry, real incidents, or observed Wazuh alerts.</div>
+<section class="grid" aria-label="Dataset summary">
+  <div class="card"><div class="muted">Total events</div><div class="metric" id="total">10</div></div>
+  <div class="card"><div class="muted">Expected alert records</div><div class="metric" id="alerts">4</div></div>
+  <div class="card"><div class="muted">Expected no-alert records</div><div class="metric" id="clear">6</div></div>
+  <div class="card"><div class="muted">Synthetic cases to review</div><div class="metric">2</div></div>
+</section>
+<div class="controls">
+  <input id="search" type="search" placeholder="Search event, user, IP or type" aria-label="Search events">
+  <select id="disposition" aria-label="Filter expected disposition"><option value="all">All expected outcomes</option><option value="alert">Expected alert</option><option value="no_alert">Expected no alert</option></select>
+  <select id="severity" aria-label="Filter severity"><option value="all">All severities</option><option>informational</option><option>low</option><option>medium</option></select>
+</div>
+<div class="panel">
+<table>
+<thead><tr><th>Event</th><th>Time (UTC)</th><th>Agent / User</th><th>Event type</th><th>Source</th><th>Expected result</th><th>Severity</th></tr></thead>
+<tbody id="rows"></tbody>
+</table>
+</div>
+<footer>Source: projects/02-soc-monitoring-wazuh/implementation/synthetic-events-001.json · Expected labels are authored test data, not measured detection output.</footer>
+</main>
+<script>
+const events = [
+["SYN-001","2026-01-15 08:00","LAB-WIN-01","analyst.a","interactive_login","192.0.2.25","no_alert","informational"],
+["SYN-002","2026-01-15 08:04","LAB-WIN-01","system","service_status","192.0.2.25","no_alert","informational"],
+["SYN-003","2026-01-15 08:15","LAB-WIN-02","system","endpoint_status","192.0.2.40","no_alert","informational"],
+["SYN-004","2026-01-15 09:10","LAB-WIN-01","test.user","authentication_failure","198.51.100.17","alert","low"],
+["SYN-005","2026-01-15 09:10","LAB-WIN-01","test.user","authentication_failure","198.51.100.17","alert","low"],
+["SYN-006","2026-01-15 09:11","LAB-WIN-01","test.user","authentication_failure","198.51.100.17","alert","low"],
+["SYN-007","2026-01-15 09:20","LAB-WIN-02","former.user","disabled_account_login","203.0.113.9","alert","medium"],
+["SYN-008","2026-01-15 10:00","LAB-WIN-02","admin.test","interactive_login","192.0.2.10","no_alert","informational"],
+["SYN-009","2026-01-15 10:05","LAB-WIN-02","admin.test","configuration_change","192.0.2.10","no_alert","informational"],
+["SYN-010","2026-01-15 10:30","LAB-WIN-01","typo.user","authentication_failure","192.0.2.25","no_alert","informational"]
+];
+const body=document.getElementById("rows");
+function render(){
+ const q=document.getElementById("search").value.toLowerCase();
+ const d=document.getElementById("disposition").value;
+ const s=document.getElementById("severity").value;
+ const filtered=events.filter(e=>(d==="all"||e[6]===d)&&(s==="all"||e[7]===s)&&e.join(" ").toLowerCase().includes(q));
+ body.innerHTML=filtered.map(e=>'<tr><td><strong>'+e[0]+'</strong></td><td>'+e[1]+'</td><td>'+e[2]+'<br><span class="muted">'+e[3]+'</span></td><td>'+e[4]+'</td><td>'+e[5]+'</td><td><span class="pill '+(e[6]==="alert"?"alert":"clear")+'">'+(e[6]==="alert"?"Expected alert":"No alert")+'</span></td><td><span class="pill '+e[7]+'">'+e[7]+'</span></td></tr>').join("");
+ if(!filtered.length)body.innerHTML='<tr><td colspan="7">No matching events.</td></tr>';
+}
+["search","disposition","severity"].forEach(id=>document.getElementById(id).addEventListener("input",render));
+render();
+</script>
+</body>
+</html>
