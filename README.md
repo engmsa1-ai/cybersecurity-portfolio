@@ -1,3 +1,7 @@
+## Assessment report review workflow
+
+The backend now contains report workflow records and state transitions for draft creation, submission for review, independent approval, and tenant-administrator publication. The approval route enforces separation of duties so the report creator cannot approve their own report. This is workflow metadata only: PDF rendering, report-content snapshots, secure evidence attachments, and delivery are not yet implemented. The report routes are included in the TypeScript CI and PostgreSQL RLS validation gates.
+
 ## Security findings and remediation API
 
 The backend now includes tenant-scoped read/create routes for security findings and remediation actions. Both use OIDC-authenticated principals, active tenant membership checks, transaction-local RLS context, role checks for creation, parameterized SQL, and audit-event insertion. These are initial endpoints only; evidence upload, workflow updates, and report approvals remain future work. The dependency-free backend validator checks for expected implementation markers but does not replace compilation, SQL parsing, or integration/security tests.
