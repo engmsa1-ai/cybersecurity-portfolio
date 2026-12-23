@@ -424,6 +424,33 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
 
+  /tenants/{tenantId}/reports/{reportId}/publish:
+    parameters:
+      - name: tenantId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: reportId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    post:
+      tags: [Reports]
+      summary: Publish an approved report when immutable archive is configured
+      operationId: publishAssessmentReport
+      description: Currently disabled until immutable snapshot generation and private archive storage are configured.
+      responses:
+        '503':
+          description: REPORT_ARCHIVE_NOT_CONFIGURED
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
 components:
   securitySchemes:
     oidcBearer:
