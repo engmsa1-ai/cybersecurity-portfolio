@@ -8,6 +8,7 @@
 - Tenant membership selection from the authenticated /me response.
 - Tenant-scoped engagement, findings, control assessment, evidence metadata, report, and audit views.
 - Role-gated creation forms for engagements, findings, control assessments, evidence metadata, and remediation actions, backed by an authenticated control catalog endpoint.
+- Tenant administrator member management for role changes and membership suspend/reactivate operations.
 - Reviewer action for pending control assessments and report submit/approve/publish workflow actions with self-review UI guardrails.
 - Tenant administrator member view with role changes and suspend/reactivate actions; backend protects the final active administrator.
 - Report preview fetched with the authenticated API request and opened from a temporary browser blob URL.
