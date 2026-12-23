@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Local-only cybersecurity risk assessment prototype using fictional sample data.">
+<title>Cybersecurity Assessment Portal — Prototype</title>
+<style>
+:root{color-scheme:dark;--bg:#0b1220;--panel:#121d30;--line:#263750;--muted:#9db0c8;--text:#edf4ff;--blue:#55a8ff;--red:#ff7777;--amber:#f3c66b;--green:#72d6a0}
+*{box-sizing:border-box}body{margin:0;background:linear-gradient(140deg,#0b1220,#101c30);color:var(--text);font:15px/1.5 system-ui,Segoe UI,sans-serif}
+header,main{max-width:1180px;margin:auto;padding:24px}header{padding-bottom:8px}h1{font-size:clamp(1.7rem,4vw,2.5rem);margin:0 0 8px}h2{font-size:1.1rem;margin:0 0 14px}p{color:var(--muted)}.notice{border:1px solid #806b35;background:#2a2517;color:#ffe6a3;padding:12px 15px;border-radius:12px;margin:16px 0}
+.grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:18px 0}.stat,.panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px}.stat strong{display:block;font-size:1.8rem}.stat span,.muted{color:var(--muted);font-size:.88rem}
+.layout{display:grid;grid-template-columns:1.05fr .95fr;gap:16px}.fieldgrid{display:grid;grid-template-columns:1fr 1fr;gap:10px}label{display:block;color:var(--muted);font-size:.86rem;margin-bottom:5px}input,select,textarea{width:100%;background:#0b1526;border:1px solid #344862;border-radius:8px;padding:10px;color:var(--text);font:inherit}textarea{min-height:74px;resize:vertical}
+button{border:0;border-radius:9px;padding:10px 14px;background:var(--blue);color:#071323;font-weight:700;cursor:pointer;margin:6px 6px 0 0}button.secondary{background:#293b55;color:var(--text)}button.danger{background:#6d2d38;color:#fff}button:focus,input:focus,select:focus{outline:2px solid var(--blue);outline-offset:2px}
+.tablewrap{overflow:auto}table{border-collapse:collapse;width:100%;min-width:740px}th,td{text-align:left;padding:10px;border-bottom:1px solid var(--line);vertical-align:top}th{color:#b9cce4;font-size:.83rem}td{font-size:.9rem}.pill{display:inline-block;padding:3px 8px;border-radius:20px;font-size:.78rem;font-weight:700}.Critical{background:#612b37;color:#ffd9df}.High{background:#62451e;color:#ffe4ad}.Moderate{background:#24496a;color:#d7edff}.Low{background:#1d4b3b;color:#c9ffe2}
+.heat{display:grid;grid-template-columns:repeat(5,1fr);gap:5px}.cell{min-height:48px;border-radius:7px;display:grid;place-items:center;font-weight:700;background:#1d4b3b}.cell.mid{background:#24496a}.cell.high{background:#62451e}.cell.critical{background:#612b37}.cell small{display:block;font-weight:400;font-size:.68rem}
+.actions{display:flex;flex-wrap:wrap;gap:4px;margin-top:12px}.footer{padding:24px;color:var(--muted);font-size:.85rem}
+@media(max-width:850px){.layout{grid-template-columns:1fr}.grid{grid-template-columns:repeat(2,1fr)}}@media(max-width:520px){header,main{padding:16px}.fieldgrid{grid-template-columns:1fr}.grid{gap:8px}.stat{padding:12px}}
+@media print{body{background:#fff;color:#111}.panel,.stat{background:#fff;color:#111;border:1px solid #bbb;break-inside:avoid}.muted,p,label,.footer{color:#444}.notice{background:#fff8df;color:#333}.no-print{display:none!important}table{min-width:0}th,td{color:#111}}
+</style>
+</head>
+<body>
+<header>
+<h1>Cybersecurity Assessment Portal</h1>
+<p>Risk register prototype · client-side only · no external services</p>
+<div class="notice"><strong>Prototype and privacy notice:</strong> This page uses fictional sample data. It does not send data to a server or save it automatically. Do not enter passwords, personal data, customer information, or confidential details. Use fictional aliases only. This is not a production security portal or a substitute for an authorized assessment.</div>
+</header>
+<main>
+<section class="grid" aria-label="Risk summary">
+<div class="stat"><strong id="total">0</strong><span>Total risks</span></div>
+<div class="stat"><strong id="critical">0</strong><span>Critical residual</span></div>
+<div class="stat"><strong id="high">0</strong><span>High residual</span></div>
+<div class="stat"><strong id="open">0</strong><span>Open treatment items</span></div>
+</section>
+<div class="layout">
+<section class="panel">
+<h2>Add a risk record</h2>
+<form id="riskForm">
+<div class="fieldgrid">
+<div><label for="asset">Asset alias</label><input id="asset" maxlength="50" required placeholder="e.g. Demo-Identity-Service"></div>
+<div><label for="owner">Risk owner alias</label><input id="owner" maxlength="40" required placeholder="e.g. Team-A"></div>
+<div><label for="category">Category</label><select id="category"><option>Identity</option><option>Network</option><option>Endpoint</option><option>Cloud</option><option>Software</option><option>Monitoring</option><option>Other</option></select></div>
+<div><label for="treatment">Treatment</label><select id="treatment"><option>Mitigate</option><option>Accept</option><option>Transfer</option><option>Avoid</option></select></div>
+<div><label for="il">Inherent likelihood (1–5)</label><select id="il"><option>1</option><option>2</option><option>3</option><option>4</option><option selected>5</option></select></div>
+<div><label for="ii">Inherent impact (1–5)</label><select id="ii"><option>1</option><option>2</option><option>3</option><option>4</option><option selected>5</option></select></div>
+<div><label for="rl">Residual likelihood (1–5)</label><select id="rl"><option selected>1</option><option>2</option><option>3</option><option>4</option><option>5</option></select></div>
+<div><label for="ri">Residual impact (1–5)</label><select id="ri"><option>1</option><option>2</option><option>3</option><option>4</option><option selected>3</option></select></div>
+</div>
+<div style="margin-top:10px"><label for="statement">Risk statement (fictional, no sensitive details)</label><textarea id="statement" maxlength="280" required placeholder="Because of [condition], [event] may occur, causing [business impact]."></textarea></div>
+<div class="actions no-print"><button type="submit">Add risk</button><button type="button" class="secondary" id="resetDemo">Restore sample data</button></div>
+</form>
+</section>
+<section class="panel">
+<h2>Residual risk heatmap</h2>
+<p class="muted">Rows = impact (5 to 1); columns = likelihood (1 to 5). Numbers show record counts.</p>
+<div id="heatmap" class="heat" aria-label="Risk heatmap"></div>
+<h2 style="margin-top:22px">Scoring guide</h2>
+<p class="muted">Score = likelihood × impact. 1–4 Low · 5–9 Moderate · 10–16 High · 17–25 Critical. Bands are a configurable example, not a universal standard.</p>
+</section>
+</div>
+<section class="panel" style="margin-top:16px">
+<div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap"><div><h2 style="margin-bottom:3px">Risk register</h2><span class="muted">All example records are synthetic. Added records remain only in this page's current memory.</span></div><div class="no-print"><button id="exportCsv" class="secondary" type="button">Export CSV</button><button id="print" class="secondary" type="button">Print report</button></div></div>
+<div class="tablewrap"><table><thead><tr><th>ID</th><th>Asset / Owner</th><th>Category</th><th>Inherent</th><th>Residual</th><th>Treatment</th><th>Statement</th><th class="no-print">Action</th></tr></thead><tbody id="rows"></tbody></table></div>
+</section>
+</main>
+<div class="footer">Training prototype only · No live asset discovery, scanning, integrations, authentication, database, or server-side storage.</div>
+<script>
+(function(){
+"use strict";
+const samples=[
+{id:"R-001",asset:"Demo-Identity",owner:"Team-A",category:"Identity",il:4,ii:5,rl:3,ri:4,treatment:"Mitigate",statement:"Fictional weak access-review process could allow excess permissions to persist."},
+{id:"R-002",asset:"Demo-Cloud-Storage",owner:"Team-B",category:"Cloud",il:3,ii:5,rl:2,ri:3,treatment:"Mitigate",statement:"Fictional storage policy drift could expose non-sensitive demo content."},
+{id:"R-003",asset:"Demo-Endpoint",owner:"Team-C",category:"Endpoint",il:3,ii:3,rl:2,ri:2,treatment:"Mitigate",statement:"Fictional patch-review delays could leave a documented baseline gap unresolved."},
+{id:"R-004",asset:"Demo-App",owner:"Team-D",category:"Software",il:4,ii:4,rl:2,ri:3,treatment:"Mitigate",statement:"Fictional dependency review gaps could delay remediation of a known issue."}
+];
+let risks=samples.map(x=>({...x}));
+const $=id=>document.getElementById(id);
+function score(l,i){return Number(l)*Number(i)}
+function band(n){return n>=17?"Critical":n>=10?"High":n>=5?"Moderate":"Low"}
+function safe(s){return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
+function render(){
+$("total").textContent=risks.length;
+$("critical").textContent=risks.filter(r=>band(score(r.rl,r.ri))==="Critical").length;
+$("high").textContent=risks.filter(r=>band(score(r.rl,r.ri))==="High").length;
+$("open").textContent=risks.filter(r=>r.treatment!=="Accept").length;
+$("rows").innerHTML=risks.map(r=>{const a=score(r.il,r.ii),b=score(r.rl,r.ri);return '<tr><td>'+safe(r.id)+'</td><td><strong>'+safe(r.asset)+'</strong><br><span class="muted">'+safe(r.owner)+'</span></td><td>'+safe(r.category)+'</td><td>'+a+' · '+band(a)+'</td><td><span class="pill '+band(b)+'">'+b+' · '+band(b)+'</span></td><td>'+safe(r.treatment)+'</td><td>'+safe(r.statement)+'</td><td class="no-print"><button class="danger" type="button" data-remove="'+safe(r.id)+'" aria-label="Remove '+safe(r.id)+'">Remove</button></td></tr>'}).join("");
+const cells=[];for(let impact=5;impact>=1;impact--){for(let likelihood=1;likelihood<=5;likelihood++){const n=risks.filter(r=>Number(r.rl)===likelihood&&Number(r.ri)===impact).length;const b=band(impact*likelihood);const cls=b==="Critical"?"critical":b==="High"?"high":b==="Moderate"?"mid":"";cells.push('<div class="cell '+cls+'" title="Likelihood '+likelihood+', impact '+impact+'">'+n+'<small>L'+likelihood+' / I'+impact+'</small></div>')}}$("heatmap").innerHTML=cells.join("");
+}
+$("riskForm").addEventListener("submit",e=>{e.preventDefault();if(risks.length>=100){alert("Prototype limit: 100 records.");return}const id="R-"+String(Date.now()).slice(-8);risks.push({id,asset:$("asset").value.trim(),owner:$("owner").value.trim(),category:$("category").value,il:$("il").value,ii:$("ii").value,rl:$("rl").value,ri:$("ri").value,treatment:$("treatment").value,statement:$("statement").value.trim()});e.target.reset();render()});
+$("rows").addEventListener("click",e=>{const id=e.target.getAttribute("data-remove");if(id){risks=risks.filter(r=>r.id!==id);render()}});
+$("resetDemo").addEventListener("click",()=>{risks=samples.map(x=>({...x}));render()});
+$("print").addEventListener("click",()=>window.print());
+$("exportCsv").addEventListener("click",()=>{const cols=["id","asset","owner","category","inherent_likelihood","inherent_impact","inherent_score","inherent_band","residual_likelihood","residual_impact","residual_score","residual_band","treatment","statement"];const quote=v=>'"'+String(v??"").replace(/"/g,'""')+'"';const lines=[cols.join(","),...risks.map(r=>[r.id,r.asset,r.owner,r.category,r.il,r.ii,score(r.il,r.ii),band(score(r.il,r.ii)),r.rl,r.ri,score(r.rl,r.ri),band(score(r.rl,r.ri)),r.treatment,r.statement].map(quote).join(","))];const blob=new Blob(["\uFEFF"+lines.join("\r\n")],{type:"text/csv;charset=utf-8"});const url=URL.createObjectURL(blob);const a=document.createElement("a");a.href=url;a.download="synthetic-risk-register.csv";a.click();URL.revokeObjectURL(url)});
+render();
+})();
+</script>
+</body></html>
