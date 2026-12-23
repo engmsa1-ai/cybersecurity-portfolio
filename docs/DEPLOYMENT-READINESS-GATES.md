@@ -4,6 +4,12 @@
 
 The repository contains a TypeScript/Fastify API, PostgreSQL schema migrations, tenant row-level-security checks, static assessment dashboards, and a non-root container build. CI compiles the API and builds the container image. This is a deployable foundation, not a production service: no hosting account, database instance, OIDC tenant, private evidence bucket, malware scanner, domain, TLS endpoint, or production secrets are configured here.
 
+## Automated production environment preflight
+
+Before starting the API in a production container, run `npm run preflight:production` from the `backend/` directory with environment variables injected by the approved secret manager. The check requires production mode, container binding, a PostgreSQL URL with `sslmode=verify-full`, HTTPS OIDC issuer/JWKS endpoints, an HTTPS portal origin, and non-placeholder values. It does not print credentials. CI runs positive and negative self-tests for this validator.
+
+This is a configuration-shape gate only. It does not connect to PostgreSQL, verify the OIDC discovery/JWKS endpoint, confirm MFA, apply migrations, validate tenant permissions, or prove the application is safe for production. Those checks remain mandatory in staging.
+
 ## Mandatory release gates
 
 | Gate | Required evidence | Current state |
