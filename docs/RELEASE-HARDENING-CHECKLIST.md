@@ -46,6 +46,18 @@ This checklist is a release gate, not a declaration that the platform is product
 ## 6. Explicit non-claims
 Until the evidence above exists, do not describe the system as deployed, certified, independently audited, penetration-tested, or production-ready. Passing CI validates only the checks actually run. The current repository still requires a configured OIDC provider, managed production infrastructure, private evidence storage, malware scanning, immutable report archiving, and full authorization/integration testing.
 
+
+## Verified CI evidence (2026-12-23)
+
+The following results were observed for candidate commit
+`22b5fcdbd9ba0e6231e46b3143354f792dd0f490` on the release-hardening pull request:
+
+- [Repository quality workflow](https://github.com/engmsa1-ai/cybersecurity-portfolio/actions/runs/51315338822): **success** — backend type-check/build/container build, portal build, PostgreSQL migration and tenant RLS smoke test, and documentation/static validators.
+- [Dependency and supply-chain checks](https://github.com/engmsa1-ai/cybersecurity-portfolio/actions/runs/51315338936): **success** — backend and portal dependency audits.
+- [Full Git history secret scan](https://github.com/engmsa1-ai/cybersecurity-portfolio/actions/runs/51315338888): **success**.
+
+These results apply only to the recorded commit and checks. They do not satisfy the external identity-provider, production infrastructure, object storage, malware scanning, report archive, monitoring, privacy, and complete authorization test gates listed above. Re-run CI after any subsequent change.
+
 ## Release record
 - Candidate commit:
 - CI run URL:
