@@ -1,3 +1,7 @@
+## Assessment evidence management
+
+Use the [assessment evidence register guide](docs/ASSESSMENT-EVIDENCE-REGISTER-GUIDE.md) and [CSV template](docs/assessment-evidence-register-template.csv) to track provenance, review, redaction, verification status, limitations, and retention. The schema is checked in CI; no real evidence is included.
+
 ## Interactive risk assessment prototype
 
 Open the [Cybersecurity Assessment Portal](docs/cybersecurity-assessment-portal.html) for a local-only demonstration with fictional sample records, risk scoring, a heatmap, CSV export, and print view. It has no server, authentication, database, or live integrations; do not enter confidential information.
