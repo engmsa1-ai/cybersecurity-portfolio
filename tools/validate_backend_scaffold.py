@@ -106,6 +106,7 @@ if rls_test_path.is_file():
     require("tenant A should see only its evidence metadata" in rls_test, "evidence tenant-isolation assertion missing")
     require("cross-tenant evidence write unexpectedly succeeded" in rls_test, "cross-tenant evidence write test missing")
     require("report publication without immutable artifact unexpectedly succeeded" in rls_test, "report publication artifact-integrity test missing")
+    require("unscanned evidence became available unexpectedly" in rls_test, "evidence clean-scan publication test missing")
     require("DO $" not in rls_test.replace("DO $", ""), "malformed PostgreSQL dollar-quote block in RLS test")
 
 if errors:
