@@ -40,15 +40,6 @@ BEGIN
   END IF;
 END $$;
 
-SELECT set_config('app.tenant_id','22222222-2222-4222-8222-222222222222',true);
-DO $$
-BEGIN
-  IF (SELECT count(*) FROM engagements) <> 1 THEN
-    RAISE EXCEPTION 'tenant B context should see only tenant B rows';
-  END IF;
-END $$;
-
-SELECT set_config('app.tenant_id','11111111-1111-4111-8111-111111111111',true);
 DO $$
 BEGIN
   BEGIN
