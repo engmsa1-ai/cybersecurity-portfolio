@@ -49,7 +49,7 @@ BEGIN
 END $$;
 
 SELECT set_config('app.tenant_id','11111111-1111-4111-8111-111111111111',true);
-DO $
+DO $$
 DECLARE
   first_time timestamptz;
   first_id bigint;
@@ -74,7 +74,7 @@ BEGIN
   END IF;
 END $;
 
-DO $
+DO $$
 BEGIN
   IF (SELECT count(*) FROM engagements) <> 1 THEN
     RAISE EXCEPTION 'tenant A should see exactly one engagement';
