@@ -25,9 +25,9 @@ Legend: **A** = allowed when assigned to the tenant/engagement; **O** = own-tena
 
 * Requires explicit assignment, a separately approved break-glass workflow, or additional policy conditions. Platform administrators receive no routine access to customer evidence. A user must not approve their own work where independent review is required.
 
-** Client viewers can see only released reports and specifically authorized remediation summaries; never drafts or restricted evidence by default.
+** Client viewers may see only released reports and specifically authorized remediation summaries; never drafts or restricted evidence.
 
-**Implementation gate:** The current schema/API does not yet model engagement-level user assignments. Therefore client-viewer access to engagement discovery, findings, control assessments, evidence metadata, and remediation details is denied by default. The report list is filtered to published reports, and report preview/PDF handlers independently reject unpublished reports. Do not relax these denials until an assignment table, assignment lifecycle, and negative cross-engagement tests are implemented.
+**Implementation gate:** The current schema/API does not yet model engagement-level user assignments. Therefore client-viewer access to engagement discovery, findings, control assessments, evidence metadata, remediation details, report lists, report previews, and PDF exports is denied by default. Do not relax these denials until an assignment table, assignment lifecycle, and negative cross-engagement tests are implemented. After assignment support is live, report visibility must remain limited to published reports.
 
 ## Mandatory enforcement rules
 
