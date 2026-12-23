@@ -58,7 +58,7 @@ BEGIN
   END IF;
 END $$;
 
-DO $
+DO $$
 BEGIN
   BEGIN
     UPDATE evidence_references
@@ -68,9 +68,9 @@ BEGIN
   EXCEPTION WHEN insufficient_privilege THEN
     NULL;
   END;
-END $;
+END $$;
 
-DO $
+DO $$
 BEGIN
   BEGIN
     UPDATE assessment_reports
