@@ -1,0 +1,64 @@
+-- Disposable CI database only. Run as postgres/superuser after applying migration.
+\set ON_ERROR_STOP on
+
+CREATE ROLE app_runtime NOLOGIN NOSUPERUSER NOBYPASSRLS;
+GRANT USAGE ON SCHEMA public TO app_runtime;
+GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO app_runtime;
+GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO app_runtime;
+
+INSERT INTO tenants (id, slug, display_name) VALUES
+ ('11111111-1111-4111-8111-111111111111','rls-tenant-a','RLS Tenant A'),
+ ('22222222-2222-4222-8222-222222222222','rls-tenant-b','RLS Tenant B');
+
+INSERT INTO app_users (id, oidc_issuer, oidc_subject, email, display_name) VALUES
+ ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','https://issuer.example.test/','subject-a','a@example.test','Test A'),
+ ('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','https://issuer.example.test/','subject-b','b@example.test','Test B');
+
+INSERT INTO memberships (tenant_id, user_id, role, status) VALUES
+ ('11111111-1111-4111-8111-111111111111','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','tenant_administrator','active'),
+ ('22222222-2222-4222-8222-222222222222','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','tenant_administrator','active');
+
+INSERT INTO engagements (id, tenant_id, name, created_by) VALUES
+ ('aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa','11111111-1111-4111-8111-111111111111','Tenant A engagement','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'),
+ ('bbbbbbbb-2222-4222-8222-bbbbbbbbbbbb','22222222-2222-4222-8222-222222222222','Tenant B engagement','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb');
+
+SET ROLE app_runtime;
+BEGIN;
+SELECT set_config('app.user_id','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',true);
+DO $$
+BEGIN
+  IF (SELECT count(*) FROM memberships WHERE user_id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa') <> 1 THEN
+    RAISE EXCEPTION 'membership self-bootstrap policy failed';
+  END IF;
+END $$;
+
+SELECT set_config('app.tenant_id','11111111-1111-4111-8111-111111111111',true);
+DO $$
+BEGIN
+  IF (SELECT count(*) FROM engagements) <> 1 THEN
+    RAISE EXCEPTION 'tenant A should see exactly one engagement';
+  END IF;
+END $$;
+
+SELECT set_config('app.tenant_id','22222222-2222-4222-8222-222222222222',true);
+DO $$
+BEGIN
+  IF (SELECT count(*) FROM engagements) <> 1 THEN
+    RAISE EXCEPTION 'tenant B context should see only tenant B rows';
+  END IF;
+END $$;
+
+SELECT set_config('app.tenant_id','11111111-1111-4111-8111-111111111111',true);
+DO $$
+BEGIN
+  BEGIN
+    INSERT INTO findings (tenant_id, engagement_id, title, description, severity)
+    VALUES ('22222222-2222-4222-8222-222222222222','bbbbbbbb-2222-4222-8222-bbbbbbbbbbbb',
+            'Cross-tenant write attempt','This row must be rejected by RLS.','high');
+    RAISE EXCEPTION 'cross-tenant write unexpectedly succeeded';
+  EXCEPTION WHEN insufficient_privilege THEN
+    NULL;
+  END;
+END $$;
+ROLLBACK;
+RESET ROLE;
