@@ -20,6 +20,7 @@
 - Tenant-scoped finding listing and creation under an engagement
 - Remediation-action listing and creation under a finding
 - Assessment report records with draft, review, approval, and publication transitions
+- Authorized HTML report preview with output escaping, no-store cache policy, and published-only client-viewer access
 - Tenant administrator member listing and role/status management, including last-active-administrator protection
 - Tenant-scoped audit-event reading for tenant administrators and reviewers
 - Control assessment listing/creation, in-scope asset validation, and independent reviewer decision (self-review blocked)
