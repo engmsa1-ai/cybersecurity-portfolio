@@ -80,7 +80,7 @@ BEGIN
   IF (SELECT count(*) FROM audit_events WHERE action = 'engagement.assignment.created' AND resource_type = 'engagement_assignment') <> 1 THEN
     RAISE EXCEPTION 'assignment creation must automatically append an audit event';
   END IF;
-END $;
+END $$;
 
 DO $$
 DECLARE
@@ -192,7 +192,7 @@ BEGIN
   IF (SELECT count(*) FROM engagement_assignments) <> 1 THEN
     RAISE EXCEPTION 'assessor must see only their own assignment';
   END IF;
-END $;
+END $$;
 DO $$
 BEGIN
   BEGIN
@@ -203,7 +203,7 @@ BEGIN
   EXCEPTION WHEN insufficient_privilege THEN
     NULL;
   END;
-END $;
+END $$;
 ROLLBACK;
 RESET ROLE;
 
@@ -223,7 +223,7 @@ BEGIN
   IF (SELECT count(*) FROM audit_events WHERE action = 'engagement.assignment.revoked') <> 1 THEN
     RAISE EXCEPTION 'assignment revocation must automatically append an audit event';
   END IF;
-END $;
+END $$;
 COMMIT;
 RESET ROLE;
 
@@ -237,7 +237,7 @@ BEGIN
   IF (SELECT count(*) FROM engagements) <> 0 THEN
     RAISE EXCEPTION 'revoked assessor assignment still exposes engagement data';
   END IF;
-END $;
+END $$;
 ROLLBACK;
 RESET ROLE;
 
