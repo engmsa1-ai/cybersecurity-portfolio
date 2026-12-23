@@ -274,12 +274,12 @@ ROLLBACK;
 RESET ROLE;
 
 -- The scanner must be able to evaluate the engagement-scoped evidence RLS policy.
-DO $
+DO $$
 BEGIN
   IF NOT has_function_privilege('evidence_scanner', 'app_can_access_engagement(uuid, uuid)', 'EXECUTE') THEN
     RAISE EXCEPTION 'evidence scanner lacks execute privilege on engagement RLS helper';
   END IF;
-END $;
+END $$;
 
 -- Only the dedicated scanner role may advance evidence lifecycle state.
 SET ROLE evidence_scanner;
