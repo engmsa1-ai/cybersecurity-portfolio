@@ -22,6 +22,7 @@
 - Assessment report records with draft, review, approval, and publication transitions
 - Tenant administrator member listing and role/status management, including last-active-administrator protection
 - Tenant-scoped audit-event reading for tenant administrators and reviewers
+- Control assessment listing/creation, in-scope asset validation, and independent reviewer decision (self-review blocked)
 - Reviewer separation-of-duties check: report creator cannot approve their own report
 - Server-side membership checks, transaction-local RLS context, role gates for creation, and audit-event insertion
 - Explicit single-origin CORS policy and unauthenticated liveness/readiness probes
