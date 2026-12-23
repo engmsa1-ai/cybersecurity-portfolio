@@ -1,3 +1,4 @@
+import fp from "fastify-plugin";
 import type { FastifyPluginAsync } from "fastify";
 import { verifyAccessToken, type Principal } from "./oidc.js";
 
@@ -7,7 +8,7 @@ declare module "fastify" {
   }
 }
 
-export const authPlugin: FastifyPluginAsync = async (app) => {
+const plugin: FastifyPluginAsync = async (app) => {
   app.decorateRequest("principal", null);
 
   app.addHook("onRequest", async (request, reply) => {
@@ -25,3 +26,5 @@ export const authPlugin: FastifyPluginAsync = async (app) => {
     }
   });
 };
+
+export const authPlugin = fp(plugin, { name: "global-line-authentication" });
