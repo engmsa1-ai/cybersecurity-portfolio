@@ -6,6 +6,7 @@ import { config } from "./config.js";
 import { authPlugin } from "./auth/auth-plugin.js";
 import { meRoutes } from "./routes/me.js";
 import { engagementRoutes } from "./routes/engagements.js";
+import { assignmentRoutes } from "./routes/assignments.js";
 import { findingRoutes } from "./routes/findings.js";
 import { remediationRoutes } from "./routes/remediation.js";
 import { reportRoutes } from "./routes/reports.js";
@@ -41,6 +42,7 @@ export async function buildApp() {
 
   await app.register(meRoutes, { prefix: "/api/v1" });
   await app.register(engagementRoutes, { prefix: "/api/v1" });
+  await app.register(assignmentRoutes, { prefix: "/api/v1" });
   await app.register(findingRoutes, { prefix: "/api/v1" });
   await app.register(remediationRoutes, { prefix: "/api/v1" });
   await app.register(reportRoutes, { prefix: "/api/v1" });
