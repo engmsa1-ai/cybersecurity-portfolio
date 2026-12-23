@@ -57,3 +57,7 @@ The API now rejects report publication with `503 REPORT_ARCHIVE_NOT_CONFIGURED` 
 ## Database publication integrity
 
 Migration `003_report_artifact_integrity.sql` adds report artifact digest, size, media type, storage timestamp, and publication provenance fields. A database CHECK constraint rejects `published` status unless the complete PDF artifact metadata is present. This is a defense-in-depth integrity gate, not a storage implementation; object existence, immutability, retention lock, and hash verification still require a private storage integration and independent tests.
+
+## Evidence scan integrity
+
+Migration `004_evidence_scan_integrity.sql` adds database constraints that prevent evidence from entering the `available` state unless a clean scan result and upload completion timestamp are present. Malicious results must remain quarantined or rejected. CI includes a negative test for attempting to mark unscanned evidence available. This is a database safety gate only; there is still no file upload, malware scanner, quarantine service, or private object store.
