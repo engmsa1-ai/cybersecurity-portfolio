@@ -17,8 +17,11 @@ GRANT USAGE ON SCHEMA public TO assessment_api_runtime;
 
 GRANT SELECT, INSERT, UPDATE ON
   tenants, app_users, memberships, engagements, scope_items,
-  control_assessments, findings, remediation_actions, assessment_reports
+  control_assessments, findings, remediation_actions, assessment_reports,
+  engagement_assignments
 TO assessment_api_runtime;
+GRANT EXECUTE ON FUNCTION app_can_access_engagement(uuid, uuid) TO assessment_api_runtime;
+GRANT EXECUTE ON FUNCTION app_can_manage_engagement(uuid, uuid) TO assessment_api_runtime;
 GRANT SELECT ON control_definitions TO assessment_api_runtime;
 
 GRANT SELECT, INSERT ON evidence_references TO assessment_api_runtime;

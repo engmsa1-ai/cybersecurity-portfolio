@@ -78,6 +78,8 @@ jobs:
           node-version: "22"
       - name: Install pinned package versions
         run: npm install --ignore-scripts --no-audit --no-fund
+      - name: Run backend authorization unit tests
+        run: npm test
       - name: Type-check backend
         run: npm run typecheck
       - name: Build backend

@@ -26,15 +26,27 @@ INSERT INTO tenants (id, slug, display_name) VALUES
 
 INSERT INTO app_users (id, oidc_issuer, oidc_subject, email, display_name) VALUES
  ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','https://issuer.example.test/','subject-a','a@example.test','Test A'),
- ('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','https://issuer.example.test/','subject-b','b@example.test','Test B');
+ ('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','https://issuer.example.test/','subject-b','b@example.test','Test B'),
+ ('cccccccc-cccc-4ccc-8ccc-cccccccccccc','https://issuer.example.test/','subject-c','c@example.test','Test C');
 
 INSERT INTO memberships (tenant_id, user_id, role, status) VALUES
  ('11111111-1111-4111-8111-111111111111','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','tenant_administrator','active'),
  ('22222222-2222-4222-8222-222222222222','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','tenant_administrator','active');
 
+INSERT INTO memberships (id, tenant_id, user_id, role, status) VALUES
+ ('33333333-3333-4333-8333-333333333333','11111111-1111-4111-8111-111111111111',
+  'cccccccc-cccc-4ccc-8ccc-cccccccccccc','assessor','active');
+
 INSERT INTO engagements (id, tenant_id, name, created_by) VALUES
  ('aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa','11111111-1111-4111-8111-111111111111','Tenant A engagement','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'),
- ('bbbbbbbb-2222-4222-8222-bbbbbbbbbbbb','22222222-2222-4222-8222-222222222222','Tenant B engagement','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb');
+ ('bbbbbbbb-2222-4222-8222-bbbbbbbbbbbb','22222222-2222-4222-8222-222222222222','Tenant B engagement','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'),
+ ('dddddddd-4444-4444-8444-dddddddddddd','11111111-1111-4111-8111-111111111111','Tenant A restricted engagement','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa');
+
+INSERT INTO engagement_assignments (tenant_id, engagement_id, membership_id, assignment_role, assigned_by_membership_id)
+VALUES ('11111111-1111-4111-8111-111111111111','aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa',
+        '33333333-3333-4333-8333-333333333333','assessor',
+        (SELECT id FROM memberships WHERE tenant_id='11111111-1111-4111-8111-111111111111'
+          AND user_id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'));
 
 
 INSERT INTO evidence_references (tenant_id, engagement_id, evidence_type, storage_object_key, original_filename, media_type, byte_size)
@@ -64,6 +76,13 @@ END $$;
 
 SELECT set_config('app.tenant_id','11111111-1111-4111-8111-111111111111',true);
 DO $$
+BEGIN
+  IF (SELECT count(*) FROM audit_events WHERE action = 'engagement.assignment.created' AND resource_type = 'engagement_assignment') <> 1 THEN
+    RAISE EXCEPTION 'assignment creation must automatically append an audit event';
+  END IF;
+END $$;
+
+DO $$
 DECLARE
   first_time timestamptz;
   first_id bigint;
@@ -88,10 +107,18 @@ BEGIN
   END IF;
 END $$;
 
+-- Tenant administrators may see every engagement in their own tenant,
+-- including engagements that have not been delegated to an individual assessor.
 DO $$
 BEGIN
-  IF (SELECT count(*) FROM engagements) <> 1 THEN
-    RAISE EXCEPTION 'tenant A should see exactly one engagement';
+  IF (SELECT count(*) FROM engagements) <> 2 THEN
+    RAISE EXCEPTION 'tenant administrator should see both engagements in tenant A';
+  END IF;
+  IF EXISTS (
+    SELECT 1 FROM engagements
+     WHERE tenant_id = '22222222-2222-4222-8222-222222222222'
+  ) THEN
+    RAISE EXCEPTION 'tenant B engagement leaked to tenant A administrator';
   END IF;
 END $$;
 
@@ -154,6 +181,74 @@ END $$;
 ROLLBACK;
 RESET ROLE;
 
+-- Verify engagement assignment isolation for an assessor inside the same tenant.
+SET ROLE app_runtime;
+BEGIN;
+SELECT set_config('app.user_id','cccccccc-cccc-4ccc-8ccc-cccccccccccc',true);
+SELECT set_config('app.tenant_id','11111111-1111-4111-8111-111111111111',true);
+DO $$
+BEGIN
+  IF (SELECT count(*) FROM engagements) <> 1 THEN
+    RAISE EXCEPTION 'assessor must see only the explicitly assigned engagement';
+  END IF;
+  IF EXISTS (SELECT 1 FROM engagements WHERE id='dddddddd-4444-4444-8444-dddddddddddd') THEN
+    RAISE EXCEPTION 'unassigned engagement leaked to assessor';
+  END IF;
+  IF (SELECT count(*) FROM evidence_references) <> 1 THEN
+    RAISE EXCEPTION 'assessor must see evidence only from the assigned engagement';
+  END IF;
+  IF (SELECT count(*) FROM engagement_assignments) <> 1 THEN
+    RAISE EXCEPTION 'assessor must see only their own assignment';
+  END IF;
+END $$;
+DO $$
+BEGIN
+  BEGIN
+    INSERT INTO findings (tenant_id, engagement_id, title, description, severity)
+    VALUES ('11111111-1111-4111-8111-111111111111','dddddddd-4444-4444-8444-dddddddddddd',
+            'Unassigned engagement write','This row must be rejected by assignment RLS.','high');
+    RAISE EXCEPTION 'assessor wrote to an unassigned engagement';
+  EXCEPTION WHEN insufficient_privilege THEN
+    NULL;
+  END;
+END $$;
+ROLLBACK;
+RESET ROLE;
+
+-- Revoke the assignment as tenant administrator; the database appends an audit event.
+SET ROLE app_runtime;
+BEGIN;
+SELECT set_config('app.user_id','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',true);
+SELECT set_config('app.tenant_id','11111111-1111-4111-8111-111111111111',true);
+UPDATE engagement_assignments
+   SET status = 'revoked', revoked_at = now()
+ WHERE tenant_id = '11111111-1111-4111-8111-111111111111'
+   AND engagement_id = 'aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa'
+   AND membership_id = '33333333-3333-4333-8333-333333333333'
+   AND status = 'active';
+DO $$
+BEGIN
+  IF (SELECT count(*) FROM audit_events WHERE action = 'engagement.assignment.revoked') <> 1 THEN
+    RAISE EXCEPTION 'assignment revocation must automatically append an audit event';
+  END IF;
+END $$;
+COMMIT;
+RESET ROLE;
+
+-- Revocation must immediately remove same-tenant engagement visibility.
+SET ROLE app_runtime;
+BEGIN;
+SELECT set_config('app.user_id','cccccccc-cccc-4ccc-8ccc-cccccccccccc',true);
+SELECT set_config('app.tenant_id','11111111-1111-4111-8111-111111111111',true);
+DO $$
+BEGIN
+  IF (SELECT count(*) FROM engagements) <> 0 THEN
+    RAISE EXCEPTION 'revoked assessor assignment still exposes engagement data';
+  END IF;
+END $$;
+ROLLBACK;
+RESET ROLE;
+
 -- Verify the database trigger rejects mutation even for a deliberately over-privileged test identity.
 SET ROLE audit_mutator_test;
 BEGIN;
@@ -177,6 +272,14 @@ BEGIN
 END $$;
 ROLLBACK;
 RESET ROLE;
+
+-- The scanner must be able to evaluate the engagement-scoped evidence RLS policy.
+DO $$
+BEGIN
+  IF NOT has_function_privilege('evidence_scanner', 'app_can_access_engagement(uuid, uuid)', 'EXECUTE') THEN
+    RAISE EXCEPTION 'evidence scanner lacks execute privilege on engagement RLS helper';
+  END IF;
+END $$;
 
 -- Only the dedicated scanner role may advance evidence lifecycle state.
 SET ROLE evidence_scanner;

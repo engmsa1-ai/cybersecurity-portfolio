@@ -46,6 +46,39 @@ audit = (ROOT / "backend/src/routes/audit.ts").read_text(encoding="utf-8")
 if not all(role in audit for role in ["tenant_administrator", "reviewer"]):
     failures.append("Audit-event reads must remain restricted to administrator/reviewer roles")
 
+
+assignments = (ROOT / "backend/src/routes/assignments.ts").read_text(encoding="utf-8")
+assignment_policy = (ROOT / "backend/src/auth/assignment-policy.ts").read_text(encoding="utf-8")
+assignment_migration = (ROOT / "database/migrations/006_engagement_assignments.sql").read_text(encoding="utf-8")
+app_source = (ROOT / "backend/src/app.ts").read_text(encoding="utf-8")
+assignment_tests = (ROOT / "backend/test/assignment-policy.test.ts").read_text(encoding="utf-8")
+
+for method in ["app.get<", "app.post<", "app.delete<"]:
+    if method not in assignments:
+        failures.append(f"Missing assignment lifecycle route method: {method}")
+for route in [
+    "/tenants/:tenantId/engagements/:engagementId/assignments",
+    "/tenants/:tenantId/engagements/:engagementId/assignments/:assignmentId",
+]:
+    if route not in assignments:
+        failures.append(f"Missing engagement assignment API route: {route}")
+if "canGrantAssignmentRole(context, body.data.assignmentRole)" not in assignments:
+    failures.append("Assignment creation must enforce role delegation policy.")
+if "status = 'active' FOR KEY SHARE" not in assignments or "String(target.rows[0].role) !== body.data.assignmentRole" not in assignments:
+    failures.append("Assignment creation must validate an active, role-matching tenant membership.")
+if "status = 'revoked', revoked_at = now()" not in assignments:
+    failures.append("Assignment revocation must be soft-revocation with timestamp.")
+if "assignmentRoutes" not in app_source:
+    failures.append("Assignment routes must be registered in the Fastify application.")
+if "engagement.assignment.created" not in assignment_migration or "engagement.assignment.revoked" not in assignment_migration:
+    failures.append("Database migration must append assignment lifecycle audit events.")
+if "assignment_insert_manager_only" not in assignment_migration or "app_can_manage_engagement" not in assignment_migration:
+    failures.append("Database must enforce manager/admin-only assignment writes.")
+if "actor.role = 'tenant_administrator'" not in assignment_migration or "NEW.assignment_role IN ('assessor','client_viewer')" not in assignment_migration:
+    failures.append("Database must prevent engagement managers from granting elevated roles.")
+if "engagement_manager" not in assignment_policy or "client_viewer" not in assignment_tests:
+    failures.append("Assignment role policy unit tests are missing.")
+
 if failures:
     print("ROLE POLICY VALIDATION FAILED")
     for failure in failures:
@@ -55,3 +88,4 @@ if failures:
 print("PASS: sensitive tenant read routes enforce the client_viewer deny-by-default policy.")
 print("PASS: client_viewer report listings are limited to published reports.")
 print("PASS: audit-event reads remain role-restricted.")
+print("PASS: assignment API lifecycle, delegation, RLS, and audit invariants are present.")

@@ -51,6 +51,23 @@
 | RBAC-11 | Client Viewer reads remediation details before assignment support exists | 403; no remediation detail |
 | RBAC-12 | Client Viewer requests report preview or PDF before assignment support exists | Non-disclosing 404; no report content or export |
 
+## Engagement assignment tests
+
+| ID | Scenario | Expected result |
+|---|---|---|
+| ASN-01 | Tenant administrator assigns an active same-tenant assessor | 201; assignment and audit event committed together |
+| ASN-02 | Engagement manager assigns an assessor or client viewer on an assigned engagement | 201 |
+| ASN-03 | Engagement manager attempts to assign another engagement manager or reviewer | 403; no row or audit success event |
+| ASN-04 | Assessor or client viewer attempts to create/list/revoke assignments | 403 |
+| ASN-05 | Target membership belongs to another tenant, is inactive, or role mismatches | 422/404; no assignment |
+| ASN-06 | Duplicate active assignment is submitted concurrently | One grant only; other request receives 409 |
+| ASN-07 | Authorized manager revokes an active assignment | 200; revocation and audit event commit together |
+| ASN-08 | Revoked user requests engagement data | No rows; authorization denied immediately |
+| ASN-09 | Manager requests assignment list for an engagement they do not manage | No assignment data; non-disclosing denial/empty policy result |
+| ASN-10 | Assignment create/revoke transaction fails after trigger execution | Entire transaction rolls back, including audit event |
+| ASN-11 | Tenant context is switched on a reused pooled connection | No previous tenant or user context leaks |
+| ASN-12 | Attempt to grant role not matching target active membership | Rejected by API and database constraint/trigger |
+
 ## Evidence and report tests
 
 | ID | Scenario | Expected result |
