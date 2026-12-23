@@ -1,0 +1,485 @@
+openapi: 3.1.0
+info:
+  title: Global Line Enterprise Security Assessment API
+  version: 1.0.0-draft
+  description: |
+    Draft contract for an authorized defensive security assessment management platform.
+    No service is deployed. Tenant identity is resolved by the server from authenticated
+    membership; clients cannot select a tenant as an authorization mechanism.
+servers:
+  - url: https://api.example.invalid/api/v1
+    description: Placeholder only; replace after an approved deployment decision.
+security:
+  - oidcBearer: []
+tags:
+  - name: Identity
+  - name: Tenants
+  - name: Engagements
+  - name: Assessments
+  - name: Findings
+  - name: Evidence
+  - name: Reports
+  - name: Audit
+paths:
+  /me:
+    get:
+      tags: [Identity]
+      summary: Get authenticated identity and active memberships
+      operationId: getMe
+      responses:
+        '200':
+          description: Current identity and memberships
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [user, memberships]
+                properties:
+                  user:
+                    $ref: '#/components/schemas/UserSummary'
+                  memberships:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/MembershipSummary'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /tenants:
+    get:
+      tags: [Tenants]
+      summary: List tenants accessible to the caller
+      operationId: listTenants
+      responses:
+        '200':
+          description: Accessible tenant memberships only
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/MembershipSummary'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /engagements:
+    get:
+      tags: [Engagements]
+      summary: List engagements in the server-resolved active tenant
+      operationId: listEngagements
+      parameters:
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: Paginated engagement list
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EngagementPage'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    post:
+      tags: [Engagements]
+      summary: Create an engagement
+      operationId: createEngagement
+      description: Tenant context is resolved from authenticated membership, never from request data.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EngagementCreate'
+      responses:
+        '201':
+          description: Engagement created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Engagement'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /engagements/{engagementId}:
+    parameters:
+      - $ref: '#/components/parameters/EngagementId'
+    get:
+      tags: [Engagements]
+      summary: Read an engagement the caller is authorized to access
+      operationId: getEngagement
+      responses:
+        '200':
+          description: Engagement
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Engagement'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+    patch:
+      tags: [Engagements]
+      summary: Update engagement metadata
+      operationId: updateEngagement
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                name:
+                  type: string
+                  minLength: 2
+                  maxLength: 160
+                status:
+                  type: string
+                  enum: [draft, active, in_review, completed, cancelled]
+      responses:
+        '200':
+          description: Updated engagement
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Engagement'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /engagements/{engagementId}/findings:
+    parameters:
+      - $ref: '#/components/parameters/EngagementId'
+    post:
+      tags: [Findings]
+      summary: Record a finding for an authorized engagement
+      operationId: createFinding
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FindingCreate'
+      responses:
+        '201':
+          description: Finding created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Finding'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /engagements/{engagementId}/evidence-upload-intents:
+    parameters:
+      - $ref: '#/components/parameters/EngagementId'
+    post:
+      tags: [Evidence]
+      summary: Request a restricted, short-lived upload intent
+      operationId: createEvidenceUploadIntent
+      description: |
+        This endpoint creates metadata and a narrowly scoped upload intent only.
+        The implementation must validate file size and type, scan content before
+        reviewer access, and keep object storage private.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [filename, mediaType, byteSize, evidenceType]
+              properties:
+                filename:
+                  type: string
+                  maxLength: 255
+                mediaType:
+                  type: string
+                  maxLength: 120
+                byteSize:
+                  type: integer
+                  minimum: 1
+                  maximum: 25000000
+                evidenceType:
+                  type: string
+                  enum: [configuration, screenshot, log_export, policy_document, interview_note, other]
+      responses:
+        '201':
+          description: Short-lived upload intent created
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [evidenceId, expiresAt]
+                properties:
+                  evidenceId:
+                    type: string
+                    format: uuid
+                  expiresAt:
+                    type: string
+                    format: date-time
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /reports/{reportId}/download:
+    parameters:
+      - name: reportId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      tags: [Reports]
+      summary: Download a released report after a fresh authorization check
+      operationId: downloadReport
+      responses:
+        '200':
+          description: Report file stream
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /audit-events:
+    get:
+      tags: [Audit]
+      summary: Query audit events visible to the caller
+      operationId: listAuditEvents
+      parameters:
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: Paginated audit events
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/AuditEvent'
+                  nextCursor:
+                    type: [string, 'null']
+        '403':
+          $ref: '#/components/responses/Forbidden'
+components:
+  securitySchemes:
+    oidcBearer:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Validate signature, issuer, audience, expiry, and required claims using the selected OIDC provider.
+  parameters:
+    EngagementId:
+      name: engagementId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    Cursor:
+      name: cursor
+      in: query
+      required: false
+      schema:
+        type: string
+        maxLength: 512
+    Limit:
+      name: limit
+      in: query
+      required: false
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 25
+  responses:
+    Unauthorized:
+      description: Authentication required or token invalid
+    Forbidden:
+      description: Operation not permitted
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    NotFound:
+      description: Resource not found or not visible to caller
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    BadRequest:
+      description: Request validation failed
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+  schemas:
+    Error:
+      type: object
+      additionalProperties: false
+      required: [error]
+      properties:
+        error:
+          type: object
+          additionalProperties: false
+          required: [code, message, requestId]
+          properties:
+            code:
+              type: string
+            message:
+              type: string
+            requestId:
+              type: string
+    UserSummary:
+      type: object
+      required: [id, displayName]
+      properties:
+        id:
+          type: string
+          format: uuid
+        displayName:
+          type: string
+        email:
+          type: [string, 'null']
+    MembershipSummary:
+      type: object
+      required: [tenantId, role, status]
+      properties:
+        tenantId:
+          type: string
+          format: uuid
+        tenantName:
+          type: string
+        role:
+          type: string
+          enum: [tenant_administrator, engagement_manager, assessor, reviewer, client_viewer]
+        status:
+          type: string
+          enum: [invited, active, suspended, revoked]
+    EngagementCreate:
+      type: object
+      additionalProperties: false
+      required: [name, purpose, authorizationReference, startDate, endDate]
+      properties:
+        name:
+          type: string
+          minLength: 2
+          maxLength: 160
+        purpose:
+          type: string
+          maxLength: 2000
+        authorizationReference:
+          type: string
+          maxLength: 120
+        startDate:
+          type: string
+          format: date
+        endDate:
+          type: string
+          format: date
+        scopeSummary:
+          type: string
+          maxLength: 4000
+        exclusions:
+          type: array
+          maxItems: 100
+          items:
+            type: string
+            maxLength: 500
+    Engagement:
+      allOf:
+        - $ref: '#/components/schemas/EngagementCreate'
+        - type: object
+          required: [id, status, createdAt]
+          properties:
+            id:
+              type: string
+              format: uuid
+            status:
+              type: string
+              enum: [draft, active, in_review, completed, cancelled]
+            createdAt:
+              type: string
+              format: date-time
+    EngagementPage:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Engagement'
+        nextCursor:
+          type: [string, 'null']
+    FindingCreate:
+      type: object
+      additionalProperties: false
+      required: [title, description, severity]
+      properties:
+        title:
+          type: string
+          minLength: 3
+          maxLength: 180
+        description:
+          type: string
+          minLength: 5
+          maxLength: 10000
+        severity:
+          type: string
+          enum: [informational, low, moderate, high, critical]
+        likelihood:
+          type: integer
+          minimum: 1
+          maximum: 5
+        impact:
+          type: integer
+          minimum: 1
+          maximum: 5
+    Finding:
+      allOf:
+        - $ref: '#/components/schemas/FindingCreate'
+        - type: object
+          required: [id, status, createdAt]
+          properties:
+            id:
+              type: string
+              format: uuid
+            status:
+              type: string
+              enum: [open, accepted, in_remediation, resolved, closed]
+            createdAt:
+              type: string
+              format: date-time
+    AuditEvent:
+      type: object
+      required: [id, action, resourceType, occurredAt, outcome]
+      properties:
+        id:
+          type: string
+        action:
+          type: string
+        resourceType:
+          type: string
+        resourceId:
+          type: [string, 'null']
+        occurredAt:
+          type: string
+          format: date-time
+        outcome:
+          type: string
+          enum: [success, denied, failure]
