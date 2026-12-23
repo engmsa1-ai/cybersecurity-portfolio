@@ -32,7 +32,7 @@ jobs:
       - name: Install and validate backend
         working-directory: backend
         run: |
-          npm ci --ignore-scripts --no-audit --no-fund
+          npm install --ignore-scripts --no-audit --no-fund
           npm audit --audit-level=high
           npm run typecheck
           npm run build
@@ -40,7 +40,7 @@ jobs:
       - name: Install and validate portal
         working-directory: portal
         run: |
-          npm ci --ignore-scripts --no-audit --no-fund
+          npm install --ignore-scripts --no-audit --no-fund
           npm audit --audit-level=high
           npm run build
 
