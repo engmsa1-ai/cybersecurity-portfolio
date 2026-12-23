@@ -1,3 +1,7 @@
+## PostgreSQL implementation — draft
+
+The [initial tenant-aware PostgreSQL schema](database/migrations/001_initial_schema.sql), [implementation plan](docs/POSTGRESQL-IMPLEMENTATION-PLAN.md), and [database security checklist](docs/DATABASE-SECURITY-REVIEW-CHECKLIST.md) establish the next implementation baseline. The schema includes tenant-scoped relationships, OIDC identity references, role memberships, assessment records, evidence metadata, reporting, audit events, and row-level security policies. These are draft artifacts only: no database has been provisioned, and the migration has not been executed or runtime-tested. Review and isolated database tests are mandatory before deployment.
+
 ## Enterprise assessment platform — design phase
 
 The next product-design stage is documented in the [platform architecture blueprint](docs/ENTERPRISE-ASSESSMENT-PLATFORM-ARCHITECTURE.md), [logical data model](docs/ENTERPRISE-ASSESSMENT-DATA-MODEL.md), and [draft API contract](docs/ENTERPRISE-ASSESSMENT-API-CONTRACT-DRAFT.md). These documents define tenant isolation, roles, assessment workflow, evidence lifecycle, reporting, and release gates. They are design specifications only; no production backend, database, authentication, or evidence store has been deployed.
