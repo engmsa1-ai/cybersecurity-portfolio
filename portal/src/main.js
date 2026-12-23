@@ -289,8 +289,11 @@ async function previewReport(reportId) {
   const html = await api(`/tenants/${activeTenant()}/reports/${encodeURIComponent(reportId)}/preview`);
   const blob = new Blob([html], { type: "text/html" });
   const url = URL.createObjectURL(blob);
-  const opened = window.open(url, "_blank", "noopener,noreferrer");
-  if (!opened) notify("مرورگر پنجره جدید را مسدود کرد؛ اجازه بازشدن پنجره را فعال کنید.", true);
+  const link = node("a");
+  link.href = url;
+  link.target = "_blank";
+  link.rel = "noopener noreferrer";
+  link.click();
   setTimeout(() => URL.revokeObjectURL(url), 60000);
 }
 
