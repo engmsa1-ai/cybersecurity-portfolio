@@ -27,6 +27,11 @@ INSERT INTO evidence_references (tenant_id, engagement_id, evidence_type, storag
 VALUES ('11111111-1111-4111-8111-111111111111','aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa',
         'other','quarantine/11111111-1111-4111-8111-111111111111/ci-evidence-a','synthetic.txt','text/plain',12);
 
+INSERT INTO assessment_reports (id, tenant_id, engagement_id, report_version, status, generated_by, generated_at)
+VALUES ('cccccccc-3333-4333-8333-cccccccccccc','11111111-1111-4111-8111-111111111111',
+        'aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa',1,'approved',
+        'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',now());
+
 SET ROLE app_runtime;
 BEGIN;
 SELECT set_config('app.user_id','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',true);
@@ -53,7 +58,20 @@ BEGIN
   END IF;
 END $$;
 
-DO $$
+DO $
+BEGIN
+  BEGIN
+    UPDATE assessment_reports
+       SET status = 'published'
+     WHERE tenant_id = '11111111-1111-4111-8111-111111111111'
+       AND id = 'cccccccc-3333-4333-8333-cccccccccccc';
+    RAISE EXCEPTION 'report publication without immutable artifact unexpectedly succeeded';
+  EXCEPTION WHEN check_violation THEN
+    NULL;
+  END;
+END $;
+
+DO $
 BEGIN
   BEGIN
     INSERT INTO evidence_references (tenant_id, engagement_id, evidence_type, storage_object_key, original_filename, media_type, byte_size)
