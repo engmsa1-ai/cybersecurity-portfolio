@@ -28,20 +28,29 @@ jobs:
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: "22"
-          cache: npm
-          cache-dependency-path: backend/package-lock.json
 
-      - name: Verify committed dependency lockfiles
+      - name: Verify exact direct dependency declarations
         shell: bash
         run: |
           set -euo pipefail
-          test -s backend/package-lock.json
-          node -e "const p = 'backend/package-lock.json'; const x = require('./' + p); if (x.lockfileVersion !== 3) { throw new Error(p + ': expected npm lockfileVersion 3'); }"
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          for (const file of ['backend/package.json', 'portal/package.json']) {
+            const pkg = JSON.parse(fs.readFileSync(file, 'utf8'));
+            for (const section of ['dependencies', 'devDependencies']) {
+              for (const [name, version] of Object.entries(pkg[section] ?? {})) {
+                if (!/^\\d+\\.\\d+\\.\\d+(?:[-+][0-9A-Za-z.-]+)?$/.test(version)) {
+                  throw new Error(`${file}: ${name} must use an exact version, got ${version}`);
+                }
+              }
+            }
+          }
+          NODE
 
       - name: Install and validate backend
         working-directory: backend
         run: |
-          npm ci --ignore-scripts --no-audit --no-fund
+          npm install --ignore-scripts --no-audit --no-fund --package-lock=false
           npm audit --audit-level=high
           npm run typecheck
           npm test
@@ -67,7 +76,7 @@ jobs:
           npm --prefix backend sbom --sbom-format=cyclonedx > release/backend-sbom.cdx.json
           npm --prefix portal sbom --sbom-format=cyclonedx > release/portal-sbom.cdx.json
           cp -R backend/dist release/backend/dist
-          cp backend/package.json backend/package-lock.json release/backend/
+          cp backend/package.json release/backend/
           cp portal/package.json release/portal-package.json
           cp -R portal/dist/. release/portal/
           docker save "global-line-assessment-api:${GITHUB_SHA}" -o release/backend-image.tar
@@ -79,8 +88,8 @@ jobs:
           built_at_utc=$(date -u +%Y-%m-%dT%H:%M:%SZ)
           backend_image=global-line-assessment-api:${GITHUB_SHA}
           deployment_status=not_deployed
-          backend_dependency_installation=npm_ci_from_committed_lockfile
-          portal_dependency_installation=pinned_direct_versions_without_committed_lockfile
+          backend_dependency_installation=npm_install_exact_direct_versions_no_lockfile
+          portal_dependency_installation=npm_install_exact_direct_versions_no_lockfile
           EOF
           tar -czf release/portal-dist.tar.gz -C release/portal .
           rm -rf release/portal
