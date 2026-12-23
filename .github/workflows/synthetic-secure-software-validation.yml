@@ -1,0 +1,26 @@
+name: Synthetic secure-software fixture validation
+
+on:
+  push:
+    paths:
+      - "projects/05-secure-software-engineering/implementation/synthetic-secure-software-baseline-001.json"
+      - "tools/validate_synthetic_secure_software_fixture.py"
+      - ".github/workflows/synthetic-secure-software-validation.yml"
+  pull_request:
+    paths:
+      - "projects/05-secure-software-engineering/implementation/synthetic-secure-software-baseline-001.json"
+      - "tools/validate_synthetic_secure_software_fixture.py"
+      - ".github/workflows/synthetic-secure-software-validation.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Validate synthetic secure-software fixture
+        run: python tools/validate_synthetic_secure_software_fixture.py
