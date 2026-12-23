@@ -32,6 +32,12 @@ VALUES ('cccccccc-3333-4333-8333-cccccccccccc','11111111-1111-4111-8111-11111111
         'aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa',1,'approved',
         'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',now());
 
+-- Two audit rows intentionally share one timestamp to exercise the composite cursor.
+INSERT INTO audit_events (tenant_id, actor_user_id, action, resource_type, resource_id, occurred_at, outcome)
+VALUES
+ ('11111111-1111-4111-8111-111111111111','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','test.page_one','test',NULL,'2026-01-01T00:00:00Z','success'),
+ ('11111111-1111-4111-8111-111111111111','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','test.page_two','test',NULL,'2026-01-01T00:00:00Z','success');
+
 SET ROLE app_runtime;
 BEGIN;
 SELECT set_config('app.user_id','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',true);
@@ -43,7 +49,32 @@ BEGIN
 END $$;
 
 SELECT set_config('app.tenant_id','11111111-1111-4111-8111-111111111111',true);
-DO $$
+DO $
+DECLARE
+  first_time timestamptz;
+  first_id bigint;
+  second_count integer;
+BEGIN
+  SELECT occurred_at, id INTO first_time, first_id
+    FROM audit_events
+   WHERE tenant_id = '11111111-1111-4111-8111-111111111111'
+   ORDER BY occurred_at DESC, id DESC
+   LIMIT 1;
+  SELECT count(*)::int INTO second_count
+    FROM (
+      SELECT id
+        FROM audit_events
+       WHERE tenant_id = '11111111-1111-4111-8111-111111111111'
+         AND (occurred_at, id) < (first_time, first_id)
+       ORDER BY occurred_at DESC, id DESC
+       LIMIT 1
+    ) next_page;
+  IF second_count <> 1 THEN
+    RAISE EXCEPTION 'composite audit cursor skipped a same-timestamp event';
+  END IF;
+END $;
+
+DO $
 BEGIN
   IF (SELECT count(*) FROM engagements) <> 1 THEN
     RAISE EXCEPTION 'tenant A should see exactly one engagement';
