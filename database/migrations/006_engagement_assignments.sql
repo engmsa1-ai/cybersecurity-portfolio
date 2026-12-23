@@ -99,8 +99,6 @@ $$;
 
 REVOKE ALL ON FUNCTION app_can_access_engagement(uuid, uuid) FROM PUBLIC;
 REVOKE ALL ON FUNCTION app_can_manage_engagement(uuid, uuid) FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION app_can_access_engagement(uuid, uuid) TO assessment_api_runtime;
-GRANT EXECUTE ON FUNCTION app_can_manage_engagement(uuid, uuid) TO assessment_api_runtime;
 
 ALTER TABLE engagement_assignments ENABLE ROW LEVEL SECURITY;
 CREATE POLICY assignment_read_self_or_manager ON engagement_assignments
@@ -110,7 +108,7 @@ CREATE POLICY assignment_read_self_or_manager ON engagement_assignments
     AND (
       membership_id IN (
         SELECT m.id FROM memberships m
-         WHERE m.tenant_id = tenant_id
+         WHERE m.tenant_id = engagement_assignments.tenant_id
            AND m.user_id = nullif(current_setting('app.user_id', true), '')::uuid
            AND m.status = 'active'
       )
