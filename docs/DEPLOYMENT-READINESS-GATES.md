@@ -63,3 +63,17 @@ Migration `003_report_artifact_integrity.sql` adds report artifact digest, size,
 Migration `004_evidence_scan_integrity.sql` adds database constraints that prevent evidence from entering the `available` state unless a clean scan result and upload completion timestamp are present. Malicious results must remain quarantined or rejected. CI includes a negative test for attempting to mark unscanned evidence available. This is a database safety gate only; there is still no file upload, malware scanning engine, quarantine service, or private object store.
 
 The same migration creates a non-login `evidence_scanner` database role and a trigger that blocks application-role changes to upload/scan lifecycle fields. The scanner must use a separate, tightly controlled database identity and tenant-scoped context; the API runtime must not be granted membership in this role. CI verifies that the runtime cannot mark evidence available and that the scanner role can release a clean synthetic record. This is not a malware scanning engine or file transfer implementation.
+
+
+## Release-candidate artifact pipeline
+
+The `.github/workflows/release-candidate.yml` workflow is the repository's packaging path. It runs on manual dispatch and version tags (`v*`), uses locked npm dependency installation, runs high-severity dependency audits, builds the backend and portal, builds the backend container image, and uploads a short-lived artifact with the source commit, workflow metadata, and SHA-256 checksums.
+
+Before staging or production use:
+1. Download the artifact from the exact successful workflow run and verify every entry against `SHA256SUMS`.
+2. Confirm the recorded source commit matches the approved release tag and reviewed source.
+3. Inspect the container image and its base-image/dependency contents with an approved vulnerability scanner.
+4. Deploy only to an isolated staging environment with synthetic data; run the full identity, role, tenant-isolation, evidence, report, backup, and rollback tests.
+5. Promote only the exact tested artifact digest after written release approval.
+
+This pipeline packages a candidate; it does not publish an image to a registry or deploy the service. The Dockerfile currently references a moving `node:22-alpine` base tag, so the image is not fully reproducible until the base image is pinned by digest and updated through a reviewed process.
