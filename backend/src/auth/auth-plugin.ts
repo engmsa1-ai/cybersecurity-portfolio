@@ -12,7 +12,7 @@ const plugin: FastifyPluginAsync = async (app) => {
   app.decorateRequest("principal", null);
 
   app.addHook("onRequest", async (request, reply) => {
-    if (request.url === "/health/live") return;
+    if (request.url === "/health/live" || request.url === "/health/ready") return;
 
     const header = request.headers.authorization;
     if (!header?.startsWith("Bearer ")) {
