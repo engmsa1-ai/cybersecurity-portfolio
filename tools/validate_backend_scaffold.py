@@ -65,6 +65,7 @@ for relative, markers in {
     "backend/src/routes/findings.ts": ["INSERT INTO findings", "INSERT INTO audit_events", "tenant_administrator", "assessor"],
     "backend/src/routes/remediation.ts": ["INSERT INTO remediation_actions", "INSERT INTO audit_events", "tenant_administrator", "assessor"],
     "backend/src/routes/reports.ts": ["report.draft_created", "report.submitted", "report.approved", "report.published", "generated_by <> $3", "assessment_reports"],
+    "backend/src/routes/members.ts": ["membership.updated", "LAST_ADMIN_PROTECTION", "tenant_administrator", "FOR UPDATE"],
 }.items():
     path = ROOT / relative
     if path.is_file():
@@ -75,7 +76,7 @@ for relative, markers in {
 app_path = ROOT / "backend/src/app.ts"
 if app_path.is_file():
     app = app_path.read_text(encoding="utf-8")
-    for marker in ["findingRoutes", "remediationRoutes", "reportRoutes", "cors", "config.CORS_ORIGIN"]:
+    for marker in ["findingRoutes", "remediationRoutes", "reportRoutes", "memberRoutes", "cors", "config.CORS_ORIGIN"]:
         require(marker in app, f"API route registration missing: {marker}")
 
 migration_path = ROOT / "database/migrations/001_initial_schema.sql"
