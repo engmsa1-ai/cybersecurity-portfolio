@@ -68,6 +68,10 @@ export const controlAssessmentRoutes: FastifyPluginAsync = async (app) => {
         await client.query("BEGIN");
         const context = await resolveContext(client, request.principal, params.data.tenantId);
         if (!context) { await client.query("ROLLBACK"); return reply.code(404).send({ error: { code: "TENANT_NOT_FOUND", message: "Tenant or active membership not found." } }); }
+        if (context.role === "client_viewer") {
+          await client.query("ROLLBACK");
+          return reply.code(403).send({ error: { code: "FORBIDDEN", message: "Client viewers do not have direct control-assessment access." } });
+        }
         const result = await client.query(
           `SELECT ca.id, ca.scope_item_id, ca.control_definition_id, cd.framework, cd.framework_version,
                   cd.control_code, cd.title, ca.maturity_level, ca.status, ca.assessor_user_id,

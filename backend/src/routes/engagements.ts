@@ -46,6 +46,11 @@ export const engagementRoutes: FastifyPluginAsync = async (app) => {
         return reply.code(404).send({ error: { code: "TENANT_NOT_FOUND", message: "Tenant or active membership not found." } });
       }
 
+      if (context.role === "client_viewer") {
+        await client.query("ROLLBACK");
+        return reply.code(403).send({ error: { code: "FORBIDDEN", message: "Client viewers require an explicit engagement assignment before engagement discovery." } });
+      }
+
       const result = await client.query(
         `SELECT id, name, status, start_date, end_date, created_at
            FROM engagements

@@ -2,9 +2,23 @@
 \set ON_ERROR_STOP on
 
 CREATE ROLE app_runtime NOLOGIN NOSUPERUSER NOBYPASSRLS;
-GRANT USAGE ON SCHEMA public TO app_runtime;
-GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO app_runtime;
-GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO app_runtime;
+GRANT assessment_api_runtime TO app_runtime;
+CREATE ROLE audit_mutator_test NOLOGIN NOSUPERUSER NOBYPASSRLS;
+GRANT USAGE ON SCHEMA public TO audit_mutator_test;
+GRANT SELECT, UPDATE, DELETE ON audit_events TO audit_mutator_test;
+
+DO $$
+BEGIN
+  IF has_table_privilege('app_runtime', 'audit_events', 'UPDATE')
+     OR has_table_privilege('app_runtime', 'audit_events', 'DELETE')
+     OR has_table_privilege('app_runtime', 'audit_events', 'TRUNCATE') THEN
+    RAISE EXCEPTION 'API runtime has forbidden audit-event mutation privileges';
+  END IF;
+  IF has_table_privilege('app_runtime', 'evidence_references', 'UPDATE')
+     OR has_table_privilege('app_runtime', 'evidence_references', 'DELETE') THEN
+    RAISE EXCEPTION 'API runtime has forbidden evidence lifecycle privileges';
+  END IF;
+END $$;
 
 INSERT INTO tenants (id, slug, display_name) VALUES
  ('11111111-1111-4111-8111-111111111111','rls-tenant-a','RLS Tenant A'),
@@ -32,6 +46,12 @@ VALUES ('cccccccc-3333-4333-8333-cccccccccccc','11111111-1111-4111-8111-11111111
         'aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa',1,'approved',
         'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',now());
 
+-- Two audit rows intentionally share one timestamp to exercise the composite cursor.
+INSERT INTO audit_events (tenant_id, actor_user_id, action, resource_type, resource_id, occurred_at, outcome)
+VALUES
+ ('11111111-1111-4111-8111-111111111111','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','test.page_one','test',NULL,'2026-01-01T00:00:00Z','success'),
+ ('11111111-1111-4111-8111-111111111111','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','test.page_two','test',NULL,'2026-01-01T00:00:00Z','success');
+
 SET ROLE app_runtime;
 BEGIN;
 SELECT set_config('app.user_id','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',true);
@@ -43,6 +63,31 @@ BEGIN
 END $$;
 
 SELECT set_config('app.tenant_id','11111111-1111-4111-8111-111111111111',true);
+DO $$
+DECLARE
+  first_time timestamptz;
+  first_id bigint;
+  second_count integer;
+BEGIN
+  SELECT occurred_at, id INTO first_time, first_id
+    FROM audit_events
+   WHERE tenant_id = '11111111-1111-4111-8111-111111111111'
+   ORDER BY occurred_at DESC, id DESC
+   LIMIT 1;
+  SELECT count(*)::int INTO second_count
+    FROM (
+      SELECT id
+        FROM audit_events
+       WHERE tenant_id = '11111111-1111-4111-8111-111111111111'
+         AND (occurred_at, id) < (first_time, first_id)
+       ORDER BY occurred_at DESC, id DESC
+       LIMIT 1
+    ) next_page;
+  IF second_count <> 1 THEN
+    RAISE EXCEPTION 'composite audit cursor skipped a same-timestamp event';
+  END IF;
+END $$;
+
 DO $$
 BEGIN
   IF (SELECT count(*) FROM engagements) <> 1 THEN
@@ -102,6 +147,30 @@ BEGIN
     VALUES ('22222222-2222-4222-8222-222222222222','bbbbbbbb-2222-4222-8222-bbbbbbbbbbbb',
             'Cross-tenant write attempt','This row must be rejected by RLS.','high');
     RAISE EXCEPTION 'cross-tenant write unexpectedly succeeded';
+  EXCEPTION WHEN insufficient_privilege THEN
+    NULL;
+  END;
+END $$;
+ROLLBACK;
+RESET ROLE;
+
+-- Verify the database trigger rejects mutation even for a deliberately over-privileged test identity.
+SET ROLE audit_mutator_test;
+BEGIN;
+SELECT set_config('app.tenant_id','11111111-1111-4111-8111-111111111111',true);
+DO $$
+BEGIN
+  BEGIN
+    UPDATE audit_events SET outcome = 'failure'
+     WHERE tenant_id = '11111111-1111-4111-8111-111111111111' AND action = 'test.page_one';
+    RAISE EXCEPTION 'audit event update unexpectedly succeeded';
+  EXCEPTION WHEN insufficient_privilege THEN
+    NULL;
+  END;
+  BEGIN
+    DELETE FROM audit_events
+     WHERE tenant_id = '11111111-1111-4111-8111-111111111111' AND action = 'test.page_one';
+    RAISE EXCEPTION 'audit event delete unexpectedly succeeded';
   EXCEPTION WHEN insufficient_privilege THEN
     NULL;
   END;

@@ -40,6 +40,10 @@ export const remediationRoutes: FastifyPluginAsync = async (app) => {
           await client.query("ROLLBACK");
           return reply.code(404).send({ error: { code: "TENANT_NOT_FOUND", message: "Tenant or active membership not found." } });
         }
+        if (context.role === "client_viewer") {
+          await client.query("ROLLBACK");
+          return reply.code(403).send({ error: { code: "FORBIDDEN", message: "Client viewers require an explicit remediation assignment before viewing remediation details." } });
+        }
         const result = await client.query(
           `SELECT r.id, r.description, r.due_date, r.status, r.completed_at, r.created_at
              FROM remediation_actions r

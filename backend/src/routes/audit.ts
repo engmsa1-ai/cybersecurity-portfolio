@@ -5,11 +5,14 @@ import { pool } from "../db.js";
 const paramsSchema = z.object({ tenantId: z.string().uuid() });
 const querySchema = z.object({
   limit: z.coerce.number().int().min(1).max(100).default(50),
-  before: z.string().datetime({ offset: true }).optional()
+  before: z.string().datetime({ offset: true }).optional(),
+  beforeId: z.string().regex(/^[1-9][0-9]*$/).optional()
+}).refine(value => (value.before === undefined) === (value.beforeId === undefined), {
+  message: "before and beforeId must be provided together"
 });
 
 export const auditRoutes: FastifyPluginAsync = async (app) => {
-  app.get<{ Params: { tenantId: string }; Querystring: { limit?: string; before?: string } }>(
+  app.get<{ Params: { tenantId: string }; Querystring: { limit?: string; before?: string; beforeId?: string } }>(
     "/tenants/:tenantId/audit-events",
     async (request, reply) => {
       const params = paramsSchema.safeParse(request.params);
@@ -38,13 +41,22 @@ export const auditRoutes: FastifyPluginAsync = async (app) => {
         const result = await client.query(
           `SELECT id, actor_user_id, action, resource_type, resource_id, occurred_at, request_id, outcome, metadata
              FROM audit_events
-            WHERE tenant_id = $1 AND ($2::timestamptz IS NULL OR occurred_at < $2::timestamptz)
+            WHERE tenant_id = $1
+              AND ($2::timestamptz IS NULL OR (occurred_at, id) < ($2::timestamptz, $3::bigint))
             ORDER BY occurred_at DESC, id DESC
-            LIMIT $3`,
-          [params.data.tenantId, query.data.before ?? null, query.data.limit]
+            LIMIT $4`,
+          [params.data.tenantId, query.data.before ?? null, query.data.beforeId ?? null, query.data.limit]
         );
         await client.query("COMMIT");
-        return { items: result.rows, page: { limit: query.data.limit, nextBefore: result.rows.length ? result.rows[result.rows.length - 1].occurred_at : null } };
+        const last = result.rows.at(-1) as { occurred_at: Date; id: string } | undefined;
+        return {
+          items: result.rows,
+          page: {
+            limit: query.data.limit,
+            nextBefore: last?.occurred_at ?? null,
+            nextBeforeId: last ? String(last.id) : null
+          }
+        };
       } catch (error) {
         await client.query("ROLLBACK").catch(() => undefined);
         throw error;

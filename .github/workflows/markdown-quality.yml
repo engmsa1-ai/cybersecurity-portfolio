@@ -58,6 +58,8 @@ jobs:
         run: python tools/validate_control_assessment_matrix.py
       - name: Validate backend scaffold static invariants
         run: python tools/validate_backend_scaffold.py
+      - name: Validate backend role authorization invariants
+        run: python tools/validate_role_policy.py
       - name: Validate portal security invariants
         run: python tools/validate_portal.py
 
@@ -110,6 +112,10 @@ jobs:
             echo "Applying $migration"
             psql -h localhost -U postgres -d assessment_test -v ON_ERROR_STOP=1 -f "$migration"
           done
+      - name: Apply production runtime privilege baseline in disposable CI database
+        env:
+          PGPASSWORD: postgres
+        run: psql -h localhost -U postgres -d assessment_test -v ON_ERROR_STOP=1 -f database/deployment/production-runtime-grants.sql
       - name: Verify tenant row-level security
         env:
           PGPASSWORD: postgres

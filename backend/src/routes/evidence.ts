@@ -46,6 +46,10 @@ export const evidenceRoutes: FastifyPluginAsync = async (app) => {
         await client.query("BEGIN");
         const context = await resolveContext(client, request.principal, params.data.tenantId);
         if (!context) { await client.query("ROLLBACK"); return reply.code(404).send({ error: { code: "ENGAGEMENT_NOT_FOUND", message: "Engagement or membership not found." } }); }
+        if (context.role === "client_viewer") {
+          await client.query("ROLLBACK");
+          return reply.code(403).send({ error: { code: "FORBIDDEN", message: "Client viewers do not have evidence metadata access." } });
+        }
         const result = await client.query(
           `SELECT id, evidence_type, original_filename, media_type, byte_size, sensitivity,
                   verification_status, upload_status, scan_status, collected_at, uploaded_at, created_at
@@ -136,6 +140,10 @@ export const evidenceRoutes: FastifyPluginAsync = async (app) => {
         await client.query("BEGIN");
         const context = await resolveContext(client, request.principal, params.data.tenantId);
         if (!context) { await client.query("ROLLBACK"); return reply.code(404).send({ error: { code: "EVIDENCE_NOT_FOUND", message: "Evidence not found." } }); }
+        if (context.role === "client_viewer") {
+          await client.query("ROLLBACK");
+          return reply.code(403).send({ error: { code: "FORBIDDEN", message: "Client viewers do not have evidence metadata access." } });
+        }
         const result = await client.query(
           `SELECT id, evidence_type, original_filename, media_type, byte_size, sensitivity,
                   verification_status, upload_status, scan_status, collected_at, uploaded_at, retention_until, created_at

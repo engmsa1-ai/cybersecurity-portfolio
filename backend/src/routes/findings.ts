@@ -44,6 +44,10 @@ export const findingRoutes: FastifyPluginAsync = async (app) => {
           await client.query("ROLLBACK");
           return reply.code(404).send({ error: { code: "TENANT_NOT_FOUND", message: "Tenant or active membership not found." } });
         }
+        if (context.role === "client_viewer") {
+          await client.query("ROLLBACK");
+          return reply.code(403).send({ error: { code: "FORBIDDEN", message: "Client viewers do not have direct finding access." } });
+        }
         const result = await client.query(
           `SELECT id, title, description, severity, status, likelihood, impact, created_at
              FROM findings
