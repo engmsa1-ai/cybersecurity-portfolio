@@ -85,6 +85,13 @@ export const controlAssessmentRoutes: FastifyPluginAsync = async (app) => {
         if (engagement.rowCount !== 1) { await client.query("ROLLBACK"); return reply.code(404).send({ error: { code: "ENGAGEMENT_NOT_FOUND", message: "Engagement not found." } }); }
         const definition = await client.query("SELECT id FROM control_definitions WHERE id = $1 AND active = true", [body.data.controlDefinitionId]);
         if (definition.rowCount !== 1) { await client.query("ROLLBACK"); return reply.code(400).send({ error: { code: "CONTROL_NOT_FOUND", message: "Active control definition not found." } }); }
+        if (body.data.scopeItemId) {
+          const scope = await client.query(
+            "SELECT id FROM scope_items WHERE tenant_id = $1 AND engagement_id = $2 AND id = $3 AND scope_status = 'in_scope'",
+            [params.data.tenantId, params.data.engagementId, body.data.scopeItemId]
+          );
+          if (scope.rowCount !== 1) { await client.query("ROLLBACK"); return reply.code(400).send({ error: { code: "SCOPE_ITEM_NOT_FOUND", message: "An in-scope asset for this engagement was not found." } }); }
+        }
         const result = await client.query(
           `INSERT INTO control_assessments
              (tenant_id, engagement_id, scope_item_id, control_definition_id, maturity_level, status, assessor_user_id, assessed_at, notes)
