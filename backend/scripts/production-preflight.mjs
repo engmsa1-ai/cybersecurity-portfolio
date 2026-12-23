@@ -1,7 +1,7 @@
 import { access } from "node:fs/promises";
 import { constants } from "node:fs";
 
-const placeholder = /(example\\.invalid|example\\.com|replace_with|changeme|your[-_ ]?(domain|host|tenant|client)|localhost|127\\.0\\.0\\.1)/i;
+const placeholder = /(example\.invalid|example\.com|replace_with|changeme|your[-_ ]?(domain|host|tenant|client)|localhost|127\.0\.0\.1)/i;
 
 function validate(env) {
   const errors = [];
@@ -48,6 +48,17 @@ if (process.argv.includes("--self-test")) {
   if (validate(valid).length) throw new Error("Production preflight positive self-test failed");
   const invalid = { ...valid, DATABASE_URL: "postgresql://localhost/db", OIDC_ISSUER: "http://identity.example.invalid", CORS_ORIGIN: "https://portal.example.invalid/path" };
   if (validate(invalid).length < 3) throw new Error("Production preflight negative self-test failed");
+  const placeholderCases = [
+    { ...valid, OIDC_ISSUER: "https://identity.example.invalid/tenant" },
+    { ...valid, OIDC_JWKS_URL: "https://identity.example.com/jwks.json" },
+    { ...valid, OIDC_AUDIENCE: "your-client-id" },
+    { ...valid, DATABASE_URL: "postgresql://app@127.0.0.1:5432/assessment?sslmode=verify-full" }
+  ];
+  for (const candidate of placeholderCases) {
+    if (!validate(candidate).some(error => error.includes("contains a placeholder or local-only value"))) {
+      throw new Error("Production preflight placeholder rejection self-test failed");
+    }
+  }
   console.log("Production deployment preflight self-tests passed (positive and negative cases).");
 } else {
   const errors = validate(process.env);
