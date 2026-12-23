@@ -53,3 +53,7 @@ The default PDFKit font is suitable for basic Latin text. For Persian and other 
 ## Publication is intentionally disabled
 
 The API now rejects report publication with `503 REPORT_ARCHIVE_NOT_CONFIGURED` until immutable report snapshot generation and private archive storage are implemented and tested. The portal reflects this gate and does not offer a publish action. This prevents a mutable live preview from being represented as a final published artifact. The report approval workflow remains available, but approval is not publication.
+
+## Database publication integrity
+
+Migration `003_report_artifact_integrity.sql` adds report artifact digest, size, media type, storage timestamp, and publication provenance fields. A database CHECK constraint rejects `published` status unless the complete PDF artifact metadata is present. This is a defense-in-depth integrity gate, not a storage implementation; object existence, immutability, retention lock, and hash verification still require a private storage integration and independent tests.
