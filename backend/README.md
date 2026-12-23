@@ -16,6 +16,8 @@
 - Liveness and database-readiness endpoints
 - OIDC bearer-token verification (issuer, audience, signature, expiry)
 - Current-user and active-membership lookup at `GET /api/v1/me`
+- Tenant-scoped engagement listing and creation at `/api/v1/tenants/{tenantId}/engagements`
+- Server-side membership check, transaction-local RLS context, role gate for creation, and audit-event insertion
 - Request authorization-header redaction in logs
 - Bounded request body and request timeout
 - Generic error responses
