@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Endpoint Baseline Review — Synthetic</title>
+<style>
+:root{color-scheme:dark;--bg:#0b1220;--panel:#121d30;--line:#26364f;--text:#e8eef8;--muted:#9fb0c8;--blue:#68a8ff;--green:#62d6a2;--amber:#f4c36a;--gray:#a9b7ca}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px/1.55 system-ui,Segoe UI,Arial,sans-serif}
+main{max-width:1120px;margin:auto;padding:32px 20px 56px}h1{font-size:clamp(1.7rem,4vw,2.5rem);margin:.2rem 0}h2{font-size:1.15rem;margin:0 0 12px}.eyebrow{color:var(--blue);font-weight:700;letter-spacing:.12em;text-transform:uppercase;font-size:.75rem}
+.notice{border:1px solid #85672e;background:#2a2418;color:#ffe2a6;padding:14px 16px;border-radius:12px;margin:20px 0}.muted{color:var(--muted)}.meta{display:flex;flex-wrap:wrap;gap:8px 20px;margin:12px 0 24px;color:var(--muted);font-size:.9rem}
+.cards{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:18px 0 24px}.card,.panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px}.number{font-size:2rem;font-weight:750}.small{font-size:.83rem;color:var(--muted)}
+.toolbar{display:flex;gap:10px;flex-wrap:wrap;margin:14px 0}.toolbar input,.toolbar select{background:#0b1526;border:1px solid var(--line);border-radius:9px;color:var(--text);padding:10px 12px;min-height:42px}
+.toolbar input{flex:1;min-width:210px}.toolbar select{min-width:160px}
+table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:12px 10px;border-bottom:1px solid var(--line);vertical-align:top}th{color:var(--muted);font-size:.8rem;text-transform:uppercase;letter-spacing:.05em}td{font-size:.92rem}
+.status{display:inline-block;padding:3px 9px;border-radius:20px;font-size:.78rem;font-weight:700;white-space:nowrap}.pass{background:#153b31;color:#8be4bd}.review_required{background:#49381b;color:#ffda91}.not_tested{background:#273449;color:#c4d0e0}
+details{margin-top:18px}.panel{margin-top:18px}.footer{margin-top:26px;border-top:1px solid var(--line);padding-top:18px;color:var(--muted);font-size:.85rem}
+@media(max-width:760px){.cards{grid-template-columns:repeat(2,minmax(0,1fr))}.table-wrap{overflow-x:auto}table{min-width:760px}}
+@media print{body{background:white;color:#111}.card,.panel{background:white;border-color:#bbb}.notice{background:#fff8e8;color:#654900}.muted,.small,.meta,.footer{color:#444}.toolbar{display:none}}
+</style>
+</head>
+<body><main>
+<div class="eyebrow">Security portfolio · Project 03</div>
+<h1>Endpoint Security Baseline Review</h1>
+<p class="muted">A compact analyst view of a fictional Windows endpoint control baseline.</p>
+<div class="notice"><strong>TRAINING DATA ONLY.</strong> Every record on this page is synthetic. No real endpoint, user account, registry, firewall, encryption setting, event log, or backup system was queried. Do not present these results as a live security assessment.</div>
+<div class="meta"><span>Dataset: ENDPOINT-SYNTH-001</span><span>Asset alias: TEST-WIN-01</span><span>Collection: authored example</span><span>Observed timestamp in fixture: 2026-01-20 12:00 UTC (illustrative)</span></div>
+<section class="cards" aria-label="Summary counts">
+<div class="card"><div class="small">Controls in fixture</div><div class="number" id="total">7</div></div>
+<div class="card"><div class="small">Synthetic pass</div><div class="number" id="passCount">2</div></div>
+<div class="card"><div class="small">Review required</div><div class="number" id="reviewCount">3</div></div>
+<div class="card"><div class="small">Not tested</div><div class="number" id="notTestedCount">2</div></div>
+</section>
+<section class="panel">
+<h2>Control evidence register</h2>
+<div class="toolbar">
+<input id="search" type="search" placeholder="Search control, evidence or risk…" aria-label="Search controls">
+<select id="statusFilter" aria-label="Filter by status"><option value="all">All statuses</option><option value="pass">Pass</option><option value="review_required">Review required</option><option value="not_tested">Not tested</option></select>
+</div>
+<div class="table-wrap"><table><thead><tr><th>ID / Control</th><th>Status</th><th>Expected state</th><th>Evidence note</th><th>Risk if unverified</th></tr></thead><tbody id="rows"></tbody></table></div>
+<p class="small" id="resultCount" aria-live="polite"></p>
+</section>
+<section class="panel">
+<h2>Analyst interpretation</h2>
+<ul>
+<li><strong>Do not infer compliance from a synthetic pass.</strong> EP-02 and EP-04 are illustrative labels only.</li>
+<li><strong>Request evidence</strong> for privilege, patch currency, and disk encryption before making a real assessment.</li>
+<li><strong>Keep untested controls open.</strong> Event visibility and restore readiness require approved, benign validation in a disposable or explicitly authorized environment.</li>
+<li><strong>Record provenance.</strong> A real assessment should include collector identity, tool/version, UTC time, scope, evidence reference, and approval.</li>
+</ul>
+</section>
+<details class="panel"><summary><strong>Dataset limitations and safe use</strong></summary>
+<ul>
+<li>Fictional asset and platform metadata; no actual Windows build is represented.</li>
+<li>No product telemetry, account membership, patch inventory, volume detail, event log, or backup data is present.</li>
+<li>This dashboard is a static review aid. It does not connect to a host, scan a network, or change system settings.</li>
+<li>For an authorized assessment, use the companion runbook and retain only the minimum necessary evidence.</li>
+</ul>
+</details>
+<div class="footer">Portfolio artifact · Synthetic training fixture · Not a production endpoint compliance report</div>
+</main>
+<script>
+const controls=[
+{ id:"EP-01",name:"Daily account privilege",status:"review_required",expected:"Daily work account is not a local administrator",evidence:"No account membership data is included in this fixture.",risk:"Unnecessary privilege may increase the impact of account compromise."},
+{ id:"EP-02",name:"Host firewall",status:"pass",expected:"All applicable host firewall profiles are enabled",evidence:"Synthetic example indicates Domain, Private, and Public profiles enabled.",risk:"Unfiltered inbound traffic may increase exposure."},
+{ id:"EP-03",name:"Security updates",status:"review_required",expected:"Supported operating system with current security updates",evidence:"Patch inventory is intentionally absent.",risk:"Unpatched vulnerabilities may remain."},
+{ id:"EP-04",name:"Endpoint protection",status:"pass",expected:"Supported endpoint protection is active and healthy",evidence:"Synthetic status only; no product telemetry was collected.",risk:"Threat visibility and prevention may be reduced."},
+{ id:"EP-05",name:"Disk encryption",status:"review_required",expected:"Encryption aligns with documented device policy",evidence:"No volume-level details or recovery material are present.",risk:"Data-at-rest protection may not meet policy."},
+{ id:"EP-06",name:"Security event visibility",status:"not_tested",expected:"A benign test event can be reviewed by an authorized analyst",evidence:"No event logs were collected.",risk:"Security-relevant activity may be difficult to investigate."},
+{ id:"EP-07",name:"Backup restore readiness",status:"not_tested",expected:"A benign sample file can be restored and integrity checked",evidence:"No backup system was accessed.",risk:"Recovery capability is unproven."}
+];
+const labels={pass:"Pass · synthetic",review_required:"Review required",not_tested:"Not tested"};
+const $=id=>document.getElementById(id);
+function render(){
+ const q=$("search").value.trim().toLowerCase(),f=$("statusFilter").value;
+ const filtered=controls.filter(c=>(f==="all"||c.status===f)&&[c.id,c.name,c.expected,c.evidence,c.risk].join(" ").toLowerCase().includes(q));
+ $("rows").innerHTML=filtered.map(c=>'<tr><td><strong>'+c.id+'</strong><br>'+c.name+'</td><td><span class="status '+c.status+'">'+labels[c.status]+'</span></td><td>'+c.expected+'</td><td>'+c.evidence+'</td><td>'+c.risk+'</td></tr>').join("");
+ $("resultCount").textContent="Showing "+filtered.length+" of "+controls.length+" synthetic controls.";
+}
+$("search").addEventListener("input",render);$("statusFilter").addEventListener("change",render);render();
+</script></body></html>
