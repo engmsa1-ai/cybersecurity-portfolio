@@ -22,26 +22,47 @@ jobs:
     timeout-minutes: 20
     steps:
       - name: Check out source
-        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
       - name: Set up Node.js 22
-        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: "22"
 
-      - name: Install and validate backend
+      - name: Verify exact direct dependency declarations
+        shell: bash
+        run: |
+          set -euo pipefail
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          for (const file of ['backend/package.json', 'portal/package.json']) {
+            const pkg = JSON.parse(fs.readFileSync(file, 'utf8'));
+            for (const section of ['dependencies', 'devDependencies']) {
+              for (const [name, version] of Object.entries(pkg[section] ?? {})) {
+                if (!/^\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?$/.test(version)) {
+                  throw new Error(`${file}: ${name} must use an exact version, got ${version}`);
+                }
+              }
+            }
+          }
+          NODE
+
+      - name: Install and validate backend from committed lockfile
         working-directory: backend
         run: |
-          npm install --ignore-scripts --no-audit --no-fund
+          test -f package-lock.json
+          npm ci --ignore-scripts --no-audit --no-fund
           npm audit --audit-level=high
           npm run typecheck
+          npm test
           npm run build
           npm run preflight:production -- --self-test
 
-      - name: Install and validate portal
+      - name: Install and validate portal from committed lockfile
         working-directory: portal
         run: |
-          npm install --ignore-scripts --no-audit --no-fund
+          test -f package-lock.json
+          npm ci --ignore-scripts --no-audit --no-fund
           npm audit --audit-level=high
           npm run validate:config
           npm run build
@@ -58,6 +79,7 @@ jobs:
           npm --prefix portal sbom --sbom-format=cyclonedx > release/portal-sbom.cdx.json
           cp -R backend/dist release/backend/dist
           cp backend/package.json backend/package-lock.json release/backend/
+          cp portal/package.json release/portal-package.json
           cp portal/package-lock.json release/portal-package-lock.json
           cp -R portal/dist/. release/portal/
           docker save "global-line-assessment-api:${GITHUB_SHA}" -o release/backend-image.tar
@@ -69,16 +91,19 @@ jobs:
           built_at_utc=$(date -u +%Y-%m-%dT%H:%M:%SZ)
           backend_image=global-line-assessment-api:${GITHUB_SHA}
           deployment_status=not_deployed
+          dependency_lockfile_policy=committed_npm_lockfile_v3_reviewed_in_source
+          backend_dependency_installation=npm_ci_from_committed_package_lock
+          portal_dependency_installation=npm_ci_from_committed_package_lock
           EOF
           tar -czf release/portal-dist.tar.gz -C release/portal .
           rm -rf release/portal
           (
             cd release
-            sha256sum RELEASE-METADATA.txt backend-image.tar portal-dist.tar.gz portal-package-lock.json backend-sbom.cdx.json portal-sbom.cdx.json > SHA256SUMS
+            find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS
           )
 
       - name: Upload release candidate bundle
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: global-line-assessment-release-${{ github.sha }}
           path: release/
