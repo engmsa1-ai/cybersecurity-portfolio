@@ -16,7 +16,7 @@
     "oidc-client-ts": "3.1.0"
   },
   "devDependencies": {
-    "vite": "6.4.6",
+    "vite": "8.4.5",
     "typescript": "5.7.3"
   }
 }
