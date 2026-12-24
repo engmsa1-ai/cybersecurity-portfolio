@@ -47,10 +47,10 @@ jobs:
           }
           NODE
 
-      - name: Install and validate backend
+      - name: Install and validate backend from committed lockfile
         working-directory: backend
         run: |
-          npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+          test -f package-lock.json
           npm ci --ignore-scripts --no-audit --no-fund
           npm audit --audit-level=high
           npm run typecheck
@@ -58,10 +58,10 @@ jobs:
           npm run build
           npm run preflight:production -- --self-test
 
-      - name: Install and validate portal
+      - name: Install and validate portal from committed lockfile
         working-directory: portal
         run: |
-          npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+          test -f package-lock.json
           npm ci --ignore-scripts --no-audit --no-fund
           npm audit --audit-level=high
           npm run validate:config
@@ -91,9 +91,9 @@ jobs:
           built_at_utc=$(date -u +%Y-%m-%dT%H:%M:%SZ)
           backend_image=global-line-assessment-api:${GITHUB_SHA}
           deployment_status=not_deployed
-          dependency_lockfile_policy=generated_with_npm_10_per_ci_build_not_committed_to_source
-          backend_dependency_installation=npm_ci_from_ci_generated_lockfile
-          portal_dependency_installation=npm_ci_from_ci_generated_lockfile
+          dependency_lockfile_policy=committed_npm_lockfile_v3_reviewed_in_source
+          backend_dependency_installation=npm_ci_from_committed_package_lock
+          portal_dependency_installation=npm_ci_from_committed_package_lock
           EOF
           tar -czf release/portal-dist.tar.gz -C release/portal .
           rm -rf release/portal
