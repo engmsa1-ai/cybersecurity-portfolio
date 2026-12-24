@@ -32,8 +32,5 @@
     "typescript": "5.7.3",
     "@types/pdfkit": "0.17.3"
   },
-  "type": "module",
-  "overrides": {
-    "postgres-date": "2.1.0"
-  }
+  "type": "module"
 }
