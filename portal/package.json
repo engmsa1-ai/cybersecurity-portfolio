@@ -13,7 +13,7 @@
     "validate:config": "node scripts/validate-config.mjs"
   },
   "dependencies": {
-    "oidc-client-ts": "3.1.0"
+    "oidc-client-ts": "3.5.0"
   },
   "devDependencies": {
     "vite": "6.4.6",
