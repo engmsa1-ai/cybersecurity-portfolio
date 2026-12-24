@@ -76,8 +76,8 @@ jobs:
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: "22"
-      - name: Install pinned package versions
-        run: npm install --ignore-scripts --no-audit --no-fund
+      - name: Install exact backend dependencies from committed lockfile
+        run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Run backend authorization unit tests
         run: npm test
       - name: Type-check backend
@@ -136,7 +136,7 @@ jobs:
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: "22"
-      - name: Install portal dependencies
-        run: npm install --ignore-scripts --no-audit --no-fund
+      - name: Install exact portal dependencies from committed lockfile
+        run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Build static portal
         run: npm run build
