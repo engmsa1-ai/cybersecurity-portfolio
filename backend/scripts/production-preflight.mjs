@@ -1,7 +1,7 @@
 import { access } from "node:fs/promises";
 import { constants } from "node:fs";
 
-const placeholder = /(example\\.invalid|example\\.com|replace_with|changeme|your[-_ ]?(domain|host|tenant|client)|localhost|127\\.0\\.0\\.1)/i;
+const placeholder = /(example\.invalid|example\.com|replace_with|changeme|your[-_ ]?(domain|host|tenant|client)|localhost|127\.0\.0\.1)/i;
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 function validate(env) {
@@ -50,7 +50,7 @@ function validate(env) {
   if (env.ENTRA_TENANT_ID && uuid.test(env.ENTRA_TENANT_ID)) {
     const expectedIssuer = `https://login.microsoftonline.com/${env.ENTRA_TENANT_ID}/v2.0`;
     const expectedJwks = `https://login.microsoftonline.com/${env.ENTRA_TENANT_ID}/discovery/v2.0/keys`;
-    if (urlValues.OIDC_ISSUER && urlValues.OIDC_ISSUER.href.replace(/\\/$/, "") !== expectedIssuer) {
+    if (urlValues.OIDC_ISSUER && urlValues.OIDC_ISSUER.href !== expectedIssuer && urlValues.OIDC_ISSUER.href !== expectedIssuer + "/") {
       errors.push("OIDC_ISSUER must exactly match the configured Microsoft Entra tenant v2 issuer");
     }
     if (urlValues.OIDC_JWKS_URL && urlValues.OIDC_JWKS_URL.href !== expectedJwks) {
