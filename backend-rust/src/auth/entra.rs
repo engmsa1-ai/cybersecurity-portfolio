@@ -1,9 +1,12 @@
 use std::{sync::Arc, time::{Duration, Instant}};
 
+use axum::{extract::FromRequestParts, http::{header::AUTHORIZATION, request::Parts, StatusCode}};
 use jsonwebtoken::{decode, Algorithm, DecodingKey, Validation};
 use reqwest::Client;
 use serde::{Deserialize, Serialize};
 use tokio::sync::RwLock;
+
+use crate::state::AppState;
 
 #[derive(Clone, Debug)]
 pub struct AuthConfig {
@@ -114,6 +117,7 @@ pub struct OidcVerifier {
 impl OidcVerifier {
     pub fn new(config: AuthConfig) -> Result<Self, AuthError> {
         let client = Client::builder().https_only(true)
+            .redirect(reqwest::redirect::Policy::none())
             .timeout(Duration::from_secs(5))
             .build().map_err(|_| AuthError::KeyServiceUnavailable)?;
         Ok(Self { config, client, cache: Arc::new(RwLock::new(None)) })
@@ -122,13 +126,13 @@ impl OidcVerifier {
     async fn key_for(&self, kid: &str) -> Result<DecodingKey, AuthError> {
         let cached = {
             let guard = self.cache.read().await;
-            guard.as_ref().filter(|entry| entry.fetched_at.elapsed() < Duration::from_secs(3600))
+            guard.as_ref().filter(|entry| entry.fetched_at.elapsed() < Duration::from_secs(600))
                 .map(|entry| entry.keys.clone())
         };
 
         let keys = match cached {
-            Some(keys) if keys.iter().any(|key| key.kid == kid) => keys,
-            _ => {
+            Some(keys) => keys,
+            None => {
                 let response = self.client.get(self.config.jwks_url()).send().await
                     .map_err(|_| AuthError::KeyServiceUnavailable)?;
                 if !response.status().is_success() { return Err(AuthError::KeyServiceUnavailable); }
@@ -178,6 +182,37 @@ impl OidcVerifier {
             issuer: claims.iss, subject: claims.sub, tenant_id: claims.tid,
             email: claims.email, name: claims.name,
         })
+    }
+}
+
+
+#[derive(Clone, Debug)]
+pub struct AuthenticatedPrincipal(pub Principal);
+
+impl FromRequestParts<AppState> for AuthenticatedPrincipal {
+    type Rejection = StatusCode;
+
+    async fn from_request_parts(
+        parts: &mut axum::http::request::Parts,
+        state: &AppState,
+    ) -> Result<Self, Self::Rejection> {
+        let headers = &parts.headers;
+        let authorization_values = headers.get_all(AUTHORIZATION);
+        if authorization_values.iter().count() != 1 {
+            return Err(StatusCode::UNAUTHORIZED);
+        }
+
+        let value = authorization_values.iter().next()
+            .and_then(|header| header.to_str().ok())
+            .ok_or(StatusCode::UNAUTHORIZED)?;
+
+        let token = value.strip_prefix("Bearer ")
+            .filter(|token| !token.is_empty() && !token.bytes().any(|byte| byte.is_ascii_whitespace()))
+            .ok_or(StatusCode::UNAUTHORIZED)?;
+
+        state.oidc.verify(token).await
+            .map(AuthenticatedPrincipal)
+            .map_err(|_| StatusCode::UNAUTHORIZED)
     }
 }
 
