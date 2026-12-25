@@ -7,9 +7,12 @@ const titleMap = { overview: "نمای کلی", engagements: "ارزیابی‌�
 let manager = null;
 
 function configured() {
-  return cfg.apiBaseUrl && !cfg.apiBaseUrl.includes("example.invalid") &&
-    cfg.authority && !cfg.authority.includes("example.invalid") &&
-    cfg.clientId && !cfg.clientId.startsWith("REPLACE_") && cfg.apiAudience && !cfg.apiAudience.startsWith("REPLACE_");
+  const guid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+  return cfg.apiBaseUrl && cfg.apiBaseUrl.startsWith("https://") && cfg.apiBaseUrl.endsWith("/api/v1") &&
+    guid.test(cfg.tenantId || "") && guid.test(cfg.apiAudience || "") &&
+    cfg.authority === `https://login.microsoftonline.com/${cfg.tenantId}/v2.0` &&
+    cfg.clientId && !cfg.clientId.startsWith("REPLACE_") &&
+    cfg.apiScope === `api://${cfg.apiAudience}/access_as_user`;
 }
 function notify(message, bad = false) {
   const el = $("notice");
@@ -362,7 +365,7 @@ async function refresh(name) {
   } catch (error) { notify(error.message, true); }
 }
 async function login() {
-  if (!configured()) return notify("تنظیمات OIDC و API هنوز با مقادیر واقعی جایگزین نشده‌اند. مدیر سیستم باید portal/config.js را تنظیم کند.", true);
+  if (!configured()) return notify("پیکربندی Microsoft Entra ID و API هنوز کامل نیست. مدیر سامانه باید Tenant ID، شناسه برنامه SPA و API، Scope و نشانی HTTPS محیط آزمایشی را تنظیم کند.", true);
   await manager.signinRedirect();
 }
 async function logout() { if (manager) await manager.signoutRedirect(); }
@@ -413,12 +416,11 @@ async function boot() {
     redirect_uri: cfg.redirectUri,
     post_logout_redirect_uri: cfg.postLogoutRedirectUri,
     response_type: "code",
-    scope: cfg.scope || "openid profile email",
+    scope: `${cfg.scope || "openid profile email"} ${cfg.apiScope}`,
     userStore: new WebStorageStateStore({ store: window.sessionStorage }),
     automaticSilentRenew: false,
     monitorSession: false,
-    loadUserInfo: false,
-    extraQueryParams: { audience: cfg.apiAudience }
+    loadUserInfo: false
   });
   if (window.location.search.includes("code=") || window.location.search.includes("error=")) {
     try { await manager.signinRedirectCallback(); window.history.replaceState({}, document.title, window.location.pathname); }
