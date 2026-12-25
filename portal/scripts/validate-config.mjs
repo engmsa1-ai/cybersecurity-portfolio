@@ -48,7 +48,7 @@ const validHttps = (value) => {
 const guid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 if (!isPlaceholder(config.apiBaseUrl) &&
-    (!validHttps(config.apiBaseUrl) || !(config.apiBaseUrl.endsWith("/") ? config.apiBaseUrl.slice(0, -1) : config.apiBaseUrl).endsWith("/api/v1"))) {
+    (!validHttps(config.apiBaseUrl) || !config.apiBaseUrl.endsWith("/api/v1"))) {
   console.error("apiBaseUrl must be HTTPS and end in /api/v1.");
   process.exit(1);
 }
@@ -60,7 +60,7 @@ for (const key of ["tenantId", "clientId", "apiAudience"]) {
 }
 if (!isPlaceholder(config.authority) && !isPlaceholder(config.tenantId)) {
   const expected = `https://login.microsoftonline.com/${config.tenantId}/v2.0`;
-  if ((config.authority.endsWith("/") ? config.authority.slice(0, -1) : config.authority) !== expected) {
+  if (config.authority !== expected) {
     console.error("authority must be the single-tenant Microsoft Entra v2 authority for tenantId.");
     process.exit(1);
   }
