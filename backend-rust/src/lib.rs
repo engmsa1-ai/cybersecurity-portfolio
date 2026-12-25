@@ -5,6 +5,7 @@ pub mod error;
 pub mod identity;
 pub mod routes;
 pub mod state;
+pub mod tenant_context;
 
 use axum::{Router, routing::get};
 use tower_http::trace::TraceLayer;
