@@ -8,11 +8,12 @@ This directory contains the additive Rust implementation of the Global Line asse
 - PostgreSQL connection pool.
 - Liveness and database-readiness endpoints.
 - Structured HTTP tracing.
-- Microsoft Entra v2 delegated-token verifier foundation:
+- Microsoft Entra v2 delegated-token verifier and Axum request extractor:
   - tenant-specific issuer and JWKS endpoint derived from the configured tenant GUID;
   - RS256-only signature validation and key-id selection;
   - issuer, audience, expiry, not-before, subject, tenant, version, approved SPA, and delegated scope checks;
-  - bounded JWKS cache and HTTPS-only key retrieval.
+  - ten-minute JWKS cache, HTTPS-only retrieval, and redirects disabled;
+  - strict single Bearer-header parsing; rejected credentials are not logged.
 
 ## Local development
 
@@ -39,15 +40,14 @@ The default bind address is loopback-only. Do not commit real credentials or tok
 
 ## Important boundary
 
-The verifier is not yet wired into Axum request middleware or database membership resolution. No business route is exposed by the Rust service. Existing TypeScript routes remain authoritative. Do not route customer traffic to this service.
+The verifier and extractor are initialized at startup but are not yet used by business handlers. No business route is exposed by the Rust service. Existing TypeScript routes remain authoritative. Do not route customer traffic to this service.
 
 ## Remaining identity gates
 
-1. Add middleware that extracts a single Bearer token and attaches the verified principal to request extensions.
-2. Resolve the principal to an active internal user and tenant membership from PostgreSQL.
-3. Set transaction-scoped tenant/user context safely for every tenant-owned query.
-4. Add integration tests for real PostgreSQL RLS and cross-tenant denial.
-5. Add key-rotation, unknown-key-id, issuer/audience, expired-token, and malformed-token tests using deterministic test keys.
-6. Compare every migrated route with api/openapi-v1.yaml before exposing it.
+1. Resolve verified issuer/subject to an active internal user and tenant membership from PostgreSQL.
+2. Set transaction-scoped tenant/user context safely for every tenant-owned query.
+3. Add integration tests for real PostgreSQL RLS and cross-tenant denial.
+4. Add deterministic signed-token tests for key rotation, unknown key IDs, issuer/audience, expiry, and malformed credentials.
+5. Compare every migrated route with api/openapi-v1.yaml before exposing it.
 
 Evidence upload and report publication remain disabled until their security dependencies are implemented.
