@@ -1,7 +1,7 @@
 import type { FastifyPluginAsync } from "fastify";
 import { z } from "zod";
 import { pool } from "../db.js";
-import { wouldRemoveLastActiveAdministrator } from "../auth/membership-policy.js";
+import { wouldRemoveLastActiveAdministrator, type MembershipRole, type MembershipStatus } from "../auth/membership-policy.js";
 
 const paramsSchema = z.object({ tenantId: z.string().uuid(), membershipId: z.string().uuid().optional() });
 const updateSchema = z.object({
@@ -84,8 +84,8 @@ export const memberRoutes: FastifyPluginAsync = async (app) => {
           [params.data.tenantId, params.data.membershipId]
         );
         if (current.rowCount !== 1) { await client.query("ROLLBACK"); return reply.code(404).send({ error: { code: "MEMBERSHIP_NOT_FOUND", message: "Membership not found." } }); }
-        const nextRole = body.data.role ?? String(current.rows[0].role);
-        const nextStatus = body.data.status ?? String(current.rows[0].status);
+        const nextRole = body.data.role ?? (String(current.rows[0].role) as MembershipRole);
+        const nextStatus = body.data.status ?? (String(current.rows[0].status) as MembershipStatus);
         const removesAdmin = current.rows[0].role === "tenant_administrator" && current.rows[0].status === "active"
           && (nextRole !== "tenant_administrator" || nextStatus !== "active");
         if (removesAdmin) {
