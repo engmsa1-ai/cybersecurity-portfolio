@@ -57,6 +57,20 @@ A gap may be marked complete only when:
 
 Do not treat synthetic fixtures, placeholder configuration, a successful TypeScript build, or a successful CI-only database container as proof of live service integration.
 
+
+## Latest repository verification evidence
+
+The following GitHub Actions runs completed successfully for branch `hardening/portal-release-gates` at commit `4e03d3cc65b5b29b4cd6e2580322a193c822f378`:
+
+| Workflow | Run ID | Result |
+|---|---:|---|
+| Full Git history secret scan | 51827136349 | Success |
+| Portal configuration and build gate | 51827136299 | Success |
+| Repository quality (TypeScript, frontend, PostgreSQL migration/RLS, documentation) | 51827136248 | Success |
+| Release candidate build/package | 51827136213 | Success |
+
+These results verify the repository checks and disposable CI database tests only. They do **not** close external-infrastructure or live-staging blockers listed above; the release decision therefore remains **NO-GO**. Re-run the full workflow set after any subsequent source change before treating this evidence as current.
+
 ## Current release decision
 
 **NO-GO.** Keep the PR unmerged and Production deployment blocked until all P0 items are closed with evidence and an independent staging acceptance run.
