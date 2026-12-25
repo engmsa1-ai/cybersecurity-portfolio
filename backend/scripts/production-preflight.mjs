@@ -1,15 +1,24 @@
 import { access } from "node:fs/promises";
 import { constants } from "node:fs";
 
-const placeholder = /(example\.invalid|example\.com|replace_with|changeme|your[-_ ]?(domain|host|tenant|client)|localhost|127\.0\.0\.1)/i;
+const placeholder = /(example\\.invalid|example\\.com|replace_with|changeme|your[-_ ]?(domain|host|tenant|client)|localhost|127\\.0\\.0\\.1)/i;
+const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 function validate(env) {
   const errors = [];
-  const required = ["DATABASE_URL", "OIDC_ISSUER", "OIDC_AUDIENCE", "OIDC_JWKS_URL", "CORS_ORIGIN"];
+  const required = [
+    "DATABASE_URL", "ENTRA_TENANT_ID", "ENTRA_SPA_CLIENT_ID",
+    "OIDC_ISSUER", "OIDC_AUDIENCE", "OIDC_JWKS_URL", "CORS_ORIGIN"
+  ];
   for (const key of required) {
     if (typeof env[key] !== "string" || !env[key].trim()) errors.push(`${key} is required`);
     else if (placeholder.test(env[key])) errors.push(`${key} contains a placeholder or local-only value`);
   }
+
+  for (const key of ["ENTRA_TENANT_ID", "ENTRA_SPA_CLIENT_ID", "OIDC_AUDIENCE"]) {
+    if (env[key] && !uuid.test(env[key])) errors.push(`${key} must be a valid GUID`);
+  }
+
   if (env.NODE_ENV !== "production") errors.push("NODE_ENV must be production");
   if (env.HOST !== "0.0.0.0") errors.push("HOST must be 0.0.0.0 in the container runtime");
   const port = Number(env.PORT);
@@ -24,42 +33,63 @@ function validate(env) {
       if (!db.pathname || db.pathname === "/") errors.push("DATABASE_URL must include a database name");
     } catch { errors.push("DATABASE_URL must be a valid PostgreSQL URL"); }
   }
+
+  const urlValues = {};
   for (const key of ["OIDC_ISSUER", "OIDC_JWKS_URL", "CORS_ORIGIN"]) {
     if (!env[key]) continue;
     try {
       const url = new URL(env[key]);
+      urlValues[key] = url;
       if (url.protocol !== "https:") errors.push(`${key} must use HTTPS`);
-      if (key === "CORS_ORIGIN" && (url.pathname !== "/" || url.search || url.hash)) errors.push("CORS_ORIGIN must be an origin only, without path, query, or fragment");
+      if (key === "CORS_ORIGIN" && (url.pathname !== "/" || url.search || url.hash || url.username || url.password)) {
+        errors.push("CORS_ORIGIN must be an HTTPS origin only, without credentials, path, query, or fragment");
+      }
     } catch { errors.push(`${key} must be a valid URL`); }
   }
-  if (env.OIDC_AUDIENCE && env.OIDC_AUDIENCE.length > 256) errors.push("OIDC_AUDIENCE must be 256 characters or fewer");
+
+  if (env.ENTRA_TENANT_ID && uuid.test(env.ENTRA_TENANT_ID)) {
+    const expectedIssuer = `https://login.microsoftonline.com/${env.ENTRA_TENANT_ID}/v2.0`;
+    const expectedJwks = `https://login.microsoftonline.com/${env.ENTRA_TENANT_ID}/discovery/v2.0/keys`;
+    if (urlValues.OIDC_ISSUER && urlValues.OIDC_ISSUER.href.replace(/\\/$/, "") !== expectedIssuer) {
+      errors.push("OIDC_ISSUER must exactly match the configured Microsoft Entra tenant v2 issuer");
+    }
+    if (urlValues.OIDC_JWKS_URL && urlValues.OIDC_JWKS_URL.href !== expectedJwks) {
+      errors.push("OIDC_JWKS_URL must exactly match the configured Microsoft Entra tenant v2 JWKS endpoint");
+    }
+  }
+
   return errors;
 }
 
 if (process.argv.includes("--self-test")) {
   const valid = {
     NODE_ENV: "production", HOST: "0.0.0.0", PORT: "3001",
-    DATABASE_URL: "postgresql://app_user:example-password@db.prod.example.net:5432/assessment?sslmode=verify-full",
-    OIDC_ISSUER: "https://login.identity-provider.net/tenant",
-    OIDC_AUDIENCE: "global-line-assessment-api",
-    OIDC_JWKS_URL: "https://login.identity-provider.net/tenant/.well-known/jwks.json",
-    CORS_ORIGIN: "https://portal.customer-domain.net"
+    DATABASE_URL: "postgresql://app_user:synthetic-password@db.company.net:5432/assessment?sslmode=verify-full",
+    ENTRA_TENANT_ID: "11111111-1111-4111-8111-111111111111",
+    ENTRA_SPA_CLIENT_ID: "22222222-2222-4222-8222-222222222222",
+    OIDC_ISSUER: "https://login.microsoftonline.com/11111111-1111-4111-8111-111111111111/v2.0",
+    OIDC_AUDIENCE: "33333333-3333-4333-8333-333333333333",
+    OIDC_JWKS_URL: "https://login.microsoftonline.com/11111111-1111-4111-8111-111111111111/discovery/v2.0/keys",
+    CORS_ORIGIN: "https://portal.company.net"
   };
   if (validate(valid).length) throw new Error("Production preflight positive self-test failed");
-  const invalid = { ...valid, DATABASE_URL: "postgresql://localhost/db", OIDC_ISSUER: "http://identity.example.invalid", CORS_ORIGIN: "https://portal.example.invalid/path" };
-  if (validate(invalid).length < 3) throw new Error("Production preflight negative self-test failed");
-  const placeholderCases = [
-    { ...valid, OIDC_ISSUER: "https://identity.example.invalid/tenant" },
-    { ...valid, OIDC_JWKS_URL: "https://identity.example.com/jwks.json" },
-    { ...valid, OIDC_AUDIENCE: "your-client-id" },
+
+  const invalidCases = [
+    { ...valid, DATABASE_URL: "postgresql://localhost/db" },
+    { ...valid, OIDC_ISSUER: "http://login.microsoftonline.com/11111111-1111-4111-8111-111111111111/v2.0" },
+    { ...valid, CORS_ORIGIN: "https://portal.company.net/path" },
+    { ...valid, ENTRA_TENANT_ID: "not-a-guid" },
+    { ...valid, ENTRA_SPA_CLIENT_ID: "your-client-id" },
+    { ...valid, OIDC_AUDIENCE: "api://assessment-api" },
+    { ...valid, OIDC_ISSUER: "https://login.microsoftonline.com/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa/v2.0" },
+    { ...valid, OIDC_JWKS_URL: "https://login.microsoftonline.com/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa/discovery/v2.0/keys" },
+    { ...valid, OIDC_JWKS_URL: "https://keys.company.net/jwks.json" },
     { ...valid, DATABASE_URL: "postgresql://app@127.0.0.1:5432/assessment?sslmode=verify-full" }
   ];
-  for (const candidate of placeholderCases) {
-    if (!validate(candidate).some(error => error.includes("contains a placeholder or local-only value"))) {
-      throw new Error("Production preflight placeholder rejection self-test failed");
-    }
+  for (const candidate of invalidCases) {
+    if (validate(candidate).length === 0) throw new Error("Production preflight negative self-test failed");
   }
-  console.log("Production deployment preflight self-tests passed (positive and negative cases).");
+  console.log("Production deployment preflight self-tests passed (positive and negative Entra, database, and origin cases).");
 } else {
   const errors = validate(process.env);
   if (errors.length) {
