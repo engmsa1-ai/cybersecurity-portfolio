@@ -1,4 +1,5 @@
 import { UserManager, WebStorageStateStore } from "oidc-client-ts";
+import { isPublicInternetHost } from "./public-host.js";
 
 const cfg = window.GLOBAL_LINE_CONFIG ?? {};
 const $ = (id) => document.getElementById(id);
