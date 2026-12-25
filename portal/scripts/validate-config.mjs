@@ -41,16 +41,20 @@ const isPlaceholder = (value) => {
   const normalized = value.toLowerCase();
   return ["replace_", "todo", "changeme", "example.invalid", "example.com", "example.org", "localhost"].some(marker => normalized.includes(marker));
 };
-const placeholders = required.filter((key) => isPlaceholder(config[key]));
-const validHttps = (value) => {
-  try { return new URL(value).protocol === "https:"; } catch { return false; }
+const parseHttps = (value) => {
+  try {
+    const url = new URL(value);
+    return url.protocol === "https:" ? url : null;
+  } catch { return null; }
 };
 const guid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
-if (!isPlaceholder(config.apiBaseUrl) &&
-    (!validHttps(config.apiBaseUrl) || !config.apiBaseUrl.endsWith("/api/v1"))) {
-  console.error("apiBaseUrl must be HTTPS and end in /api/v1.");
-  process.exit(1);
+if (!isPlaceholder(config.apiBaseUrl)) {
+  const apiUrl = parseHttps(config.apiBaseUrl);
+  if (!apiUrl || !config.apiBaseUrl.endsWith("/api/v1") || apiUrl.username || apiUrl.password) {
+    console.error("apiBaseUrl must be HTTPS, contain no URL credentials, and end in /api/v1.");
+    process.exit(1);
+  }
 }
 for (const key of ["tenantId", "clientId", "apiAudience"]) {
   if (!isPlaceholder(config[key]) && !guid.test(config[key])) {
@@ -73,7 +77,7 @@ if (!isPlaceholder(config.apiScope) && !isPlaceholder(config.apiAudience)) {
   }
 }
 for (const key of ["redirectUri", "postLogoutRedirectUri"]) {
-  if (!validHttps(config[key])) {
+  if (!parseHttps(config[key])) {
     console.error(key + " must be an HTTPS URI.");
     process.exit(1);
   }
