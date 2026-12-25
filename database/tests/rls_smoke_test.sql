@@ -298,3 +298,14 @@ BEGIN
 END $$;
 COMMIT;
 RESET ROLE;
+
+-- Transaction-local security context must not survive commit/rollback on a pooled session.
+DO $$
+BEGIN
+  IF NULLIF(current_setting('app.user_id', true), '') IS NOT NULL THEN
+    RAISE EXCEPTION 'transaction-local app.user_id leaked beyond its transaction';
+  END IF;
+  IF NULLIF(current_setting('app.tenant_id', true), '') IS NOT NULL THEN
+    RAISE EXCEPTION 'transaction-local app.tenant_id leaked beyond its transaction';
+  END IF;
+END $$;
