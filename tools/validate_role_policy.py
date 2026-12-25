@@ -51,8 +51,19 @@ for relative, route_paths in ROUTE_GUARDS.items():
 reports = (ROOT / "backend/src/routes/reports.ts").read_text(encoding="utf-8")
 if "status = 'published'" not in reports or "context.role" not in reports:
     failures.append("Report listing must filter client_viewer results to published reports")
-if 'context.role === "client_viewer" && item.status !== "published"' not in reports:
-    failures.append("Report preview and PDF must restrict client_viewer access to published reports")
+for route in [
+    '"/tenants/:tenantId/reports/:reportId/preview"',
+    '"/tenants/:tenantId/reports/:reportId/pdf"',
+]:
+    start = reports.find(route)
+    if start < 0:
+        failures.append(f"Missing report delivery route {route}")
+        continue
+    next_route = re.search(r"\\n\\s*app\\.(?:get|post|put|patch|delete)<", reports[start + len(route):])
+    end = start + len(route) + next_route.start() if next_route else len(reports)
+    block = reports[start:end]
+    if 'context.role === "client_viewer" && item.status !== "published"' not in block:
+        failures.append(f"Client viewer published-status guard missing in {route}")
 
 migration = (ROOT / "database/migrations/006_engagement_assignments.sql").read_text(encoding="utf-8")
 if "app_can_access_engagement" not in migration or "ea.status = 'active'" not in migration:
