@@ -25,6 +25,7 @@ pub struct IdentityMembership {
     pub tenant_id: String,
     pub tenant_name: String,
     pub role: String,
+    pub status: String,
 }
 
 #[derive(Debug, Serialize)]
@@ -100,6 +101,7 @@ pub async fn load_identity(
             tenant_id: row.tenant_id,
             tenant_name: row.tenant_name,
             role: row.role,
+            status: "active".to_owned(),
         }).collect(),
     })
 }
