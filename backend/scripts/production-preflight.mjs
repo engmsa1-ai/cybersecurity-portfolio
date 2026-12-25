@@ -1,7 +1,7 @@
 import { access } from "node:fs/promises";
 import { constants } from "node:fs";
 
-const placeholder = /(example\.invalid|example\.com|replace_with|changeme|your[-_ ]?(domain|host|tenant|client)|localhost|127\.0\.0\.1)/i;
+const placeholder = /(example\\.invalid|example\\.com|replace_with|changeme|your[-_ ]?(domain|host|tenant|client)|localhost|127\\.0\\.0\\.1)/i;
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 function validate(env) {
@@ -34,12 +34,10 @@ function validate(env) {
     } catch { errors.push("DATABASE_URL must be a valid PostgreSQL URL"); }
   }
 
-  const urlValues = {};
   for (const key of ["OIDC_ISSUER", "OIDC_JWKS_URL", "CORS_ORIGIN"]) {
     if (!env[key]) continue;
     try {
       const url = new URL(env[key]);
-      urlValues[key] = url;
       if (url.protocol !== "https:") errors.push(`${key} must use HTTPS`);
       if (key === "CORS_ORIGIN" && (url.pathname !== "/" || url.search || url.hash || url.username || url.password)) {
         errors.push("CORS_ORIGIN must be an HTTPS origin only, without credentials, path, query, or fragment");
@@ -50,10 +48,12 @@ function validate(env) {
   if (env.ENTRA_TENANT_ID && uuid.test(env.ENTRA_TENANT_ID)) {
     const expectedIssuer = `https://login.microsoftonline.com/${env.ENTRA_TENANT_ID}/v2.0`;
     const expectedJwks = `https://login.microsoftonline.com/${env.ENTRA_TENANT_ID}/discovery/v2.0/keys`;
-    if (urlValues.OIDC_ISSUER && urlValues.OIDC_ISSUER.href !== expectedIssuer && urlValues.OIDC_ISSUER.href !== expectedIssuer + "/") {
+    // Compare the original strings, matching backend/src/config.ts exactly.
+    // URL.href normalizes :443, dot segments and trailing slashes differently.
+    if (env.OIDC_ISSUER && env.OIDC_ISSUER !== expectedIssuer && env.OIDC_ISSUER !== expectedIssuer + "/") {
       errors.push("OIDC_ISSUER must exactly match the configured Microsoft Entra tenant v2 issuer");
     }
-    if (urlValues.OIDC_JWKS_URL && urlValues.OIDC_JWKS_URL.href !== expectedJwks) {
+    if (env.OIDC_JWKS_URL && env.OIDC_JWKS_URL !== expectedJwks) {
       errors.push("OIDC_JWKS_URL must exactly match the configured Microsoft Entra tenant v2 JWKS endpoint");
     }
   }
@@ -81,8 +81,9 @@ if (process.argv.includes("--self-test")) {
     { ...valid, ENTRA_TENANT_ID: "not-a-guid" },
     { ...valid, ENTRA_SPA_CLIENT_ID: "your-client-id" },
     { ...valid, OIDC_AUDIENCE: "api://assessment-api" },
+    { ...valid, OIDC_ISSUER: "https://login.microsoftonline.com:443/11111111-1111-4111-8111-111111111111/v2.0" },
+    { ...valid, OIDC_JWKS_URL: "https://login.microsoftonline.com:443/11111111-1111-4111-8111-111111111111/discovery/v2.0/keys" },
     { ...valid, OIDC_ISSUER: "https://login.microsoftonline.com/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa/v2.0" },
-    { ...valid, OIDC_JWKS_URL: "https://login.microsoftonline.com/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa/discovery/v2.0/keys" },
     { ...valid, OIDC_JWKS_URL: "https://keys.company.net/jwks.json" },
     { ...valid, DATABASE_URL: "postgresql://app@127.0.0.1:5432/assessment?sslmode=verify-full" }
   ];
