@@ -23,7 +23,7 @@ This directory contains the additive Rust implementation of the Global Line asse
   - treats a requested tenant ID only as a selector, never as proof of authorization;
   - verifies an active local account, active membership, and active tenant before setting app.tenant_id;
   - sets app.user_id and app.tenant_id transaction-locally on the same SQLx transaction;
-  - returns the active membership role and ID for subsequent server-side authorization.
+  - returns the active membership role and ID for subsequent server-side authorization;\n  - maps only the five database-approved roles and fails closed for unknown values;\n  - provides separate checks for engagement management, assessment, and review permissions.
 
 ## Local development
 
@@ -58,7 +58,7 @@ The default bind address is loopback-only. Do not commit real credentials or tok
 
 ## Remaining identity and migration gates
 
-1. Wire the tenant transaction helper into a tenant-selection route and all tenant-owned business queries.
+1. Wire the tenant transaction helper and role checks into every tenant-owned business query; the API contract requires tenant identity to be resolved from authenticated membership.
 2. Add Rust integration tests against a disposable PostgreSQL database for active/inactive membership, tenant isolation, and cross-tenant denial.
 3. Add deterministic signed-token tests for key rotation, unknown key IDs, issuer/audience, expiry, and malformed credentials.
 4. Compare every migrated route with api/openapi-v1.yaml before exposing it.
