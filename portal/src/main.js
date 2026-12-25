@@ -342,7 +342,7 @@ async function loadAssignments() {
   for (const member of members) {
     const existing = activeByMember.get(member.id);
     const actions = node("div");
-    const supported = ["engagement_manager", "assessor", "reviewer", "client_viewer"].includes(member.role);
+    const supported = member.status === "active" && ["engagement_manager", "assessor", "reviewer", "client_viewer"].includes(member.role);
     if (existing) {
       actions.append(node("span", "pill", existing.assignment_role));
       actions.append(button("لغو تخصیص", async () => {
