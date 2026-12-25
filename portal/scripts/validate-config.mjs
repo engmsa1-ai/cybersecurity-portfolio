@@ -11,7 +11,7 @@ if (unexpected.length) { console.error("Unexpected public configuration properti
 const required = [...allowed];
 const missing = required.filter((key) => typeof config[key] !== "string" || !config[key].trim());
 if (missing.length) { console.error("Missing required Entra public config keys: " + missing.join(", ")); process.exit(1); }
-const isLoopbackHost = (hostname) => { const host = hostname.replace(/^\[|\]$/g, "").replace(/\.+$/, "").toLowerCase(); return host === "localhost" || host.endsWith(".localhost") || host === "0.0.0.0" || host === "::1" || /^127(?:\.\d{1,3}){3}$/.test(host); };
+const isLoopbackHost = (hostname) => { const host = hostname.replace(/^\[|\]$/g, "").replace(/\.+$/, "").toLowerCase(); return host === "localhost" || host.endsWith(".localhost") || host === "0.0.0.0" || host === "::1" || host.startsWith("::ffff:") || /^127(?:\.\d{1,3}){3}$/.test(host); };
 const isPlaceholder = (value) => { const normalized = value.toLowerCase(); if (["replace_", "todo", "changeme", "example.invalid", "example.com", "example.org", "localhost"].some(marker => normalized.includes(marker))) return true; try { return isLoopbackHost(new URL(value).hostname); } catch { return false; } };
 const placeholders = required.filter((key) => isPlaceholder(config[key]));
 const parseHttps = (value) => { try { const url = new URL(value); return value.startsWith("https://") && url.protocol === "https:" ? url : null; } catch { return null; } };
