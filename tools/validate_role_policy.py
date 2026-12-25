@@ -59,7 +59,7 @@ for route in [
     if start < 0:
         failures.append(f"Missing report delivery route {route}")
         continue
-    next_route = re.search(r"\\n\\s*app\\.(?:get|post|put|patch|delete)<", reports[start + len(route):])
+    next_route = re.search(r"\n\s*app\.(?:get|post|put|patch|delete)<", reports[start + len(route):])
     end = start + len(route) + next_route.start() if next_route else len(reports)
     block = reports[start:end]
     if 'context.role === "client_viewer" && item.status !== "published"' not in block:
