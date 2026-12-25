@@ -57,7 +57,6 @@ A gap may be marked complete only when:
 
 Do not treat synthetic fixtures, placeholder configuration, a successful TypeScript build, or a successful CI-only database container as proof of live service integration.
 
-
 ## Latest repository verification evidence
 
 The following GitHub Actions runs completed successfully for branch `hardening/portal-release-gates` at commit `4e03d3cc65b5b29b4cd6e2580322a193c822f378`:
