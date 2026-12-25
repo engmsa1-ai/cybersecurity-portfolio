@@ -18,7 +18,12 @@ export async function verifyAccessToken(token: string): Promise<Principal> {
     audience: config.OIDC_AUDIENCE,
     algorithms: ["RS256"]
   });
-  assertEntraTokenClaims(payload, config.ENTRA_TENANT_ID);
+  assertEntraTokenClaims(
+    payload,
+    config.ENTRA_TENANT_ID,
+    config.ENTRA_SPA_CLIENT_ID,
+    config.OIDC_REQUIRED_SCOPE
+  );
   const subject = payload.sub;
   const issuer = payload.iss;
   if (!subject || !issuer) throw new Error("Required identity claims are missing");
