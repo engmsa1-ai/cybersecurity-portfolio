@@ -11,7 +11,7 @@ function configured() {
   let apiUrl;
   try { apiUrl = new URL(cfg.apiBaseUrl); } catch { return false; }
   const host = apiUrl.hostname.replace(/^\[|\]$/g, "").replace(/\.+$/, "").toLowerCase();
-  const loopback = host === "localhost" || host.endsWith(".localhost") || host === "0.0.0.0" || host === "::1" || /^127(?:\.\d{1,3}){3}$/.test(host);
+  const loopback = host === "localhost" || host.endsWith(".localhost") || host === "0.0.0.0" || host === "::1" || host.startsWith("::ffff:") || /^127(?:\.\d{1,3}){3}$/.test(host);
   return apiUrl.protocol === "https:" && !loopback && !apiUrl.username && !apiUrl.password &&
     cfg.apiBaseUrl.endsWith("/api/v1") &&
     guid.test(cfg.tenantId || "") && guid.test(cfg.apiAudience || "") &&
