@@ -3,7 +3,7 @@ import { UserManager, WebStorageStateStore } from "oidc-client-ts";
 const cfg = window.GLOBAL_LINE_CONFIG ?? {};
 const $ = (id) => document.getElementById(id);
 const state = { user: null, profile: null, tenant: null, engagement: null, data: {} };
-const titleMap = { overview: "نمای کلی", engagements: "ارزیابی‌ها", findings: "یافته‌های امنیتی", controls: "کنترل‌های امنیتی", evidence: "مدارک و شواهد", reports: "گزارش‌ها", audit: "رویدادهای حسابرسی", members: "اعضای سازمان" };
+const titleMap = { overview: "نمای کلی", engagements: "ارزیابی‌ها", findings: "یافته‌های امنیتی", controls: "کنترل‌های امنیتی", evidence: "مدارک و شواهد", reports: "گزارش‌ها", assignments: "تخصیص ارزیابی", audit: "رویدادهای حسابرسی", members: "اعضای سازمان" };
 let manager = null;
 
 function configured() {
@@ -317,6 +317,64 @@ async function downloadReportPdf(reportId) {
   setTimeout(() => URL.revokeObjectURL(url), 60000);
 }
 
+async function loadAssignments() {
+  if (state.tenant?.role !== "tenant_administrator") {
+    throw new Error("مدیریت تخصیص‌ها در رابط فعلی فقط برای مدیر سازمان فعال است.");
+  }
+  if (!state.engagement) throw new Error("ابتدا یک ارزیابی را انتخاب کنید.");
+  const [assignmentResult, memberResult] = await Promise.all([
+    api(`/tenants/${activeTenant()}/engagements/${activeEngagement()}/assignments`),
+    api(`/tenants/${activeTenant()}/members`)
+  ]);
+  const assignments = assignmentResult.items || [];
+  const members = memberResult.items || [];
+  state.data.assignments = assignments;
+  state.data.members = members;
+  const activeByMember = new Map(assignments.filter(x => x.status === "active").map(x => [x.membership_id, x]));
+  const host = $("assignment-list");
+  host.replaceChildren();
+  if (!members.length) {
+    host.className = "data-list empty";
+    host.textContent = "عضوی برای تخصیص در این سازمان ثبت نشده است.";
+    return;
+  }
+  host.className = "data-list";
+  for (const member of members) {
+    const existing = activeByMember.get(member.id);
+    const actions = node("div");
+    const supported = ["engagement_manager", "assessor", "reviewer", "client_viewer"].includes(member.role);
+    if (existing) {
+      actions.append(node("span", "pill", existing.assignment_role));
+      actions.append(button("لغو تخصیص", async () => {
+        try {
+          await api(`/tenants/${activeTenant()}/engagements/${activeEngagement()}/assignments/${encodeURIComponent(existing.id)}`, { method: "DELETE" });
+          notify("تخصیص عضو لغو شد و رویداد حسابرسی ثبت گردید.");
+          await loadAssignments();
+        } catch (error) { notify(error.message, true); }
+      }));
+    } else if (supported) {
+      actions.append(button("تخصیص با نقش سازمانی", async () => {
+        try {
+          await api(`/tenants/${activeTenant()}/engagements/${activeEngagement()}/assignments`, {
+            method: "POST",
+            body: JSON.stringify({ membershipId: member.id, assignmentRole: member.role })
+          });
+          notify("عضو با نقش سازمانی خود به ارزیابی تخصیص یافت.");
+          await loadAssignments();
+        } catch (error) { notify(error.message, true); }
+      }));
+    } else {
+      actions.append(node("span", "muted-note", "این نقش قابل تخصیص به ارزیابی نیست."));
+    }
+    host.append(row(member.display_name || member.email || member.user_id, `${member.email || "بدون ایمیل"} · نقش سازمانی: ${member.role} · وضعیت: ${member.status}`, existing ? "فعال" : "بدون تخصیص", actions));
+  }
+  const history = assignments.filter(x => x.status === "revoked");
+  for (const assignment of history) {
+    const member = members.find(x => x.id === assignment.membership_id);
+    host.append(row(member?.display_name || member?.email || assignment.membership_id, `تخصیص قبلی · ${assignment.assignment_role}`, "لغوشده"));
+  }
+}
+
 async function loadMembers() {
   if (state.tenant?.role !== "tenant_administrator") throw new Error("دسترسی مدیریت اعضا فقط برای مدیر سازمان مجاز است.");
   const result = await api(`/tenants/${activeTenant()}/members`);
@@ -361,6 +419,7 @@ async function refresh(name) {
     else if (name === "reports") await loadReports();
     else if (name === "audit") await loadAudit();
     else if (name === "members") await loadMembers();
+    else if (name === "assignments") await loadAssignments();
     showView(name);
   } catch (error) { notify(error.message, true); }
 }
@@ -380,6 +439,7 @@ async function boot() {
   $("refresh-reports").addEventListener("click", () => refresh("reports"));
   $("refresh-audit").addEventListener("click", () => refresh("audit"));
   $("refresh-members").addEventListener("click", () => refresh("members"));
+  $("refresh-assignments").addEventListener("click", () => refresh("assignments"));
   $("entry-close").addEventListener("click", closeEntry);
   $("entry-form").addEventListener("submit", event => saveEntry(event).catch(error => notify(error.message, true)));
   $("create-engagement").addEventListener("click", () => {
