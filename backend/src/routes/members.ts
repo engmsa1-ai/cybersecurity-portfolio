@@ -1,6 +1,7 @@
 import type { FastifyPluginAsync } from "fastify";
 import { z } from "zod";
 import { pool } from "../db.js";
+import { wouldRemoveLastActiveAdministrator } from "../auth/membership-policy.js";
 
 const paramsSchema = z.object({ tenantId: z.string().uuid(), membershipId: z.string().uuid().optional() });
 const updateSchema = z.object({
@@ -93,7 +94,13 @@ export const memberRoutes: FastifyPluginAsync = async (app) => {
               WHERE tenant_id = $1 AND status = 'active' AND role = 'tenant_administrator' AND id <> $2`,
             [params.data.tenantId, params.data.membershipId]
           );
-          if (Number(remaining.rows[0].count) < 1) {
+          if (wouldRemoveLastActiveAdministrator({
+            currentRole: String(current.rows[0].role),
+            currentStatus: String(current.rows[0].status),
+            nextRole,
+            nextStatus,
+            otherActiveAdministratorCount: Number(remaining.rows[0].count)
+          })) {
             await client.query("ROLLBACK");
             return reply.code(409).send({ error: { code: "LAST_ADMIN_PROTECTION", message: "The final active tenant administrator cannot be demoted or suspended." } });
           }
