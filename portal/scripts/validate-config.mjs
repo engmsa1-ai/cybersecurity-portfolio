@@ -1,77 +1,86 @@
 import { readFile } from "node:fs/promises";
+import vm from "node:vm";
 
 const source = await readFile(new URL("../public/config.js", import.meta.url), "utf8");
-const required = ["apiBaseUrl", "tenantId", "authority", "clientId", "apiAudience", "apiScope", "redirectUri", "postLogoutRedirectUri", "scope"];
-const values = Object.fromEntries(required.map((key) => {
-  const match = source.match(new RegExp("\\b" + key + "\\s*:\\s*([^,\\n]+)"));
-  return [key, match?.[1]?.trim() ?? ""];
-}));
-const missing = required.filter((key) => !values[key]);
+
+// Evaluate the actual public config in an isolated context so comments cannot
+// shadow active values. The only permitted expression is the same-origin URL.
+const sandbox = {
+  window: { location: { origin: "https://portal.validation.invalid" } },
+  URL
+};
+try {
+  vm.runInNewContext(source, sandbox, { timeout: 1000 });
+} catch (error) {
+  console.error("Public portal configuration could not be parsed:", error.message);
+  process.exit(1);
+}
+const config = sandbox.window.GLOBAL_LINE_CONFIG;
+if (!config || typeof config !== "object" || Array.isArray(config)) {
+  console.error("window.GLOBAL_LINE_CONFIG must be an object.");
+  process.exit(1);
+}
+
+const allowed = new Set([
+  "apiBaseUrl", "tenantId", "authority", "clientId", "apiAudience",
+  "apiScope", "redirectUri", "postLogoutRedirectUri", "scope"
+]);
+const unexpected = Object.keys(config).filter((key) => !allowed.has(key));
+if (unexpected.length) {
+  console.error("Unexpected public configuration properties are forbidden: " + unexpected.join(", "));
+  process.exit(1);
+}
+const required = [...allowed];
+const missing = required.filter((key) => typeof config[key] !== "string" || !config[key].trim());
 if (missing.length) {
   console.error("Missing required Entra public config keys: " + missing.join(", "));
   process.exit(1);
 }
 
-const sensitiveKey = /["']?[a-z0-9]*(?:secret|private[_-]?key|password|passwd|credential|api[_-]?key|access[_-]?token|refresh[_-]?token|database[_-]?url|connection[_-]?string|storage[_-]?(?:key|secret|token))["']?\s*:/i;
-const sensitiveMatch = source.match(sensitiveKey);
-if (sensitiveMatch) {
-  console.error("Sensitive browser configuration property is forbidden: " + sensitiveMatch[0]);
-  process.exit(1);
-}
-const unquote = (value) => value.replace(/^["']|["']$/g, "").trim();
-const literal = (key) => unquote(values[key]);
-const isPlaceholder = (value) => {
-  const v = unquote(value);
-  return !v || /example\.invalid|^REPLACE_|^TODO$|^CHANGEME$/i.test(v);
-};
-const placeholders = Object.entries(values).filter(([, value]) => isPlaceholder(value)).map(([key]) => key);
+const isPlaceholder = (value) =>
+  /REPLACE_|TODO|CHANGEME|example\\.(?:invalid|com|org)|localhost/i.test(value);
+const placeholders = required.filter((key) => isPlaceholder(config[key]));
 const validHttps = (value) => {
   try { return new URL(value).protocol === "https:"; } catch { return false; }
 };
 const guid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
-if (!isPlaceholder(values.apiBaseUrl) && (!validHttps(literal("apiBaseUrl")) || !literal("apiBaseUrl").replace(/\/$/, "").endsWith("/api/v1"))) {
+if (!isPlaceholder(config.apiBaseUrl) &&
+    (!validHttps(config.apiBaseUrl) || !config.apiBaseUrl.replace(/\\/$/, "").endsWith("/api/v1"))) {
   console.error("apiBaseUrl must be HTTPS and end in /api/v1.");
   process.exit(1);
 }
-if (!isPlaceholder(values.tenantId) && !guid.test(literal("tenantId"))) {
-  console.error("tenantId must be a Microsoft Entra Directory (tenant) ID GUID.");
-  process.exit(1);
+for (const key of ["tenantId", "clientId", "apiAudience"]) {
+  if (!isPlaceholder(config[key]) && !guid.test(config[key])) {
+    console.error(key + " must be a valid Microsoft Entra application/tenant GUID.");
+    process.exit(1);
+  }
 }
-if (!isPlaceholder(values.apiAudience) && !guid.test(literal("apiAudience"))) {
-  console.error("apiAudience must be the API app registration client ID GUID.");
-  process.exit(1);
-}
-if (!isPlaceholder(values.authority) && !isPlaceholder(values.tenantId)) {
-  const expected = `https://login.microsoftonline.com/${literal("tenantId")}/v2.0`;
-  if (literal("authority").replace(/\/$/, "") !== expected) {
+if (!isPlaceholder(config.authority) && !isPlaceholder(config.tenantId)) {
+  const expected = `https://login.microsoftonline.com/${config.tenantId}/v2.0`;
+  if (config.authority.replace(/\\/$/, "") !== expected) {
     console.error("authority must be the single-tenant Microsoft Entra v2 authority for tenantId.");
     process.exit(1);
   }
 }
-if (!isPlaceholder(values.apiScope) && !isPlaceholder(values.apiAudience)) {
-  const expected = `api://${literal("apiAudience")}/access_as_user`;
-  if (literal("apiScope") !== expected) {
+if (!isPlaceholder(config.apiScope) && !isPlaceholder(config.apiAudience)) {
+  const expected = `api://${config.apiAudience}/access_as_user`;
+  if (config.apiScope !== expected) {
     console.error("apiScope must equal api://{API app client ID}/access_as_user.");
     process.exit(1);
   }
 }
 for (const key of ["redirectUri", "postLogoutRedirectUri"]) {
-  const normalized = values[key].replace(/\s+/g, "");
-  const approvedRedirect = 'window.location.origin + "/"';
-  if (!isPlaceholder(values[key]) && normalized !== approvedRedirect.replace(/\s+/g, "") && !validHttps(literal(key))) {
-    console.error(key + " must be HTTPS or use the approved same-origin root expression.");
+  if (!validHttps(config[key])) {
+    console.error(key + " must be an HTTPS URI.");
     process.exit(1);
   }
 }
-if (!isPlaceholder(values.scope) && !literal("scope").split(/\s+/).includes("openid")) {
+if (!config.scope.split(/\\s+/).includes("openid")) {
   console.error("OIDC scope must include openid.");
   process.exit(1);
 }
-if (!isPlaceholder(values.clientId) && literal("clientId").length < 3) {
-  console.error("clientId must contain the public SPA app registration client ID.");
-  process.exit(1);
-}
+
 if (placeholders.length) {
   console.warn("Unconfigured public settings: " + placeholders.join(", "));
   if (process.argv.includes("--strict")) {
