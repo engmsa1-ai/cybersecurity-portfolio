@@ -17,7 +17,7 @@ Use a dedicated Vercel custom environment named staging (slug staging), not the 
 Before deployment, inspect the request and confirm the target is the exact custom environment identifier returned by Vercel. After deployment, verify target/environment ID, project ID, commit SHA, and protection state. If target is Production or ambiguous, cancel immediately and stop.
 
 ## Browser configuration
-portal/config.js contains public browser configuration only. Never place client secrets, private keys, database URLs, storage credentials, or server-side API keys there.
+portal/public/config.js contains public browser configuration only. Never place client secrets, private keys, database URLs, storage credentials, or server-side API keys there.
 
 - apiBaseUrl: HTTPS API base ending in /api/v1.
 - authority: HTTPS OIDC issuer.
