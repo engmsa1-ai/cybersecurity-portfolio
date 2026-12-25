@@ -16,7 +16,7 @@ pub enum IdentityError {
 pub struct IdentityUser {
     pub id: String,
     pub email: Option<String>,
-    pub display_name: Option<String>,
+    pub display_name: String,
 }
 
 #[derive(Debug, Serialize)]
@@ -38,7 +38,7 @@ pub struct IdentityResponse {
 struct UserRow {
     id: String,
     email: Option<String>,
-    display_name: Option<String>,
+    display_name: String,
 }
 
 #[derive(FromRow)]
@@ -57,7 +57,9 @@ pub async fn load_identity(
     let mut tx = pool.begin().await?;
 
     let user = sqlx::query_as::<_, UserRow>(
-        "SELECT id::text AS id, email, display_name
+        "SELECT id::text AS id,
+                email,
+                COALESCE(NULLIF(display_name, ''), NULLIF($3, ''), email, 'Unnamed user') AS display_name
            FROM app_users
           WHERE oidc_issuer = $1
             AND oidc_subject = $2
@@ -65,6 +67,7 @@ pub async fn load_identity(
     )
     .bind(&principal.issuer)
     .bind(&principal.subject)
+    .bind(principal.name.as_deref())
     .fetch_optional(&mut *tx)
     .await?
     .ok_or(IdentityError::AccountNotActive)?;
