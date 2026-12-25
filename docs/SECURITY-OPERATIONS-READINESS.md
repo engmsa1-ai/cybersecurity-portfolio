@@ -62,7 +62,7 @@ Do not put client secrets, private keys, access tokens, refresh tokens, or passw
 
 ## Stage 3 — Evidence and report safety
 
-- [ ] Keep upload endpoints disabled until private object storage and quarantine are configured.
+- [ ] Keep upload endpoints disabled until private object storage and quarantine are configured. While disabled, verify that upload requests are rejected, no object is persisted, and the portal clearly reports that upload is unavailable; retain the test result with commit SHA and timestamp.
 - [ ] Use private buckets/containers; public ACLs and anonymous object access must be denied.
 - [ ] Validate file size, extension, MIME type, and file signature; do not trust client-provided MIME.
 - [ ] Generate opaque object keys; never use user filenames as storage paths.
@@ -96,7 +96,7 @@ Record the following before accepting staging:
 | API endpoint | Exact HTTPS base URL |
 | Database | Staging instance identifier; no password |
 | RLS tests | Test report and pass/fail |
-| Evidence storage | Private/quarantine/scanner test report |
+| Evidence storage | Private/quarantine/scanner test report when enabled; otherwise a test record proving upload is disabled and no object is persisted |
 | Vercel environment | Custom environment ID and SSO confirmation |
 | Reviewer | Named authorized reviewer and date |
 
