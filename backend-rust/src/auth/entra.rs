@@ -1,6 +1,6 @@
 use std::{sync::Arc, time::{Duration, Instant}};
 
-use axum::{extract::FromRequestParts, http::{header::AUTHORIZATION, request::Parts, StatusCode}};
+use axum::{extract::FromRequestParts, http::{header::AUTHORIZATION, StatusCode}};
 use jsonwebtoken::{decode, Algorithm, DecodingKey, Validation};
 use reqwest::Client;
 use serde::{Deserialize, Serialize};
@@ -189,6 +189,19 @@ impl OidcVerifier {
 #[derive(Clone, Debug)]
 pub struct AuthenticatedPrincipal(pub Principal);
 
+fn extract_bearer(headers: &axum::http::HeaderMap) -> Result<&str, StatusCode> {
+    let values = headers.get_all(AUTHORIZATION);
+    if values.iter().count() != 1 {
+        return Err(StatusCode::UNAUTHORIZED);
+    }
+    let value = values.iter().next()
+        .and_then(|header| header.to_str().ok())
+        .ok_or(StatusCode::UNAUTHORIZED)?;
+    value.strip_prefix("Bearer ")
+        .filter(|token| !token.is_empty() && !token.bytes().any(|byte| byte.is_ascii_whitespace()))
+        .ok_or(StatusCode::UNAUTHORIZED)
+}
+
 impl FromRequestParts<AppState> for AuthenticatedPrincipal {
     type Rejection = StatusCode;
 
@@ -196,20 +209,7 @@ impl FromRequestParts<AppState> for AuthenticatedPrincipal {
         parts: &mut axum::http::request::Parts,
         state: &AppState,
     ) -> Result<Self, Self::Rejection> {
-        let headers = &parts.headers;
-        let authorization_values = headers.get_all(AUTHORIZATION);
-        if authorization_values.iter().count() != 1 {
-            return Err(StatusCode::UNAUTHORIZED);
-        }
-
-        let value = authorization_values.iter().next()
-            .and_then(|header| header.to_str().ok())
-            .ok_or(StatusCode::UNAUTHORIZED)?;
-
-        let token = value.strip_prefix("Bearer ")
-            .filter(|token| !token.is_empty() && !token.bytes().any(|byte| byte.is_ascii_whitespace()))
-            .ok_or(StatusCode::UNAUTHORIZED)?;
-
+        let token = extract_bearer(&parts.headers)?;
         state.oidc.verify(token).await
             .map(AuthenticatedPrincipal)
             .map_err(|_| StatusCode::UNAUTHORIZED)
@@ -219,6 +219,24 @@ impl FromRequestParts<AppState> for AuthenticatedPrincipal {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn bearer_header_requires_one_well_formed_value() {
+        let mut headers = axum::http::HeaderMap::new();
+        assert!(extract_bearer(&headers).is_err());
+
+        headers.insert(AUTHORIZATION, axum::http::HeaderValue::from_static("Bearer abc.def.ghi"));
+        assert_eq!(extract_bearer(&headers).unwrap(), "abc.def.ghi");
+
+        headers.insert(AUTHORIZATION, axum::http::HeaderValue::from_static("Basic abc"));
+        assert!(extract_bearer(&headers).is_err());
+
+        headers.insert(AUTHORIZATION, axum::http::HeaderValue::from_static("Bearer abc def"));
+        assert!(extract_bearer(&headers).is_err());
+
+        headers.append(AUTHORIZATION, axum::http::HeaderValue::from_static("Bearer another"));
+        assert!(extract_bearer(&headers).is_err());
+    }
     const TENANT: &str = "11111111-2222-4333-8444-555555555555";
     const SPA: &str = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee";
 
