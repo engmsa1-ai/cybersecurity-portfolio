@@ -10,8 +10,8 @@ function configured() {
   const guid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
   let apiUrl;
   try { apiUrl = new URL(cfg.apiBaseUrl); } catch { return false; }
-  const host = apiUrl.hostname.replace(/\\.+$/, "").toLowerCase();
-  const loopback = host === "localhost" || host.endsWith(".localhost") || host === "0.0.0.0" || host === "::1" || /^127(?:\\.\\d{1,3}){3}$/.test(host);
+  const host = apiUrl.hostname.replace(/\.+$/, "").toLowerCase();
+  const loopback = host === "localhost" || host.endsWith(".localhost") || host === "0.0.0.0" || host === "::1" || /^127(?:\.\d{1,3}){3}$/.test(host);
   return apiUrl.protocol === "https:" && !loopback && !apiUrl.username && !apiUrl.password &&
     cfg.apiBaseUrl.endsWith("/api/v1") &&
     guid.test(cfg.tenantId || "") && guid.test(cfg.apiAudience || "") &&
