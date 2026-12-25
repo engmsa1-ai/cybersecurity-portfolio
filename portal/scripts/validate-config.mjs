@@ -13,7 +13,7 @@ const missing = required.filter((key) => typeof config[key] !== "string" || !con
 if (missing.length) { console.error("Missing required Entra public config keys: " + missing.join(", ")); process.exit(1); }
 const isPlaceholder = (value) => { const normalized = value.toLowerCase(); if (["replace_", "todo", "changeme", "example.invalid", "example.com", "example.org", "localhost"].some(marker => normalized.includes(marker))) return true; try { const host = new URL(value).hostname.replace(/^\[|\]$/g, ""); return host === "0.0.0.0" || host === "::1" || /^127(?:\.\d{1,3}){3}$/.test(host) || host.endsWith(".localhost"); } catch { return false; } };
 const placeholders = required.filter((key) => isPlaceholder(config[key]));
-const parseHttps = (value) => { try { const url = new URL(value); return url.protocol === "https:" ? url : null; } catch { return null; } };
+const parseHttps = (value) => { try { const url = new URL(value); return value.startsWith("https://") && url.protocol === "https:" ? url : null; } catch { return null; } };
 const guid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 if (!isPlaceholder(config.apiBaseUrl)) { const apiUrl = parseHttps(config.apiBaseUrl); if (!apiUrl || !config.apiBaseUrl.endsWith("/api/v1") || apiUrl.username || apiUrl.password) { console.error("apiBaseUrl must be HTTPS, contain no URL credentials, and end in /api/v1."); process.exit(1); } }
 for (const key of ["tenantId", "clientId", "apiAudience"]) { if (!isPlaceholder(config[key]) && !guid.test(config[key])) { console.error(key + " must be a valid Microsoft Entra application/tenant GUID."); process.exit(1); } }
