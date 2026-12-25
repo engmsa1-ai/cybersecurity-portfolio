@@ -1,0 +1,41 @@
+name: Portal quality gate
+
+on:
+  pull_request:
+    paths: ["portal/**", ".github/workflows/portal-quality.yml"]
+  push:
+    branches: [main]
+    paths: ["portal/**", ".github/workflows/portal-quality.yml"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: portal-quality-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-validate:
+    name: Validate portal configuration and build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: portal
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: portal/package-lock.json
+      - name: Install locked dependencies
+        run: npm ci --no-audit --no-fund
+      - name: Validate public configuration shape
+        run: npm run validate:config
+      - name: Build static portal
+        run: npm run build
+      - name: Verify build output
+        run: test -s dist/index.html
