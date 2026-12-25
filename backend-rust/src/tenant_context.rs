@@ -10,7 +10,7 @@ pub enum TenantContextError {
     Database(#[from] sqlx::Error),
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, sqlx::FromRow)]
 pub struct AuthorizedTenant {
     pub user_id: String,
     pub tenant_id: String,
