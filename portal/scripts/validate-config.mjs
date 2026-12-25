@@ -37,8 +37,10 @@ if (missing.length) {
   process.exit(1);
 }
 
-const isPlaceholder = (value) =>
-  /REPLACE_|TODO|CHANGEME|example\\.(?:invalid|com|org)|localhost/i.test(value);
+const isPlaceholder = (value) => {
+  const normalized = value.toLowerCase();
+  return ["replace_", "todo", "changeme", "example.invalid", "example.com", "example.org", "localhost"].some(marker => normalized.includes(marker));
+};
 const placeholders = required.filter((key) => isPlaceholder(config[key]));
 const validHttps = (value) => {
   try { return new URL(value).protocol === "https:"; } catch { return false; }
