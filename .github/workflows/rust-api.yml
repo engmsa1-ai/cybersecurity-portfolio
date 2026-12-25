@@ -48,3 +48,48 @@ jobs:
 
       - name: Compile workspace
         run: cargo check --workspace --all-targets
+
+  database-security:
+    name: PostgreSQL migrations and tenant RLS smoke tests
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: assessment_test
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d assessment_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Apply database migrations in order
+        env:
+          PGPASSWORD: postgres
+        run: |
+          set -euo pipefail
+          for migration in database/migrations/*.sql; do
+            echo "Applying ${migration}"
+            psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d assessment_test -f "${migration}"
+          done
+
+      - name: Apply least-privilege runtime grants
+        env:
+          PGPASSWORD: postgres
+        run: |
+          psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d assessment_test \
+            -f database/deployment/production-runtime-grants.sql
+
+      - name: Verify tenant isolation and database security controls
+        env:
+          PGPASSWORD: postgres
+        run: |
+          psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d assessment_test \
+            -f database/tests/rls_smoke_test.sql
