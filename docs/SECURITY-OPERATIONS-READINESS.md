@@ -7,8 +7,9 @@ This document is an execution checklist for the isolated staging rollout. It is 
 - Repository: `engmsa1-ai/cybersecurity-portfolio`
 - Working branch: `hardening/portal-release-gates`
 - Pull request: #18, targeting `main`
-- Latest verified CI commit: `7e6837ca6a74ffd5bf0a31bdbdd268379c909543`
+- Latest verified CI commit: `92f5d4fb2523f56e2ea7bd3bda6f5237a02e1ad4`
 - The four workflows on that exact commit completed successfully: repository quality, portal quality gate, full Git history secret scan, and release-candidate build. The repository quality workflow included PostgreSQL migration and tenant RLS integration, portal frontend build, documentation validation, and backend TypeScript build. The portal validator also passed after rejecting loopback and local-only API hosts.
+- The static role-policy validator was aligned with the explicit report workflow allowlists (submit: tenant administrator/engagement manager; approve: reviewer/tenant administrator; publish: tenant administrator only). All four workflows passed again on the updated candidate commit `92f5d4fb2523f56e2ea7bd3bda6f5237a02e1ad4`.
 - A successful static build does not prove live identity integration, tenant isolation against a real database, or secure evidence handling.
 
 ## Stage 0 — Change and environment controls
