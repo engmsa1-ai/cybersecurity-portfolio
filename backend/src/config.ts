@@ -7,9 +7,11 @@ const schema = z.object({
   LOG_LEVEL: z.enum(["fatal", "error", "warn", "info", "debug", "trace", "silent"]).default("info"),
   DATABASE_URL: z.string().min(1),
   ENTRA_TENANT_ID: z.string().uuid(),
+  ENTRA_SPA_CLIENT_ID: z.string().uuid(),
   OIDC_ISSUER: z.string().url(),
   OIDC_AUDIENCE: z.string().uuid(),
   OIDC_JWKS_URL: z.string().url(),
+  OIDC_REQUIRED_SCOPE: z.literal("access_as_user").default("access_as_user"),
   CORS_ORIGIN: z.string().url(),
   PDF_FONT_PATH: z.string().min(1).optional()
 });
