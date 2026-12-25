@@ -10,6 +10,9 @@ on:
       - "Cargo.lock"
       - "backend-rust/**"
       - ".github/workflows/rust-api.yml"
+      - "database/migrations/**"
+      - "database/deployment/**"
+      - "database/tests/**"
 
 permissions:
   contents: read
@@ -69,6 +72,11 @@ jobs:
     steps:
       - name: Check out source
         uses: actions/checkout@v4
+
+      - name: Install PostgreSQL client
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes postgresql-client
 
       - name: Apply database migrations in order
         env:
