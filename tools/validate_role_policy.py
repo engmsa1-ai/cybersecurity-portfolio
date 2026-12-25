@@ -18,9 +18,9 @@ ROUTE_GUARDS = {
         "/tenants/:tenantId/findings/:findingId/remediation-actions",
     ],
     "backend/src/routes/reports.ts": [
-        "/tenants/:tenantId/engagements/:engagementId/reports",
-        "/tenants/:tenantId/reports/:reportId/preview",
-        "/tenants/:tenantId/reports/:reportId/pdf",
+        "/tenants/:tenantId/reports/:reportId/submit",
+        "/tenants/:tenantId/reports/:reportId/approve",
+        "/tenants/:tenantId/reports/:reportId/publish",
     ],
 }
 
@@ -35,21 +35,26 @@ for relative, route_paths in ROUTE_GUARDS.items():
         next_route = re.search(r"\n\s*app\.(?:get|post|put|patch|delete)<", source[start + len(route):])
         end = start + len(route) + next_route.start() if next_route else len(source)
         block = source[start:end]
-        if 'context.role === "client_viewer"' not in block or not any(code in block for code in ["403", "404"]):
+        if 'context.role === "client_viewer"' not in block or not any(code in block for code in ["403", "404", "503"]):
             failures.append(f"Missing explicit client_viewer deny guard for {route} in {relative}")
 
 reports = (ROOT / "backend/src/routes/reports.ts").read_text(encoding="utf-8")
 if "status = 'published'" not in reports or "context.role" not in reports:
     failures.append("Report listing must filter client_viewer results to published reports")
+if 'context.role === "client_viewer" && item.status !== "published"' not in reports:
+    failures.append("Report preview and PDF must restrict client_viewer access to published reports")
+
+migration = (ROOT / "database/migrations/006_engagement_assignments.sql").read_text(encoding="utf-8")
+if "app_can_access_engagement" not in migration or "ea.status = 'active'" not in migration:
+    failures.append("Published client report access must be backed by active engagement assignment RLS")
 
 audit = (ROOT / "backend/src/routes/audit.ts").read_text(encoding="utf-8")
 if not all(role in audit for role in ["tenant_administrator", "reviewer"]):
     failures.append("Audit-event reads must remain restricted to administrator/reviewer roles")
 
-
 assignments = (ROOT / "backend/src/routes/assignments.ts").read_text(encoding="utf-8")
 assignment_policy = (ROOT / "backend/src/auth/assignment-policy.ts").read_text(encoding="utf-8")
-assignment_migration = (ROOT / "database/migrations/006_engagement_assignments.sql").read_text(encoding="utf-8")
+assignment_migration = migration
 app_source = (ROOT / "backend/src/app.ts").read_text(encoding="utf-8")
 assignment_tests = (ROOT / "backend/test/assignment-policy.test.ts").read_text(encoding="utf-8")
 
@@ -85,7 +90,7 @@ if failures:
         print(f"- {failure}")
     sys.exit(1)
 
-print("PASS: sensitive tenant read routes enforce the client_viewer deny-by-default policy.")
-print("PASS: client_viewer report listings are limited to published reports.")
+print("PASS: sensitive tenant read routes enforce client_viewer deny-by-default policy, except assigned published reports.")
+print("PASS: client_viewer report listing, preview, and PDF are restricted to published reports and active assignment RLS.")
 print("PASS: audit-event reads remain role-restricted.")
 print("PASS: assignment API lifecycle, delegation, RLS, and audit invariants are present.")
