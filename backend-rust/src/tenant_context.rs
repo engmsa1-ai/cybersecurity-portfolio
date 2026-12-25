@@ -86,6 +86,13 @@ impl AuthorizedTenant {
             .then_some(())
             .ok_or(TenantContextError::Forbidden)
     }
+
+    pub fn require_view(&self) -> Result<(), TenantContextError> {
+        self.checked_role()?
+            .can_view()
+            .then_some(())
+            .ok_or(TenantContextError::Forbidden)
+    }
 }
 
 /// A transaction whose RLS identity and tenant context were set only after
@@ -173,11 +180,22 @@ pub async fn begin_for_tenant(
 mod tests {
     use super::*;
 
+    fn authorized(role: &str) -> AuthorizedTenant {
+        AuthorizedTenant {
+            user_id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa".to_owned(),
+            tenant_id: "11111111-1111-4111-8111-111111111111".to_owned(),
+            membership_id: "33333333-3333-4333-8333-333333333333".to_owned(),
+            role: role.to_owned(),
+            tenant_name: "Test tenant".to_owned(),
+        }
+    }
+
     #[test]
     fn tenant_identifier_must_be_uuid_shaped() {
         assert!(is_uuid("11111111-2222-4333-8444-555555555555"));
         assert!(!is_uuid("not-a-uuid"));
         assert!(!is_uuid("11111111222243338444555555555555"));
+        assert!(!is_uuid("11111111-2222-4333-8444-55555555555g"));
     }
 
     #[test]
@@ -191,16 +209,66 @@ mod tests {
             Some(TenantRole::ClientViewer)
         );
         assert_eq!(TenantRole::from_database("platform_superuser"), None);
+        assert_eq!(TenantRole::from_database("Tenant_Administrator"), None);
+        assert_eq!(TenantRole::from_database(""), None);
     }
 
     #[test]
-    fn roles_are_limited_to_their_responsibilities() {
-        assert!(TenantRole::TenantAdministrator.can_manage_engagements());
-        assert!(TenantRole::EngagementManager.can_assess());
-        assert!(TenantRole::Reviewer.can_review());
-        assert!(!TenantRole::Reviewer.can_assess());
-        assert!(!TenantRole::Assessor.can_review());
-        assert!(!TenantRole::ClientViewer.can_manage_engagements());
-        assert!(TenantRole::ClientViewer.can_view());
+    fn each_role_has_only_its_declared_capabilities() {
+        let cases = [
+            ("tenant_administrator", true, true, true, true),
+            ("engagement_manager", true, true, false, true),
+            ("assessor", false, true, false, true),
+            ("reviewer", false, false, true, true),
+            ("client_viewer", false, false, false, true),
+        ];
+
+        for (role, manage, assess, review, view) in cases {
+            let role_value = TenantRole::from_database(role).expect("known role");
+            assert_eq!(role_value.can_manage_engagements(), manage, "{role}");
+            assert_eq!(role_value.can_assess(), assess, "{role}");
+            assert_eq!(role_value.can_review(), review, "{role}");
+            assert_eq!(role_value.can_view(), view, "{role}");
+        }
+    }
+
+    #[test]
+    fn authorization_guards_enforce_the_role_matrix() {
+        let cases = [
+            ("tenant_administrator", true, true, true, true),
+            ("engagement_manager", true, true, false, true),
+            ("assessor", false, true, false, true),
+            ("reviewer", false, false, true, true),
+            ("client_viewer", false, false, false, true),
+        ];
+
+        for (role, manage, assess, review, view) in cases {
+            let tenant = authorized(role);
+            assert_eq!(tenant.require_engagement_management().is_ok(), manage, "{role}");
+            assert_eq!(tenant.require_assessment().is_ok(), assess, "{role}");
+            assert_eq!(tenant.require_review().is_ok(), review, "{role}");
+            assert_eq!(tenant.require_view().is_ok(), view, "{role}");
+        }
+    }
+
+    #[test]
+    fn unknown_database_role_is_denied_by_every_guard() {
+        let tenant = authorized("platform_superuser");
+        assert!(matches!(
+            tenant.require_engagement_management(),
+            Err(TenantContextError::Forbidden)
+        ));
+        assert!(matches!(
+            tenant.require_assessment(),
+            Err(TenantContextError::Forbidden)
+        ));
+        assert!(matches!(
+            tenant.require_review(),
+            Err(TenantContextError::Forbidden)
+        ));
+        assert!(matches!(
+            tenant.require_view(),
+            Err(TenantContextError::Forbidden)
+        ));
     }
 }
