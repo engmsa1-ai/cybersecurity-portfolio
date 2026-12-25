@@ -1,8 +1,8 @@
-use axum::{extract::State, http::StatusCode, Json};
+use axum::{Json, extract::State, http::StatusCode};
 
 use crate::{
     auth::AuthenticatedPrincipal,
-    identity::{load_identity, IdentityError, IdentityResponse},
+    identity::{IdentityError, IdentityResponse, load_identity},
     state::AppState,
 };
 

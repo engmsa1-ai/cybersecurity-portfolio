@@ -6,10 +6,13 @@ pub mod identity;
 pub mod routes;
 pub mod state;
 
-use axum::{routing::get, Router};
+use axum::{Router, routing::get};
 use tower_http::trace::TraceLayer;
 
-use crate::{routes::{health, identity}, state::AppState};
+use crate::{
+    routes::{health, identity},
+    state::AppState,
+};
 
 pub fn build_router(state: AppState) -> Router {
     Router::new()

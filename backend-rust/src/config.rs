@@ -9,16 +9,14 @@ pub struct Config {
 
 impl Config {
     pub fn from_env() -> Result<Self, ConfigError> {
-        let database_url = env::var("DATABASE_URL")
-            .map_err(|_| ConfigError::MissingDatabaseUrl)?;
+        let database_url = env::var("DATABASE_URL").map_err(|_| ConfigError::MissingDatabaseUrl)?;
 
         if database_url.trim().is_empty() {
             return Err(ConfigError::EmptyDatabaseUrl);
         }
 
         let bind_address = match env::var("API_BIND_ADDRESS") {
-            Ok(value) => IpAddr::from_str(&value)
-                .map_err(|_| ConfigError::InvalidBindAddress)?,
+            Ok(value) => IpAddr::from_str(&value).map_err(|_| ConfigError::InvalidBindAddress)?,
             Err(_) => IpAddr::from([127, 0, 0, 1]),
         };
 

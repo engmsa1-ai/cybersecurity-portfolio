@@ -97,11 +97,14 @@ pub async fn load_identity(
             email: user.email,
             display_name: user.display_name,
         },
-        memberships: memberships.into_iter().map(|row| IdentityMembership {
-            tenant_id: row.tenant_id,
-            tenant_name: row.tenant_name,
-            role: row.role,
-            status: "active".to_owned(),
-        }).collect(),
+        memberships: memberships
+            .into_iter()
+            .map(|row| IdentityMembership {
+                tenant_id: row.tenant_id,
+                tenant_name: row.tenant_name,
+                role: row.role,
+                status: "active".to_owned(),
+            })
+            .collect(),
     })
 }
