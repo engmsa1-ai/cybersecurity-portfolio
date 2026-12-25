@@ -1,16 +1,18 @@
 # Rust API foundation
 
-This directory contains the first, additive Rust implementation of the Global Line assessment API.
+This directory contains the additive Rust implementation of the Global Line assessment API.
 
-## Current scope
+## Implemented
 
-- Axum/Tokio HTTP server.
+- Axum/Tokio HTTP server with graceful shutdown.
 - PostgreSQL connection pool.
-- Liveness endpoint: `GET /health/live`.
-- Readiness endpoint: `GET /health/ready` (performs a database query).
-- Graceful shutdown and structured request tracing.
-
-The existing TypeScript API remains in place. No production routes, tenant authorization, OIDC validation, evidence storage, or report publication have been migrated yet. Do not route customer traffic to this service.
+- Liveness and database-readiness endpoints.
+- Structured HTTP tracing.
+- Microsoft Entra v2 delegated-token verifier foundation:
+  - tenant-specific issuer and JWKS endpoint derived from the configured tenant GUID;
+  - RS256-only signature validation and key-id selection;
+  - issuer, audience, expiry, not-before, subject, tenant, version, approved SPA, and delegated scope checks;
+  - bounded JWKS cache and HTTPS-only key retrieval.
 
 ## Local development
 
@@ -18,30 +20,34 @@ Requirements: Rust 1.85 or newer and a reachable PostgreSQL instance.
 
 Set environment variables:
 
-```sh
-export DATABASE_URL='postgresql://USER:PASSWORD@127.0.0.1:5432/DATABASE'
-export API_BIND_ADDRESS='127.0.0.1'
-export API_PORT='8080'
-```
+    export DATABASE_URL='postgresql://USER:PASSWORD@127.0.0.1:5432/DATABASE'
+    export API_BIND_ADDRESS='127.0.0.1'
+    export API_PORT='8080'
+    export ENTRA_TENANT_ID='00000000-0000-0000-0000-000000000000'
+    export ENTRA_SPA_CLIENT_ID='00000000-0000-0000-0000-000000000000'
+    export OIDC_AUDIENCE='00000000-0000-0000-0000-000000000000'
+    export OIDC_ISSUER='https://login.microsoftonline.com/00000000-0000-0000-0000-000000000000/v2.0'
 
 Then run:
 
-```sh
-cargo fmt --all -- --check
-cargo check --workspace
-cargo test --workspace
-cargo run -p global-line-assessment-api
-```
+    cargo fmt --all -- --check
+    cargo check --workspace
+    cargo test --workspace
+    cargo run -p global-line-assessment-api
 
-The default bind address is loopback-only. Set an explicit bind address only in a controlled environment with appropriate network controls.
+The default bind address is loopback-only. Do not commit real credentials or tokens.
 
-## Security gates before feature migration
+## Important boundary
 
-1. Define and test OIDC/JWT validation against the existing OpenAPI contract and identity provider configuration.
-2. Resolve tenant context exclusively from authenticated server-side membership.
-3. Enforce object-level authorization in handlers and retain PostgreSQL RLS as defense in depth.
-4. Add cross-tenant negative tests before exposing tenant-owned routes.
-5. Integrate private evidence storage, malware scanning, retention, and audit before accepting files.
-6. Keep report publication disabled until immutable artifact storage and approval workflows exist.
+The verifier is not yet wired into Axum request middleware or database membership resolution. No business route is exposed by the Rust service. Existing TypeScript routes remain authoritative. Do not route customer traffic to this service.
 
-The OpenAPI document remains the API contract. Existing TypeScript behavior must be characterized before each route is ported.
+## Remaining identity gates
+
+1. Add middleware that extracts a single Bearer token and attaches the verified principal to request extensions.
+2. Resolve the principal to an active internal user and tenant membership from PostgreSQL.
+3. Set transaction-scoped tenant/user context safely for every tenant-owned query.
+4. Add integration tests for real PostgreSQL RLS and cross-tenant denial.
+5. Add key-rotation, unknown-key-id, issuer/audience, expired-token, and malformed-token tests using deterministic test keys.
+6. Compare every migrated route with api/openapi-v1.yaml before exposing it.
+
+Evidence upload and report publication remain disabled until their security dependencies are implemented.
