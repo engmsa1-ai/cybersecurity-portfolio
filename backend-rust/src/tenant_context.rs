@@ -10,6 +10,48 @@ pub enum TenantContextError {
     Database(#[from] sqlx::Error),
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TenantRole {
+    TenantAdministrator,
+    EngagementManager,
+    Assessor,
+    Reviewer,
+    ClientViewer,
+}
+
+impl TenantRole {
+    /// Map only the role values allowed by the database constraint. Unknown values fail closed.
+    pub fn from_database(value: &str) -> Option<Self> {
+        match value {
+            "tenant_administrator" => Some(Self::TenantAdministrator),
+            "engagement_manager" => Some(Self::EngagementManager),
+            "assessor" => Some(Self::Assessor),
+            "reviewer" => Some(Self::Reviewer),
+            "client_viewer" => Some(Self::ClientViewer),
+            _ => None,
+        }
+    }
+
+    pub fn can_manage_engagements(self) -> bool {
+        matches!(self, Self::TenantAdministrator | Self::EngagementManager)
+    }
+
+    pub fn can_assess(self) -> bool {
+        matches!(
+            self,
+            Self::TenantAdministrator | Self::EngagementManager | Self::Assessor
+        )
+    }
+
+    pub fn can_review(self) -> bool {
+        matches!(self, Self::TenantAdministrator | Self::Reviewer)
+    }
+
+    pub fn can_view(self) -> bool {
+        true
+    }
+}
+
 #[derive(Debug, Clone, sqlx::FromRow)]
 pub struct AuthorizedTenant {
     pub user_id: String,
@@ -19,6 +61,33 @@ pub struct AuthorizedTenant {
     pub tenant_name: String,
 }
 
+impl AuthorizedTenant {
+    pub fn checked_role(&self) -> Result<TenantRole, TenantContextError> {
+        TenantRole::from_database(&self.role).ok_or(TenantContextError::Forbidden)
+    }
+
+    pub fn require_engagement_management(&self) -> Result<(), TenantContextError> {
+        self.checked_role()?
+            .can_manage_engagements()
+            .then_some(())
+            .ok_or(TenantContextError::Forbidden)
+    }
+
+    pub fn require_assessment(&self) -> Result<(), TenantContextError> {
+        self.checked_role()?
+            .can_assess()
+            .then_some(())
+            .ok_or(TenantContextError::Forbidden)
+    }
+
+    pub fn require_review(&self) -> Result<(), TenantContextError> {
+        self.checked_role()?
+            .can_review()
+            .then_some(())
+            .ok_or(TenantContextError::Forbidden)
+    }
+}
+
 /// A transaction whose RLS identity and tenant context were set only after
 /// the authenticated principal was matched to an active local membership.
 pub struct TenantScopedTransaction {
@@ -26,14 +95,29 @@ pub struct TenantScopedTransaction {
     pub tenant: AuthorizedTenant,
 }
 
+fn is_uuid(value: &str) -> bool {
+    value.len() == 36
+        && value.chars().enumerate().all(|(index, character)| {
+            if [8, 13, 18, 23].contains(&index) {
+                character == '-'
+            } else {
+                character.is_ascii_hexdigit()
+            }
+        })
+}
+
 /// Begin a transaction scoped to a tenant explicitly requested by the caller.
-/// The tenant ID is treated only as a lookup selector: it grants no access by itself.
+/// The tenant ID is only a lookup selector: it grants no access by itself.
 /// Both user and tenant settings are transaction-local and cannot leak through the pool.
 pub async fn begin_for_tenant(
     pool: &PgPool,
     principal: &Principal,
     requested_tenant_id: &str,
 ) -> Result<TenantScopedTransaction, TenantContextError> {
+    if !is_uuid(requested_tenant_id) {
+        return Err(TenantContextError::Forbidden);
+    }
+
     let mut tx = pool.begin().await?;
 
     let user_id = sqlx::query_scalar::<_, String>(
@@ -54,8 +138,8 @@ pub async fn begin_for_tenant(
         .execute(&mut *tx)
         .await?;
 
-    // This membership query is intentionally performed before app.tenant_id is set.
-    // RLS can therefore expose only the caller's own memberships at this point.
+    // Before app.tenant_id is set, the membership RLS policy exposes only
+    // rows belonging to app.user_id.
     let tenant = sqlx::query_as::<_, AuthorizedTenant>(
         "SELECT m.tenant_id::text AS tenant_id,
                 m.id::text AS membership_id,
@@ -76,11 +160,47 @@ pub async fn begin_for_tenant(
     .await?
     .ok_or(TenantContextError::Forbidden)?;
 
-    // Tenant RLS context is installed only after the database confirms membership.
+    // Install tenant context only after the database has verified active membership.
     sqlx::query("SELECT set_config('app.tenant_id', $1, true)")
         .bind(&tenant.tenant_id)
         .execute(&mut *tx)
         .await?;
 
     Ok(TenantScopedTransaction { tx, tenant })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn tenant_identifier_must_be_uuid_shaped() {
+        assert!(is_uuid("11111111-2222-4333-8444-555555555555"));
+        assert!(!is_uuid("not-a-uuid"));
+        assert!(!is_uuid("11111111222243338444555555555555"));
+    }
+
+    #[test]
+    fn role_mapping_fails_closed_for_unknown_values() {
+        assert_eq!(
+            TenantRole::from_database("tenant_administrator"),
+            Some(TenantRole::TenantAdministrator)
+        );
+        assert_eq!(
+            TenantRole::from_database("client_viewer"),
+            Some(TenantRole::ClientViewer)
+        );
+        assert_eq!(TenantRole::from_database("platform_superuser"), None);
+    }
+
+    #[test]
+    fn roles_are_limited_to_their_responsibilities() {
+        assert!(TenantRole::TenantAdministrator.can_manage_engagements());
+        assert!(TenantRole::EngagementManager.can_assess());
+        assert!(TenantRole::Reviewer.can_review());
+        assert!(!TenantRole::Reviewer.can_assess());
+        assert!(!TenantRole::Assessor.can_review());
+        assert!(!TenantRole::ClientViewer.can_manage_engagements());
+        assert!(TenantRole::ClientViewer.can_view());
+    }
 }
