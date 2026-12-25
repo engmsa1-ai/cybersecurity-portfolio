@@ -15,6 +15,7 @@ Configure SPA public values in `portal/public/config.js`:
 - `tenantId`: Directory (tenant) ID GUID.
 - `authority`: `https://login.microsoftonline.com/{tenantId}/v2.0`.
 - `clientId`: SPA app registration Application (client) ID.
+- Backend `ENTRA_SPA_CLIENT_ID`: the same SPA app registration ID; the API rejects access tokens whose v2 `azp` claim does not match this value.
 - `apiAudience`: API app registration Application (client) ID GUID.
 - `apiScope`: `api://{apiAudience}/access_as_user`.
 - `scope`: `openid profile email`; the portal adds the API delegated scope to this request.
@@ -24,10 +25,12 @@ Configure SPA public values in `portal/public/config.js`:
 The SPA config is public. Never add client secrets, certificates, private keys, database URLs, or storage credentials to browser files. Do not enable implicit grant or password grant. Keep access tokens in session-scoped storage and do not enable silent token renewal until its threat model and session lifecycle are reviewed.
 
 ## Backend Entra token validation
-The API accepts only RS256-signed Entra v2 access tokens with:
+The API accepts only RS256-signed Entra v2 delegated access tokens with:
 - Exact tenant-specific issuer `https://login.microsoftonline.com/{tenantId}/v2.0`.
 - Exact API audience equal to the API app registration client ID GUID.
 - A matching `tid` tenant claim and `ver=2.0`.
+- An exact `azp` match to the approved SPA application client ID.
+- The delegated `scp` claim containing `access_as_user`; app-only `roles` tokens are rejected.
 - Signing keys fetched from the tenant-specific Microsoft Entra v2 JWKS endpoint.
 
 Use the tenant-specific discovery/keys endpoint:
