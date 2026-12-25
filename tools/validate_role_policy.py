@@ -24,6 +24,12 @@ ROUTE_GUARDS = {
     ],
 }
 
+REPORT_ROLE_ALLOWLISTS = {
+    "/tenants/:tenantId/reports/:reportId/submit": ['"tenant_administrator", "engagement_manager"'],
+    "/tenants/:tenantId/reports/:reportId/approve": ['"reviewer", "tenant_administrator"'],
+    "/tenants/:tenantId/reports/:reportId/publish": ['context.role !== "tenant_administrator"'],
+}
+
 failures = []
 for relative, route_paths in ROUTE_GUARDS.items():
     source = (ROOT / relative).read_text(encoding="utf-8")
@@ -35,7 +41,11 @@ for relative, route_paths in ROUTE_GUARDS.items():
         next_route = re.search(r"\n\s*app\.(?:get|post|put|patch|delete)<", source[start + len(route):])
         end = start + len(route) + next_route.start() if next_route else len(source)
         block = source[start:end]
-        if 'context.role === "client_viewer"' not in block or not any(code in block for code in ["403", "404", "503"]):
+        if relative == "backend/src/routes/reports.ts" and route in REPORT_ROLE_ALLOWLISTS:
+            expected = REPORT_ROLE_ALLOWLISTS[route]
+            if not any(check in block for check in expected) or not any(code in block for code in ["403", "503"]):
+                failures.append(f"Missing explicit role allowlist/deny guard for {route} in {relative}")
+        elif 'context.role === "client_viewer"' not in block or not any(code in block for code in ["403", "404", "503"]):
             failures.append(f"Missing explicit client_viewer deny guard for {route} in {relative}")
 
 reports = (ROOT / "backend/src/routes/reports.ts").read_text(encoding="utf-8")
