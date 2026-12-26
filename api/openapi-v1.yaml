@@ -311,6 +311,211 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '403':
           $ref: '#/components/responses/Forbidden'
+  /tenants/{tenantId}/engagements/{engagementId}/findings:
+    parameters:
+      - name: tenantId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - $ref: '#/components/parameters/EngagementId'
+    get:
+      tags: [Findings]
+      summary: List findings for an assigned engagement
+      operationId: listFindings
+      responses:
+        '200':
+          description: Findings visible to non-client engagement members
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/FindingRecord'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    post:
+      tags: [Findings]
+      summary: Create a finding
+      operationId: createFinding
+      description: Requires tenant administrator, assigned engagement manager, or assigned assessor. Optional owner must be an active member assigned to the same engagement.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FindingCreate'
+      responses:
+        '201':
+          description: Finding created and audited
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [item]
+                properties:
+                  item:
+                    $ref: '#/components/schemas/FindingRecord'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /tenants/{tenantId}/engagements/{engagementId}/findings/{findingId}:
+    parameters:
+      - name: tenantId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - $ref: '#/components/parameters/EngagementId'
+      - name: findingId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    patch:
+      tags: [Findings]
+      summary: Update a finding
+      operationId: updateFinding
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FindingUpdate'
+      responses:
+        '200':
+          description: Finding updated and audited
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [item]
+                properties:
+                  item:
+                    $ref: '#/components/schemas/FindingRecord'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /tenants/{tenantId}/findings/{findingId}/remediation-actions:
+    parameters:
+      - name: tenantId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: findingId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      tags: [Findings]
+      summary: List remediation actions for a finding
+      operationId: listRemediationActions
+      responses:
+        '200':
+          description: Remediation actions for an accessible finding
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/RemediationAction'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    post:
+      tags: [Findings]
+      summary: Create a remediation action
+      operationId: createRemediationAction
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RemediationCreate'
+      responses:
+        '201':
+          description: Remediation action created and audited
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [item]
+                properties:
+                  item:
+                    $ref: '#/components/schemas/RemediationAction'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /tenants/{tenantId}/findings/{findingId}/remediation-actions/{actionId}:
+    parameters:
+      - name: tenantId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: findingId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: actionId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    patch:
+      tags: [Findings]
+      summary: Update a remediation action
+      operationId: updateRemediationAction
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RemediationUpdate'
+      responses:
+        '200':
+          description: Remediation action updated and audited
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [item]
+                properties:
+                  item:
+                    $ref: '#/components/schemas/RemediationAction'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
   /tenants/{tenantId}/engagements/{engagementId}/evidence:
     parameters:
       - name: tenantId
@@ -1240,6 +1445,165 @@ components:
             createdAt:
               type: string
               format: date-time
+    FindingCreate:
+      type: object
+      additionalProperties: false
+      required: [title, description, severity]
+      properties:
+        title:
+          type: string
+          minLength: 3
+          maxLength: 200
+        description:
+          type: string
+          minLength: 10
+          maxLength: 10000
+        severity:
+          type: string
+          enum: [informational, low, moderate, high, critical]
+        likelihood:
+          type: integer
+          minimum: 1
+          maximum: 5
+        impact:
+          type: integer
+          minimum: 1
+          maximum: 5
+        control_assessment_id:
+          type: string
+          format: uuid
+        owner_user_id:
+          type: string
+          format: uuid
+    FindingUpdate:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        title:
+          type: string
+          minLength: 3
+          maxLength: 200
+        description:
+          type: string
+          minLength: 10
+          maxLength: 10000
+        severity:
+          type: string
+          enum: [informational, low, moderate, high, critical]
+        status:
+          type: string
+          enum: [open, accepted, in_remediation, resolved, closed]
+        likelihood:
+          type: integer
+          minimum: 1
+          maximum: 5
+        impact:
+          type: integer
+          minimum: 1
+          maximum: 5
+        owner_user_id:
+          type: string
+          format: uuid
+    FindingRecord:
+      type: object
+      required: [id, tenant_id, engagement_id, title, description, severity, status, created_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        tenant_id:
+          type: string
+          format: uuid
+        engagement_id:
+          type: string
+          format: uuid
+        control_assessment_id:
+          type: [string, 'null']
+          format: uuid
+        title:
+          type: string
+        description:
+          type: string
+        severity:
+          type: string
+          enum: [informational, low, moderate, high, critical]
+        status:
+          type: string
+          enum: [open, accepted, in_remediation, resolved, closed]
+        likelihood:
+          type: [integer, 'null']
+        impact:
+          type: [integer, 'null']
+        owner_user_id:
+          type: [string, 'null']
+          format: uuid
+        created_at:
+          type: string
+          format: date-time
+    RemediationCreate:
+      type: object
+      additionalProperties: false
+      required: [description]
+      properties:
+        description:
+          type: string
+          minLength: 5
+          maxLength: 5000
+        due_date:
+          type: string
+          format: date
+        owner_user_id:
+          type: string
+          format: uuid
+    RemediationUpdate:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        description:
+          type: string
+          minLength: 5
+          maxLength: 5000
+        due_date:
+          type: string
+          format: date
+        status:
+          type: string
+          enum: [planned, in_progress, blocked, completed, cancelled]
+        owner_user_id:
+          type: string
+          format: uuid
+    RemediationAction:
+      type: object
+      required: [id, tenant_id, finding_id, description, status, created_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        tenant_id:
+          type: string
+          format: uuid
+        finding_id:
+          type: string
+          format: uuid
+        description:
+          type: string
+        owner_user_id:
+          type: [string, 'null']
+          format: uuid
+        due_date:
+          type: [string, 'null']
+          format: date
+        status:
+          type: string
+          enum: [planned, in_progress, blocked, completed, cancelled]
+        completed_at:
+          type: [string, 'null']
+          format: date-time
+        created_at:
+          type: string
+          format: date-time
     AuditEvent:
       type: object
       required: [id, action, resourceType, occurredAt, outcome]
