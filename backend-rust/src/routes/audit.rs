@@ -1,0 +1,141 @@
+use axum::{
+    extract::{Path, Query, State},
+    http::StatusCode,
+    Json,
+};
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use sqlx::FromRow;
+
+use crate::{
+    auth::AuthenticatedPrincipal,
+    state::AppState,
+    tenant_context::{TenantContextError, TenantRole, begin_for_tenant, is_uuid},
+};
+
+#[derive(Debug, Deserialize)]
+pub struct AuditQuery {
+    pub limit: Option<i64>,
+    pub before: Option<String>,
+    pub before_id: Option<String>,
+}
+
+#[derive(Debug, Serialize, FromRow)]
+pub struct AuditEvent {
+    pub id: String,
+    pub actor_user_id: Option<String>,
+    pub action: String,
+    pub resource_type: String,
+    pub resource_id: Option<String>,
+    pub occurred_at: String,
+    pub request_id: Option<String>,
+    pub outcome: String,
+    pub metadata: Value,
+}
+
+#[derive(Debug, Serialize)]
+pub struct AuditPageInfo {
+    pub limit: i64,
+    pub next_before: Option<String>,
+    pub next_before_id: Option<String>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct AuditList {
+    pub items: Vec<AuditEvent>,
+    pub page: AuditPageInfo,
+}
+
+fn valid_cursor(before: Option<&str>, before_id: Option<&str>) -> bool {
+    match (before, before_id) {
+        (None, None) => true,
+        (Some(timestamp), Some(id)) => {
+            !id.is_empty()
+                && id.bytes().all(|b| b.is_ascii_digit())
+                && time::OffsetDateTime::parse(
+                    timestamp,
+                    &time::format_description::well_known::Rfc3339,
+                ).is_ok()
+        }
+        _ => false,
+    }
+}
+
+pub async fn list(
+    State(state): State<AppState>,
+    AuthenticatedPrincipal(principal): AuthenticatedPrincipal,
+    Path(tenant_id): Path<String>,
+    Query(query): Query<AuditQuery>,
+) -> Result<Json<AuditList>, StatusCode> {
+    let limit = query.limit.unwrap_or(50);
+    if !is_uuid(&tenant_id)
+        || !(1..=100).contains(&limit)
+        || !valid_cursor(query.before.as_deref(), query.before_id.as_deref())
+    {
+        return Err(StatusCode::BAD_REQUEST);
+    }
+
+    let mut scoped = match begin_for_tenant(&state.db, &principal, &tenant_id).await {
+        Ok(value) => value,
+        Err(TenantContextError::Forbidden) => return Err(StatusCode::NOT_FOUND),
+        Err(TenantContextError::Database(error)) => {
+            tracing::error!(%error, "audit tenant authorization failed");
+            return Err(StatusCode::INTERNAL_SERVER_ERROR);
+        }
+    };
+    let role = scoped.tenant.checked_role().map_err(|_| StatusCode::FORBIDDEN)?;
+    if !matches!(role, TenantRole::TenantAdministrator | TenantRole::Reviewer) {
+        return Err(StatusCode::FORBIDDEN);
+    }
+
+    let items = sqlx::query_as::<_, AuditEvent>(
+        r#"SELECT id::text AS id, actor_user_id::text AS actor_user_id, action,
+                  resource_type, resource_id::text AS resource_id,
+                  to_char(occurred_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS occurred_at,
+                  request_id, outcome, metadata
+             FROM audit_events
+            WHERE tenant_id=$1::uuid
+              AND ($2::timestamptz IS NULL OR (occurred_at,id)<($2::timestamptz,$3::bigint))
+            ORDER BY occurred_at DESC,id DESC
+            LIMIT $4"#
+    )
+    .bind(&scoped.tenant.tenant_id)
+    .bind(query.before.as_deref())
+    .bind(query.before_id.as_deref())
+    .bind(limit)
+    .fetch_all(&mut *scoped.tx)
+    .await
+    .map_err(|error| {
+        tracing::error!(%error, "audit event query failed");
+        StatusCode::INTERNAL_SERVER_ERROR
+    })?;
+
+    scoped.tx.commit().await.map_err(|error| {
+        tracing::error!(%error, "audit event transaction commit failed");
+        StatusCode::INTERNAL_SERVER_ERROR
+    })?;
+
+    let last = items.last();
+    Ok(Json(AuditList {
+        page: AuditPageInfo {
+            limit,
+            next_before: last.map(|event| event.occurred_at.clone()),
+            next_before_id: last.map(|event| event.id.clone()),
+        },
+        items,
+    }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn audit_cursor_requires_a_valid_timestamp_and_numeric_id_pair() {
+        assert!(valid_cursor(None, None));
+        assert!(valid_cursor(Some("2026-12-26T10:00:00Z"), Some("42")));
+        assert!(!valid_cursor(Some("2026-12-26T10:00:00Z"), None));
+        assert!(!valid_cursor(Some("not-a-date"), Some("42")));
+        assert!(!valid_cursor(Some("2026-12-26T10:00:00Z"), Some("4x")));
+    }
+}
