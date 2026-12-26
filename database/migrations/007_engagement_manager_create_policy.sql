@@ -1,30 +1,50 @@
--- Permit only active tenant administrators and engagement managers to
--- create engagements before an engagement-level assignment exists.
--- Existing read/update visibility remains assignment-scoped.
+-- Allow authorized tenant managers to create an engagement before any
+-- engagement-level assignment exists. Tenant boundary remains enforced by RLS;
+-- a BEFORE INSERT trigger validates the trusted actor and tenant role.
 BEGIN;
 
-CREATE OR REPLACE FUNCTION app_can_create_engagement(p_tenant_id uuid)
-RETURNS boolean
-LANGUAGE sql
-STABLE
-SECURITY DEFINER
+CREATE OR REPLACE FUNCTION validate_engagement_creator()
+RETURNS trigger
+LANGUAGE plpgsql
 SET search_path = pg_catalog, public
-AS $$
-  SELECT
-    p_tenant_id = nullif(current_setting('app.tenant_id', true), '')::uuid
-    AND EXISTS (
-      SELECT 1
-        FROM public.memberships m
-        JOIN public.app_users u ON u.id = m.user_id
-       WHERE m.tenant_id = p_tenant_id
-         AND m.user_id = nullif(current_setting('app.user_id', true), '')::uuid
-         AND m.status = 'active'
-         AND u.status = 'active'
-         AND m.role IN ('tenant_administrator', 'engagement_manager')
-    )
-$$;
+AS $fn$
+DECLARE
+  context_user_id uuid;
+  context_tenant_id uuid;
+BEGIN
+  context_user_id := nullif(current_setting('app.user_id', true), '')::uuid;
+  context_tenant_id := nullif(current_setting('app.tenant_id', true), '')::uuid;
 
-REVOKE ALL ON FUNCTION app_can_create_engagement(uuid) FROM PUBLIC;
+  IF context_user_id IS NULL
+     OR context_tenant_id IS NULL
+     OR NEW.created_by IS DISTINCT FROM context_user_id
+     OR NEW.tenant_id IS DISTINCT FROM context_tenant_id THEN
+    RAISE EXCEPTION 'engagement creator context does not match the new row'
+      USING ERRCODE = '42501';
+  END IF;
+
+  IF NOT EXISTS (
+    SELECT 1
+      FROM public.memberships m
+      JOIN public.app_users u ON u.id = m.user_id
+     WHERE m.tenant_id = context_tenant_id
+       AND m.user_id = context_user_id
+       AND m.status = 'active'
+       AND u.status = 'active'
+       AND m.role IN ('tenant_administrator', 'engagement_manager')
+  ) THEN
+    RAISE EXCEPTION 'active tenant administrator or engagement manager required'
+      USING ERRCODE = '42501';
+  END IF;
+
+  RETURN NEW;
+END
+$fn$;
+
+DROP TRIGGER IF EXISTS engagements_validate_creator ON engagements;
+CREATE TRIGGER engagements_validate_creator
+  BEFORE INSERT ON engagements
+  FOR EACH ROW EXECUTE FUNCTION validate_engagement_creator();
 
 DROP POLICY IF EXISTS engagement_assignment_isolation ON engagements;
 DROP POLICY IF EXISTS engagement_select_assignment_isolation ON engagements;
@@ -53,16 +73,13 @@ CREATE POLICY engagement_insert_manager_only ON engagements
   FOR INSERT
   WITH CHECK (
     tenant_id = nullif(current_setting('app.tenant_id', true), '')::uuid
-    AND app_can_create_engagement(tenant_id)
   );
 
-COMMENT ON FUNCTION app_can_create_engagement(uuid) IS
-  'Checks trusted transaction-local identity context for an active tenant administrator or engagement manager.';
+COMMENT ON FUNCTION validate_engagement_creator() IS
+  'Rejects engagement inserts unless created_by and tenant_id match trusted transaction-local identity and the actor has an active administrator or engagement-manager membership.';
+COMMENT ON TRIGGER engagements_validate_creator ON engagements IS
+  'Enforces creator identity and tenant role before the tenant-scoped INSERT RLS check.';
 COMMENT ON POLICY engagement_insert_manager_only ON engagements IS
-  'Only active tenant administrators and engagement managers may create engagements.';
-COMMENT ON POLICY engagement_select_assignment_isolation ON engagements IS
-  'Engagement reads remain restricted to tenant administrators or explicitly assigned memberships.';
-COMMENT ON POLICY engagement_update_assignment_isolation ON engagements IS
-  'Engagement updates remain restricted to tenant administrators or explicitly assigned memberships.';
+  'Tenant-scoped inserts are additionally role-checked by engagements_validate_creator.';
 
 COMMIT;
