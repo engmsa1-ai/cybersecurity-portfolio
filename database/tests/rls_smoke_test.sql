@@ -26,6 +26,9 @@ BEGIN
   ) THEN
     RAISE EXCEPTION 'engagement creator validation trigger is missing';
   END IF;
+  IF NOT has_function_privilege('app_runtime', 'app_is_engagement_creator(uuid, uuid)', 'EXECUTE') THEN
+    RAISE EXCEPTION 'API runtime lacks execute privilege on creator visibility helper';
+  END IF;
 END
 $runtime_privilege_check$;
 
@@ -126,21 +129,6 @@ END $$;
 SAVEPOINT manager_engagement_test;
 SELECT set_config('app.user_id','dddddddd-dddd-4ddd-8ddd-dddddddddddd',true);
 SELECT set_config('app.tenant_id','11111111-1111-4111-8111-111111111111',true);
-DO $engagement_insert_diagnostics$
-BEGIN
-  RAISE NOTICE 'insert diagnostic current_user=%, insert_privilege=%, tenant_context=%, user_context=%',
-    current_user,
-    has_table_privilege(current_user, 'public.engagements', 'INSERT'),
-    current_setting('app.tenant_id', true),
-    current_setting('app.user_id', true);
-  RAISE NOTICE 'engagement policies=%',
-    (SELECT string_agg(format('%s cmd=%s permissive=%s roles=%s check=%s',
-      policyname, cmd, permissive, roles::text, coalesce(with_check, '')), ' | ')
-       FROM pg_policies
-      WHERE schemaname='public' AND tablename='engagements');
-END
-$engagement_insert_diagnostics$;
-
 INSERT INTO engagements (tenant_id, name, created_by)
 VALUES ('11111111-1111-4111-8111-111111111111',
         'Manager-created CI engagement',
@@ -153,6 +141,31 @@ VALUES
   ('11111111-1111-4111-8111-111111111111',
    'dddddddd-dddd-4ddd-8ddd-dddddddddddd',
    'engagement.created', 'engagement', :'manager_engagement_id'::uuid, 'success');
+
+DO $manager_assignment_check$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1
+      FROM engagement_assignments ea
+      JOIN engagements e ON e.id = ea.engagement_id AND e.tenant_id = ea.tenant_id
+     WHERE e.name = 'Manager-created CI engagement'
+       AND ea.membership_id = '44444444-4444-4444-8444-444444444444'
+       AND ea.assignment_role = 'engagement_manager'
+       AND ea.status = 'active'
+  ) THEN
+    RAISE EXCEPTION 'engagement manager creator was not automatically assigned';
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM audit_events
+     WHERE tenant_id = '11111111-1111-4111-8111-111111111111'
+       AND actor_user_id = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd'
+       AND action = 'engagement.assignment.created'
+       AND resource_type = 'engagement_assignment'
+  ) THEN
+    RAISE EXCEPTION 'automatic creator assignment did not append its audit event';
+  END IF;
+END
+$manager_assignment_check$;
 
 DO $manager_audit_check$
 BEGIN
