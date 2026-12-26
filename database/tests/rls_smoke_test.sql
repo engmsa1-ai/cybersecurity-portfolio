@@ -130,6 +130,21 @@ BEGIN
       current_setting('app.user_id', true), current_setting('app.tenant_id', true);
   END IF;
 
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_policies
+     WHERE schemaname = 'public'
+       AND tablename = 'engagements'
+       AND policyname = 'engagement_insert_manager_only'
+       AND cmd = 'INSERT'
+       AND permissive = 'PERMISSIVE'
+  ) THEN
+    RAISE EXCEPTION 'manager-only INSERT RLS policy is missing or not permissive';
+  END IF;
+
+  RAISE NOTICE 'engagement RLS policies: %',
+    (SELECT string_agg(format('%s:%s:%s:%s', policyname, cmd, permissive, coalesce(with_check, '')), ' | ')
+       FROM pg_policies WHERE schemaname = 'public' AND tablename = 'engagements');
+
   INSERT INTO engagements (tenant_id, name, created_by)
   VALUES ('11111111-1111-4111-8111-111111111111',
           'Manager-created CI engagement',
