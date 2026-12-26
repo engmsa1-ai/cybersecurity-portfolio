@@ -45,9 +45,12 @@ DECLARE
 BEGIN
   actor_id := nullif(current_setting('app.user_id', true), '')::uuid;
   IF actor_id IS NULL
-     OR NEW.tenant_id <> nullif(current_setting('app.tenant_id', true), '')::uuid
-     OR NOT app_can_access_engagement(NEW.tenant_id, NEW.engagement_id) THEN
+     OR NEW.tenant_id IS DISTINCT FROM nullif(current_setting('app.tenant_id', true), '')::uuid THEN
     RAISE EXCEPTION 'control assessment tenant or engagement context is invalid'
+      USING ERRCODE = '42501';
+  END IF;
+  IF NOT COALESCE(app_can_access_engagement(NEW.tenant_id, NEW.engagement_id), false) THEN
+    RAISE EXCEPTION 'control assessment engagement access is denied'
       USING ERRCODE = '42501';
   END IF;
 
@@ -82,6 +85,7 @@ BEGIN
         USING ERRCODE = '42501';
     END IF;
 
+    NEW.assessor_user_id := actor_id;
     IF NEW.assigned_reviewer_user_id IS NOT NULL AND NOT EXISTS (
       SELECT 1
         FROM public.memberships reviewer_membership
@@ -101,7 +105,6 @@ BEGIN
         USING ERRCODE = '23514';
     END IF;
 
-    NEW.assessor_user_id := actor_id;
     NEW.reviewer_user_id := NULL;
     NEW.review_status := 'pending';
     IF NEW.status <> 'not_assessed' AND NEW.assessed_at IS NULL THEN
@@ -149,7 +152,8 @@ BEGIN
     IF actor_id IS DISTINCT FROM OLD.assessor_user_id
        OR OLD.review_status <> 'pending'
        OR NEW.reviewer_user_id IS DISTINCT FROM OLD.reviewer_user_id
-       OR NEW.review_notes IS DISTINCT FROM OLD.review_notes THEN
+       OR NEW.review_notes IS DISTINCT FROM OLD.review_notes
+       OR NEW.assessed_at IS DISTINCT FROM OLD.assessed_at THEN
       RAISE EXCEPTION 'only the assigned assessor may update a pending assessment'
         USING ERRCODE = '42501';
     END IF;
