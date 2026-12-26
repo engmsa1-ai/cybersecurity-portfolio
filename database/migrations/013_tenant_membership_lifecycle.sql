@@ -239,9 +239,6 @@ ALTER FUNCTION membership_private.app_update_tenant_membership(uuid, uuid, text,
 
 REVOKE ALL ON FUNCTION membership_private.app_create_tenant_membership(uuid, uuid, text) FROM PUBLIC;
 REVOKE ALL ON FUNCTION membership_private.app_update_tenant_membership(uuid, uuid, text, text) FROM PUBLIC;
-GRANT USAGE ON SCHEMA membership_private TO assessment_api_runtime;
-GRANT EXECUTE ON FUNCTION membership_private.app_create_tenant_membership(uuid, uuid, text) TO assessment_api_runtime;
-GRANT EXECUTE ON FUNCTION membership_private.app_update_tenant_membership(uuid, uuid, text, text) TO assessment_api_runtime;
 
 COMMENT ON FUNCTION membership_private.app_create_tenant_membership(uuid, uuid, text) IS
   'Creates an active membership for another active account, only for a verified tenant administrator; appends an audit event in the same transaction.';
