@@ -93,7 +93,7 @@ paths:
       tags: [Engagements]
       summary: Create an engagement in an authorized tenant
       operationId: createTenantEngagement
-      description: Only tenant administrators and engagement managers may create engagements. The engagement row and its append-only audit event are committed atomically.
+      description: Only tenant administrators and engagement managers may create engagements. An engagement-manager creator is automatically assigned the engagement_manager role. The engagement row and audit events are committed atomically.
       requestBody:
         required: true
         content:
