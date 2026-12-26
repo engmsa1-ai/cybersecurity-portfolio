@@ -253,12 +253,55 @@ BEGIN
 END $$;
 
 SELECT set_config('app.tenant_id','11111111-1111-4111-8111-111111111111',true);
-DO $$
+DO $
 BEGIN
   IF (SELECT count(*) FROM audit_events WHERE action = 'engagement.assignment.created' AND resource_type = 'engagement_assignment') < 1 THEN
     RAISE EXCEPTION 'assignment creation must automatically append an audit event';
   END IF;
-END $$;
+END $;
+
+-- Tenant context and an administrator role do not grant direct membership DML.
+-- Until a separately reviewed lifecycle workflow exists, every runtime write path
+-- must fail at the SQL privilege boundary.
+DO $membership_write_denials$
+BEGIN
+  BEGIN
+    INSERT INTO memberships (tenant_id, user_id, role, status)
+    VALUES ('11111111-1111-4111-8111-111111111111',
+            'cccccccc-cccc-4ccc-8ccc-cccccccccccc',
+            'tenant_administrator', 'active');
+    RAISE EXCEPTION 'runtime unexpectedly inserted a tenant membership';
+  EXCEPTION WHEN insufficient_privilege THEN
+    NULL;
+  END;
+
+  BEGIN
+    UPDATE memberships
+       SET role = 'tenant_administrator'
+     WHERE tenant_id = '11111111-1111-4111-8111-111111111111'
+       AND user_id = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
+    RAISE EXCEPTION 'runtime unexpectedly escalated a membership role';
+  EXCEPTION WHEN insufficient_privilege THEN
+    NULL;
+  END;
+
+  BEGIN
+    DELETE FROM memberships
+     WHERE tenant_id = '11111111-1111-4111-8111-111111111111'
+       AND user_id = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
+    RAISE EXCEPTION 'runtime unexpectedly deleted a tenant membership';
+  EXCEPTION WHEN insufficient_privilege THEN
+    NULL;
+  END;
+
+  BEGIN
+    TRUNCATE TABLE memberships;
+    RAISE EXCEPTION 'runtime unexpectedly truncated tenant memberships';
+  EXCEPTION WHEN insufficient_privilege THEN
+    NULL;
+  END;
+END
+$membership_write_denials$;
 
 DO $$
 DECLARE
