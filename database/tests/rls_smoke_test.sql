@@ -466,7 +466,7 @@ BEGIN
 END
 $membership_admin_lifecycle$;
 
-DO $
+DO $$
 DECLARE
   first_time timestamptz;
   first_id bigint;
