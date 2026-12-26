@@ -29,6 +29,12 @@ GRANT SELECT, INSERT ON evidence_references TO assessment_api_runtime;
 GRANT SELECT, INSERT ON audit_events TO assessment_api_runtime;
 GRANT USAGE, SELECT ON SEQUENCE audit_events_id_seq TO assessment_api_runtime;
 
+-- Membership lifecycle changes are intentionally unavailable to the API runtime.
+-- The current membership RLS policy is tenant-scoped for reads and is not an
+-- administrator-only mutation policy; do not grant UPDATE until that workflow
+-- has a dedicated authorization policy and route-level tests.
+REVOKE UPDATE, DELETE, TRUNCATE ON memberships FROM assessment_api_runtime;
+
 REVOKE UPDATE, DELETE, TRUNCATE ON audit_events FROM assessment_api_runtime;
 REVOKE UPDATE, DELETE, TRUNCATE ON evidence_references FROM assessment_api_runtime;
 
