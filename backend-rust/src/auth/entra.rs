@@ -250,6 +250,14 @@ impl OidcVerifier {
             })
             .ok_or(AuthError::InvalidToken)?;
 
+        // Entra RS256 signing keys use a 2048-bit-or-stronger RSA modulus
+        // and the standard public exponent 65537 (base64url: AQAB).
+        // Reject undersized or non-standard parameters before constructing
+        // a verification key, rather than relying on downstream JWT parsing.
+        if jwk.n.len() < 342 || jwk.e != "AQAB" {
+            return Err(AuthError::InvalidToken);
+        }
+
         DecodingKey::from_rsa_components(&jwk.n, &jwk.e).map_err(|_| AuthError::InvalidToken)
     }
 
@@ -481,8 +489,8 @@ mod tests {
         Jwk {
             kid: kid.into(),
             kty: kty.into(),
-            n: "AQ".into(),
-            e: "Aw".into(),
+            n: TEST_RSA_N.into(),
+            e: "AQAB".into(),
             alg: alg.map(str::to_owned),
             use_: use_.map(str::to_owned),
         }
@@ -526,6 +534,23 @@ mod tests {
                 Err(AuthError::InvalidToken)
             ));
         }
+    }
+
+    #[test]
+    fn rejects_undersized_rsa_modulus_and_nonstandard_exponent() {
+        let mut undersized = jwk("small-modulus", "RSA", Some("RS256"), Some("sig"));
+        undersized.n = "AQAB".into();
+        assert!(matches!(
+            OidcVerifier::decoding_key(&[undersized], "small-modulus"),
+            Err(AuthError::InvalidToken)
+        ));
+
+        let mut weak_exponent = jwk("weak-exponent", "RSA", Some("RS256"), Some("sig"));
+        weak_exponent.e = "Aw".into();
+        assert!(matches!(
+            OidcVerifier::decoding_key(&[weak_exponent], "weak-exponent"),
+            Err(AuthError::InvalidToken)
+        ));
     }
 
     #[test]
