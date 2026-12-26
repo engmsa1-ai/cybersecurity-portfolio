@@ -132,6 +132,47 @@ struct CachedKeys {
 const UNKNOWN_KID_REFRESH_INTERVAL: Duration = Duration::from_secs(30);
 const MAX_JWKS_DOCUMENT_BYTES: usize = 256 * 1024;
 
+fn rsa_modulus_bit_length(encoded: &str) -> Option<usize> {
+    if encoded.is_empty() || encoded.contains('=') || encoded.len() % 4 == 1 {
+        return None;
+    }
+
+    let mut decoded = Vec::with_capacity(encoded.len() * 3 / 4);
+    let mut accumulator = 0_u32;
+    let mut bit_count = 0_u32;
+
+    for byte in encoded.bytes() {
+        let value = match byte {
+            b'A'..=b'Z' => byte - b'A',
+            b'a'..=b'z' => byte - b'a' + 26,
+            b'0'..=b'9' => byte - b'0' + 52,
+            b'-' => 62,
+            b'_' => 63,
+            _ => return None,
+        };
+
+        accumulator = (accumulator << 6) | u32::from(value);
+        bit_count += 6;
+
+        if bit_count >= 8 {
+            bit_count -= 8;
+            decoded.push((accumulator >> bit_count) as u8);
+            accumulator &= (1_u32 << bit_count) - 1;
+        }
+    }
+
+    // Reject non-canonical encodings with non-zero unused trailing bits.
+    if accumulator != 0 {
+        return None;
+    }
+
+    let first_nonzero = decoded.iter().position(|byte| *byte != 0)?;
+    let first_byte = decoded[first_nonzero];
+    let significant_bits = (u8::BITS - first_byte.leading_zeros()) as usize;
+
+    Some((decoded.len() - first_nonzero - 1) * 8 + significant_bits)
+}
+
 fn should_refresh_unknown_kid(last_refresh: Option<Instant>, now: Instant) -> bool {
     last_refresh.is_none_or(|last| now.duration_since(last) >= UNKNOWN_KID_REFRESH_INTERVAL)
 }
@@ -254,7 +295,9 @@ impl OidcVerifier {
         // and the standard public exponent 65537 (base64url: AQAB).
         // Reject undersized or non-standard parameters before constructing
         // a verification key, rather than relying on downstream JWT parsing.
-        if jwk.n.len() < 342 || jwk.e != "AQAB" {
+        if rsa_modulus_bit_length(&jwk.n).is_none_or(|bits| bits < 2048)
+            || jwk.e != "AQAB"
+        {
             return Err(AuthError::InvalidToken);
         }
 
@@ -534,6 +577,17 @@ mod tests {
                 Err(AuthError::InvalidToken)
             ));
         }
+    }
+
+    #[test]
+    fn measures_rsa_modulus_bit_length_from_decoded_base64url() {
+        assert_eq!(rsa_modulus_bit_length("AQAB"), Some(17));
+        assert_eq!(rsa_modulus_bit_length(TEST_RSA_N), Some(2048));
+        assert_eq!(rsa_modulus_bit_length(""), None);
+        assert_eq!(rsa_modulus_bit_length("A"), None);
+        assert_eq!(rsa_modulus_bit_length("AQ=A"), None);
+        assert_eq!(rsa_modulus_bit_length("AQAB+"), None);
+        assert_eq!(rsa_modulus_bit_length("AR"), None);
     }
 
     #[test]
