@@ -263,6 +263,16 @@ impl OidcVerifier {
                     *last_refresh = Some(now);
                 }
 
+                // Use the same single-flight lock as cold/expired-cache fetches.
+                // Another request may have refreshed the cache while this request
+                // waited, so recheck before making another network request.
+                let _refresh_guard = self.jwks_refresh.lock().await;
+                if let Some(current_keys) = self.fresh_cached_keys().await {
+                    if let Ok(key) = Self::decoding_key(&current_keys, kid) {
+                        return Ok(key);
+                    }
+                }
+
                 let refreshed = match self.fetch_keys().await {
                     Ok(keys) => keys,
                     Err(error) => {
