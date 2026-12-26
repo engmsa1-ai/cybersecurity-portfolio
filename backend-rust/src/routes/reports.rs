@@ -13,6 +13,7 @@ use crate::{
 };
 
 #[derive(Debug, Serialize, FromRow)]
+#[serde(rename_all = "camelCase")]
 pub struct AssessmentReport {
     pub id: String,
     pub engagement_id: String,
@@ -135,10 +136,6 @@ pub async fn create(
     .await
     .map_err(|e| map_error(e, "report version allocation"))?;
 
-    let item = sqlx::query_as::<_, AssessmentReport>(&format!(
-        "{REPORT_SELECT} WHERE false"
-    ));
-    let _ = item; // Keep the response projection defined once in REPORT_SELECT.
     let item = sqlx::query_as::<_, AssessmentReport>(
         r#"INSERT INTO assessment_reports (tenant_id, engagement_id, report_version, status, generated_by, generated_at)
            VALUES ($1::uuid,$2::uuid,$3,'draft',$4::uuid,now())
