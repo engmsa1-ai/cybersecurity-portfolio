@@ -11,7 +11,7 @@ use axum::{Router, routing::get};
 use tower_http::trace::TraceLayer;
 
 use crate::{
-    routes::{assignments, engagements, health, identity as identity_routes, tenants},
+    routes::{assignments, engagements, health, identity as identity_routes, scope_items, tenants},
     state::AppState,
 };
 
@@ -32,6 +32,14 @@ pub fn build_router(state: AppState) -> Router {
         .route(
             "/api/v1/tenants/{tenant_id}/engagements/{engagement_id}/assignments/{assignment_id}",
             axum::routing::delete(assignments::revoke),
+        )
+        .route(
+            "/api/v1/tenants/{tenant_id}/engagements/{engagement_id}/scope-items",
+            get(scope_items::list).post(scope_items::create),
+        )
+        .route(
+            "/api/v1/tenants/{tenant_id}/engagements/{engagement_id}/scope-items/{scope_item_id}",
+            axum::routing::patch(scope_items::update).delete(scope_items::exclude),
         )
         .with_state(state)
         .layer(TraceLayer::new_for_http())
