@@ -12,6 +12,15 @@ DECLARE
   context_user_id uuid;
   context_tenant_id uuid;
 BEGIN
+  -- Database superusers are already fully trusted and may seed fixtures or
+  -- perform controlled maintenance without an application request context.
+  IF EXISTS (
+    SELECT 1 FROM pg_catalog.pg_roles
+     WHERE rolname = current_user AND rolsuper
+  ) THEN
+    RETURN NEW;
+  END IF;
+
   context_user_id := nullif(current_setting('app.user_id', true), '')::uuid;
   context_tenant_id := nullif(current_setting('app.tenant_id', true), '')::uuid;
 
