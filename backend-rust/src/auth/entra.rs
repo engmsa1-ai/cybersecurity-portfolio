@@ -769,6 +769,33 @@ Zpim6auiQJPHRNmd7KexQAE=
     }
 
     #[tokio::test]
+    async fn concurrent_cold_cache_verifications_share_one_jwks_fetch() {
+        let (url, requests, server) = spawn_jwks_server(vec![test_jwks("test-key")]).await;
+        let verifier = OidcVerifier::with_jwks_url(config(), url)
+            .expect("test verifier");
+        let token = signed_token("test-key", &valid_claims());
+
+        let mut tasks = Vec::new();
+        for _ in 0..24 {
+            let verifier = verifier.clone();
+            let token = token.clone();
+            tasks.push(tokio::spawn(async move { verifier.verify(&token).await }));
+        }
+
+        for task in tasks {
+            let principal = task.await.expect("verification task").expect("valid token");
+            assert_eq!(principal.subject, "test-subject-123");
+        }
+
+        assert_eq!(
+            requests.load(std::sync::atomic::Ordering::SeqCst),
+            1,
+            "concurrent cold-cache requests must coalesce into one JWKS fetch"
+        );
+        server.abort();
+    }
+
+    #[tokio::test]
     async fn unknown_kid_requests_are_throttled_across_verification_calls() {
         let empty_jwks = r#"{"keys":[]}"#.to_owned();
         let (url, requests, server) =
