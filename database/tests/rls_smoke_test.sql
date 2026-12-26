@@ -88,6 +88,59 @@ VALUES ('cccccccc-3333-4333-8333-cccccccccccc','11111111-1111-4111-8111-11111111
         'aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa',1,'approved',
         'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',now());
 
+-- Fail-closed tenant context and transaction-local pool isolation.
+-- A connection without a verified tenant context must see no tenant-owned rows.
+SET ROLE app_runtime;
+BEGIN;
+DO $missing_tenant_context$
+BEGIN
+  IF nullif(current_setting('app.tenant_id', true), '') IS NOT NULL THEN
+    RAISE EXCEPTION 'test requires an unset tenant context';
+  END IF;
+  IF EXISTS (SELECT 1 FROM engagements)
+     OR EXISTS (SELECT 1 FROM evidence_references)
+     OR EXISTS (SELECT 1 FROM findings)
+     OR EXISTS (SELECT 1 FROM assessment_reports)
+     OR EXISTS (SELECT 1 FROM audit_events) THEN
+    RAISE EXCEPTION 'tenant-owned rows are visible without tenant context';
+  END IF;
+END
+$missing_tenant_context$;
+ROLLBACK;
+
+-- SET LOCAL semantics must clear tenant identity when the transaction ends,
+-- even when the same pooled connection is reused for a later transaction.
+BEGIN;
+SELECT set_config('app.user_id','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',true);
+SELECT set_config('app.tenant_id','11111111-1111-4111-8111-111111111111',true);
+DO $scoped_context$
+BEGIN
+  IF (SELECT count(*) FROM engagements) <> 2 THEN
+    RAISE EXCEPTION 'authorized tenant context did not expose the expected tenant rows';
+  END IF;
+END
+$scoped_context$;
+COMMIT;
+
+BEGIN;
+DO $context_did_not_leak$
+BEGIN
+  IF nullif(current_setting('app.tenant_id', true), '') IS NOT NULL
+     OR nullif(current_setting('app.user_id', true), '') IS NOT NULL THEN
+    RAISE EXCEPTION 'transaction-local identity context leaked into the next transaction';
+  END IF;
+  IF EXISTS (SELECT 1 FROM engagements)
+     OR EXISTS (SELECT 1 FROM evidence_references)
+     OR EXISTS (SELECT 1 FROM findings)
+     OR EXISTS (SELECT 1 FROM assessment_reports)
+     OR EXISTS (SELECT 1 FROM audit_events) THEN
+    RAISE EXCEPTION 'tenant-owned rows became visible after transaction context reset';
+  END IF;
+END
+$context_did_not_leak$;
+ROLLBACK;
+RESET ROLE;
+
 -- Two audit rows intentionally share one timestamp to exercise the composite cursor.
 INSERT INTO audit_events (tenant_id, actor_user_id, action, resource_type, resource_id, occurred_at, outcome)
 VALUES
