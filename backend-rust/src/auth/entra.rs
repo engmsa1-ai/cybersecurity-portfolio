@@ -742,6 +742,85 @@ Zpim6auiQJPHRNmd7KexQAE=
         (format!("http://{address}/keys"), requests, task)
     }
 
+    async fn spawn_jwks_status_server(
+        responses: Vec<(u16, String)>,
+    ) -> (
+        String,
+        std::sync::Arc<std::sync::atomic::AtomicUsize>,
+        tokio::task::JoinHandle<()>,
+    ) {
+        use std::{
+            collections::VecDeque,
+            sync::{
+                Arc as StdArc, Mutex,
+                atomic::{AtomicUsize, Ordering},
+            },
+        };
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        use tokio::net::TcpListener;
+
+        let listener = TcpListener::bind("127.0.0.1:0")
+            .await
+            .expect("bind local JWKS status server");
+        let address = listener.local_addr().expect("local server address");
+        let fallback = responses.last().cloned().unwrap_or((503, String::new()));
+        let queue = StdArc::new(Mutex::new(VecDeque::from(responses)));
+        let requests = StdArc::new(AtomicUsize::new(0));
+        let task_queue = StdArc::clone(&queue);
+        let task_requests = StdArc::clone(&requests);
+
+        let task = tokio::spawn(async move {
+            loop {
+                let Ok((mut stream, _)) = listener.accept().await else {
+                    break;
+                };
+                let mut request = [0_u8; 4096];
+                let _ = stream.read(&mut request).await;
+                let (status, body) = task_queue
+                    .lock()
+                    .expect("JWKS response queue lock")
+                    .pop_front()
+                    .unwrap_or_else(|| fallback.clone());
+                task_requests.fetch_add(1, Ordering::SeqCst);
+                let reason = if status == 503 { "Service Unavailable" } else { "OK" };
+                let response = format!(
+                    "HTTP/1.1 {status} {reason}\\r\\ncontent-type: application/json\\r\\ncontent-length: {}\\r\\nconnection: close\\r\\n\\r\\n{}",
+                    body.len(),
+                    body
+                );
+                let _ = stream.write_all(response.as_bytes()).await;
+                let _ = stream.shutdown().await;
+            }
+        });
+
+        (format!("http://{address}/keys"), requests, task)
+    }
+
+    #[tokio::test]
+    async fn retries_jwks_fetch_after_http_service_unavailable() {
+        let (url, requests, server) = spawn_jwks_status_server(vec![
+            (503, String::new()),
+            (200, test_jwks("test-key")),
+        ])
+        .await;
+        let verifier = OidcVerifier::with_jwks_url(config(), url)
+            .expect("test verifier");
+        let token = signed_token("test-key", &valid_claims());
+
+        assert!(matches!(
+            verifier.verify(&token).await,
+            Err(AuthError::KeyServiceUnavailable)
+        ));
+        let principal = verifier
+            .verify(&token)
+            .await
+            .expect("valid JWKS response should recover after HTTP 503");
+
+        assert_eq!(principal.subject, "test-subject-123");
+        assert_eq!(requests.load(std::sync::atomic::Ordering::SeqCst), 2);
+        server.abort();
+    }
+
     #[tokio::test]
     async fn retries_jwks_fetch_after_an_invalid_json_response() {
         let (url, requests, server) = spawn_jwks_server(vec![
