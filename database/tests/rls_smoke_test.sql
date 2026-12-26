@@ -126,6 +126,20 @@ END $$;
 SAVEPOINT manager_engagement_test;
 SELECT set_config('app.user_id','dddddddd-dddd-4ddd-8ddd-dddddddddddd',true);
 SELECT set_config('app.tenant_id','11111111-1111-4111-8111-111111111111',true);
+DO $engagement_insert_diagnostics$
+BEGIN
+  RAISE NOTICE 'insert diagnostic current_user=%, insert_privilege=%, tenant_context=%, user_context=%',
+    current_user,
+    has_table_privilege(current_user, 'public.engagements', 'INSERT'),
+    current_setting('app.tenant_id', true),
+    current_setting('app.user_id', true);
+  RAISE NOTICE 'engagement policies=%',
+    (SELECT string_agg(format('%s cmd=%s permissive=%s roles=%s check=%s',
+      policyname, cmd, permissive, roles::text, coalesce(with_check, '')), ' | ')
+       FROM pg_policies
+      WHERE schemaname='public' AND tablename='engagements');
+END
+$engagement_insert_diagnostics$;
 
 INSERT INTO engagements (tenant_id, name, created_by)
 VALUES ('11111111-1111-4111-8111-111111111111',
