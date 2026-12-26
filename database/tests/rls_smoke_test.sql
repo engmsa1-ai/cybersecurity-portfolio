@@ -7,7 +7,7 @@ CREATE ROLE audit_mutator_test NOLOGIN NOSUPERUSER NOBYPASSRLS;
 GRANT USAGE ON SCHEMA public TO audit_mutator_test;
 GRANT SELECT, UPDATE, DELETE ON audit_events TO audit_mutator_test;
 
-DO $$
+DO $runtime_privilege_check$
 BEGIN
   IF has_table_privilege('app_runtime', 'audit_events', 'UPDATE')
      OR has_table_privilege('app_runtime', 'audit_events', 'DELETE')
@@ -21,7 +21,8 @@ BEGIN
   IF NOT has_function_privilege('app_runtime', 'app_can_create_engagement(uuid)', 'EXECUTE') THEN
     RAISE EXCEPTION 'API runtime lacks execute privilege on engagement creation authorization helper';
   END IF;
-END $;
+END
+$runtime_privilege_check$;
 
 INSERT INTO tenants (id, slug, display_name) VALUES
  ('11111111-1111-4111-8111-111111111111','rls-tenant-a','RLS Tenant A'),
