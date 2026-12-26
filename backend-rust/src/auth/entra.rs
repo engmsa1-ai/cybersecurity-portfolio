@@ -706,6 +706,54 @@ Zpim6auiQJPHRNmd7KexQAE=
     }
 
     #[tokio::test]
+    async fn retries_jwks_fetch_after_an_invalid_json_response() {
+        let (url, requests, server) = spawn_jwks_server(vec![
+            r#"{"keys":[}"#.to_owned(),
+            test_jwks("test-key"),
+        ]).await;
+        let verifier = OidcVerifier::with_jwks_url(config(), url)
+            .expect("test verifier");
+        let token = signed_token("test-key", &valid_claims());
+
+        assert!(matches!(
+            verifier.verify(&token).await,
+            Err(AuthError::KeyServiceUnavailable)
+        ));
+        let principal = verifier
+            .verify(&token)
+            .await
+            .expect("valid JWKS response should recover after malformed response");
+
+        assert_eq!(principal.subject, "test-subject-123");
+        assert_eq!(requests.load(std::sync::atomic::Ordering::SeqCst), 2);
+        server.abort();
+    }
+
+    #[tokio::test]
+    async fn retries_cold_cache_fetch_after_an_empty_jwks_document() {
+        let (url, requests, server) = spawn_jwks_server(vec![
+            r#"{"keys":[]}"#.to_owned(),
+            test_jwks("test-key"),
+        ]).await;
+        let verifier = OidcVerifier::with_jwks_url(config(), url)
+            .expect("test verifier");
+        let token = signed_token("test-key", &valid_claims());
+
+        assert!(matches!(
+            verifier.verify(&token).await,
+            Err(AuthError::InvalidToken)
+        ));
+        let principal = verifier
+            .verify(&token)
+            .await
+            .expect("newly published key should be fetched on retry");
+
+        assert_eq!(principal.subject, "test-subject-123");
+        assert_eq!(requests.load(std::sync::atomic::Ordering::SeqCst), 2);
+        server.abort();
+    }
+
+    #[tokio::test]
     async fn rejects_jwks_documents_larger_than_the_configured_limit() {
         let oversized_document = format!(
             r#"{{"keys":[],"padding":"{}"}}"#,
