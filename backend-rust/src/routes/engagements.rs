@@ -9,7 +9,7 @@ use sqlx::FromRow;
 use crate::{
     auth::AuthenticatedPrincipal,
     state::AppState,
-    tenant_context::{TenantContextError, TenantRole, begin_for_tenant},
+    tenant_context::{TenantContextError, TenantRole, begin_for_tenant, is_uuid},
 };
 
 #[derive(Debug, Serialize, FromRow)]
@@ -27,16 +27,20 @@ pub struct EngagementList {
     pub items: Vec<EngagementSummary>,
 }
 
-/// List engagements for a tenant only after membership verification.
-/// PostgreSQL RLS further restricts non-administrator members to assigned engagements.
+/// List engagements after checking tenant membership and the caller's role.
+/// PostgreSQL RLS restricts non-administrator users to explicitly assigned engagements.
 pub async fn list(
     State(state): State<AppState>,
     AuthenticatedPrincipal(principal): AuthenticatedPrincipal,
     Path(tenant_id): Path<String>,
 ) -> Result<Json<EngagementList>, StatusCode> {
+    if !is_uuid(&tenant_id) {
+        return Err(StatusCode::BAD_REQUEST);
+    }
+
     let mut scoped = match begin_for_tenant(&state.db, &principal, &tenant_id).await {
         Ok(scoped) => scoped,
-        Err(TenantContextError::Forbidden) => return Err(StatusCode::FORBIDDEN),
+        Err(TenantContextError::Forbidden) => return Err(StatusCode::NOT_FOUND),
         Err(TenantContextError::Database(error)) => {
             tracing::error!(%error, "tenant engagement authorization failed");
             return Err(StatusCode::INTERNAL_SERVER_ERROR);
