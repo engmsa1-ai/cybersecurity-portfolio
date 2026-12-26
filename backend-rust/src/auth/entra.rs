@@ -129,11 +129,18 @@ struct CachedKeys {
     fetched_at: Instant,
 }
 
+const UNKNOWN_KID_REFRESH_INTERVAL: Duration = Duration::from_secs(30);
+
+fn should_refresh_unknown_kid(last_refresh: Option<Instant>, now: Instant) -> bool {
+    last_refresh.is_none_or(|last| now.duration_since(last) >= UNKNOWN_KID_REFRESH_INTERVAL)
+}
+
 #[derive(Clone)]
 pub struct OidcVerifier {
     config: AuthConfig,
     client: Client,
     cache: Arc<RwLock<Option<CachedKeys>>>,
+    unknown_kid_refresh: Arc<RwLock<Option<Instant>>>,
 }
 
 impl OidcVerifier {
@@ -148,6 +155,7 @@ impl OidcVerifier {
             config,
             client,
             cache: Arc::new(RwLock::new(None)),
+            unknown_kid_refresh: Arc::new(RwLock::new(None)),
         })
     }
 
@@ -210,8 +218,24 @@ impl OidcVerifier {
             Ok(key) => Ok(key),
             Err(AuthError::InvalidToken) => {
                 // A fresh but incomplete cache can occur during identity-provider key rotation.
-                // Refresh once for an unknown kid; never fall back to an untrusted key source.
-                let refreshed = self.fetch_keys().await?;
+                // Permit at most one unknown-kid refresh per interval to prevent attacker-driven
+                // JWKS request amplification. Never fall back to an untrusted key source.
+                let now = Instant::now();
+                {
+                    let mut last_refresh = self.unknown_kid_refresh.write().await;
+                    if !should_refresh_unknown_kid(*last_refresh, now) {
+                        return Err(AuthError::InvalidToken);
+                    }
+                    *last_refresh = Some(now);
+                }
+
+                let refreshed = match self.fetch_keys().await {
+                    Ok(keys) => keys,
+                    Err(error) => {
+                        *self.unknown_kid_refresh.write().await = None;
+                        return Err(error);
+                    }
+                };
                 *self.cache.write().await = Some(CachedKeys {
                     keys: refreshed.clone(),
                     fetched_at: Instant::now(),
@@ -382,6 +406,20 @@ mod tests {
             alg: alg.map(str::to_owned),
             use_: use_.map(str::to_owned),
         }
+    }
+
+    #[test]
+    fn unknown_kid_refresh_is_throttled() {
+        let now = Instant::now();
+        assert!(should_refresh_unknown_kid(None, now));
+        assert!(!should_refresh_unknown_kid(
+            Some(now),
+            now + Duration::from_secs(UNKNOWN_KID_REFRESH_INTERVAL.as_secs() - 1)
+        ));
+        assert!(should_refresh_unknown_kid(
+            Some(now),
+            now + UNKNOWN_KID_REFRESH_INTERVAL
+        ));
     }
 
     #[test]
