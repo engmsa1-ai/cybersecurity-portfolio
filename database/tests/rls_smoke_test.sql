@@ -329,7 +329,7 @@ VALUES
    '99999999-9999-4999-8999-999999999999',2,'in_progress',
    'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
    'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee','Synthetic assessment fixture');
-DO $
+DO $$
 DECLARE assessment_id uuid;
 BEGIN
   SELECT id INTO assessment_id FROM control_assessments
@@ -354,7 +354,7 @@ BEGIN
   EXCEPTION WHEN insufficient_privilege THEN
     NULL;
   END;
-END $;
+END $$;
 COMMIT;
 RESET ROLE;
 
@@ -363,7 +363,7 @@ SET ROLE app_runtime;
 BEGIN;
 SELECT set_config('app.user_id','eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',true);
 SELECT set_config('app.tenant_id','11111111-1111-4111-8111-111111111111',true);
-DO $
+DO $$
 DECLARE assessment_id uuid;
 BEGIN
   SELECT id INTO assessment_id FROM control_assessments
@@ -379,7 +379,7 @@ BEGIN
   EXCEPTION WHEN insufficient_privilege THEN
     NULL;
   END;
-END $;
+END $$;
 UPDATE control_assessments
    SET review_status='accepted',
        reviewer_user_id='eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',
@@ -388,7 +388,7 @@ UPDATE control_assessments
    AND control_definition_id='99999999-9999-4999-8999-999999999999'
    AND assigned_reviewer_user_id='eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee'
    AND review_status='pending';
-DO $
+DO $$
 BEGIN
   IF NOT EXISTS (
     SELECT 1 FROM control_assessments
@@ -405,7 +405,7 @@ BEGIN
   ) THEN
     RAISE EXCEPTION 'review decision audit event missing';
   END IF;
-END $;
+END $$;
 ROLLBACK;
 RESET ROLE;
 
