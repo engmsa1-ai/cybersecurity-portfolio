@@ -70,17 +70,6 @@ async fn context(
     }
 }
 
-const REPORT_SELECT: &str = r#"
-    SELECT id::text AS id, engagement_id::text AS engagement_id, report_version, status,
-           generated_by::text AS generated_by, approved_by::text AS approved_by,
-           rejected_by::text AS rejected_by, rejection_reason,
-           to_char(generated_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS generated_at,
-           to_char(approved_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS approved_at,
-           to_char(rejected_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS rejected_at,
-           to_char(created_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS created_at
-      FROM assessment_reports
-"#;
-
 pub async fn list(
     State(state): State<AppState>,
     AuthenticatedPrincipal(principal): AuthenticatedPrincipal,
@@ -89,9 +78,18 @@ pub async fn list(
     if !is_uuid(&tenant_id) || !is_uuid(&engagement_id) { return Err(StatusCode::BAD_REQUEST); }
     let mut scoped = context(&state, &principal, &tenant_id).await?;
     scoped.tenant.checked_role().map_err(|_| StatusCode::FORBIDDEN)?;
-    let items = sqlx::query_as::<_, AssessmentReport>(&format!(
-        "{REPORT_SELECT} WHERE tenant_id=$1::uuid AND engagement_id=$2::uuid ORDER BY report_version DESC LIMIT 100"
-    ))
+    let items = sqlx::query_as::<_, AssessmentReport>(
+        r#"SELECT id::text AS id, engagement_id::text AS engagement_id, report_version, status,
+                  generated_by::text AS generated_by, approved_by::text AS approved_by,
+                  rejected_by::text AS rejected_by, rejection_reason,
+                  to_char(generated_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS generated_at,
+                  to_char(approved_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS approved_at,
+                  to_char(rejected_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS rejected_at,
+                  to_char(created_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS created_at
+             FROM assessment_reports
+            WHERE tenant_id=$1::uuid AND engagement_id=$2::uuid
+            ORDER BY report_version DESC LIMIT 100"#
+    )
     .bind(&scoped.tenant.tenant_id)
     .bind(&engagement_id)
     .fetch_all(&mut *scoped.tx)
