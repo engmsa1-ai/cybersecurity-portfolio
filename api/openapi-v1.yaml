@@ -329,7 +329,34 @@ paths:
           description: Numeric ID of the last event from the previous page. Must be paired with before.
           schema:
             type: string
-            pattern: '^[1-9][0-9]*
+            pattern: '^[1-9][0-9]*$'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: Paginated audit events with a stable composite cursor
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, page]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/AuditEvent'
+                  page:
+                    type: object
+                    required: [limit, nextBefore, nextBeforeId]
+                    properties:
+                      limit:
+                        type: integer
+                      nextBefore:
+                        type: [string, 'null']
+                        format: date-time
+                      nextBeforeId:
+                        type: [string, 'null']
+        '401':
+          $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
   /tenants/{tenantId}/control-definitions:
