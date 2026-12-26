@@ -1436,6 +1436,12 @@ components:
         owner_user_id:
           type: string
           format: uuid
+        control_assessment_id:
+          type: string
+          format: uuid
+        owner_user_id:
+          type: string
+          format: uuid
     Finding:
       allOf:
         - $ref: '#/components/schemas/FindingCreate'
@@ -1451,36 +1457,6 @@ components:
             createdAt:
               type: string
               format: date-time
-    FindingCreate:
-      type: object
-      additionalProperties: false
-      required: [title, description, severity]
-      properties:
-        title:
-          type: string
-          minLength: 3
-          maxLength: 200
-        description:
-          type: string
-          minLength: 10
-          maxLength: 10000
-        severity:
-          type: string
-          enum: [informational, low, moderate, high, critical]
-        likelihood:
-          type: integer
-          minimum: 1
-          maximum: 5
-        impact:
-          type: integer
-          minimum: 1
-          maximum: 5
-        control_assessment_id:
-          type: string
-          format: uuid
-        owner_user_id:
-          type: string
-          format: uuid
     FindingUpdate:
       type: object
       additionalProperties: false
