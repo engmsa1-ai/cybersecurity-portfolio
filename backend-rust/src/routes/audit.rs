@@ -14,6 +14,7 @@ use crate::{
 };
 
 #[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct AuditQuery {
     pub limit: Option<i64>,
     pub before: Option<String>,
@@ -21,6 +22,7 @@ pub struct AuditQuery {
 }
 
 #[derive(Debug, Serialize, FromRow)]
+#[serde(rename_all = "camelCase")]
 pub struct AuditEvent {
     pub id: String,
     pub actor_user_id: Option<String>,
@@ -34,6 +36,7 @@ pub struct AuditEvent {
 }
 
 #[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct AuditPageInfo {
     pub limit: i64,
     pub next_before: Option<String>,
@@ -41,6 +44,7 @@ pub struct AuditPageInfo {
 }
 
 #[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct AuditList {
     pub items: Vec<AuditEvent>,
     pub page: AuditPageInfo,
