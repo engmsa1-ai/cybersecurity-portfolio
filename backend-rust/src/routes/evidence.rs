@@ -92,6 +92,9 @@ fn valid_create(request: &CreateEvidenceRequest) -> bool {
     let media_type = request.media_type.trim();
     valid_evidence_type(&request.evidence_type)
         && !filename.is_empty()
+        && !filename.contains('/')
+        && !filename.contains('\\')
+        && !filename.chars().any(char::is_control)
         && filename.chars().count() <= 255
         && !media_type.is_empty()
         && media_type.chars().count() <= 120
@@ -348,6 +351,9 @@ mod tests {
     fn rejects_empty_or_oversized_filenames() {
         let mut invalid = valid_request();
         invalid.filename = "   ".into();
+        assert!(!valid_create(&invalid));
+        let mut invalid = valid_request();
+        invalid.filename = "../private.txt".into();
         assert!(!valid_create(&invalid));
         let mut invalid = valid_request();
         invalid.filename = "x".repeat(256);
