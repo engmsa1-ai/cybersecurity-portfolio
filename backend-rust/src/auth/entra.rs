@@ -784,7 +784,7 @@ Zpim6auiQJPHRNmd7KexQAE=
                 task_requests.fetch_add(1, Ordering::SeqCst);
                 let reason = if status == 503 { "Service Unavailable" } else { "OK" };
                 let response = format!(
-                    "HTTP/1.1 {status} {reason}\\r\\ncontent-type: application/json\\r\\ncontent-length: {}\\r\\nconnection: close\\r\\n\\r\\n{}",
+                    "HTTP/1.1 {status} {reason}\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{}",
                     body.len(),
                     body
                 );
