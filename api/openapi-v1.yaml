@@ -559,6 +559,147 @@ paths:
         '403':
           $ref: '#/components/responses/Forbidden'
 
+  /tenants/{tenantId}/engagements/{engagementId}/scope-items:
+    parameters:
+      - name: tenantId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: engagementId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      tags: [Engagements]
+      summary: List scope items for an assigned engagement
+      operationId: listScopeItems
+      responses:
+        '200':
+          description: Scope items visible to the authenticated engagement member
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    post:
+      tags: [Engagements]
+      summary: Add a scope item to an engagement
+      operationId: createScopeItem
+      description: Only tenant administrators and explicitly assigned engagement managers may create scope items. Creation is recorded in the append-only audit log.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [asset_alias, asset_type]
+              properties:
+                asset_alias:
+                  type: string
+                  minLength: 1
+                  maxLength: 160
+                asset_type:
+                  type: string
+                  minLength: 1
+                  maxLength: 80
+                scope_status:
+                  type: string
+                  enum: [in_scope, out_of_scope, excluded]
+                  default: in_scope
+                notes:
+                  type: string
+                  maxLength: 5000
+      responses:
+        '201':
+          description: Scope item created
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /tenants/{tenantId}/engagements/{engagementId}/scope-items/{scopeItemId}:
+    parameters:
+      - name: tenantId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: engagementId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: scopeItemId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    patch:
+      tags: [Engagements]
+      summary: Update an engagement scope item
+      operationId: updateScopeItem
+      description: Tenant and parent engagement identity are immutable. Updates are audited.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              minProperties: 1
+              properties:
+                asset_alias:
+                  type: string
+                  minLength: 1
+                  maxLength: 160
+                asset_type:
+                  type: string
+                  minLength: 1
+                  maxLength: 80
+                scope_status:
+                  type: string
+                  enum: [in_scope, out_of_scope, excluded]
+                notes:
+                  type: string
+                  maxLength: 5000
+      responses:
+        '200':
+          description: Scope item updated
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    delete:
+      tags: [Engagements]
+      summary: Soft-exclude a scope item
+      operationId: excludeScopeItem
+      description: Records are retained; the scope status becomes excluded and an audit event is appended.
+      responses:
+        '200':
+          description: Scope item excluded
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
 components:
   securitySchemes:
     oidcBearer:
