@@ -620,6 +620,150 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+  /tenants/{tenantId}/engagements/{engagementId}/reports:
+    parameters:
+      - name: tenantId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: engagementId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      tags: [Reports]
+      summary: List reports visible in an assigned engagement
+      operationId: listAssessmentReports
+      responses:
+        '200':
+          description: Reports ordered by descending version
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/AssessmentReport'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    post:
+      tags: [Reports]
+      summary: Create a report workflow draft
+      operationId: createAssessmentReport
+      description: Tenant administrators, assigned engagement managers, and assigned assessors may create a draft. Version allocation is serialized per engagement.
+      responses:
+        '201':
+          description: Draft created and audit event appended atomically
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [item]
+                properties:
+                  item:
+                    $ref: '#/components/schemas/AssessmentReport'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /tenants/{tenantId}/reports/{reportId}/submit:
+    parameters:
+      - name: tenantId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: reportId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    post:
+      tags: [Reports]
+      summary: Submit a draft report for independent review
+      operationId: submitAssessmentReport
+      responses:
+        '200':
+          description: Report moved to in_review
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          description: Report is missing or not in draft state
+  /tenants/{tenantId}/reports/{reportId}/approve:
+    parameters:
+      - name: tenantId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: reportId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    post:
+      tags: [Reports]
+      summary: Approve a report as a separately assigned reviewer
+      operationId: approveAssessmentReport
+      description: The report author cannot approve their own report. A reviewer must hold an active reviewer assignment on the report engagement; tenant administrators may also approve.
+      responses:
+        '200':
+          description: Report approved and audit event appended
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          description: Report is not in review or author/reviewer separation of duties failed
+  /tenants/{tenantId}/reports/{reportId}/reject:
+    parameters:
+      - name: tenantId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: reportId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    post:
+      tags: [Reports]
+      summary: Reject a report with a documented reason
+      operationId: rejectAssessmentReport
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [reason]
+              properties:
+                reason:
+                  type: string
+                  minLength: 5
+                  maxLength: 2000
+      responses:
+        '200':
+          description: Report rejected and audit event appended
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          description: Report is not in review or author/reviewer separation of duties failed
   /tenants/{tenantId}/reports/{reportId}/preview:
     parameters:
       - name: tenantId
@@ -674,7 +818,14 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
-  /audit-events:
+  /tenants/{tenantId}/audit-events:
+    parameters:
+      - name: tenantId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
     get:
       tags: [Audit]
       summary: Query audit events visible to the caller
@@ -1198,6 +1349,45 @@ components:
           schema:
             $ref: '#/components/schemas/Error'
   schemas:
+    AssessmentReport:
+      type: object
+      required: [id, engagementId, reportVersion, status, createdAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        engagementId:
+          type: string
+          format: uuid
+        reportVersion:
+          type: integer
+          minimum: 1
+        status:
+          type: string
+          enum: [draft, in_review, approved, rejected, published, withdrawn]
+        generatedBy:
+          type: [string, 'null']
+          format: uuid
+        approvedBy:
+          type: [string, 'null']
+          format: uuid
+        rejectedBy:
+          type: [string, 'null']
+          format: uuid
+        rejectionReason:
+          type: [string, 'null']
+        generatedAt:
+          type: [string, 'null']
+          format: date-time
+        approvedAt:
+          type: [string, 'null']
+          format: date-time
+        rejectedAt:
+          type: [string, 'null']
+          format: date-time
+        createdAt:
+          type: string
+          format: date-time
     EvidenceMetadata:
       type: object
       required: [id, evidence_type, sensitivity, verification_status, upload_status, scan_status, created_at]
