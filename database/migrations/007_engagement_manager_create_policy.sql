@@ -12,16 +12,13 @@ CREATE POLICY engagement_assignment_isolation ON engagements
   )
   WITH CHECK (
     tenant_id = nullif(current_setting('app.tenant_id', true), '')::uuid
-    AND (
-      app_can_access_engagement(tenant_id, id)
-      OR EXISTS (
-        SELECT 1
-          FROM memberships m
-         WHERE m.tenant_id = engagements.tenant_id
-           AND m.user_id = nullif(current_setting('app.user_id', true), '')::uuid
-           AND m.status = 'active'
-           AND m.role IN ('tenant_administrator', 'engagement_manager')
-      )
+    AND EXISTS (
+      SELECT 1
+        FROM memberships m
+       WHERE m.tenant_id = engagements.tenant_id
+         AND m.user_id = nullif(current_setting('app.user_id', true), '')::uuid
+         AND m.status = 'active'
+         AND m.role IN ('tenant_administrator', 'engagement_manager')
     )
   );
 
