@@ -530,12 +530,43 @@ PQ7/0Neep6rmgDR6l/Fbzt1cQg==
 
     const TEST_RSA_N: &str = "8nOIS5zHFCcNdHMI8fi-v5Qv6p66r4t-WYcvMemBEXoKyQHnYz5GFmJrJRQMegpncE3Q6qQaYxI-OQxzL2jrpvPgShUUaIBx3Pqn9Ga03m0BUIpo_ILph0jbXetzvZasEtDwn74Jkf5-cyHcKZ196bMSp3It4drIUGqT7qGFEGGC-KbWFHBROY4fNnvRiwvgSlerSSD-EZfnStXRyzLIZ3hzPt4brdBlnWUGp0EVwoPetQrGpr8CBw0MTPpam84t0rIqFzl_LvTM3df7Kn3vZhXe4B6yX2YnUPMh-EPBvx-yZxfHaz-3akCzXi0dZyrOGc55X8d0f4witey183hWiQ";
 
-    fn test_jwks(kid: &str) -> String {
+    const ROTATED_TEST_PRIVATE_KEY: &[u8] = br#"-----BEGIN PRIVATE KEY-----
+MIIEvQIBADANBgkqhkiG9w0BAQEFAASCBKcwggSjAgEAAoIBAQC3Qkkw0QFLvPj5
+nzlo8d+i9T/L1VQIcZWEh/KI1MdrM9uN7r6sLujVsaRo0yWuLwkv1yiF6ldsi9qx
+Rd7JMa3BBr/skMRQquGD4gxbsTMYZvJRb+lyPTKiCqRW1MFEUxmcZAeWNRZCCo21
+zwwq/SZNy//Q3a6uYNx5A1Vht5XHrXhX1YPxRdUwsjA6DEGqkkRHuKgFjOc+fGa+
+xBxw4XnoqO+uMw8kg7WH9LCrXfXhin9uCwhnQEoFZgUCD2934vc6YWwLtvG1nHl4
+0kx3zKIUfaDEtigAKRhEm7E53bGyiSwtJQxiVHb3rWINcicCqT/zUqd7qe5D7wDF
+GquxxsufAgMBAAECggEASSpsWVKg31G/37276JPlE0UyZtmxtrtOlD7IzOuTANCQ
+AF9I/iquaB8IApgGi8AYvWJ8Odchd2Nw+WTpeU9dzVq6BqOX1ZMb/ZEjGPqq6Tu0
+1GHHhQY88GgqS8aesP4yk/d19fkU/WIESQm0lHdEszvW01emldVzQNddX+mxoaoI
+uGAxuMuxjZnQDSJa5NImzVqFFwYTNksbuPOiyWdEQLHetFk/uqK7PrV7ftKd1nu8
+a9Tuk92gn8feaK/QuTVLEYuniaaKNIVxictP3D0N2nW7n/2gpSLsybjtcIZiitCh
+TBIjtsDekn0g8kQnRuyI/LwZLTaJgzJBxpmMUyldHQKBgQD1jI8N09FIrWbuUzIN
+3Kp+2/0bLMBBguNRmh3ywzp2aWFCsrQ2EF0FQBQ87mAgaTTZSI/zUiVZLWK57kmp
+mutpH3suyJOJLYh49bCPi07swL+iQoP8wSKPVnNwjcyfxqqQIK4AazNspGaymz1Y
+ED++noSHT+GzxzdDvncenea0YwKBgQC/DweH0a9Tta6nvN2i38FujfzabDxkQWiu
+fXpvs34rWiikahuJNYx8cQVIEJ99xDPxyi8aBniwo1TnUz+GOoUwTIGfAU1GYp59
+/3Y8I11gaGelT8q3wTbHqH5ybbI5dgBkZqOEPVUbYAXFG9BNl/KGPDjsJGhsLBxS
+YNGOPCdalQKBgEqnSlLk5EsZVSL+Lkiinz9keMZLS8RfG+eSWKqXCm43ybcyh7Gs
+NevDuKNxwc34znWFJybOAcbkEpD+zmx/SjUyugvWNWzOaCCGagCqVPuL+ndFi8VL
+nss/eGdu5RhqmS6qkNxVu1O7g/GnWvYsMoUswpQ1CCTVW4sAHE01qo+LAoGBALz1
+r1v73WxsJvYMzCOXK2cdFPQt0jjRnCffQCWTn3he7g1WSC+W/3/gA/o3PpaTY1CC
+x7z0o48HqyQyaIRoAmw3boeFMRko1loFO7nUvDhqaf/Mf9DnTjd/hLfFmFxOQasK
+/DQAuNifSnWcwZLMcfejPiUHCSPbKJOs3/TNt5pVAoGAf8XRhgjdLas3H8f/UfS4
+SeBdBvqYMtw4q1yA01/yogir8VjfQvJqfeViwkMKE8TdFPK5sGQbg38oKEeW9vm1
+JtYkHoAdisXYNq5K++xqmYqQ8Zy1r1NZjPLcHt/A3ZbbHLQdiZzkU7jTGJJEKEOh
+Zpim6auiQJPHRNmd7KexQAE=
+-----END PRIVATE KEY-----"#;
+
+    const ROTATED_TEST_RSA_N: &str = "t0JJMNEBS7z4-Z85aPHfovU_y9VUCHGVhIfyiNTHazPbje6-rC7o1bGkaNMlri8JL9cohepXbIvasUXeyTGtwQa_7JDEUKrhg-IMW7EzGGbyUW_pcj0yogqkVtTBRFMZnGQHljUWQgqNtc8MKv0mTcv_0N2urmDceQNVYbeVx614V9WD8UXVMLIwOgxBqpJER7ioBYznPnxmvsQccOF56KjvrjMPJIO1h_Swq1314Yp_bgsIZ0BKBWYFAg9vd-L3OmFsC7bxtZx5eNJMd8yiFH2gxLYoACkYRJuxOd2xsoksLSUMYlR2961iDXInAqk_81Kne6nuQ-8AxRqrscbLnw";
+
+    fn jwks_with_modulus(kid: &str, modulus: &str) -> String {
         serde_json::json!({
             "keys": [{
                 "kid": kid,
                 "kty": "RSA",
-                "n": TEST_RSA_N,
+                "n": modulus,
                 "e": "AQAB",
                 "alg": "RS256",
                 "use": "sig"
@@ -543,16 +574,28 @@ PQ7/0Neep6rmgDR6l/Fbzt1cQg==
         }).to_string()
     }
 
-    fn signed_token(kid: &str, claims: &EntraClaims) -> String {
+    fn test_jwks(kid: &str) -> String {
+        jwks_with_modulus(kid, TEST_RSA_N)
+    }
+
+    fn signed_token_with_key(
+        kid: &str,
+        claims: &EntraClaims,
+        private_key: &[u8],
+    ) -> String {
         let mut header = jsonwebtoken::Header::new(Algorithm::RS256);
         header.kid = Some(kid.to_owned());
         jsonwebtoken::encode(
             &header,
             claims,
-            &jsonwebtoken::EncodingKey::from_rsa_pem(TEST_PRIVATE_KEY)
+            &jsonwebtoken::EncodingKey::from_rsa_pem(private_key)
                 .expect("valid test-only RSA private key"),
         )
         .expect("test token can be signed")
+    }
+
+    fn signed_token(kid: &str, claims: &EntraClaims) -> String {
+        signed_token_with_key(kid, claims, TEST_PRIVATE_KEY)
     }
 
     fn valid_claims() -> EntraClaims {
@@ -702,19 +745,23 @@ PQ7/0Neep6rmgDR6l/Fbzt1cQg==
 
     #[tokio::test]
     async fn refreshes_jwks_when_a_new_key_id_is_published() {
-        // This exercises the key-ID rollover/refresh path with a stable test key.
-        // Production key material is still obtained exclusively from the trusted JWKS URL.
+        // The token is signed by a different RSA key pair than the initial JWKS.
+        // This proves actual key-material rotation, not only a kid string change.
         let (url, requests, server) = spawn_jwks_server(vec![
             test_jwks("previous-key"),
-            test_jwks("rotated-key"),
+            jwks_with_modulus("rotated-key", ROTATED_TEST_RSA_N),
         ]).await;
         let verifier = OidcVerifier::with_jwks_url(config(), url)
             .expect("test verifier");
 
         let principal = verifier
-            .verify(&signed_token("rotated-key", &valid_claims()))
+            .verify(&signed_token_with_key(
+                "rotated-key",
+                &valid_claims(),
+                ROTATED_TEST_PRIVATE_KEY,
+            ))
             .await
-            .expect("new key ID accepted after trusted JWKS refresh");
+            .expect("new RSA key accepted after trusted JWKS refresh");
 
         assert_eq!(principal.subject, "test-subject-123");
         assert_eq!(requests.load(std::sync::atomic::Ordering::SeqCst), 2);
