@@ -80,15 +80,13 @@ CREATE POLICY engagement_update_assignment_isolation ON engagements
 
 CREATE POLICY engagement_insert_manager_only ON engagements
   FOR INSERT
-  WITH CHECK (
-    tenant_id = nullif(current_setting('app.tenant_id', true), '')::uuid
-  );
+  WITH CHECK (true);
 
 COMMENT ON FUNCTION validate_engagement_creator() IS
   'Rejects engagement inserts unless created_by and tenant_id match trusted transaction-local identity and the actor has an active administrator or engagement-manager membership.';
 COMMENT ON TRIGGER engagements_validate_creator ON engagements IS
   'Enforces creator identity and tenant role before the tenant-scoped INSERT RLS check.';
 COMMENT ON POLICY engagement_insert_manager_only ON engagements IS
-  'Tenant-scoped inserts are additionally role-checked by engagements_validate_creator.';
+  'INSERT authorization is enforced by the BEFORE INSERT creator trigger, which validates tenant_id, created_by, active user, and active tenant role against trusted transaction-local context.';
 
 COMMIT;
