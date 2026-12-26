@@ -73,6 +73,25 @@ BEGIN
       RAISE EXCEPTION 'caller cannot create control assessments'
         USING ERRCODE = '42501';
     END IF;
+    IF NOT EXISTS (
+      SELECT 1 FROM public.control_definitions cd
+       WHERE cd.id = NEW.control_definition_id
+         AND cd.active = true
+    ) THEN
+      RAISE EXCEPTION 'an active control definition is required'
+        USING ERRCODE = '23514';
+    END IF;
+    IF NEW.scope_item_id IS NOT NULL AND NOT EXISTS (
+      SELECT 1 FROM public.scope_items si
+       WHERE si.tenant_id = NEW.tenant_id
+         AND si.engagement_id = NEW.engagement_id
+         AND si.id = NEW.scope_item_id
+         AND si.scope_status = 'in_scope'
+    ) THEN
+      RAISE EXCEPTION 'scope item must be in scope for this engagement'
+        USING ERRCODE = '23514';
+    END IF;
+
     IF actor_role <> 'tenant_administrator' AND NOT EXISTS (
       SELECT 1 FROM public.engagement_assignments ea
        WHERE ea.tenant_id = NEW.tenant_id
@@ -150,6 +169,15 @@ BEGIN
     END IF;
   ELSE
     IF actor_id IS DISTINCT FROM OLD.assessor_user_id
+       OR actor_role NOT IN ('tenant_administrator','engagement_manager','assessor')
+       OR (actor_role <> 'tenant_administrator' AND NOT EXISTS (
+         SELECT 1 FROM public.engagement_assignments ea
+          WHERE ea.tenant_id = NEW.tenant_id
+            AND ea.engagement_id = NEW.engagement_id
+            AND ea.membership_id = actor_membership_id
+            AND ea.assignment_role IN ('engagement_manager','assessor')
+            AND ea.status = 'active'
+       ))
        OR OLD.review_status <> 'pending'
        OR NEW.reviewer_user_id IS DISTINCT FROM OLD.reviewer_user_id
        OR NEW.review_notes IS DISTINCT FROM OLD.review_notes
