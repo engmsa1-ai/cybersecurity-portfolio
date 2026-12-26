@@ -415,56 +415,6 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
-    EvidenceMetadata:
-      type: object
-      required: [id, evidence_type, sensitivity, verification_status, upload_status, scan_status, created_at]
-      properties:
-        id:
-          type: string
-          format: uuid
-        evidence_type:
-          type: string
-          enum: [configuration, screenshot, log_export, policy_document, interview_note, other]
-        original_filename:
-          type: string
-          nullable: true
-        media_type:
-          type: string
-          nullable: true
-        byte_size:
-          type: integer
-          nullable: true
-        sensitivity:
-          type: string
-          enum: [public, internal, confidential, restricted]
-        verification_status:
-          type: string
-          enum: [unverified, verified, rejected]
-        upload_status:
-          type: string
-          enum: [pending, uploaded, quarantined, available, rejected, expired]
-        scan_status:
-          type: string
-          enum: [pending, clean, malicious, error, not_applicable]
-        control_assessment_id:
-          type: string
-          format: uuid
-          nullable: true
-        collected_at:
-          type: string
-          format: date-time
-          nullable: true
-        uploaded_at:
-          type: string
-          format: date-time
-          nullable: true
-        retention_until:
-          type: string
-          format: date-time
-          nullable: true
-        created_at:
-          type: string
-          format: date-time
   /tenants/{tenantId}/reports/{reportId}/preview:
     parameters:
       - name: tenantId
@@ -1043,6 +993,56 @@ components:
           schema:
             $ref: '#/components/schemas/Error'
   schemas:
+    EvidenceMetadata:
+      type: object
+      required: [id, evidence_type, sensitivity, verification_status, upload_status, scan_status, created_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        evidence_type:
+          type: string
+          enum: [configuration, screenshot, log_export, policy_document, interview_note, other]
+        original_filename:
+          type: string
+          nullable: true
+        media_type:
+          type: string
+          nullable: true
+        byte_size:
+          type: integer
+          nullable: true
+        sensitivity:
+          type: string
+          enum: [public, internal, confidential, restricted]
+        verification_status:
+          type: string
+          enum: [unverified, verified, rejected]
+        upload_status:
+          type: string
+          enum: [pending, uploaded, quarantined, available, rejected, expired]
+        scan_status:
+          type: string
+          enum: [pending, clean, malicious, error, not_applicable]
+        control_assessment_id:
+          type: string
+          format: uuid
+          nullable: true
+        collected_at:
+          type: string
+          format: date-time
+          nullable: true
+        uploaded_at:
+          type: string
+          format: date-time
+          nullable: true
+        retention_until:
+          type: string
+          format: date-time
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
     Error:
       type: object
       additionalProperties: false
