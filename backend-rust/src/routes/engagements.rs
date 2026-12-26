@@ -3,7 +3,7 @@ use axum::{
     extract::{Path, State},
     http::StatusCode,
 };
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use sqlx::FromRow;
 
 use crate::{
@@ -27,8 +27,82 @@ pub struct EngagementList {
     pub items: Vec<EngagementSummary>,
 }
 
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CreateEngagementRequest {
+    pub name: String,
+    #[serde(rename = "startDate")]
+    pub start_date: Option<String>,
+    #[serde(rename = "endDate")]
+    pub end_date: Option<String>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct EngagementCreated {
+    pub item: EngagementSummary,
+}
+
+/// Accept only real calendar dates in canonical YYYY-MM-DD form.
+fn is_valid_iso_date(value: &str) -> bool {
+    let bytes = value.as_bytes();
+    if bytes.len() != 10
+        || bytes[4] != b'-'
+        || bytes[7] != b'-'
+        || !bytes
+            .iter()
+            .enumerate()
+            .all(|(index, byte)| index == 4 || index == 7 || byte.is_ascii_digit())
+    {
+        return false;
+    }
+
+    let year = value[0..4].parse::<u32>().ok();
+    let month = value[5..7].parse::<u32>().ok();
+    let day = value[8..10].parse::<u32>().ok();
+    let (Some(year), Some(month), Some(day)) = (year, month, day) else {
+        return false;
+    };
+    if year == 0 || !(1..=12).contains(&month) || day == 0 {
+        return false;
+    }
+
+    let leap_year = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0);
+    let days_in_month = match month {
+        1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
+        4 | 6 | 9 | 11 => 30,
+        2 if leap_year => 29,
+        2 => 28,
+        _ => return false,
+    };
+    day <= days_in_month
+}
+
+fn validate_create_request(request: &CreateEngagementRequest) -> bool {
+    let name = request.name.trim();
+    if !(2..=160).contains(&name.chars().count()) {
+        return false;
+    }
+
+    if request
+        .start_date
+        .as_deref()
+        .is_some_and(|date| !is_valid_iso_date(date))
+        || request
+            .end_date
+            .as_deref()
+            .is_some_and(|date| !is_valid_iso_date(date))
+    {
+        return false;
+    }
+
+    match (request.start_date.as_deref(), request.end_date.as_deref()) {
+        (Some(start), Some(end)) => end >= start,
+        _ => true,
+    }
+}
+
 /// List engagements after checking tenant membership and the caller's role.
-/// PostgreSQL RLS restricts non-administrator users to explicitly assigned engagements.
+/// PostgreSQL RLS restricts non-administrator users to assigned engagements.
 pub async fn list(
     State(state): State<AppState>,
     AuthenticatedPrincipal(principal): AuthenticatedPrincipal,
@@ -79,4 +153,114 @@ pub async fn list(
     })?;
 
     Ok(Json(EngagementList { items: engagements }))
+}
+
+/// Create an engagement and its append-only audit event atomically.
+pub async fn create(
+    State(state): State<AppState>,
+    AuthenticatedPrincipal(principal): AuthenticatedPrincipal,
+    Path(tenant_id): Path<String>,
+    Json(request): Json<CreateEngagementRequest>,
+) -> Result<(StatusCode, Json<EngagementCreated>), StatusCode> {
+    if !is_uuid(&tenant_id) || !validate_create_request(&request) {
+        return Err(StatusCode::BAD_REQUEST);
+    }
+
+    let mut scoped = match begin_for_tenant(&state.db, &principal, &tenant_id).await {
+        Ok(scoped) => scoped,
+        Err(TenantContextError::Forbidden) => return Err(StatusCode::NOT_FOUND),
+        Err(TenantContextError::Database(error)) => {
+            tracing::error!(%error, "tenant engagement authorization failed");
+            return Err(StatusCode::INTERNAL_SERVER_ERROR);
+        }
+    };
+
+    if scoped.tenant.require_engagement_management().is_err() {
+        return Err(StatusCode::FORBIDDEN);
+    }
+
+    let name = request.name.trim();
+    let created = sqlx::query_as::<_, EngagementSummary>(
+        r#"INSERT INTO engagements (tenant_id, name, start_date, end_date, created_by)
+           VALUES ($1::uuid, $2, $3::date, $4::date, $5::uuid)
+           RETURNING id::text AS id,
+                     name,
+                     status,
+                     start_date::text AS start_date,
+                     end_date::text AS end_date,
+                     to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS created_at"#,
+    )
+    .bind(&scoped.tenant.tenant_id)
+    .bind(name)
+    .bind(request.start_date.as_deref())
+    .bind(request.end_date.as_deref())
+    .bind(&scoped.tenant.user_id)
+    .fetch_one(&mut *scoped.tx)
+    .await
+    .map_err(|error| {
+        tracing::error!(%error, "engagement creation failed");
+        StatusCode::INTERNAL_SERVER_ERROR
+    })?;
+
+    sqlx::query(
+        r#"INSERT INTO audit_events
+             (tenant_id, actor_user_id, action, resource_type, resource_id, request_id, outcome)
+           VALUES ($1::uuid, $2::uuid, 'engagement.created', 'engagement', $3::uuid, NULL, 'success')"#,
+    )
+    .bind(&scoped.tenant.tenant_id)
+    .bind(&scoped.tenant.user_id)
+    .bind(&created.id)
+    .execute(&mut *scoped.tx)
+    .await
+    .map_err(|error| {
+        tracing::error!(%error, "engagement audit event insertion failed");
+        StatusCode::INTERNAL_SERVER_ERROR
+    })?;
+
+    scoped.tx.commit().await.map_err(|error| {
+        tracing::error!(%error, "engagement creation transaction commit failed");
+        StatusCode::INTERNAL_SERVER_ERROR
+    })?;
+
+    Ok((StatusCode::CREATED, Json(EngagementCreated { item: created })))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn accepts_valid_iso_calendar_dates() {
+        assert!(is_valid_iso_date("2024-02-29"));
+        assert!(is_valid_iso_date("2026-12-26"));
+        assert!(!is_valid_iso_date("2025-02-29"));
+        assert!(!is_valid_iso_date("2026-04-31"));
+        assert!(!is_valid_iso_date("0000-01-01"));
+        assert!(!is_valid_iso_date("2026-2-06"));
+        assert!(!is_valid_iso_date("2026-13-01"));
+    }
+
+    #[test]
+    fn validates_name_and_date_order() {
+        let valid = CreateEngagementRequest {
+            name: "  Annual security review  ".to_owned(),
+            start_date: Some("2026-01-01".to_owned()),
+            end_date: Some("2026-12-31".to_owned()),
+        };
+        assert!(validate_create_request(&valid));
+
+        let invalid_order = CreateEngagementRequest {
+            name: "Annual security review".to_owned(),
+            start_date: Some("2026-12-31".to_owned()),
+            end_date: Some("2026-01-01".to_owned()),
+        };
+        assert!(!validate_create_request(&invalid_order));
+
+        let invalid_name = CreateEngagementRequest {
+            name: " x ".to_owned(),
+            start_date: None,
+            end_date: None,
+        };
+        assert!(!validate_create_request(&invalid_name));
+    }
 }
