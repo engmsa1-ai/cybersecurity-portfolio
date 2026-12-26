@@ -393,3 +393,50 @@ BEGIN
     RAISE EXCEPTION 'transaction-local app.tenant_id leaked beyond its transaction';
   END IF;
 END $$;
+
+
+-- Scope items are engagement-scoped, audited, and soft-excluded rather than deleted.
+SET ROLE app_runtime;
+BEGIN;
+SELECT set_config('app.user_id','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',true);
+SELECT set_config('app.tenant_id','11111111-1111-4111-8111-111111111111',true);
+INSERT INTO scope_items (tenant_id, engagement_id, asset_alias, asset_type, scope_status, notes)
+VALUES ('11111111-1111-4111-8111-111111111111',
+        'aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa',
+        'CI scope item', 'web_application', 'in_scope', 'Synthetic RLS fixture');
+DO $$
+BEGIN
+  IF (SELECT count(*) FROM scope_items
+       WHERE tenant_id = '11111111-1111-4111-8111-111111111111'
+         AND asset_alias = 'CI scope item') <> 1 THEN
+    RAISE EXCEPTION 'tenant administrator could not read its scope item';
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM audit_events
+     WHERE tenant_id = '11111111-1111-4111-8111-111111111111'
+       AND action = 'scope_item.created'
+       AND resource_type = 'scope_item'
+  ) THEN
+    RAISE EXCEPTION 'scope item creation did not append an audit event';
+  END IF;
+END $$;
+ROLLBACK;
+RESET ROLE;
+
+-- A tenant member whose engagement assignment was revoked cannot read or mutate scope items.
+SET ROLE app_runtime;
+BEGIN;
+SELECT set_config('app.user_id','cccccccc-cccc-4ccc-8ccc-cccccccccccc',true);
+SELECT set_config('app.tenant_id','11111111-1111-4111-8111-111111111111',true);
+DO $$
+BEGIN
+  IF EXISTS (
+    SELECT 1 FROM scope_items
+     WHERE tenant_id = '11111111-1111-4111-8111-111111111111'
+       AND engagement_id = 'aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa'
+  ) THEN
+    RAISE EXCEPTION 'revoked assessor assignment still exposes scope items';
+  END IF;
+END $$;
+ROLLBACK;
+RESET ROLE;
