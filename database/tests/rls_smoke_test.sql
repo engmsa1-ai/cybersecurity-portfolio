@@ -685,3 +685,57 @@ END
 $revoked_finding_visibility$;
 ROLLBACK;
 RESET ROLE;
+
+
+-- Report lifecycle: report author cannot approve; a separately assigned reviewer can.
+SET ROLE app_runtime;
+BEGIN;
+SELECT set_config('app.user_id','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',true);
+SELECT set_config('app.tenant_id','11111111-1111-4111-8111-111111111111',true);
+INSERT INTO assessment_reports
+  (id,tenant_id,engagement_id,report_version,status,generated_by,generated_at)
+VALUES
+  ('88888888-8888-4888-8888-888888888888',
+   '11111111-1111-4111-8111-111111111111',
+   'aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa',2,'draft',
+   'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',now());
+UPDATE assessment_reports SET status='in_review'
+ WHERE id='88888888-8888-4888-8888-888888888888';
+DO $report_author_separation$
+BEGIN
+  BEGIN
+    UPDATE assessment_reports
+       SET status='approved',approved_by='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',approved_at=now()
+     WHERE id='88888888-8888-4888-8888-888888888888';
+    RAISE EXCEPTION 'report author unexpectedly approved own report';
+  EXCEPTION WHEN insufficient_privilege THEN
+    NULL;
+  END;
+END
+$report_author_separation$;
+SELECT set_config('app.user_id','eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',true);
+UPDATE assessment_reports
+   SET status='approved',approved_by='eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',approved_at=now()
+ WHERE id='88888888-8888-4888-8888-888888888888';
+DO $report_audit_check$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM audit_events
+     WHERE action='report.draft_created'
+       AND resource_id='88888888-8888-4888-8888-888888888888'
+  ) OR NOT EXISTS (
+    SELECT 1 FROM audit_events
+     WHERE action='report.submitted'
+       AND resource_id='88888888-8888-4888-8888-888888888888'
+  ) OR NOT EXISTS (
+    SELECT 1 FROM audit_events
+     WHERE action='report.approved'
+       AND resource_id='88888888-8888-4888-8888-888888888888'
+       AND actor_user_id='eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee'
+  ) THEN
+    RAISE EXCEPTION 'report lifecycle audit trail is incomplete';
+  END IF;
+END
+$report_audit_check$;
+COMMIT;
+RESET ROLE;
