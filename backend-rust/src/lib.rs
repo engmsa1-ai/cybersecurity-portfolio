@@ -11,7 +11,7 @@ use axum::{Router, routing::get};
 use tower_http::trace::TraceLayer;
 
 use crate::{
-    routes::{assignments, engagements, health, identity as identity_routes, scope_items, tenants},
+    routes::{assignments, control_assessments, engagements, health, identity as identity_routes, scope_items, tenants},
     state::AppState,
 };
 
@@ -40,6 +40,22 @@ pub fn build_router(state: AppState) -> Router {
         .route(
             "/api/v1/tenants/{tenant_id}/engagements/{engagement_id}/scope-items/{scope_item_id}",
             axum::routing::patch(scope_items::update).delete(scope_items::exclude),
+        )
+        .route(
+            "/api/v1/tenants/{tenant_id}/control-definitions",
+            get(control_assessments::list_definitions),
+        )
+        .route(
+            "/api/v1/tenants/{tenant_id}/engagements/{engagement_id}/control-assessments",
+            get(control_assessments::list).post(control_assessments::create),
+        )
+        .route(
+            "/api/v1/tenants/{tenant_id}/engagements/{engagement_id}/control-assessments/{assessment_id}",
+            axum::routing::patch(control_assessments::update),
+        )
+        .route(
+            "/api/v1/tenants/{tenant_id}/engagements/{engagement_id}/control-assessments/{assessment_id}/review",
+            axum::routing::post(control_assessments::review),
         )
         .with_state(state)
         .layer(TraceLayer::new_for_http())
