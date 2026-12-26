@@ -7,13 +7,29 @@ pub mod routes;
 pub mod state;
 pub mod tenant_context;
 
-use axum::{Router, routing::get};
+use axum::{
+    Router,
+    http::header::{CACHE_CONTROL, PRAGMA, REFERRER_POLICY, X_CONTENT_TYPE_OPTIONS},
+    http::HeaderValue,
+    middleware::map_response,
+    response::Response,
+    routing::get,
+};
 use tower_http::trace::TraceLayer;
 
 use crate::{
     routes::{assignments, audit, control_assessments, engagements, evidence, findings, health, identity as identity_routes, remediation, reports, scope_items, tenants, memberships, membership_directory},
     state::AppState,
 };
+
+fn apply_security_headers(mut response: Response) -> Response {
+    let headers = response.headers_mut();
+    headers.insert(CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    headers.insert(PRAGMA, HeaderValue::from_static("no-cache"));
+    headers.insert(X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff"));
+    headers.insert(REFERRER_POLICY, HeaderValue::from_static("no-referrer"));
+    response
+}
 
 pub fn build_router(state: AppState) -> Router {
     Router::new()
@@ -115,4 +131,5 @@ pub fn build_router(state: AppState) -> Router {
         )
         .with_state(state)
         .layer(TraceLayer::new_for_http())
+        .layer(map_response(apply_security_headers))
 }
