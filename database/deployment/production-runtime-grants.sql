@@ -22,7 +22,6 @@ GRANT SELECT, INSERT, UPDATE ON
 TO assessment_api_runtime;
 GRANT EXECUTE ON FUNCTION app_can_access_engagement(uuid, uuid) TO assessment_api_runtime;
 GRANT EXECUTE ON FUNCTION app_can_manage_engagement(uuid, uuid) TO assessment_api_runtime;
-GRANT EXECUTE ON FUNCTION app_can_create_engagement(uuid) TO assessment_api_runtime;
 GRANT SELECT ON control_definitions TO assessment_api_runtime;
 
 GRANT SELECT, INSERT ON evidence_references TO assessment_api_runtime;
