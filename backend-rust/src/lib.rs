@@ -139,7 +139,7 @@ pub fn build_router(state: AppState) -> Router {
 
 #[cfg(test)]
 mod security_header_tests {
-    use axum::{body::Body, http::Request};
+    use axum::{body::Body, http::{Request, StatusCode}};
     use sqlx::postgres::PgPoolOptions;
     use tower::ServiceExt;
 
@@ -165,7 +165,12 @@ mod security_header_tests {
 
     #[tokio::test]
     async fn security_headers_are_present_on_success_and_error_responses() {
-        for path in ["/health/live", "/route-that-does-not-exist"] {
+        for (path, expected_status) in [
+            ("/health/live", StatusCode::OK),
+            ("/api/v1/me", StatusCode::UNAUTHORIZED),
+            ("/api/v1/tenants", StatusCode::UNAUTHORIZED),
+            ("/route-that-does-not-exist", StatusCode::NOT_FOUND),
+        ] {
             let response = test_app()
                 .oneshot(
                     Request::builder()
@@ -176,6 +181,7 @@ mod security_header_tests {
                 .await
                 .expect("router response");
 
+            assert_eq!(response.status(), expected_status, "{path}");
             let headers = response.headers();
             assert_eq!(headers.get("cache-control").and_then(|v| v.to_str().ok()), Some("no-store"));
             assert_eq!(headers.get("pragma").and_then(|v| v.to_str().ok()), Some("no-cache"));
