@@ -32,6 +32,95 @@ BEGIN
 END
 $runtime_privilege_check$;
 
+-- SECURITY DEFINER hardening: only the intended helpers may elevate privileges.
+-- Every definer function must pin a safe search_path, avoid PUBLIC execution,
+-- and remain owned by a migration/administrative role rather than the API runtime.
+DO $security_definer_hardening$
+DECLARE
+  runtime_oid oid;
+  definer_count integer;
+BEGIN
+  SELECT oid INTO runtime_oid
+    FROM pg_catalog.pg_roles
+   WHERE rolname = 'assessment_api_runtime';
+
+  IF runtime_oid IS NULL THEN
+    RAISE EXCEPTION 'assessment_api_runtime role is missing';
+  END IF;
+
+  IF EXISTS (
+    SELECT 1 FROM pg_catalog.pg_roles
+     WHERE oid = runtime_oid
+       AND (rolcanlogin OR rolsuper OR rolcreatedb OR rolcreaterole
+            OR rolreplication OR rolbypassrls)
+  ) THEN
+    RAISE EXCEPTION 'assessment_api_runtime has unsafe role attributes';
+  END IF;
+
+  IF EXISTS (
+    SELECT 1 FROM pg_catalog.pg_class c
+     JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
+     WHERE n.nspname = 'public'
+       AND c.relkind IN ('r','p')
+       AND c.relowner = runtime_oid
+  ) THEN
+    RAISE EXCEPTION 'assessment_api_runtime owns application tables';
+  END IF;
+
+  SELECT count(*) INTO definer_count
+    FROM pg_catalog.pg_proc p
+    JOIN pg_catalog.pg_namespace n ON n.oid = p.pronamespace
+   WHERE n.nspname = 'public'
+     AND p.prosecdef
+     AND p.proname IN (
+       'app_can_access_engagement',
+       'app_can_manage_engagement',
+       'app_is_engagement_creator',
+       'assign_engagement_creator_manager'
+     );
+
+  IF definer_count <> 4 THEN
+    RAISE EXCEPTION 'expected four reviewed SECURITY DEFINER functions, found %', definer_count;
+  END IF;
+
+  IF EXISTS (
+    SELECT 1
+      FROM pg_catalog.pg_proc p
+      JOIN pg_catalog.pg_namespace n ON n.oid = p.pronamespace
+     WHERE n.nspname = 'public'
+       AND p.prosecdef
+       AND p.proname IN (
+         'app_can_access_engagement',
+         'app_can_manage_engagement',
+         'app_is_engagement_creator',
+         'assign_engagement_creator_manager'
+       )
+       AND (
+         p.proowner = runtime_oid
+         OR NOT (COALESCE(p.proconfig, ARRAY[]::text[])
+                 @> ARRAY['search_path=pg_catalog, public']::text[])
+         OR EXISTS (
+           SELECT 1
+             FROM pg_catalog.aclexplode(
+               COALESCE(p.proacl, pg_catalog.acldefault('f', p.proowner))
+             ) acl
+            WHERE acl.grantee = 0
+              AND acl.privilege_type = 'EXECUTE'
+         )
+     )
+  ) THEN
+    RAISE EXCEPTION 'SECURITY DEFINER ownership, search_path, or PUBLIC EXECUTE policy is unsafe';
+  END IF;
+
+  IF NOT has_function_privilege('app_runtime', 'public.app_can_access_engagement(uuid, uuid)', 'EXECUTE')
+     OR NOT has_function_privilege('app_runtime', 'public.app_can_manage_engagement(uuid, uuid)', 'EXECUTE')
+     OR NOT has_function_privilege('app_runtime', 'public.app_is_engagement_creator(uuid, uuid)', 'EXECUTE') THEN
+    RAISE EXCEPTION 'API runtime is missing an explicitly required authorization helper';
+  END IF;
+END
+$security_definer_hardening$;
+
+
 INSERT INTO tenants (id, slug, display_name) VALUES
  ('11111111-1111-4111-8111-111111111111','rls-tenant-a','RLS Tenant A'),
  ('22222222-2222-4222-8222-222222222222','rls-tenant-b','RLS Tenant B');
