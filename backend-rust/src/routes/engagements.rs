@@ -182,7 +182,7 @@ pub async fn create(
     let name = request.name.trim();
     let created = sqlx::query_as::<_, EngagementSummary>(
         r#"INSERT INTO engagements (tenant_id, name, start_date, end_date, created_by)
-           VALUES ($1::uuid, $2, $3::date, $4::date, $5::uuid)
+           VALUES ($1::uuid, $2, NULLIF($3, '')::date, NULLIF($4, '')::date, $5::uuid)
            RETURNING id::text AS id,
                      name,
                      status,
