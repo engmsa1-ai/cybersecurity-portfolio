@@ -692,6 +692,7 @@ SET ROLE app_runtime;
 BEGIN;
 SELECT set_config('app.user_id','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',true);
 SELECT set_config('app.tenant_id','11111111-1111-4111-8111-111111111111',true);
+UPDATE engagements SET status='active' WHERE id='aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa';
 INSERT INTO assessment_reports
   (id,tenant_id,engagement_id,report_version,status,generated_by,generated_at)
 VALUES
