@@ -33,7 +33,6 @@ CREATE POLICY evidence_update_scanner_only
   WITH CHECK (
     tenant_id = nullif(current_setting('app.tenant_id', true), '')::uuid
     AND current_user = 'evidence_scanner'
-    AND app_can_access_engagement(tenant_id, engagement_id)
   );
 
 GRANT EXECUTE ON FUNCTION app_can_access_engagement(uuid, uuid) TO evidence_scanner;
