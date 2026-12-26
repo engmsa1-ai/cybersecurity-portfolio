@@ -102,7 +102,7 @@ pub struct TenantScopedTransaction {
     pub tenant: AuthorizedTenant,
 }
 
-fn is_uuid(value: &str) -> bool {
+pub(crate) fn is_uuid(value: &str) -> bool {
     value.len() == 36
         && value.chars().enumerate().all(|(index, character)| {
             if [8, 13, 18, 23].contains(&index) {
