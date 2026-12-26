@@ -237,7 +237,16 @@ BEGIN
   IF (SELECT count(*) FROM engagement_assignments) <> 1 THEN
     RAISE EXCEPTION 'assessor must see only their own assignment';
   END IF;
-END $$;
+  BEGIN
+    INSERT INTO engagements (tenant_id, name, created_by)
+    VALUES ('11111111-1111-4111-8111-111111111111',
+            'Assessor must not create engagements',
+            'cccccccc-cccc-4ccc-8ccc-cccccccccccc');
+    RAISE EXCEPTION 'assessor unexpectedly created an engagement';
+  EXCEPTION WHEN insufficient_privilege THEN
+    NULL;
+  END;
+END $;
 DO $$
 BEGIN
   BEGIN
