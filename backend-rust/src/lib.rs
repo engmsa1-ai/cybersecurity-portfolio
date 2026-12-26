@@ -23,7 +23,7 @@ pub fn build_router(state: AppState) -> Router {
         .route("/api/v1/tenants", get(tenants::list))
         .route(
             "/api/v1/tenants/{tenant_id}/engagements",
-            get(engagements::list),
+            get(engagements::list).post(engagements::create),
         )
         .with_state(state)
         .layer(TraceLayer::new_for_http())
