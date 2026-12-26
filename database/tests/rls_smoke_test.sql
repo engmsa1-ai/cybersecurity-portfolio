@@ -174,7 +174,8 @@ INSERT INTO app_users (id, oidc_issuer, oidc_subject, email, display_name) VALUE
  ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','https://issuer.example.test/','subject-a','a@example.test','Test A'),
  ('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','https://issuer.example.test/','subject-b','b@example.test','Test B'),
  ('cccccccc-cccc-4ccc-8ccc-cccccccccccc','https://issuer.example.test/','subject-c','c@example.test','Test C'),
- ('dddddddd-dddd-4ddd-8ddd-dddddddddddd','https://issuer.example.test/','subject-d','d@example.test','Test D');
+ ('dddddddd-dddd-4ddd-8ddd-dddddddddddd','https://issuer.example.test/','subject-d','d@example.test','Test D'),
+ ('ffffffff-ffff-4fff-8fff-ffffffffffff','https://issuer.example.test/','subject-f','f@example.test','Test F');
 
 INSERT INTO memberships (tenant_id, user_id, role, status) VALUES
  ('11111111-1111-4111-8111-111111111111','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','tenant_administrator','active'),
@@ -342,7 +343,130 @@ BEGIN
 END
 $membership_write_denials$;
 
-DO $$
+-- The API can invoke only the narrow SECURITY DEFINER lifecycle functions.
+-- Direct INSERT/UPDATE/DELETE/TRUNCATE remains denied at the table privilege layer.
+SELECT membership_private.app_create_tenant_membership(
+  '11111111-1111-4111-8111-111111111111',
+  'ffffffff-ffff-4fff-8fff-ffffffffffff',
+  'tenant_administrator'
+);
+
+DO $membership_create_check$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM memberships
+     WHERE tenant_id = '11111111-1111-4111-8111-111111111111'
+       AND user_id = 'ffffffff-ffff-4fff-8fff-ffffffffffff'
+       AND role = 'tenant_administrator'
+       AND status = 'active'
+  ) THEN
+    RAISE EXCEPTION 'membership lifecycle function did not create the expected membership';
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM audit_events
+     WHERE tenant_id = '11111111-1111-4111-8111-111111111111'
+       AND actor_user_id = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
+       AND action = 'tenant.membership.created'
+       AND resource_type = 'membership'
+  ) THEN
+    RAISE EXCEPTION 'membership creation did not append an audit event';
+  END IF;
+END
+$membership_create_check$;
+
+-- A caller cannot change their own role, even when they are a tenant administrator.
+DO $membership_self_role_denial$
+DECLARE own_membership_id uuid;
+BEGIN
+  SELECT id INTO own_membership_id FROM memberships
+   WHERE tenant_id = '11111111-1111-4111-8111-111111111111'
+     AND user_id = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+  BEGIN
+    PERFORM membership_private.app_update_tenant_membership(
+      '11111111-1111-4111-8111-111111111111',
+      own_membership_id, 'engagement_manager', 'active'
+    );
+    RAISE EXCEPTION 'membership lifecycle function unexpectedly allowed self role change';
+  EXCEPTION WHEN insufficient_privilege THEN
+    NULL;
+  END;
+END
+$membership_self_role_denial$;
+
+-- A tenant administrator may suspend their own membership only while another
+-- active administrator remains. A sole active administrator cannot self-suspend.
+DO $membership_admin_lifecycle$
+DECLARE
+  admin_a_id uuid;
+  admin_f_id uuid;
+BEGIN
+  SELECT id INTO admin_a_id FROM memberships
+   WHERE tenant_id = '11111111-1111-4111-8111-111111111111'
+     AND user_id = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+  SELECT id INTO admin_f_id FROM memberships
+   WHERE tenant_id = '11111111-1111-4111-8111-111111111111'
+     AND user_id = 'ffffffff-ffff-4fff-8fff-ffffffffffff';
+
+  PERFORM membership_private.app_update_tenant_membership(
+    '11111111-1111-4111-8111-111111111111',
+    admin_a_id, 'tenant_administrator', 'suspended'
+  );
+  PERFORM set_config('app.user_id','ffffffff-ffff-4fff-8fff-ffffffffffff',true);
+
+  PERFORM membership_private.app_update_tenant_membership(
+    '11111111-1111-4111-8111-111111111111',
+    admin_a_id, 'tenant_administrator', 'active'
+  );
+  PERFORM membership_private.app_update_tenant_membership(
+    '11111111-1111-4111-8111-111111111111',
+    admin_a_id, 'tenant_administrator', 'suspended'
+  );
+
+  BEGIN
+    PERFORM membership_private.app_update_tenant_membership(
+      '11111111-1111-4111-8111-111111111111',
+      admin_f_id, 'tenant_administrator', 'suspended'
+    );
+    RAISE EXCEPTION 'membership lifecycle function unexpectedly removed the last active administrator';
+  EXCEPTION WHEN check_violation THEN
+    NULL;
+  END;
+
+  PERFORM membership_private.app_update_tenant_membership(
+    '11111111-1111-4111-8111-111111111111',
+    admin_a_id, 'tenant_administrator', 'active'
+  );
+
+  -- An administrator may change another member's role, but never their own.
+  PERFORM membership_private.app_update_tenant_membership(
+    '11111111-1111-4111-8111-111111111111',
+    admin_a_id, 'reviewer', 'active'
+  );
+  PERFORM membership_private.app_update_tenant_membership(
+    '11111111-1111-4111-8111-111111111111',
+    admin_a_id, 'tenant_administrator', 'active'
+  );
+
+  BEGIN
+    PERFORM membership_private.app_update_tenant_membership(
+      '11111111-1111-4111-8111-111111111111',
+      admin_f_id, 'reviewer', 'active'
+    );
+    RAISE EXCEPTION 'membership lifecycle function unexpectedly allowed self role change';
+  EXCEPTION WHEN insufficient_privilege THEN
+    NULL;
+  END;
+
+  IF (SELECT count(*) FROM audit_events
+       WHERE tenant_id = '11111111-1111-4111-8111-111111111111'
+         AND action = 'tenant.membership.updated'
+         AND resource_type = 'membership') < 5 THEN
+    RAISE EXCEPTION 'membership updates did not append the expected audit events';
+  END IF;
+END
+$membership_admin_lifecycle$;
+
+DO $
 DECLARE
   first_time timestamptz;
   first_id bigint;
