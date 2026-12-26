@@ -70,6 +70,10 @@ pub fn build_router(state: AppState) -> Router {
             axum::routing::post(reports::submit),
         )
         .route(
+            "/api/v1/tenants/{tenant_id}/reports/{report_id}/preview",
+            get(reports::preview),
+        )
+        .route(
             "/api/v1/tenants/{tenant_id}/reports/{report_id}/approve",
             axum::routing::post(reports::approve),
         )
