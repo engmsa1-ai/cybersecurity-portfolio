@@ -259,6 +259,10 @@ pub async fn reject(
 }
 
 
+fn can_preview(role: TenantRole, report_status: &str) -> bool {
+    role != TenantRole::ClientViewer || report_status == "published"
+}
+
 #[derive(Debug, FromRow)]
 struct ReportPreviewMetadata {
     report_version: i32,
@@ -334,7 +338,7 @@ pub async fn preview(
     .map_err(|error| map_error(error, "report preview metadata"))?
     .ok_or(StatusCode::NOT_FOUND)?;
 
-    if role == TenantRole::ClientViewer && report.status != "published" {
+    if !can_preview(role, &report.status) {
         return Err(StatusCode::NOT_FOUND);
     }
 
@@ -477,6 +481,27 @@ mod tests {
         assert!(valid_rejection(&RejectReportRequest { reason: "Evidence is incomplete.".into() }));
         assert!(!valid_rejection(&RejectReportRequest { reason: "no".into() }));
         assert!(!valid_rejection(&RejectReportRequest { reason: "x".repeat(2001) }));
+    }
+
+    #[test]
+    fn client_viewers_can_preview_only_published_reports() {
+        for status in ["draft", "in_review", "approved", "rejected", "withdrawn"] {
+            assert!(!can_preview(TenantRole::ClientViewer, status), "{status}");
+        }
+        assert!(can_preview(TenantRole::ClientViewer, "published"));
+    }
+
+    #[test]
+    fn internal_tenant_roles_can_preview_non_published_reports() {
+        for role in [
+            TenantRole::TenantAdministrator,
+            TenantRole::EngagementManager,
+            TenantRole::Assessor,
+            TenantRole::Reviewer,
+        ] {
+            assert!(can_preview(role, "draft"));
+            assert!(can_preview(role, "in_review"));
+        }
     }
 
     #[test]
