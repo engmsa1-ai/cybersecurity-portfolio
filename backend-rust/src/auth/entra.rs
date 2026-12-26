@@ -830,7 +830,7 @@ Zpim6auiQJPHRNmd7KexQAE=
                 let mut request = [0_u8; 4096];
                 let _ = stream.read(&mut request).await;
                 let response = format!(
-                    "HTTP/1.1 200 OK\\r\\ncontent-type: application/json\\r\\ncontent-length: {}\\r\\nconnection: close\\r\\n\\r\\n{}",
+                    "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{}",
                     document.len(),
                     document
                 );
