@@ -860,7 +860,13 @@ Zpim6auiQJPHRNmd7KexQAE=
                     .pop_front()
                     .unwrap_or_else(|| fallback.clone());
                 task_requests.fetch_add(1, Ordering::SeqCst);
-                let reason = if status == 503 { "Service Unavailable" } else { "OK" };
+                let reason = match status {
+                    200 => "OK",
+                    429 => "Too Many Requests",
+                    500 => "Internal Server Error",
+                    503 => "Service Unavailable",
+                    _ => "Test Status",
+                };
                 let response = format!(
                     "HTTP/1.1 {status} {reason}\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{}",
                     body.len(),
@@ -923,6 +929,33 @@ Zpim6auiQJPHRNmd7KexQAE=
             .expect("JWKS fetch should recover after connection failure");
         assert_eq!(principal.subject, "test-subject-123");
         server.await.expect("JWKS test server task");
+    }
+
+    #[tokio::test]
+    async fn retries_jwks_fetch_after_rate_limit_and_server_error_responses() {
+        for status in [429, 500] {
+            let (url, requests, server) = spawn_jwks_status_server(vec![
+                (status, String::new()),
+                (200, test_jwks("test-key")),
+            ])
+            .await;
+            let verifier = OidcVerifier::with_jwks_url(config(), url)
+                .expect("test verifier");
+            let token = signed_token("test-key", &valid_claims());
+
+            assert!(matches!(
+                verifier.verify(&token).await,
+                Err(AuthError::KeyServiceUnavailable)
+            ));
+            let principal = verifier
+                .verify(&token)
+                .await
+                .expect("valid JWKS response should recover after upstream error");
+
+            assert_eq!(principal.subject, "test-subject-123");
+            assert_eq!(requests.load(std::sync::atomic::Ordering::SeqCst), 2);
+            server.abort();
+        }
     }
 
     #[tokio::test]
