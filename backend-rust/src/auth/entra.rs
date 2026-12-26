@@ -151,6 +151,40 @@ impl OidcVerifier {
         })
     }
 
+    async fn fetch_keys(&self) -> Result<Vec<Jwk>, AuthError> {
+        let response = self
+            .client
+            .get(self.config.jwks_url())
+            .send()
+            .await
+            .map_err(|_| AuthError::KeyServiceUnavailable)?;
+        if !response.status().is_success() {
+            return Err(AuthError::KeyServiceUnavailable);
+        }
+        let document = response
+            .json::<Jwks>()
+            .await
+            .map_err(|_| AuthError::KeyServiceUnavailable)?;
+        if document.keys.len() > 100 {
+            return Err(AuthError::KeyServiceUnavailable);
+        }
+        Ok(document.keys)
+    }
+
+    fn decoding_key(keys: &[Jwk], kid: &str) -> Result<DecodingKey, AuthError> {
+        let jwk = keys
+            .iter()
+            .find(|key| {
+                key.kid == kid
+                    && key.kty == "RSA"
+                    && key.alg.as_deref().unwrap_or("RS256") == "RS256"
+                    && key.use_.as_deref().unwrap_or("sig") == "sig"
+            })
+            .ok_or(AuthError::InvalidToken)?;
+
+        DecodingKey::from_rsa_components(&jwk.n, &jwk.e).map_err(|_| AuthError::InvalidToken)
+    }
+
     async fn key_for(&self, kid: &str) -> Result<DecodingKey, AuthError> {
         let cached = {
             let guard = self.cache.read().await;
@@ -163,23 +197,7 @@ impl OidcVerifier {
         let keys = match cached {
             Some(keys) => keys,
             None => {
-                let response = self
-                    .client
-                    .get(self.config.jwks_url())
-                    .send()
-                    .await
-                    .map_err(|_| AuthError::KeyServiceUnavailable)?;
-                if !response.status().is_success() {
-                    return Err(AuthError::KeyServiceUnavailable);
-                }
-                let document = response
-                    .json::<Jwks>()
-                    .await
-                    .map_err(|_| AuthError::KeyServiceUnavailable)?;
-                if document.keys.len() > 100 {
-                    return Err(AuthError::KeyServiceUnavailable);
-                }
-                let keys = document.keys;
+                let keys = self.fetch_keys().await?;
                 *self.cache.write().await = Some(CachedKeys {
                     keys: keys.clone(),
                     fetched_at: Instant::now(),
@@ -188,17 +206,20 @@ impl OidcVerifier {
             }
         };
 
-        let jwk = keys
-            .iter()
-            .find(|key| {
-                key.kid == kid
-                    && key.kty == "RSA"
-                    && key.alg.as_deref().unwrap_or("RS256") == "RS256"
-                    && key.use_.as_deref().unwrap_or("sig") == "sig"
-            })
-            .ok_or(AuthError::InvalidToken)?;
-
-        DecodingKey::from_rsa_components(&jwk.n, &jwk.e).map_err(|_| AuthError::InvalidToken)
+        match Self::decoding_key(&keys, kid) {
+            Ok(key) => Ok(key),
+            Err(AuthError::InvalidToken) => {
+                // A fresh but incomplete cache can occur during identity-provider key rotation.
+                // Refresh once for an unknown kid; never fall back to an untrusted key source.
+                let refreshed = self.fetch_keys().await?;
+                *self.cache.write().await = Some(CachedKeys {
+                    keys: refreshed.clone(),
+                    fetched_at: Instant::now(),
+                });
+                Self::decoding_key(&refreshed, kid)
+            }
+            Err(error) => Err(error),
+        }
     }
 
     pub async fn verify(&self, token: &str) -> Result<Principal, AuthError> {
