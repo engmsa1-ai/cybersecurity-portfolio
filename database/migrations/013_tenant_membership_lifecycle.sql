@@ -3,7 +3,36 @@
 -- The migration owner must remain a controlled, non-runtime administrative identity.
 BEGIN;
 
-CREATE OR REPLACE FUNCTION public.app_create_tenant_membership(
+DO $role$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_catalog.pg_roles WHERE rolname = 'assessment_membership_executor'
+  ) THEN
+    CREATE ROLE assessment_membership_executor
+      NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;
+  END IF;
+
+  IF EXISTS (
+    SELECT 1 FROM pg_catalog.pg_roles
+     WHERE rolname = 'assessment_membership_executor'
+       AND (rolcanlogin OR rolsuper OR rolcreatedb OR rolcreaterole
+            OR rolreplication OR rolbypassrls)
+  ) THEN
+    RAISE EXCEPTION 'assessment_membership_executor has unsafe role attributes';
+  END IF;
+END
+$role$;
+
+CREATE SCHEMA IF NOT EXISTS membership_private AUTHORIZATION assessment_membership_executor;
+ALTER SCHEMA membership_private OWNER TO assessment_membership_executor;
+
+GRANT USAGE ON SCHEMA public TO assessment_membership_executor;
+GRANT SELECT ON tenants, app_users, memberships TO assessment_membership_executor;
+GRANT INSERT, UPDATE ON memberships TO assessment_membership_executor;
+GRANT INSERT ON audit_events TO assessment_membership_executor;
+GRANT USAGE, SELECT ON SEQUENCE audit_events_id_seq TO assessment_membership_executor;
+
+CREATE OR REPLACE FUNCTION membership_private.app_create_tenant_membership(
   p_tenant_id uuid,
   p_target_user_id uuid,
   p_role text
@@ -29,14 +58,15 @@ BEGIN
       USING ERRCODE = '42501';
   END IF;
 
-  -- Serialize all lifecycle changes for this tenant. This lock also makes
-  -- last-active-administrator checks safe against concurrent membership changes.
-  PERFORM 1
-    FROM public.tenants t
-   WHERE t.id = p_tenant_id
-     AND t.status = 'active'
-   FOR UPDATE;
-  IF NOT FOUND THEN
+  -- A transaction-scoped advisory lock serializes lifecycle changes per tenant.
+  -- The executor role therefore needs no UPDATE privilege on the tenants table.
+  PERFORM pg_catalog.pg_advisory_xact_lock(
+    pg_catalog.hashtextextended('tenant-membership:' || p_tenant_id::text, 0)
+  );
+  IF NOT EXISTS (
+    SELECT 1 FROM public.tenants t
+     WHERE t.id = p_tenant_id AND t.status = 'active'
+  ) THEN
     RAISE EXCEPTION 'active tenant required'
       USING ERRCODE = '42501';
   END IF;
@@ -81,7 +111,7 @@ BEGIN
 END
 $fn$;
 
-CREATE OR REPLACE FUNCTION public.app_update_tenant_membership(
+CREATE OR REPLACE FUNCTION membership_private.app_update_tenant_membership(
   p_tenant_id uuid,
   p_membership_id uuid,
   p_new_role text,
@@ -112,13 +142,15 @@ BEGIN
       USING ERRCODE = '42501';
   END IF;
 
-  -- Keep the same lock order in both lifecycle functions.
-  PERFORM 1
-    FROM public.tenants t
-   WHERE t.id = p_tenant_id
-     AND t.status = 'active'
-   FOR UPDATE;
-  IF NOT FOUND THEN
+  -- Use the same per-tenant lock as the create function before reading
+  -- administrator counts or locking the target membership.
+  PERFORM pg_catalog.pg_advisory_xact_lock(
+    pg_catalog.hashtextextended('tenant-membership:' || p_tenant_id::text, 0)
+  );
+  IF NOT EXISTS (
+    SELECT 1 FROM public.tenants t
+     WHERE t.id = p_tenant_id AND t.status = 'active'
+  ) THEN
     RAISE EXCEPTION 'active tenant required'
       USING ERRCODE = '42501';
   END IF;
@@ -200,14 +232,20 @@ BEGIN
 END
 $fn$;
 
-REVOKE ALL ON FUNCTION public.app_create_tenant_membership(uuid, uuid, text) FROM PUBLIC;
-REVOKE ALL ON FUNCTION public.app_update_tenant_membership(uuid, uuid, text, text) FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION public.app_create_tenant_membership(uuid, uuid, text) TO assessment_api_runtime;
-GRANT EXECUTE ON FUNCTION public.app_update_tenant_membership(uuid, uuid, text, text) TO assessment_api_runtime;
+ALTER FUNCTION membership_private.app_create_tenant_membership(uuid, uuid, text)
+  OWNER TO assessment_membership_executor;
+ALTER FUNCTION membership_private.app_update_tenant_membership(uuid, uuid, text, text)
+  OWNER TO assessment_membership_executor;
 
-COMMENT ON FUNCTION public.app_create_tenant_membership(uuid, uuid, text) IS
+REVOKE ALL ON FUNCTION membership_private.app_create_tenant_membership(uuid, uuid, text) FROM PUBLIC;
+REVOKE ALL ON FUNCTION membership_private.app_update_tenant_membership(uuid, uuid, text, text) FROM PUBLIC;
+GRANT USAGE ON SCHEMA membership_private TO assessment_api_runtime;
+GRANT EXECUTE ON FUNCTION membership_private.app_create_tenant_membership(uuid, uuid, text) TO assessment_api_runtime;
+GRANT EXECUTE ON FUNCTION membership_private.app_update_tenant_membership(uuid, uuid, text, text) TO assessment_api_runtime;
+
+COMMENT ON FUNCTION membership_private.app_create_tenant_membership(uuid, uuid, text) IS
   'Creates an active membership for another active account, only for a verified tenant administrator; appends an audit event in the same transaction.';
-COMMENT ON FUNCTION public.app_update_tenant_membership(uuid, uuid, text, text) IS
+COMMENT ON FUNCTION membership_private.app_update_tenant_membership(uuid, uuid, text, text) IS
   'Updates membership role/status for a verified tenant administrator; serializes tenant lifecycle changes, prevents self-role changes, and protects the last active administrator.';
 
 COMMIT;
