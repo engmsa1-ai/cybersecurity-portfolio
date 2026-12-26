@@ -585,3 +585,96 @@ END
 $evidence_revoked_visibility$;
 ROLLBACK;
 RESET ROLE;
+
+
+-- Findings and remediation actions inherit engagement assignment isolation and audit every write.
+SET ROLE app_runtime;
+BEGIN;
+SELECT set_config('app.user_id','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',true);
+SELECT set_config('app.tenant_id','11111111-1111-4111-8111-111111111111',true);
+INSERT INTO findings (id,tenant_id,engagement_id,title,description,severity,likelihood,impact)
+VALUES ('66666666-6666-4666-8666-666666666666',
+        '11111111-1111-4111-8111-111111111111',
+        'aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa',
+        'Synthetic CI finding','A synthetic finding used to verify database access controls.',
+        'high',3,4);
+INSERT INTO remediation_actions (id,tenant_id,finding_id,description,due_date)
+VALUES ('77777777-7777-4777-8777-777777777777',
+        '11111111-1111-4111-8111-111111111111',
+        '66666666-6666-4666-8666-666666666666',
+        'Apply and verify the documented corrective configuration.','2027-12-31');
+UPDATE remediation_actions
+   SET status='completed',completed_at=now()
+ WHERE id='77777777-7777-4777-8777-777777777777';
+DO $finding_audit_check$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM audit_events WHERE action='finding.created' AND resource_id='66666666-6666-4666-8666-666666666666') THEN
+    RAISE EXCEPTION 'finding creation audit event missing';
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM audit_events WHERE action='remediation.created' AND resource_id='77777777-7777-4777-8777-777777777777') THEN
+    RAISE EXCEPTION 'remediation creation audit event missing';
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM audit_events WHERE action='remediation.updated' AND resource_id='77777777-7777-4777-8777-777777777777') THEN
+    RAISE EXCEPTION 'remediation update audit event missing';
+  END IF;
+END
+$finding_audit_check$;
+COMMIT;
+RESET ROLE;
+
+-- A separately assigned reviewer can read but cannot mutate findings or remediation.
+SET ROLE app_runtime;
+BEGIN;
+SELECT set_config('app.user_id','eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',true);
+SELECT set_config('app.tenant_id','11111111-1111-4111-8111-111111111111',true);
+DO $reviewer_finding_write$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM findings WHERE id='66666666-6666-4666-8666-666666666666') THEN
+    RAISE EXCEPTION 'assigned reviewer cannot read finding';
+  END IF;
+  BEGIN
+    UPDATE findings SET severity='critical' WHERE id='66666666-6666-4666-8666-666666666666';
+    RAISE EXCEPTION 'reviewer unexpectedly updated finding';
+  EXCEPTION WHEN insufficient_privilege THEN
+    NULL;
+  END;
+END
+$reviewer_finding_write$;
+ROLLBACK;
+RESET ROLE;
+
+-- Tenant B cannot observe Tenant A finding or its remediation child.
+SET ROLE app_runtime;
+BEGIN;
+SELECT set_config('app.user_id','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',true);
+SELECT set_config('app.tenant_id','22222222-2222-4222-8222-222222222222',true);
+DO $cross_tenant_finding$
+BEGIN
+  IF EXISTS (SELECT 1 FROM findings WHERE id='66666666-6666-4666-8666-666666666666') THEN
+    RAISE EXCEPTION 'cross-tenant finding visibility detected';
+  END IF;
+  IF EXISTS (SELECT 1 FROM remediation_actions WHERE id='77777777-7777-4777-8777-777777777777') THEN
+    RAISE EXCEPTION 'cross-tenant remediation visibility detected';
+  END IF;
+END
+$cross_tenant_finding$;
+ROLLBACK;
+RESET ROLE;
+
+-- Revoked assessor assignment immediately removes finding and remediation visibility.
+SET ROLE app_runtime;
+BEGIN;
+SELECT set_config('app.user_id','cccccccc-cccc-4ccc-8ccc-cccccccccccc',true);
+SELECT set_config('app.tenant_id','11111111-1111-4111-8111-111111111111',true);
+DO $revoked_finding_visibility$
+BEGIN
+  IF EXISTS (SELECT 1 FROM findings WHERE id='66666666-6666-4666-8666-666666666666') THEN
+    RAISE EXCEPTION 'revoked assessor still sees finding';
+  END IF;
+  IF EXISTS (SELECT 1 FROM remediation_actions WHERE id='77777777-7777-4777-8777-777777777777') THEN
+    RAISE EXCEPTION 'revoked assessor still sees remediation';
+  END IF;
+END
+$revoked_finding_visibility$;
+ROLLBACK;
+RESET ROLE;
