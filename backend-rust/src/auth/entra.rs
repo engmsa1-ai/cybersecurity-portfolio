@@ -130,6 +130,7 @@ struct CachedKeys {
 }
 
 const UNKNOWN_KID_REFRESH_INTERVAL: Duration = Duration::from_secs(30);
+const MAX_JWKS_DOCUMENT_BYTES: usize = 256 * 1024;
 
 fn should_refresh_unknown_kid(last_refresh: Option<Instant>, now: Instant) -> bool {
     last_refresh.is_none_or(|last| now.duration_since(last) >= UNKNOWN_KID_REFRESH_INTERVAL)
@@ -190,13 +191,36 @@ impl OidcVerifier {
             .send()
             .await
             .map_err(|_| AuthError::KeyServiceUnavailable)?;
-        if !response.status().is_success() {
+        if !response.status().is_success()
+            || response
+                .content_length()
+                .is_some_and(|length| length > MAX_JWKS_DOCUMENT_BYTES as u64)
+        {
             return Err(AuthError::KeyServiceUnavailable);
         }
-        let document = response
-            .json::<Jwks>()
+
+        // Bound both declared and streamed response sizes. A Content-Length check
+        // alone is insufficient because an upstream may use chunked transfer encoding.
+        let mut body = Vec::with_capacity(
+            response
+                .content_length()
+                .unwrap_or_default()
+                .min(MAX_JWKS_DOCUMENT_BYTES as u64) as usize,
+        );
+        let mut response = response;
+        while let Some(chunk) = response
+            .chunk()
             .await
-            .map_err(|_| AuthError::KeyServiceUnavailable)?;
+            .map_err(|_| AuthError::KeyServiceUnavailable)?
+        {
+            if body.len().saturating_add(chunk.len()) > MAX_JWKS_DOCUMENT_BYTES {
+                return Err(AuthError::KeyServiceUnavailable);
+            }
+            body.extend_from_slice(&chunk);
+        }
+
+        let document: Jwks =
+            serde_json::from_slice(&body).map_err(|_| AuthError::KeyServiceUnavailable)?;
         if document.keys.len() > 100 {
             return Err(AuthError::KeyServiceUnavailable);
         }
@@ -679,6 +703,23 @@ Zpim6auiQJPHRNmd7KexQAE=
         });
 
         (format!("http://{address}/keys"), requests, task)
+    }
+
+    #[tokio::test]
+    async fn rejects_jwks_documents_larger_than_the_configured_limit() {
+        let oversized_document = format!(
+            r#"{{"keys":[],"padding":"{}"}}"#,
+            "x".repeat(MAX_JWKS_DOCUMENT_BYTES)
+        );
+        let (url, _, server) = spawn_jwks_server(vec![oversized_document]).await;
+        let verifier = OidcVerifier::with_jwks_url(config(), url)
+            .expect("test verifier");
+
+        assert!(matches!(
+            verifier.verify(&signed_token("test-key", &valid_claims())).await,
+            Err(AuthError::KeyServiceUnavailable)
+        ));
+        server.abort();
     }
 
     #[tokio::test]
