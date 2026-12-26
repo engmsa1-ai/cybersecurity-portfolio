@@ -263,7 +263,7 @@ pub async fn publish_disabled(
     Path((tenant_id, _report_id)): Path<(String, String)>,
 ) -> Result<StatusCode, StatusCode> {
     if !is_uuid(&tenant_id) { return Err(StatusCode::BAD_REQUEST); }
-    let mut scoped = context(&state, &principal, &tenant_id).await?;
+    let scoped = context(&state, &principal, &tenant_id).await?;
     if scoped.tenant.checked_role().map_err(|_| StatusCode::FORBIDDEN)? != TenantRole::TenantAdministrator {
         return Err(StatusCode::FORBIDDEN);
     }
