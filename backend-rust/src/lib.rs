@@ -11,7 +11,9 @@ use axum::{
     Router,
     http::header::{CACHE_CONTROL, PRAGMA, REFERRER_POLICY, X_CONTENT_TYPE_OPTIONS},
     http::HeaderValue,
-    middleware::map_response,
+    body::Body,
+    extract::Request,
+    middleware::{Next, from_fn},
     response::Response,
     routing::get,
 };
@@ -22,7 +24,8 @@ use crate::{
     state::AppState,
 };
 
-fn apply_security_headers(mut response: Response) -> Response {
+async fn apply_security_headers(request: Request<Body>, next: Next) -> Response {
+    let mut response = next.run(request).await;
     let headers = response.headers_mut();
     headers.insert(CACHE_CONTROL, HeaderValue::from_static("no-store"));
     headers.insert(PRAGMA, HeaderValue::from_static("no-cache"));
@@ -131,5 +134,5 @@ pub fn build_router(state: AppState) -> Router {
         )
         .with_state(state)
         .layer(TraceLayer::new_for_http())
-        .layer(map_response(apply_security_headers))
+        .layer(from_fn(apply_security_headers))
 }
