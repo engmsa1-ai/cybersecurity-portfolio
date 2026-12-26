@@ -9,6 +9,7 @@ on:
       - "Cargo.toml"
       - "Cargo.lock"
       - "backend-rust/**"
+      - "api/openapi-v1.yaml"
       - ".github/workflows/rust-api.yml"
       - "database/migrations/**"
       - "database/deployment/**"
@@ -28,6 +29,11 @@ jobs:
     steps:
       - name: Check out source
         uses: actions/checkout@v4
+
+      - name: Validate OpenAPI YAML syntax
+        run: |
+          python3 -m pip install --disable-pip-version-check --quiet PyYAML
+          python3 -c "import yaml; yaml.safe_load(open('api/openapi-v1.yaml', encoding='utf-8'))"
 
       - name: Install stable Rust
         uses: dtolnay/rust-toolchain@stable
