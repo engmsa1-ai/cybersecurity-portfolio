@@ -1,0 +1,211 @@
+use axum::{
+    Json,
+    extract::{Path, State, rejection::JsonRejection},
+    http::StatusCode,
+};
+use serde::{Deserialize, Serialize};
+use sqlx::FromRow;
+
+use crate::{
+    auth::AuthenticatedPrincipal,
+    state::AppState,
+    tenant_context::{TenantContextError, TenantRole, begin_for_tenant, is_uuid},
+};
+
+const MEMBERSHIP_ROLES: [&str; 5] = [
+    "tenant_administrator",
+    "engagement_manager",
+    "assessor",
+    "reviewer",
+    "client_viewer",
+];
+
+const MEMBERSHIP_STATUSES: [&str; 3] = ["active", "suspended", "revoked"];
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct CreateMembershipRequest {
+    pub user_id: String,
+    pub role: String,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct UpdateMembershipRequest {
+    pub role: String,
+    pub status: String,
+}
+
+#[derive(Debug, Serialize, FromRow)]
+#[serde(rename_all = "camelCase")]
+pub struct MembershipRecord {
+    pub id: String,
+    pub tenant_id: String,
+    pub user_id: String,
+    pub role: String,
+    pub status: String,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MembershipItem {
+    pub item: MembershipRecord,
+}
+
+fn valid_role(role: &str) -> bool {
+    MEMBERSHIP_ROLES.contains(&role)
+}
+
+fn valid_status(status: &str) -> bool {
+    MEMBERSHIP_STATUSES.contains(&status)
+}
+
+fn map_database_error(error: sqlx::Error, operation: &'static str) -> StatusCode {
+    if let Some(database_error) = error.as_database_error() {
+        match database_error.code().as_deref() {
+            Some("23505") => return StatusCode::CONFLICT,
+            Some("23503") | Some("23514") => return StatusCode::UNPROCESSABLE_ENTITY,
+            Some("42501") => return StatusCode::FORBIDDEN,
+            _ => {}
+        }
+    }
+    tracing::error!(%error, operation, "membership database operation failed");
+    StatusCode::INTERNAL_SERVER_ERROR
+}
+
+async fn begin_admin_tenant(
+    state: &AppState,
+    principal: &crate::auth::Principal,
+    tenant_id: &str,
+) -> Result<crate::tenant_context::TenantScopedTransaction, StatusCode> {
+    if !is_uuid(tenant_id) {
+        return Err(StatusCode::BAD_REQUEST);
+    }
+
+    let scoped = match begin_for_tenant(&state.db, principal, tenant_id).await {
+        Ok(scoped) => scoped,
+        Err(TenantContextError::Forbidden) => return Err(StatusCode::NOT_FOUND),
+        Err(TenantContextError::Database(error)) => {
+            tracing::error!(%error, "membership tenant authorization failed");
+            return Err(StatusCode::INTERNAL_SERVER_ERROR);
+        }
+    };
+
+    if scoped.tenant.checked_role() != Ok(TenantRole::TenantAdministrator) {
+        return Err(StatusCode::FORBIDDEN);
+    }
+
+    Ok(scoped)
+}
+
+/// Create an active membership for another active account.
+/// PostgreSQL independently rechecks administrator authority and appends the audit event.
+pub async fn create(
+    State(state): State<AppState>,
+    AuthenticatedPrincipal(principal): AuthenticatedPrincipal,
+    Path(tenant_id): Path<String>,
+    payload: Result<Json<CreateMembershipRequest>, JsonRejection>,
+) -> Result<(StatusCode, Json<MembershipItem>), StatusCode> {
+    let Json(request) = payload.map_err(|_| StatusCode::BAD_REQUEST)?;
+    if !is_uuid(&request.user_id) || !valid_role(&request.role) {
+        return Err(StatusCode::BAD_REQUEST);
+    }
+
+    let mut scoped = begin_admin_tenant(&state, &principal, &tenant_id).await?;
+    let membership_id = sqlx::query_scalar::<_, String>(
+        "SELECT membership_private.app_create_tenant_membership($1::uuid, $2::uuid, $3)::text",
+    )
+    .bind(&tenant_id)
+    .bind(&request.user_id)
+    .bind(&request.role)
+    .fetch_one(&mut *scoped.tx)
+    .await
+    .map_err(|error| map_database_error(error, "membership create"))?;
+
+    let item = sqlx::query_as::<_, MembershipRecord>(
+        "SELECT id::text AS id, tenant_id::text AS tenant_id, user_id::text AS user_id, role, status
+           FROM memberships
+          WHERE tenant_id = $1::uuid AND id = $2::uuid",
+    )
+    .bind(&tenant_id)
+    .bind(&membership_id)
+    .fetch_one(&mut *scoped.tx)
+    .await
+    .map_err(|error| map_database_error(error, "membership create readback"))?;
+
+    scoped.tx.commit().await.map_err(|error| {
+        tracing::error!(%error, "membership create transaction commit failed");
+        StatusCode::INTERNAL_SERVER_ERROR
+    })?;
+
+    Ok((StatusCode::CREATED, Json(MembershipItem { item })))
+}
+
+/// Change another membership's role/status, or suspend/revoke the caller's own
+/// membership only when another active tenant administrator will remain.
+pub async fn update(
+    State(state): State<AppState>,
+    AuthenticatedPrincipal(principal): AuthenticatedPrincipal,
+    Path((tenant_id, membership_id)): Path<(String, String)>,
+    payload: Result<Json<UpdateMembershipRequest>, JsonRejection>,
+) -> Result<Json<MembershipItem>, StatusCode> {
+    let Json(request) = payload.map_err(|_| StatusCode::BAD_REQUEST)?;
+    if !is_uuid(&membership_id) || !valid_role(&request.role) || !valid_status(&request.status) {
+        return Err(StatusCode::BAD_REQUEST);
+    }
+
+    let mut scoped = begin_admin_tenant(&state, &principal, &tenant_id).await?;
+    let updated_id = sqlx::query_scalar::<_, String>(
+        "SELECT membership_private.app_update_tenant_membership($1::uuid, $2::uuid, $3, $4)::text",
+    )
+    .bind(&tenant_id)
+    .bind(&membership_id)
+    .bind(&request.role)
+    .bind(&request.status)
+    .fetch_one(&mut *scoped.tx)
+    .await
+    .map_err(|error| map_database_error(error, "membership update"))?;
+
+    let item = sqlx::query_as::<_, MembershipRecord>(
+        "SELECT id::text AS id, tenant_id::text AS tenant_id, user_id::text AS user_id, role, status
+           FROM memberships
+          WHERE tenant_id = $1::uuid AND id = $2::uuid",
+    )
+    .bind(&tenant_id)
+    .bind(&updated_id)
+    .fetch_one(&mut *scoped.tx)
+    .await
+    .map_err(|error| map_database_error(error, "membership update readback"))?;
+
+    scoped.tx.commit().await.map_err(|error| {
+        tracing::error!(%error, "membership update transaction commit failed");
+        StatusCode::INTERNAL_SERVER_ERROR
+    })?;
+
+    Ok(Json(MembershipItem { item }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn membership_role_allowlist_is_exact_and_case_sensitive() {
+        for role in MEMBERSHIP_ROLES {
+            assert!(valid_role(role));
+        }
+        assert!(!valid_role("platform_superuser"));
+        assert!(!valid_role("Tenant_Administrator"));
+        assert!(!valid_role(""));
+    }
+
+    #[test]
+    fn membership_status_allowlist_excludes_invited_and_unknown_states() {
+        for status in MEMBERSHIP_STATUSES {
+            assert!(valid_status(status));
+        }
+        assert!(!valid_status("invited"));
+        assert!(!valid_status("deleted"));
+        assert!(!valid_status(""));
+    }
+}
