@@ -1,0 +1,379 @@
+use axum::{
+    Json,
+    extract::{Path, State, rejection::JsonRejection},
+    http::StatusCode,
+};
+use serde::{Deserialize, Serialize};
+use sqlx::FromRow;
+
+use crate::{
+    auth::AuthenticatedPrincipal,
+    state::AppState,
+    tenant_context::{TenantContextError, TenantRole, begin_for_tenant, is_uuid},
+};
+
+const MAX_EVIDENCE_BYTES: i64 = 25_000_000;
+
+#[derive(Debug, Serialize, FromRow)]
+pub struct EvidenceMetadata {
+    pub id: String,
+    pub evidence_type: String,
+    pub original_filename: Option<String>,
+    pub media_type: Option<String>,
+    pub byte_size: Option<i64>,
+    pub sensitivity: String,
+    pub verification_status: String,
+    pub upload_status: String,
+    pub scan_status: String,
+    pub control_assessment_id: Option<String>,
+    pub collected_at: Option<String>,
+    pub uploaded_at: Option<String>,
+    pub retention_until: Option<String>,
+    pub created_at: String,
+}
+
+#[derive(Debug, Serialize)]
+pub struct EvidenceList {
+    pub items: Vec<EvidenceMetadata>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct EvidenceResponse {
+    pub item: EvidenceMetadata,
+    pub upload: UploadAvailability,
+    pub note: &'static str,
+}
+
+#[derive(Debug, Serialize)]
+pub struct UploadAvailability {
+    pub available: bool,
+    pub state: &'static str,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CreateEvidenceRequest {
+    pub evidence_type: String,
+    pub filename: String,
+    pub media_type: String,
+    pub byte_size: i64,
+    pub control_assessment_id: Option<String>,
+    pub sensitivity: Option<String>,
+    pub retention_until: Option<String>,
+}
+
+fn allowed_media_type(value: &str) -> bool {
+    matches!(
+        value.to_ascii_lowercase().as_str(),
+        "application/pdf"
+            | "text/plain"
+            | "text/csv"
+            | "application/json"
+            | "image/png"
+            | "image/jpeg"
+            | "image/webp"
+            | "application/zip"
+    )
+}
+
+fn valid_evidence_type(value: &str) -> bool {
+    matches!(
+        value,
+        "configuration" | "screenshot" | "log_export" | "policy_document" | "interview_note" | "other"
+    )
+}
+
+fn valid_sensitivity(value: &str) -> bool {
+    matches!(value, "internal" | "confidential" | "restricted")
+}
+
+fn valid_create(request: &CreateEvidenceRequest) -> bool {
+    let filename = request.filename.trim();
+    let media_type = request.media_type.trim();
+    valid_evidence_type(&request.evidence_type)
+        && !filename.is_empty()
+        && filename.chars().count() <= 255
+        && !media_type.is_empty()
+        && media_type.chars().count() <= 120
+        && allowed_media_type(media_type)
+        && (1..=MAX_EVIDENCE_BYTES).contains(&request.byte_size)
+        && request.control_assessment_id.as_deref().is_none_or(is_uuid)
+        && request.sensitivity.as_deref().is_none_or(valid_sensitivity)
+        && request.retention_until.as_deref().is_none_or(valid_datetime)
+}
+
+fn valid_datetime(value: &str) -> bool {
+    time::OffsetDateTime::parse(value, &time::format_description::well_known::Rfc3339).is_ok()
+}
+
+fn map_database_error(error: sqlx::Error, operation: &'static str) -> StatusCode {
+    if let Some(database_error) = error.as_database_error() {
+        match database_error.code().as_deref() {
+            Some("23514") | Some("23503") => return StatusCode::BAD_REQUEST,
+            Some("42501") => return StatusCode::FORBIDDEN,
+            _ => {}
+        }
+    }
+    tracing::error!(%error, operation, "evidence metadata database operation failed");
+    StatusCode::INTERNAL_SERVER_ERROR
+}
+
+async fn begin_evidence_context(
+    state: &AppState,
+    principal: &crate::auth::Principal,
+    tenant_id: &str,
+    engagement_id: &str,
+) -> Result<crate::tenant_context::TenantScopedTransaction, StatusCode> {
+    let mut scoped = match begin_for_tenant(&state.db, principal, tenant_id).await {
+        Ok(scoped) => scoped,
+        Err(TenantContextError::Forbidden) => return Err(StatusCode::NOT_FOUND),
+        Err(TenantContextError::Database(error)) => {
+            tracing::error!(%error, "evidence tenant authorization failed");
+            return Err(StatusCode::INTERNAL_SERVER_ERROR);
+        }
+    };
+
+    let role = scoped.tenant.checked_role().map_err(|_| StatusCode::FORBIDDEN)?;
+    if role == TenantRole::ClientViewer {
+        return Err(StatusCode::FORBIDDEN);
+    }
+
+    // This lookup applies engagement RLS as well as tenant membership checks.
+    // It prevents a same-tenant member from selecting evidence for an unassigned engagement.
+    let visible = sqlx::query_scalar::<_, String>(
+        "SELECT id::text FROM engagements WHERE tenant_id = $1::uuid AND id = $2::uuid",
+    )
+    .bind(&scoped.tenant.tenant_id)
+    .bind(engagement_id)
+    .fetch_optional(&mut *scoped.tx)
+    .await
+    .map_err(|error| map_database_error(error, "evidence engagement visibility"))?;
+
+    if visible.is_none() {
+        return Err(StatusCode::NOT_FOUND);
+    }
+    Ok(scoped)
+}
+
+fn evidence_select() -> &'static str {
+    r#"SELECT id::text AS id,
+              evidence_type,
+              original_filename,
+              media_type,
+              byte_size,
+              sensitivity,
+              verification_status,
+              upload_status,
+              scan_status,
+              control_assessment_id::text AS control_assessment_id,
+              to_char(collected_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS collected_at,
+              to_char(uploaded_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS uploaded_at,
+              to_char(retention_until AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS retention_until,
+              to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS created_at
+         FROM evidence_references"#
+}
+
+/// List evidence metadata only. Storage keys and file bytes are never exposed.
+pub async fn list(
+    State(state): State<AppState>,
+    AuthenticatedPrincipal(principal): AuthenticatedPrincipal,
+    Path((tenant_id, engagement_id)): Path<(String, String)>,
+) -> Result<Json<EvidenceList>, StatusCode> {
+    if !is_uuid(&tenant_id) || !is_uuid(&engagement_id) {
+        return Err(StatusCode::BAD_REQUEST);
+    }
+
+    let mut scoped =
+        begin_evidence_context(&state, &principal, &tenant_id, &engagement_id).await?;
+
+    let items = sqlx::query_as::<_, EvidenceMetadata>(&format!(
+        "{} WHERE tenant_id = $1::uuid AND engagement_id = $2::uuid ORDER BY created_at DESC, id DESC LIMIT 200",
+        evidence_select()
+    ))
+    .bind(&scoped.tenant.tenant_id)
+    .bind(&engagement_id)
+    .fetch_all(&mut *scoped.tx)
+    .await
+    .map_err(|error| map_database_error(error, "evidence metadata list"))?;
+
+    scoped.tx.commit().await.map_err(|error| {
+        tracing::error!(%error, "evidence metadata list transaction commit failed");
+        StatusCode::INTERNAL_SERVER_ERROR
+    })?;
+
+    Ok(Json(EvidenceList { items }))
+}
+
+/// Register metadata in quarantine-pending state. No upload URL or storage access is issued.
+pub async fn create(
+    State(state): State<AppState>,
+    AuthenticatedPrincipal(principal): AuthenticatedPrincipal,
+    Path((tenant_id, engagement_id)): Path<(String, String)>,
+    payload: Result<Json<CreateEvidenceRequest>, JsonRejection>,
+) -> Result<(StatusCode, Json<EvidenceResponse>), StatusCode> {
+    let Json(request) = payload.map_err(|_| StatusCode::BAD_REQUEST)?;
+    if !is_uuid(&tenant_id) || !is_uuid(&engagement_id) || !valid_create(&request) {
+        return Err(StatusCode::BAD_REQUEST);
+    }
+
+    let mut scoped =
+        begin_evidence_context(&state, &principal, &tenant_id, &engagement_id).await?;
+    if !scoped
+        .tenant
+        .checked_role()
+        .map_err(|_| StatusCode::FORBIDDEN)?
+        .can_assess()
+    {
+        return Err(StatusCode::FORBIDDEN);
+    }
+
+    let eligible = sqlx::query_scalar::<_, String>(
+        "SELECT id::text FROM engagements WHERE tenant_id = $1::uuid AND id = $2::uuid AND status IN ('draft','active','in_review')",
+    )
+    .bind(&scoped.tenant.tenant_id)
+    .bind(&engagement_id)
+    .fetch_optional(&mut *scoped.tx)
+    .await
+    .map_err(|error| map_database_error(error, "evidence engagement status"))?;
+    if eligible.is_none() {
+        return Err(StatusCode::NOT_FOUND);
+    }
+
+    if let Some(control_assessment_id) = request.control_assessment_id.as_deref() {
+        let control = sqlx::query_scalar::<_, String>(
+            "SELECT id::text FROM control_assessments WHERE tenant_id = $1::uuid AND engagement_id = $2::uuid AND id = $3::uuid",
+        )
+        .bind(&scoped.tenant.tenant_id)
+        .bind(&engagement_id)
+        .bind(control_assessment_id)
+        .fetch_optional(&mut *scoped.tx)
+        .await
+        .map_err(|error| map_database_error(error, "evidence control assessment validation"))?;
+        if control.is_none() {
+            return Err(StatusCode::BAD_REQUEST);
+        }
+    }
+
+    let object_id = sqlx::query_scalar::<_, String>("SELECT gen_random_uuid()::text")
+        .fetch_one(&mut *scoped.tx)
+        .await
+        .map_err(|error| map_database_error(error, "evidence object identifier"))?;
+    let storage_key = format!("quarantine/{}/{object_id}", scoped.tenant.tenant_id);
+
+    let insert_sql = format!(
+        "{}",
+        r#"INSERT INTO evidence_references
+             (tenant_id, engagement_id, control_assessment_id, evidence_type, storage_object_key,
+              original_filename, media_type, byte_size, sensitivity, retention_until,
+              upload_status, scan_status)
+           VALUES ($1::uuid, $2::uuid, $3::uuid, $4, $5, $6, $7, $8, $9,
+                   $10::timestamptz, 'pending', 'pending')
+           RETURNING id::text AS id,
+                     evidence_type, original_filename, media_type, byte_size, sensitivity,
+                     verification_status, upload_status, scan_status,
+                     control_assessment_id::text AS control_assessment_id,
+                     to_char(collected_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS collected_at,
+                     to_char(uploaded_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS uploaded_at,
+                     to_char(retention_until AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS retention_until,
+                     to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS created_at"#
+    );
+
+    let item = sqlx::query_as::<_, EvidenceMetadata>(&insert_sql)
+        .bind(&scoped.tenant.tenant_id)
+        .bind(&engagement_id)
+        .bind(request.control_assessment_id.as_deref())
+        .bind(&request.evidence_type)
+        .bind(&storage_key)
+        .bind(request.filename.trim())
+        .bind(request.media_type.trim().to_ascii_lowercase())
+        .bind(request.byte_size)
+        .bind(request.sensitivity.as_deref().unwrap_or("confidential"))
+        .bind(request.retention_until.as_deref())
+        .fetch_one(&mut *scoped.tx)
+        .await
+        .map_err(|error| map_database_error(error, "evidence metadata create"))?;
+
+    sqlx::query(
+        r#"INSERT INTO audit_events
+             (tenant_id, actor_user_id, action, resource_type, resource_id, outcome, metadata)
+           VALUES ($1::uuid, $2::uuid, 'evidence.metadata_registered',
+                   'evidence_reference', $3::uuid, 'success',
+                   jsonb_build_object('engagement_id', $4::uuid, 'evidence_type', $5))"#,
+    )
+    .bind(&scoped.tenant.tenant_id)
+    .bind(&scoped.tenant.user_id)
+    .bind(&item.id)
+    .bind(&engagement_id)
+    .bind(&request.evidence_type)
+    .execute(&mut *scoped.tx)
+    .await
+    .map_err(|error| map_database_error(error, "evidence metadata audit"))?;
+
+    scoped.tx.commit().await.map_err(|error| {
+        tracing::error!(%error, "evidence metadata create transaction commit failed");
+        StatusCode::INTERNAL_SERVER_ERROR
+    })?;
+
+    Ok((
+        StatusCode::CREATED,
+        Json(EvidenceResponse {
+            item,
+            upload: UploadAvailability {
+                available: false,
+                state: "storage_not_configured",
+            },
+            note: "Metadata only. No upload URL is issued and no file is stored until private object storage and malware scanning are configured.",
+        }),
+    ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn valid_request() -> CreateEvidenceRequest {
+        CreateEvidenceRequest {
+            evidence_type: "configuration".into(),
+            filename: "network-config.txt".into(),
+            media_type: "text/plain".into(),
+            byte_size: 1024,
+            control_assessment_id: Some("11111111-1111-4111-8111-111111111111".into()),
+            sensitivity: Some("confidential".into()),
+            retention_until: Some("2027-12-31T23:59:59Z".into()),
+        }
+    }
+
+    #[test]
+    fn accepts_only_supported_evidence_metadata() {
+        assert!(valid_create(&valid_request()));
+        let mut invalid = valid_request();
+        invalid.media_type = "application/x-executable".into();
+        assert!(!valid_create(&invalid));
+        let mut invalid = valid_request();
+        invalid.byte_size = MAX_EVIDENCE_BYTES + 1;
+        assert!(!valid_create(&invalid));
+        let mut invalid = valid_request();
+        invalid.evidence_type = "unknown".into();
+        assert!(!valid_create(&invalid));
+    }
+
+    #[test]
+    fn rejects_path_like_or_empty_filename_only_if_empty_or_oversized() {
+        let mut invalid = valid_request();
+        invalid.filename = "   ".into();
+        assert!(!valid_create(&invalid));
+        let mut invalid = valid_request();
+        invalid.filename = "x".repeat(256);
+        assert!(!valid_create(&invalid));
+    }
+
+    #[test]
+    fn sensitivity_and_retention_values_are_validated() {
+        let mut invalid = valid_request();
+        invalid.sensitivity = Some("public".into());
+        assert!(!valid_create(&invalid));
+        let mut invalid = valid_request();
+        invalid.retention_until = Some("not-a-date".into());
+        assert!(!valid_create(&invalid));
+    }
+}
