@@ -322,20 +322,35 @@ paths:
       - $ref: '#/components/parameters/EngagementId'
     get:
       tags: [Evidence]
-      summary: List evidence metadata for an authorized engagement
+      summary: List authorized evidence metadata for an engagement
       operationId: listEvidenceMetadata
+      description: Requires an active tenant membership and engagement visibility. Client viewers are denied. Storage keys and file bytes are never returned.
       responses:
         '200':
-          description: Evidence metadata only; no file content or storage key is exposed
+          description: Evidence metadata, newest first, maximum 200
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/EvidenceMetadata'
+        '400':
+          $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
     post:
       tags: [Evidence]
       summary: Register evidence metadata in pending quarantine state
       operationId: registerEvidenceMetadata
-      description: No upload URL is issued until private storage and malware scanning are configured.
+      description: Only tenant administrators, assigned engagement managers, and assessors may register metadata. No upload URL is issued until private storage and malware scanning are configured.
       requestBody:
         required: true
         content:
@@ -343,39 +358,113 @@ paths:
             schema:
               type: object
               additionalProperties: false
-              required: [evidenceType, filename, mediaType, byteSize]
+              required: [evidence_type, filename, media_type, byte_size]
               properties:
-                evidenceType:
+                evidence_type:
                   type: string
                   enum: [configuration, screenshot, log_export, policy_document, interview_note, other]
                 filename:
                   type: string
                   minLength: 1
                   maxLength: 255
-                mediaType:
+                media_type:
                   type: string
                   enum: [application/pdf, text/plain, text/csv, application/json, image/png, image/jpeg, image/webp, application/zip]
-                byteSize:
+                byte_size:
                   type: integer
                   minimum: 1
                   maximum: 25000000
-                controlAssessmentId:
+                control_assessment_id:
                   type: string
                   format: uuid
                 sensitivity:
                   type: string
                   enum: [internal, confidential, restricted]
                   default: confidential
-                retentionUntil:
+                retention_until:
                   type: string
                   format: date-time
       responses:
         '201':
           description: Metadata registered; storage remains unconfigured
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [item, upload, note]
+                properties:
+                  item:
+                    $ref: '#/components/schemas/EvidenceMetadata'
+                  upload:
+                    type: object
+                    required: [available, state]
+                    properties:
+                      available:
+                        type: boolean
+                        const: false
+                      state:
+                        type: string
+                        const: storage_not_configured
+                  note:
+                    type: string
         '400':
           $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    EvidenceMetadata:
+      type: object
+      required: [id, evidence_type, sensitivity, verification_status, upload_status, scan_status, created_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        evidence_type:
+          type: string
+          enum: [configuration, screenshot, log_export, policy_document, interview_note, other]
+        original_filename:
+          type: string
+          nullable: true
+        media_type:
+          type: string
+          nullable: true
+        byte_size:
+          type: integer
+          nullable: true
+        sensitivity:
+          type: string
+          enum: [public, internal, confidential, restricted]
+        verification_status:
+          type: string
+          enum: [unverified, verified, rejected]
+        upload_status:
+          type: string
+          enum: [pending, uploaded, quarantined, available, rejected, expired]
+        scan_status:
+          type: string
+          enum: [pending, clean, malicious, error, not_applicable]
+        control_assessment_id:
+          type: string
+          format: uuid
+          nullable: true
+        collected_at:
+          type: string
+          format: date-time
+          nullable: true
+        uploaded_at:
+          type: string
+          format: date-time
+          nullable: true
+        retention_until:
+          type: string
+          format: date-time
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
   /tenants/{tenantId}/reports/{reportId}/preview:
     parameters:
       - name: tenantId
