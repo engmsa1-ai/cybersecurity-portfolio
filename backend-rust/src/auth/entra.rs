@@ -372,4 +372,58 @@ mod tests {
             format!("https://login.microsoftonline.com/{}/v2.0", cfg.tenant_id)
         );
     }
+
+    fn jwk(kid: &str, kty: &str, alg: Option<&str>, use_: Option<&str>) -> Jwk {
+        Jwk {
+            kid: kid.into(),
+            kty: kty.into(),
+            n: "AQ".into(),
+            e: "Aw".into(),
+            alg: alg.map(str::to_owned),
+            use_: use_.map(str::to_owned),
+        }
+    }
+
+    #[test]
+    fn selects_only_the_requested_rsa_signing_key() {
+        let keys = vec![
+            jwk("other-key", "RSA", Some("RS256"), Some("sig")),
+            jwk("requested-key", "RSA", Some("RS256"), Some("sig")),
+        ];
+
+        assert!(OidcVerifier::decoding_key(&keys, "requested-key").is_ok());
+    }
+
+    #[test]
+    fn rejects_non_rsa_or_non_signing_jwks_entries() {
+        let keys = vec![
+            jwk("key-ec", "EC", Some("RS256"), Some("sig")),
+            jwk("key-hmac", "RSA", Some("HS256"), Some("sig")),
+            jwk("key-encryption", "RSA", Some("RS256"), Some("enc")),
+        ];
+
+        for kid in ["key-ec", "key-hmac", "key-encryption", "missing-key"] {
+            assert!(matches!(
+                OidcVerifier::decoding_key(&keys, kid),
+                Err(AuthError::InvalidToken)
+            ));
+        }
+    }
+
+    #[test]
+    fn rejects_malformed_rsa_components() {
+        let mut key = jwk("broken-key", "RSA", Some("RS256"), Some("sig"));
+        key.n = "!not-base64url!".into();
+
+        assert!(matches!(
+            OidcVerifier::decoding_key(&[key], "broken-key"),
+            Err(AuthError::InvalidToken)
+        ));
+    }
+
+    #[test]
+    fn permits_standard_jwk_defaults_when_alg_and_use_are_omitted() {
+        let key = jwk("defaulted-key", "RSA", None, None);
+        assert!(OidcVerifier::decoding_key(&[key], "defaulted-key").is_ok());
+    }
 }
