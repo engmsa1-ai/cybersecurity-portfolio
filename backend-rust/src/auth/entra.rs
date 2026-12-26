@@ -1408,6 +1408,39 @@ Zpim6auiQJPHRNmd7KexQAE=
     }
 
     #[tokio::test]
+    async fn concurrent_expired_cache_verifications_share_one_jwks_refresh() {
+        let (url, requests, server) = spawn_jwks_server(vec![test_jwks("test-key")]).await;
+        let verifier = OidcVerifier::with_jwks_url(config(), url)
+            .expect("test verifier");
+        let stale_keys: Jwks =
+            serde_json::from_str(&test_jwks("test-key")).expect("valid test JWKS");
+        *verifier.cache.write().await = Some(CachedKeys {
+            keys: stale_keys.keys,
+            fetched_at: Instant::now() - JWKS_CACHE_TTL,
+        });
+        let token = signed_token("test-key", &valid_claims());
+
+        let mut tasks = Vec::new();
+        for _ in 0..24 {
+            let verifier = verifier.clone();
+            let token = token.clone();
+            tasks.push(tokio::spawn(async move { verifier.verify(&token).await }));
+        }
+
+        for task in tasks {
+            let principal = task.await.expect("verification task").expect("valid token");
+            assert_eq!(principal.subject, "test-subject-123");
+        }
+
+        assert_eq!(
+            requests.load(std::sync::atomic::Ordering::SeqCst),
+            1,
+            "concurrent expired-cache requests must coalesce into one JWKS refresh"
+        );
+        server.abort();
+    }
+
+    #[tokio::test]
     async fn concurrent_unknown_kid_requests_share_one_refresh_attempt() {
         let empty_jwks = r#"{"keys":[]}"#.to_owned();
         let (url, requests, server) =
