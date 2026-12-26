@@ -880,6 +880,92 @@ Zpim6auiQJPHRNmd7KexQAE=
         (format!("http://{address}/keys"), requests, task)
     }
 
+    async fn spawn_jwks_raw_response_server(
+        responses: Vec<String>,
+    ) -> (
+        String,
+        std::sync::Arc<std::sync::atomic::AtomicUsize>,
+        tokio::task::JoinHandle<()>,
+    ) {
+        use std::{
+            collections::VecDeque,
+            sync::{
+                Arc as StdArc, Mutex,
+                atomic::{AtomicUsize, Ordering},
+            },
+        };
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        use tokio::net::TcpListener;
+
+        let listener = TcpListener::bind("127.0.0.1:0")
+            .await
+            .expect("bind local raw JWKS server");
+        let address = listener.local_addr().expect("raw server address");
+        let fallback = responses.last().cloned().unwrap_or_else(|| {
+            "HTTP/1.1 503 Service Unavailable\\r\\ncontent-length: 0\\r\\nconnection: close\\r\\n\\r\\n".into()
+        });
+        let queue = StdArc::new(Mutex::new(VecDeque::from(responses)));
+        let requests = StdArc::new(AtomicUsize::new(0));
+        let task_queue = StdArc::clone(&queue);
+        let task_requests = StdArc::clone(&requests);
+
+        let task = tokio::spawn(async move {
+            loop {
+                let Ok((mut stream, _)) = listener.accept().await else {
+                    break;
+                };
+                let mut request = [0_u8; 4096];
+                let _ = stream.read(&mut request).await;
+                let response = task_queue
+                    .lock()
+                    .expect("raw JWKS response queue lock")
+                    .pop_front()
+                    .unwrap_or_else(|| fallback.clone());
+                task_requests.fetch_add(1, Ordering::SeqCst);
+                let _ = stream.write_all(response.as_bytes()).await;
+                let _ = stream.shutdown().await;
+            }
+        });
+
+        (format!("http://{address}/keys"), requests, task)
+    }
+
+    #[tokio::test]
+    async fn retries_jwks_fetch_after_a_truncated_http_response_body() {
+        let truncated = format!(
+            "HTTP/1.1 200 OK\\r\\ncontent-type: application/json\\r\\ncontent-length: 128\\r\\nconnection: close\\r\\n\\r\\n{}",
+            r#"{"keys":[]}"#
+        );
+        let valid_body = test_jwks("test-key");
+        let valid_response = format!(
+            "HTTP/1.1 200 OK\\r\\ncontent-type: application/json\\r\\ncontent-length: {}\\r\\nconnection: close\\r\\n\\r\\n{}",
+            valid_body.len(),
+            valid_body
+        );
+        let (url, requests, server) =
+            spawn_jwks_raw_response_server(vec![truncated, valid_response]).await;
+        let verifier = OidcVerifier::with_jwks_url(config(), url)
+            .expect("test verifier");
+        let token = signed_token("test-key", &valid_claims());
+
+        assert!(matches!(
+            verifier.verify(&token).await,
+            Err(AuthError::KeyServiceUnavailable)
+        ));
+        let principal = verifier
+            .verify(&token)
+            .await
+            .expect("valid JWKS response should recover after a truncated body");
+
+        assert_eq!(principal.subject, "test-subject-123");
+        assert_eq!(
+            requests.load(std::sync::atomic::Ordering::SeqCst),
+            2,
+            "truncated response must not be cached and the next request must retry"
+        );
+        server.abort();
+    }
+
     #[tokio::test]
     async fn retries_jwks_fetch_after_connection_failure() {
         use tokio::{
