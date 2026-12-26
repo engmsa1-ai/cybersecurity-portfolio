@@ -221,7 +221,8 @@ CREATE POLICY audit_events_read_admin_reviewer ON audit_events
        WHERE m.tenant_id=audit_events.tenant_id
          AND m.user_id=nullif(current_setting('app.user_id', true), '')::uuid
          AND m.status='active'
-         AND m.role IN ('tenant_administrator','reviewer')
+         AND (m.role IN ('tenant_administrator','reviewer')
+              OR audit_events.actor_user_id = m.user_id)
     )
   );
 
