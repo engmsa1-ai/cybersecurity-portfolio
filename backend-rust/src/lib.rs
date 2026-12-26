@@ -136,3 +136,51 @@ pub fn build_router(state: AppState) -> Router {
         .layer(TraceLayer::new_for_http())
         .layer(from_fn(apply_security_headers))
 }
+
+#[cfg(test)]
+mod security_header_tests {
+    use axum::{body::Body, http::Request};
+    use sqlx::postgres::PgPoolOptions;
+    use tower::ServiceExt;
+
+    use crate::{
+        auth::{AuthConfig, OidcVerifier},
+        build_router,
+        state::AppState,
+    };
+
+    fn test_app() -> axum::Router {
+        let db = PgPoolOptions::new()
+            .connect_lazy("postgres://test:test@127.0.0.1/test")
+            .expect("valid lazy PostgreSQL URL");
+        let oidc = OidcVerifier::new(AuthConfig {
+            tenant_id: "11111111-1111-4111-8111-111111111111".into(),
+            spa_client_id: "22222222-2222-4222-8222-222222222222".into(),
+            audience: "33333333-3333-4333-8333-333333333333".into(),
+            issuer: "https://login.microsoftonline.com/11111111-1111-4111-8111-111111111111/v2.0".into(),
+        })
+        .expect("test OIDC verifier");
+        build_router(AppState { db, oidc })
+    }
+
+    #[tokio::test]
+    async fn security_headers_are_present_on_success_and_error_responses() {
+        for path in ["/health/live", "/route-that-does-not-exist"] {
+            let response = test_app()
+                .oneshot(
+                    Request::builder()
+                        .uri(path)
+                        .body(Body::empty())
+                        .expect("valid request"),
+                )
+                .await
+                .expect("router response");
+
+            let headers = response.headers();
+            assert_eq!(headers.get("cache-control").and_then(|v| v.to_str().ok()), Some("no-store"));
+            assert_eq!(headers.get("pragma").and_then(|v| v.to_str().ok()), Some("no-cache"));
+            assert_eq!(headers.get("x-content-type-options").and_then(|v| v.to_str().ok()), Some("nosniff"));
+            assert_eq!(headers.get("referrer-policy").and_then(|v| v.to_str().ok()), Some("no-referrer"));
+        }
+    }
+}
