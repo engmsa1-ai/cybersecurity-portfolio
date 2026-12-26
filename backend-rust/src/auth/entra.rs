@@ -797,6 +797,57 @@ Zpim6auiQJPHRNmd7KexQAE=
     }
 
     #[tokio::test]
+    async fn retries_jwks_fetch_after_connection_failure() {
+        use tokio::{
+            io::{AsyncReadExt, AsyncWriteExt},
+            net::TcpListener,
+        };
+
+        let reservation = TcpListener::bind("127.0.0.1:0")
+            .await
+            .expect("reserve local test port");
+        let address = reservation.local_addr().expect("reserved address");
+        drop(reservation);
+
+        let verifier = OidcVerifier::with_jwks_url(
+            config(),
+            format!("http://{address}/keys"),
+        )
+        .expect("test verifier");
+        let token = signed_token("test-key", &valid_claims());
+
+        assert!(matches!(
+            verifier.verify(&token).await,
+            Err(AuthError::KeyServiceUnavailable)
+        ));
+
+        let listener = TcpListener::bind(address)
+            .await
+            .expect("start JWKS server after initial connection failure");
+        let document = test_jwks("test-key");
+        let server = tokio::spawn(async move {
+            if let Ok((mut stream, _)) = listener.accept().await {
+                let mut request = [0_u8; 4096];
+                let _ = stream.read(&mut request).await;
+                let response = format!(
+                    "HTTP/1.1 200 OK\\r\\ncontent-type: application/json\\r\\ncontent-length: {}\\r\\nconnection: close\\r\\n\\r\\n{}",
+                    document.len(),
+                    document
+                );
+                let _ = stream.write_all(response.as_bytes()).await;
+                let _ = stream.shutdown().await;
+            }
+        });
+
+        let principal = verifier
+            .verify(&token)
+            .await
+            .expect("JWKS fetch should recover after connection failure");
+        assert_eq!(principal.subject, "test-subject-123");
+        server.await.expect("JWKS test server task");
+    }
+
+    #[tokio::test]
     async fn retries_jwks_fetch_after_http_service_unavailable() {
         let (url, requests, server) = spawn_jwks_status_server(vec![
             (503, String::new()),
