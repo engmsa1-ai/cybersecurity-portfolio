@@ -7,3 +7,6 @@ pub mod scope_items;
 pub mod control_assessments;
 
 pub mod evidence;
+
+pub mod findings;
+pub mod remediation;
