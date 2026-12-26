@@ -54,6 +54,10 @@ async fn every_membership_route_rejects_requests_without_bearer_token() {
             .expect("router response");
 
         assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+        assert_eq!(response.headers()[axum::http::header::CACHE_CONTROL], "no-store");
+        assert_eq!(response.headers()[axum::http::header::PRAGMA], "no-cache");
+        assert_eq!(response.headers()[axum::http::header::X_CONTENT_TYPE_OPTIONS], "nosniff");
+        assert_eq!(response.headers()[axum::http::header::REFERRER_POLICY], "no-referrer");
     }
 }
 
