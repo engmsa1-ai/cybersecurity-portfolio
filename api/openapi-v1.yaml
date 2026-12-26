@@ -1414,10 +1414,10 @@ components:
         title:
           type: string
           minLength: 3
-          maxLength: 180
+          maxLength: 200
         description:
           type: string
-          minLength: 5
+          minLength: 10
           maxLength: 10000
         severity:
           type: string
@@ -1430,6 +1430,12 @@ components:
           type: integer
           minimum: 1
           maximum: 5
+        control_assessment_id:
+          type: string
+          format: uuid
+        owner_user_id:
+          type: string
+          format: uuid
     Finding:
       allOf:
         - $ref: '#/components/schemas/FindingCreate'
