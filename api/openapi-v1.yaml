@@ -1661,15 +1661,15 @@ components:
     MembershipMutationRecord:
       type: object
       additionalProperties: false
-      required: [id, tenant_id, user_id, role, status]
+      required: [id, tenantId, userId, role, status]
       properties:
         id:
           type: string
           format: uuid
-        tenant_id:
+        tenantId:
           type: string
           format: uuid
-        user_id:
+        userId:
           type: string
           format: uuid
         role:
