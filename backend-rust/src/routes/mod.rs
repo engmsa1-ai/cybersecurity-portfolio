@@ -14,3 +14,4 @@ pub mod remediation;
 
 pub mod reports;
 pub mod audit;
+pub mod membership_directory;
