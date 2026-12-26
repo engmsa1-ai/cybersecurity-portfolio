@@ -155,24 +155,6 @@ async fn begin_evidence_context(
     Ok(scoped)
 }
 
-fn evidence_select() -> &'static str {
-    r#"SELECT id::text AS id,
-              evidence_type,
-              original_filename,
-              media_type,
-              byte_size,
-              sensitivity,
-              verification_status,
-              upload_status,
-              scan_status,
-              control_assessment_id::text AS control_assessment_id,
-              to_char(collected_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS collected_at,
-              to_char(uploaded_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS uploaded_at,
-              to_char(retention_until AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS retention_until,
-              to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS created_at
-         FROM evidence_references"#
-}
-
 /// List evidence metadata only. Storage keys and file bytes are never exposed.
 pub async fn list(
     State(state): State<AppState>,
@@ -186,10 +168,18 @@ pub async fn list(
     let mut scoped =
         begin_evidence_context(&state, &principal, &tenant_id, &engagement_id).await?;
 
-    let items = sqlx::query_as::<_, EvidenceMetadata>(&format!(
-        "{} WHERE tenant_id = $1::uuid AND engagement_id = $2::uuid ORDER BY created_at DESC, id DESC LIMIT 200",
-        evidence_select()
-    ))
+    let items = sqlx::query_as::<_, EvidenceMetadata>(
+        r#"SELECT id::text AS id, evidence_type, original_filename, media_type, byte_size,
+                  sensitivity, verification_status, upload_status, scan_status,
+                  control_assessment_id::text AS control_assessment_id,
+                  to_char(collected_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS collected_at,
+                  to_char(uploaded_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS uploaded_at,
+                  to_char(retention_until AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS retention_until,
+                  to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS created_at
+             FROM evidence_references
+            WHERE tenant_id = $1::uuid AND engagement_id = $2::uuid
+            ORDER BY created_at DESC, id DESC LIMIT 200"#
+    )
     .bind(&scoped.tenant.tenant_id)
     .bind(&engagement_id)
     .fetch_all(&mut *scoped.tx)
@@ -260,9 +250,7 @@ pub async fn create(
         .map_err(|error| map_database_error(error, "evidence object identifier"))?;
     let storage_key = format!("quarantine/{}/{object_id}", scoped.tenant.tenant_id);
 
-    let insert_sql = format!(
-        "{}",
-        r#"INSERT INTO evidence_references
+    let insert_sql = r#"INSERT INTO evidence_references
              (tenant_id, engagement_id, control_assessment_id, evidence_type, storage_object_key,
               original_filename, media_type, byte_size, sensitivity, retention_until,
               upload_status, scan_status)
@@ -275,8 +263,7 @@ pub async fn create(
                      to_char(collected_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS collected_at,
                      to_char(uploaded_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS uploaded_at,
                      to_char(retention_until AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS retention_until,
-                     to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS created_at"#
-    );
+                     to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS created_at"#;
 
     let item = sqlx::query_as::<_, EvidenceMetadata>(&insert_sql)
         .bind(&scoped.tenant.tenant_id)
@@ -358,7 +345,7 @@ mod tests {
     }
 
     #[test]
-    fn rejects_path_like_or_empty_filename_only_if_empty_or_oversized() {
+    fn rejects_empty_or_oversized_filenames() {
         let mut invalid = valid_request();
         invalid.filename = "   ".into();
         assert!(!valid_create(&invalid));
