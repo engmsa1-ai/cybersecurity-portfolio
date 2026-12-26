@@ -45,8 +45,11 @@ fn valid_status(value: &str) -> bool {
     matches!(value, "planned" | "in_progress" | "blocked" | "completed" | "cancelled")
 }
 fn valid_date(value: &str) -> bool {
-    let Ok(format) = time::format_description::parse("[year]-[month]-[day]") else { return false; };
-    time::Date::parse(value, &format).is_ok()
+    time::Date::parse(
+        value,
+        &time::format_description::well_known::Iso8601::DEFAULT,
+    )
+    .is_ok()
 }
 fn valid_create(value: &CreateRemediationRequest) -> bool {
     (5..=5000).contains(&value.description.trim().chars().count())
