@@ -29,7 +29,6 @@ CREATE POLICY evidence_update_scanner_only
   USING (
     tenant_id = nullif(current_setting('app.tenant_id', true), '')::uuid
     AND current_user = 'evidence_scanner'
-    AND app_can_access_engagement(tenant_id, engagement_id)
   )
   WITH CHECK (
     tenant_id = nullif(current_setting('app.tenant_id', true), '')::uuid
