@@ -54,7 +54,7 @@ pub async fn list(
     }
 
     let engagements = sqlx::query_as::<_, EngagementSummary>(
-        "SELECT id::text AS id,
+        r#"SELECT id::text AS id,
                 name,
                 status,
                 start_date::text AS start_date,
@@ -63,7 +63,7 @@ pub async fn list(
            FROM engagements
           WHERE tenant_id = $1::uuid
           ORDER BY created_at DESC
-          LIMIT 100",
+          LIMIT 100"#,
     )
     .bind(&scoped.tenant.tenant_id)
     .fetch_all(&mut *scoped.tx)
