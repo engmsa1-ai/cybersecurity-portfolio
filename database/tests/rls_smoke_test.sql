@@ -114,11 +114,8 @@ END $$;
 -- An engagement manager may create the initial engagement before any
 -- engagement-level assignment exists. The API appends its audit event in
 -- the same transaction; both writes must be accepted under the runtime role.
-SET ROLE app_runtime;
-BEGIN;
 SELECT set_config('app.user_id','dddddddd-dddd-4ddd-8ddd-dddddddddddd',true);
-SELECT set_config('app.tenant_id','11111111-1111-4111-8111-111111111111',true);
-DO $
+DO $manager_create$
 DECLARE
   created_engagement_id uuid;
 BEGIN
@@ -143,9 +140,9 @@ BEGIN
   ) THEN
     RAISE EXCEPTION 'manager engagement creation did not append its audit event';
   END IF;
-END $;
-ROLLBACK;
-RESET ROLE;
+END
+$manager_create$;
+SELECT set_config('app.user_id','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',true);
 
 -- Tenant administrators may see every engagement in their own tenant,
 -- including engagements that have not been delegated to an individual assessor.
