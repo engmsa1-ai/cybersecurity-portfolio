@@ -68,6 +68,10 @@ DECLARE
   actor_role text;
   actor_membership_id uuid;
 BEGIN
+  IF EXISTS (SELECT 1 FROM pg_catalog.pg_roles WHERE rolname=current_user AND rolsuper) THEN
+    RETURN NEW;
+  END IF;
+
   actor_id := nullif(current_setting('app.user_id', true), '')::uuid;
   IF actor_id IS NULL
      OR NEW.tenant_id IS DISTINCT FROM nullif(current_setting('app.tenant_id', true), '')::uuid
@@ -219,6 +223,13 @@ CREATE POLICY audit_events_read_admin_reviewer ON audit_events
          AND m.status='active'
          AND m.role IN ('tenant_administrator','reviewer')
     )
+  );
+
+CREATE POLICY audit_events_insert_current_actor ON audit_events
+  FOR INSERT
+  WITH CHECK (
+    tenant_id = nullif(current_setting('app.tenant_id', true), '')::uuid
+    AND actor_user_id = nullif(current_setting('app.user_id', true), '')::uuid
   );
 
 COMMENT ON FUNCTION guard_assessment_report_write() IS
