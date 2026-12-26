@@ -700,6 +700,207 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
 
+  /tenants/{tenantId}/control-definitions:
+    parameters:
+      - name: tenantId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      tags: [Assessments]
+      summary: List active control definitions
+      operationId: listControlDefinitions
+      responses:
+        '200':
+          description: Active control definitions
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /tenants/{tenantId}/engagements/{engagementId}/control-assessments:
+    parameters:
+      - name: tenantId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: engagementId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      tags: [Assessments]
+      summary: List control assessments for an assigned engagement
+      operationId: listControlAssessments
+      responses:
+        '200':
+          description: Control assessments visible to the caller
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    post:
+      tags: [Assessments]
+      summary: Create a control assessment and assign a distinct reviewer
+      operationId: createControlAssessment
+      description: Requires an active assessor or engagement-manager assignment and an active, separately assigned reviewer. Reviewer identity is immutable after creation.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [control_definition_id, assigned_reviewer_user_id]
+              properties:
+                control_definition_id:
+                  type: string
+                  format: uuid
+                scope_item_id:
+                  type: [string, 'null']
+                  format: uuid
+                assigned_reviewer_user_id:
+                  type: string
+                  format: uuid
+                maturity_level:
+                  type: integer
+                  minimum: 0
+                  maximum: 5
+                status:
+                  type: string
+                  enum: [not_assessed, in_progress, needs_improvement, meets_expectation, out_of_scope]
+                  default: in_progress
+                notes:
+                  type: string
+                  maxLength: 5000
+      responses:
+        '201':
+          description: Assessment created and reviewer assigned
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /tenants/{tenantId}/engagements/{engagementId}/control-assessments/{assessmentId}:
+    parameters:
+      - name: tenantId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: engagementId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: assessmentId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    patch:
+      tags: [Assessments]
+      summary: Update a pending assessment owned by the assessor
+      operationId: updateControlAssessment
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              minProperties: 1
+              properties:
+                maturity_level:
+                  type: integer
+                  minimum: 0
+                  maximum: 5
+                status:
+                  type: string
+                  enum: [not_assessed, in_progress, needs_improvement, meets_expectation, out_of_scope]
+                notes:
+                  type: string
+                  maxLength: 5000
+      responses:
+        '200':
+          description: Pending assessment updated
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: Assessment is no longer pending
+  /tenants/{tenantId}/engagements/{engagementId}/control-assessments/{assessmentId}/review:
+    parameters:
+      - name: tenantId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: engagementId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: assessmentId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    post:
+      tags: [Assessments]
+      summary: Submit a one-time review decision
+      operationId: reviewControlAssessment
+      description: Only the distinct reviewer assigned to this assessment may accept or reject it. Review decisions are immutable and audited.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [decision]
+              properties:
+                decision:
+                  type: string
+                  enum: [accepted, rejected]
+                review_notes:
+                  type: string
+                  maxLength: 5000
+      responses:
+        '200':
+          description: Review decision recorded
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: Assessment is missing, already reviewed, or reviewer assignment does not match
+
 components:
   securitySchemes:
     oidcBearer:
