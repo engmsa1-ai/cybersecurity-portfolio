@@ -1,6 +1,6 @@
 use axum::{
     body::Body,
-    http::{Request, StatusCode, header::AUTHORIZATION},
+    http::{Method, Request, StatusCode, header::AUTHORIZATION},
 };
 use global_line_assessment_api::{
     auth::{AuthConfig, OidcVerifier},
@@ -11,6 +11,7 @@ use sqlx::postgres::PgPoolOptions;
 use tower::ServiceExt;
 
 const TENANT_ID: &str = "11111111-2222-4333-8444-555555555555";
+const MEMBERSHIP_ID: &str = "33333333-4444-4555-8666-777777777777";
 const SPA_CLIENT_ID: &str = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee";
 
 async fn app() -> axum::Router {
@@ -29,19 +30,31 @@ async fn app() -> axum::Router {
 }
 
 #[tokio::test]
-async fn membership_directory_rejects_requests_without_bearer_token() {
-    let response = app()
-        .await
-        .oneshot(
-            Request::builder()
-                .uri(format!("/api/v1/tenants/{TENANT_ID}/memberships"))
-                .body(Body::empty())
-                .expect("valid request"),
-        )
-        .await
-        .expect("router response");
+async fn every_membership_route_rejects_requests_without_bearer_token() {
+    let cases = [
+        (Method::GET, format!("/api/v1/tenants/{TENANT_ID}/memberships")),
+        (Method::POST, format!("/api/v1/tenants/{TENANT_ID}/memberships")),
+        (
+            Method::PATCH,
+            format!("/api/v1/tenants/{TENANT_ID}/memberships/{MEMBERSHIP_ID}"),
+        ),
+    ];
 
-    assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+    for (method, uri) in cases {
+        let response = app()
+            .await
+            .oneshot(
+                Request::builder()
+                    .method(method)
+                    .uri(uri)
+                    .body(Body::from("{}"))
+                    .expect("valid request"),
+            )
+            .await
+            .expect("router response");
+
+        assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+    }
 }
 
 #[tokio::test]
