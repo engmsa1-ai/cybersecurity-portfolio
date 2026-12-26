@@ -268,7 +268,7 @@ pub async fn create(
                      to_char(retention_until AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS retention_until,
                      to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS created_at"#;
 
-    let item = sqlx::query_as::<_, EvidenceMetadata>(&insert_sql)
+    let item = sqlx::query_as::<_, EvidenceMetadata>(insert_sql)
         .bind(&scoped.tenant.tenant_id)
         .bind(&engagement_id)
         .bind(request.control_assessment_id.as_deref())
