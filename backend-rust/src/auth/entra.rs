@@ -959,6 +959,32 @@ Zpim6auiQJPHRNmd7KexQAE=
     }
 
     #[tokio::test]
+    async fn retries_unknown_kid_refresh_immediately_after_upstream_failure() {
+        let (url, requests, server) = spawn_jwks_status_server(vec![
+            (200, r#"{"keys":[]}"#.to_owned()),
+            (503, String::new()),
+            (200, test_jwks("test-key")),
+        ])
+        .await;
+        let verifier = OidcVerifier::with_jwks_url(config(), url)
+            .expect("test verifier");
+        let token = signed_token("test-key", &valid_claims());
+
+        assert!(matches!(
+            verifier.verify(&token).await,
+            Err(AuthError::KeyServiceUnavailable)
+        ));
+        let principal = verifier
+            .verify(&token)
+            .await
+            .expect("unknown-kid refresh should recover immediately after upstream failure");
+
+        assert_eq!(principal.subject, "test-subject-123");
+        assert_eq!(requests.load(std::sync::atomic::Ordering::SeqCst), 3);
+        server.abort();
+    }
+
+    #[tokio::test]
     async fn retries_jwks_fetch_after_http_service_unavailable() {
         let (url, requests, server) = spawn_jwks_status_server(vec![
             (503, String::new()),
