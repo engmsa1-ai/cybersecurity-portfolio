@@ -59,17 +59,26 @@ paths:
                   $ref: '#/components/schemas/MembershipSummary'
         '401':
           $ref: '#/components/responses/Unauthorized'
-  /engagements:
+  /tenants/{tenantId}/engagements:
+    parameters:
+      - name: tenantId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
     get:
       tags: [Engagements]
-      summary: List engagements in the server-resolved active tenant
-      operationId: listEngagements
-      parameters:
-        - $ref: '#/components/parameters/Cursor'
-        - $ref: '#/components/parameters/Limit'
+      summary: List engagements visible to the authenticated tenant member
+      operationId: listTenantEngagements
+      description: |
+        The tenant ID is a selector only. The server verifies active membership,
+        and PostgreSQL row-level security limits non-administrator users to
+        engagements explicitly assigned to their membership. Client viewers
+        cannot discover engagements through this listing route.
       responses:
         '200':
-          description: Paginated engagement list
+          description: Engagements visible to the caller, newest first, maximum 100
           content:
             application/json:
               schema:
@@ -80,9 +89,9 @@ paths:
           $ref: '#/components/responses/Forbidden'
     post:
       tags: [Engagements]
-      summary: Create an engagement
-      operationId: createEngagement
-      description: Tenant context is resolved from authenticated membership, never from request data.
+      summary: Create an engagement in an authorized tenant
+      operationId: createTenantEngagement
+      description: Only tenant administrators and engagement managers may create engagements.
       requestBody:
         required: true
         content:
@@ -95,63 +104,17 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Engagement'
+                type: object
+                required: [item]
+                properties:
+                  item:
+                    $ref: '#/components/schemas/Engagement'
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
-  /engagements/{engagementId}:
-    parameters:
-      - $ref: '#/components/parameters/EngagementId'
-    get:
-      tags: [Engagements]
-      summary: Read an engagement the caller is authorized to access
-      operationId: getEngagement
-      responses:
-        '200':
-          description: Engagement
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Engagement'
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-    patch:
-      tags: [Engagements]
-      summary: Update engagement metadata
-      operationId: updateEngagement
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              additionalProperties: false
-              properties:
-                name:
-                  type: string
-                  minLength: 2
-                  maxLength: 160
-                status:
-                  type: string
-                  enum: [draft, active, in_review, completed, cancelled]
-      responses:
-        '200':
-          description: Updated engagement
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Engagement'
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
   /engagements/{engagementId}/findings:
     parameters:
       - $ref: '#/components/parameters/EngagementId'
@@ -547,58 +510,49 @@ components:
     EngagementCreate:
       type: object
       additionalProperties: false
-      required: [name, purpose, authorizationReference, startDate, endDate]
+      required: [name]
       properties:
         name:
           type: string
           minLength: 2
           maxLength: 160
-        purpose:
-          type: string
-          maxLength: 2000
-        authorizationReference:
-          type: string
-          maxLength: 120
         startDate:
           type: string
           format: date
         endDate:
           type: string
           format: date
-        scopeSummary:
-          type: string
-          maxLength: 4000
-        exclusions:
-          type: array
-          maxItems: 100
-          items:
-            type: string
-            maxLength: 500
     Engagement:
-      allOf:
-        - $ref: '#/components/schemas/EngagementCreate'
-        - type: object
-          required: [id, status, createdAt]
-          properties:
-            id:
-              type: string
-              format: uuid
-            status:
-              type: string
-              enum: [draft, active, in_review, completed, cancelled]
-            createdAt:
-              type: string
-              format: date-time
+      type: object
+      additionalProperties: false
+      required: [id, name, status, created_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        status:
+          type: string
+          enum: [draft, active, in_review, completed, cancelled]
+        start_date:
+          type: [string, 'null']
+          format: date
+        end_date:
+          type: [string, 'null']
+          format: date
+        created_at:
+          type: string
+          format: date-time
     EngagementPage:
       type: object
+      additionalProperties: false
       required: [items]
       properties:
         items:
           type: array
           items:
             $ref: '#/components/schemas/Engagement'
-        nextCursor:
-          type: [string, 'null']
     FindingCreate:
       type: object
       additionalProperties: false
