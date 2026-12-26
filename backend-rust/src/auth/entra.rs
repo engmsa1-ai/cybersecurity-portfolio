@@ -141,6 +141,7 @@ pub struct OidcVerifier {
     client: Client,
     cache: Arc<RwLock<Option<CachedKeys>>>,
     unknown_kid_refresh: Arc<RwLock<Option<Instant>>>,
+    jwks_url: String,
 }
 
 impl OidcVerifier {
@@ -156,13 +157,32 @@ impl OidcVerifier {
             client,
             cache: Arc::new(RwLock::new(None)),
             unknown_kid_refresh: Arc::new(RwLock::new(None)),
+            jwks_url: config.jwks_url(),
+        })
+    }
+
+    #[cfg(test)]
+    fn with_jwks_url(config: AuthConfig, jwks_url: String) -> Result<Self, AuthError> {
+        // Test-only HTTP injection: production construction remains HTTPS-only and
+        // always derives the endpoint from the validated Microsoft tenant ID.
+        let client = Client::builder()
+            .redirect(reqwest::redirect::Policy::none())
+            .timeout(Duration::from_secs(5))
+            .build()
+            .map_err(|_| AuthError::KeyServiceUnavailable)?;
+        Ok(Self {
+            config,
+            client,
+            cache: Arc::new(RwLock::new(None)),
+            unknown_kid_refresh: Arc::new(RwLock::new(None)),
+            jwks_url,
         })
     }
 
     async fn fetch_keys(&self) -> Result<Vec<Jwk>, AuthError> {
         let response = self
             .client
-            .get(self.config.jwks_url())
+            .get(&self.jwks_url)
             .send()
             .await
             .map_err(|_| AuthError::KeyServiceUnavailable)?;
@@ -464,4 +484,246 @@ mod tests {
         let key = jwk("defaulted-key", "RSA", None, None);
         assert!(OidcVerifier::decoding_key(&[key], "defaulted-key").is_ok());
     }
+
+    const TEST_PRIVATE_KEY: &[u8] = br#"-----BEGIN PRIVATE KEY-----
+MIIEvwIBADANBgkqhkiG9w0BAQEFAASCBKkwggSlAgEAAoIBAQDyc4hLnMcUJw10
+cwjx+L6/lC/qnrqvi35Zhy8x6YERegrJAedjPkYWYmslFAx6CmdwTdDqpBpjEj45
+DHMvaOum8+BKFRRogHHc+qf0ZrTebQFQimj8gumHSNtd63O9lqwS0PCfvgmR/n5z
+IdwpnX3psxKnci3h2shQapPuoYUQYYL4ptYUcFE5jh82e9GLC+BKV6tJIP4Rl+dK
+1dHLMshneHM+3hut0GWdZQanQRXCg961CsamvwIHDQxM+lqbzi3SsioXOX8u9Mzd
+1/sqfe9mFd7gHrJfZidQ8yH4Q8G/H7JnF8drP7dqQLNeLR1nKs4Zznlfx3R/jCK1
+7LXzeFaJAgMBAAECggEABwU0uh5vs/QEM2NYAUxW7EyJ1/0BTNn42PYiy2AxM49Z
+cUPpLk98T2Oe1J5a/3b+UxsoZH2cof0Xk3v6eIdM44hbmJQ5rg5Mvb2oUARf/Qd3
+qpxcuTW/4KyfECjO23uEagW7d0n/vvF5Od44y3UFqKxdwD7RzfYRfM/z4/dbV1kH
+t9iK/1oAhQ72pcHO3T6gwqTOtnKZnXQyhIeLrnGzc/meYzho02CF8MnRz7/lylDr
+PGKv065Ayz44ScHO99MdCNUXMTH/eAXO98qFHQ0XQVuYcDMwTchX0Idz7iIGlFhF
+BtJnpTsc3c376Ob/mhl5J5TUpwXm7RvGh/9xU9jrMQKBgQD+T5asbFTwiA2/ATvO
+xk9xqUtgELPSZcXPivB0h/tcCDkCmm69RaKh8c/W+2Ryrqsu6BlI/SYCut7TECwc
+ky0+Yeaxod4/9HrC4Esd6fc6fT1HCz0jfsxy9UKnHteIrKYXlEQx8TEXOuNwY1z5
+pUCgXnc88kf5sS7cefQcvt1tpQKBgQD0D8dWJM1JWNmtDNpM6a2MF1Nt5qIiRAQZ
+uFU3CqQIogPPJAkEOx6FwL/1liMHPH3HJIFnOBbAl0ZBJ6hqsOLU6sZXR1++e9Jy
+R3S6xl3svl81VdpuJRatuGBUrsysDI9GIyuRNYOpurGdPq5vmrzoNGUwfHE7WwSa
+IRWDffV4FQKBgQC8w0yenSaLByHU5dCD0bUEM9oL6znecMZcH9ANXyXXEQ9n/EM4
+YCiwNfHErALKERZlEcg64hRFsHlWhsmHSEMr67U1omV6aTh5z8xR3ukwU+eZBSGT
+aDnPFncr3vuyqhv6ooXf4BxFFuPc9xP7BYsrvhKZfWipULfs1OS6NX3cNQKBgQCo
+z2kfKmFbxDr7uRIddNv3NAMe1xF6BfWYHKnEYnXHCtj7o38hEAsylHmx0mD0FmEh
+JxziWidSms+bLWUONr8Oaj06DUIqLNcI+GfC8IXyxFJyP6nP2ZNwIUFwEV+7+Qv4
+hUcTLyKceWd0zfA1faAANI1xFgHz/iaWvR92Td9FaQKBgQCaAHtyt0YdexcdtBxK
+lVOMOwCSeuairGdoxsyILSYLv8Vc1VfH4bF7kfTjXhJh9Gw5n24poHLF92ZE9RFC
+BLu5tXqnO5RgwzFbJk/Uvt+C3FX93n6rEy0IQJuxZl49cCBQJ1lr8V5FPjrZUCgb
+PQ7/0Neep6rmgDR6l/Fbzt1cQg==
+-----END PRIVATE KEY-----"#;
+
+    const TEST_RSA_N: &str = "8nOIS5zHFCcNdHMI8fi-v5Qv6p66r4t-WYcvMemBEXoKyQHnYz5GFmJrJRQMegpncE3Q6qQaYxI-OQxzL2jrpvPgShUUaIBx3Pqn9Ga03m0BUIpo_ILph0jbXetzvZasEtDwn74Jkf5-cyHcKZ196bMSp3It4drIUGqT7qGFEGGC-KbWFHBROY4fNnvRiwvgSlerSSD-EZfnStXRyzLIZ3hzPt4brdBlnWUGp0EVwoPetQrGpr8CBw0MTPpam84t0rIqFzl_LvTM3df7Kn3vZhXe4B6yX2YnUPMh-EPBvx-yZxfHaz-3akCzXi0dZyrOGc55X8d0f4witey183hWiQ";
+
+    fn test_jwks(kid: &str) -> String {
+        serde_json::json!({
+            "keys": [{
+                "kid": kid,
+                "kty": "RSA",
+                "n": TEST_RSA_N,
+                "e": "AQAB",
+                "alg": "RS256",
+                "use": "sig"
+            }]
+        }).to_string()
+    }
+
+    fn signed_token(kid: &str, claims: &EntraClaims) -> String {
+        let mut header = jsonwebtoken::Header::new(Algorithm::RS256);
+        header.kid = Some(kid.to_owned());
+        jsonwebtoken::encode(
+            &header,
+            claims,
+            &jsonwebtoken::EncodingKey::from_rsa_pem(TEST_PRIVATE_KEY)
+                .expect("valid test-only RSA private key"),
+        )
+        .expect("test token can be signed")
+    }
+
+    fn valid_claims() -> EntraClaims {
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .expect("system clock after epoch")
+            .as_secs() as usize;
+        EntraClaims {
+            iss: config().issuer,
+            sub: "test-subject-123".into(),
+            aud: serde_json::json!(SPA),
+            exp: now + 3600,
+            iat: now,
+            tid: TENANT.into(),
+            ver: "2.0".into(),
+            azp: Some(SPA.into()),
+            scp: Some("openid profile access_as_user".into()),
+            email: Some("assessor@example.test".into()),
+            name: Some("Test Assessor".into()),
+        }
+    }
+
+    async fn spawn_jwks_server(
+        documents: Vec<String>,
+    ) -> (
+        String,
+        std::sync::Arc<std::sync::atomic::AtomicUsize>,
+        tokio::task::JoinHandle<()>,
+    ) {
+        use std::{
+            collections::VecDeque,
+            sync::{
+                Arc as StdArc, Mutex,
+                atomic::{AtomicUsize, Ordering},
+            },
+        };
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        use tokio::net::TcpListener;
+
+        let listener = TcpListener::bind("127.0.0.1:0")
+            .await
+            .expect("bind local JWKS test server");
+        let address = listener.local_addr().expect("local server address");
+        let fallback = documents.last().cloned().unwrap_or_else(|| r#"{"keys":[]}"#.into());
+        let queue = StdArc::new(Mutex::new(VecDeque::from(documents)));
+        let requests = StdArc::new(AtomicUsize::new(0));
+        let task_queue = StdArc::clone(&queue);
+        let task_requests = StdArc::clone(&requests);
+
+        let task = tokio::spawn(async move {
+            loop {
+                let Ok((mut stream, _)) = listener.accept().await else {
+                    break;
+                };
+                let mut request = [0_u8; 4096];
+                let _ = stream.read(&mut request).await;
+                let document = task_queue
+                    .lock()
+                    .expect("JWKS response queue lock")
+                    .pop_front()
+                    .unwrap_or_else(|| fallback.clone());
+                task_requests.fetch_add(1, Ordering::SeqCst);
+                let response = format!(
+                    "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{}",
+                    document.len(),
+                    document
+                );
+                let _ = stream.write_all(response.as_bytes()).await;
+                let _ = stream.shutdown().await;
+            }
+        });
+
+        (format!("http://{address}/keys"), requests, task)
+    }
+
+    #[tokio::test]
+    async fn verifies_a_valid_rsa_signed_entra_token_against_local_jwks() {
+        let (url, _, server) = spawn_jwks_server(vec![test_jwks("test-key")]).await;
+        let verifier = OidcVerifier::with_jwks_url(config(), url)
+            .expect("test verifier");
+        let principal = verifier
+            .verify(&signed_token("test-key", &valid_claims()))
+            .await
+            .expect("valid signed token");
+
+        assert_eq!(principal.subject, "test-subject-123");
+        assert_eq!(principal.tenant_id, TENANT);
+        assert_eq!(principal.email.as_deref(), Some("assessor@example.test"));
+        server.abort();
+    }
+
+    #[tokio::test]
+    async fn rejects_a_token_with_an_invalid_rsa_signature() {
+        let (url, _, server) = spawn_jwks_server(vec![test_jwks("test-key")]).await;
+        let verifier = OidcVerifier::with_jwks_url(config(), url)
+            .expect("test verifier");
+        let mut token = signed_token("test-key", &valid_claims());
+        let signature_start = token.rfind('.').expect("JWT signature separator") + 1;
+        let replacement = if token.as_bytes()[signature_start] == b'A' { 'B' } else { 'A' };
+        token.replace_range(signature_start..signature_start + 1, &replacement.to_string());
+
+        assert!(matches!(verifier.verify(&token).await, Err(AuthError::InvalidToken)));
+        server.abort();
+    }
+
+    #[tokio::test]
+    async fn rejects_invalid_issuer_audience_tenant_client_scope_and_expiration() {
+        let (url, _, server) = spawn_jwks_server(vec![test_jwks("test-key")]).await;
+        let verifier = OidcVerifier::with_jwks_url(config(), url)
+            .expect("test verifier");
+
+        let mut cases = Vec::new();
+
+        let mut claims = valid_claims();
+        claims.iss = "https://login.microsoftonline.com/common/v2.0".into();
+        cases.push(claims);
+
+        let mut claims = valid_claims();
+        claims.aud = serde_json::json!("00000000-0000-4000-8000-000000000000");
+        cases.push(claims);
+
+        let mut claims = valid_claims();
+        claims.tid = "99999999-9999-4999-8999-999999999999".into();
+        cases.push(claims);
+
+        let mut claims = valid_claims();
+        claims.azp = Some("00000000-0000-4000-8000-000000000000".into());
+        cases.push(claims);
+
+        let mut claims = valid_claims();
+        claims.scp = Some("openid profile".into());
+        cases.push(claims);
+
+        let mut claims = valid_claims();
+        claims.exp = 1;
+        cases.push(claims);
+
+        for claims in cases {
+            let token = signed_token("test-key", &claims);
+            assert!(
+                matches!(verifier.verify(&token).await, Err(AuthError::InvalidToken)),
+                "invalid Entra claims must be rejected"
+            );
+        }
+        server.abort();
+    }
+
+    #[tokio::test]
+    async fn refreshes_jwks_when_a_new_key_id_is_published() {
+        // This exercises the key-ID rollover/refresh path with a stable test key.
+        // Production key material is still obtained exclusively from the trusted JWKS URL.
+        let (url, requests, server) = spawn_jwks_server(vec![
+            test_jwks("previous-key"),
+            test_jwks("rotated-key"),
+        ]).await;
+        let verifier = OidcVerifier::with_jwks_url(config(), url)
+            .expect("test verifier");
+
+        let principal = verifier
+            .verify(&signed_token("rotated-key", &valid_claims()))
+            .await
+            .expect("new key ID accepted after trusted JWKS refresh");
+
+        assert_eq!(principal.subject, "test-subject-123");
+        assert_eq!(requests.load(std::sync::atomic::Ordering::SeqCst), 2);
+        server.abort();
+    }
+
+    #[tokio::test]
+    async fn unknown_kid_requests_are_throttled_across_verification_calls() {
+        let empty_jwks = r#"{"keys":[]}"#.to_owned();
+        let (url, requests, server) =
+            spawn_jwks_server(vec![empty_jwks.clone(), empty_jwks]).await;
+        let verifier = OidcVerifier::with_jwks_url(config(), url)
+            .expect("test verifier");
+        let token = signed_token("attacker-controlled-kid", &valid_claims());
+
+        assert!(matches!(verifier.verify(&token).await, Err(AuthError::InvalidToken)));
+        assert!(matches!(verifier.verify(&token).await, Err(AuthError::InvalidToken)));
+        assert_eq!(
+            requests.load(std::sync::atomic::Ordering::SeqCst),
+            2,
+            "one initial fetch and one permitted unknown-kid refresh"
+        );
+        server.abort();
+    }
+
 }
