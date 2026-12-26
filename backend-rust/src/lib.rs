@@ -11,7 +11,7 @@ use axum::{Router, routing::get};
 use tower_http::trace::TraceLayer;
 
 use crate::{
-    routes::{assignments, audit, control_assessments, engagements, evidence, findings, health, identity as identity_routes, remediation, reports, scope_items, tenants, memberships},
+    routes::{assignments, audit, control_assessments, engagements, evidence, findings, health, identity as identity_routes, remediation, reports, scope_items, tenants, memberships, membership_directory},
     state::AppState,
 };
 
@@ -23,7 +23,7 @@ pub fn build_router(state: AppState) -> Router {
         .route("/api/v1/tenants", get(tenants::list))
         .route(
             "/api/v1/tenants/{tenant_id}/memberships",
-            axum::routing::post(memberships::create),
+            get(membership_directory::list).post(memberships::create),
         )
         .route(
             "/api/v1/tenants/{tenant_id}/memberships/{membership_id}",
