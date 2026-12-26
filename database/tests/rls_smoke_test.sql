@@ -120,10 +120,16 @@ END $$;
 -- the same transaction; both writes must be accepted under the runtime role.
 SAVEPOINT manager_engagement_test;
 SELECT set_config('app.user_id','dddddddd-dddd-4ddd-8ddd-dddddddddddd',true);
+SELECT set_config('app.tenant_id','11111111-1111-4111-8111-111111111111',true);
 DO $manager_create$
 DECLARE
   created_engagement_id uuid;
 BEGIN
+  IF NOT app_can_create_engagement('11111111-1111-4111-8111-111111111111'::uuid) THEN
+    RAISE EXCEPTION 'manager authorization helper rejected active manager; user_id=%, tenant_id=%',
+      current_setting('app.user_id', true), current_setting('app.tenant_id', true);
+  END IF;
+
   INSERT INTO engagements (tenant_id, name, created_by)
   VALUES ('11111111-1111-4111-8111-111111111111',
           'Manager-created CI engagement',
