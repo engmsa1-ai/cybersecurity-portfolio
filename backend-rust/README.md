@@ -16,14 +16,16 @@ This directory contains the additive Rust implementation of the Global Line asse
   - strict single Bearer-header parsing; rejected credentials are not logged.
 - Authenticated GET /api/v1/me:
   - maps verified issuer/subject to one active local account;
-  - returns a non-null displayName consistent with the OpenAPI UserSummary contract;
-  - sets transaction-local app.user_id before querying memberships;
-  - returns only active memberships in active tenants.
-- Membership-verified tenant transaction helper (library layer; not yet wired to business routes):
-  - treats a requested tenant ID only as a selector, never as proof of authorization;
-  - verifies an active local account, active membership, and active tenant before setting app.tenant_id;
+  - returns active memberships in active tenants.
+- Authenticated GET /api/v1/tenants:
+  - returns only active tenant memberships belonging to the authenticated account.
+- Authenticated GET /api/v1/tenants/{tenant_id}/engagements:
+  - treats the tenant ID as a selector, never as authorization;
+  - verifies the caller's active local account, membership, and active tenant before querying;
   - sets app.user_id and app.tenant_id transaction-locally on the same SQLx transaction;
-  - returns the active membership role and ID for subsequent server-side authorization;\n  - maps only the five database-approved roles and fails closed for unknown values;\n  - provides separate checks for engagement management, assessment, and review permissions.
+  - denies client_viewer engagement discovery, matching the existing TypeScript route;
+  - relies on PostgreSQL row-level security to restrict non-administrator members to assigned engagements;
+  - returns the existing TypeScript list shape and the same newest-first 100-row limit.
 
 ## Local development
 
@@ -42,25 +44,25 @@ Set environment variables:
 Then run:
 
     cargo fmt --all -- --check
-    cargo check --workspace
-    cargo test --workspace
+    cargo clippy --workspace --all-targets -- -D warnings
+    cargo test --workspace --all-targets
+    cargo check --workspace --all-targets
     cargo run -p global-line-assessment-api
 
 The default bind address is loopback-only. Do not commit real credentials or tokens.
 
 ## Security boundaries
 
-- No other business route is exposed by the Rust service yet.
-- Existing TypeScript routes remain authoritative.
+- The existing TypeScript backend remains authoritative until Rust parity and security tests pass.
 - The database runtime role must not own protected tables or have BYPASSRLS.
-- app.user_id is set transaction-locally before membership queries; app.tenant_id is set only after an active membership is verified in the same transaction.
+- app.user_id and app.tenant_id are transaction-local; tenant context is installed only after active membership is verified.
+- Non-administrator engagement visibility is additionally constrained by engagement-assignment RLS policies.
 - Do not route customer traffic to this service until PostgreSQL RLS integration tests and API contract parity pass.
+- Evidence upload and report publication remain disabled until their security dependencies are implemented.
 
-## Remaining identity and migration gates
+## Remaining gates
 
-1. Wire the tenant transaction helper and role checks into every tenant-owned business query; the API contract requires tenant identity to be resolved from authenticated membership.
-2. Add Rust integration tests against a disposable PostgreSQL database for active/inactive membership, tenant isolation, and cross-tenant denial.
-3. Add deterministic signed-token tests for key rotation, unknown key IDs, issuer/audience, expiry, and malformed credentials.
-4. Compare every migrated route with api/openapi-v1.yaml before exposing it.
-
-Evidence upload and report publication remain disabled until their security dependencies are implemented.
+1. Add Rust integration tests against a disposable PostgreSQL database for active/inactive membership, assigned/unassigned engagements, tenant isolation, and cross-tenant denial.
+2. Add deterministic signed-token tests for key rotation, unknown key IDs, issuer/audience, expiry, and malformed credentials.
+3. Add OpenAPI linting and contract tests to CI.
+4. Complete parity reviews for remaining business routes before exposing them.
