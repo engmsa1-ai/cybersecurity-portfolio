@@ -11,7 +11,7 @@ use axum::{Router, routing::get};
 use tower_http::trace::TraceLayer;
 
 use crate::{
-    routes::{assignments, control_assessments, engagements, evidence, findings, health, identity as identity_routes, remediation, scope_items, tenants},
+    routes::{assignments, audit, control_assessments, engagements, evidence, findings, health, identity as identity_routes, remediation, reports, scope_items, tenants},
     state::AppState,
 };
 
@@ -60,6 +60,30 @@ pub fn build_router(state: AppState) -> Router {
         .route(
             "/api/v1/tenants/{tenant_id}/findings/{finding_id}/remediation-actions/{action_id}",
             axum::routing::patch(remediation::update),
+        )
+        .route(
+            "/api/v1/tenants/{tenant_id}/engagements/{engagement_id}/reports",
+            get(reports::list).post(reports::create),
+        )
+        .route(
+            "/api/v1/tenants/{tenant_id}/reports/{report_id}/submit",
+            axum::routing::post(reports::submit),
+        )
+        .route(
+            "/api/v1/tenants/{tenant_id}/reports/{report_id}/approve",
+            axum::routing::post(reports::approve),
+        )
+        .route(
+            "/api/v1/tenants/{tenant_id}/reports/{report_id}/reject",
+            axum::routing::post(reports::reject),
+        )
+        .route(
+            "/api/v1/tenants/{tenant_id}/reports/{report_id}/publish",
+            axum::routing::post(reports::publish_disabled),
+        )
+        .route(
+            "/api/v1/tenants/{tenant_id}/audit-events",
+            get(audit::list),
         )
         .route(
             "/api/v1/tenants/{tenant_id}/control-definitions",
