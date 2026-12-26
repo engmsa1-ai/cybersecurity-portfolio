@@ -638,6 +638,13 @@ BEGIN
   EXCEPTION WHEN insufficient_privilege THEN
     NULL;
   END;
+  BEGIN
+    UPDATE remediation_actions SET description='Unauthorized reviewer change attempt'
+     WHERE id='77777777-7777-4777-8777-777777777777';
+    RAISE EXCEPTION 'reviewer unexpectedly updated remediation action';
+  EXCEPTION WHEN insufficient_privilege THEN
+    NULL;
+  END;
 END
 $reviewer_finding_write$;
 ROLLBACK;
