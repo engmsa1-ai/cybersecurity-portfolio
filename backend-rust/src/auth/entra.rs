@@ -10,7 +10,7 @@ use axum::{
 use jsonwebtoken::{Algorithm, DecodingKey, Validation, decode};
 use reqwest::Client;
 use serde::{Deserialize, Serialize};
-use tokio::sync::RwLock;
+use tokio::sync::{Mutex, RwLock};
 
 use crate::state::AppState;
 
@@ -142,6 +142,7 @@ pub struct OidcVerifier {
     cache: Arc<RwLock<Option<CachedKeys>>>,
     unknown_kid_refresh: Arc<RwLock<Option<Instant>>>,
     jwks_url: String,
+    jwks_refresh: Arc<Mutex<()>>,
 }
 
 impl OidcVerifier {
@@ -159,6 +160,7 @@ impl OidcVerifier {
             cache: Arc::new(RwLock::new(None)),
             unknown_kid_refresh: Arc::new(RwLock::new(None)),
             jwks_url,
+            jwks_refresh: Arc::new(Mutex::new(())),
         })
     }
 
@@ -177,6 +179,7 @@ impl OidcVerifier {
             cache: Arc::new(RwLock::new(None)),
             unknown_kid_refresh: Arc::new(RwLock::new(None)),
             jwks_url,
+            jwks_refresh: Arc::new(Mutex::new(())),
         })
     }
 
@@ -214,26 +217,36 @@ impl OidcVerifier {
         DecodingKey::from_rsa_components(&jwk.n, &jwk.e).map_err(|_| AuthError::InvalidToken)
     }
 
-    async fn key_for(&self, kid: &str) -> Result<DecodingKey, AuthError> {
-        let cached = {
-            let guard = self.cache.read().await;
-            guard
-                .as_ref()
-                .filter(|entry| entry.fetched_at.elapsed() < Duration::from_secs(600))
-                .map(|entry| entry.keys.clone())
-        };
+    async fn cached_keys(&self) -> Result<Vec<Jwk>, AuthError> {
+        if let Some(keys) = self.fresh_cached_keys().await {
+            return Ok(keys);
+        }
 
-        let keys = match cached {
-            Some(keys) => keys,
-            None => {
-                let keys = self.fetch_keys().await?;
-                *self.cache.write().await = Some(CachedKeys {
-                    keys: keys.clone(),
-                    fetched_at: Instant::now(),
-                });
-                keys
-            }
-        };
+        // Serialize cold-cache and expired-cache fetches. Recheck after acquiring
+        // the lock so concurrent requests share the first successful JWKS result.
+        let _refresh_guard = self.jwks_refresh.lock().await;
+        if let Some(keys) = self.fresh_cached_keys().await {
+            return Ok(keys);
+        }
+
+        let keys = self.fetch_keys().await?;
+        *self.cache.write().await = Some(CachedKeys {
+            keys: keys.clone(),
+            fetched_at: Instant::now(),
+        });
+        Ok(keys)
+    }
+
+    async fn fresh_cached_keys(&self) -> Option<Vec<Jwk>> {
+        let guard = self.cache.read().await;
+        guard
+            .as_ref()
+            .filter(|entry| entry.fetched_at.elapsed() < Duration::from_secs(600))
+            .map(|entry| entry.keys.clone())
+    }
+
+    async fn key_for(&self, kid: &str) -> Result<DecodingKey, AuthError> {
+        let keys = self.cached_keys().await?;
 
         match Self::decoding_key(&keys, kid) {
             Ok(key) => Ok(key),
