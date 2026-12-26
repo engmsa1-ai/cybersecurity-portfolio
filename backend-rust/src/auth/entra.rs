@@ -224,6 +224,18 @@ impl OidcVerifier {
         if document.keys.len() > 100 {
             return Err(AuthError::KeyServiceUnavailable);
         }
+
+        // A kid must identify exactly one key in a JWKS document. Reject
+        // ambiguous documents rather than silently selecting the first match.
+        let mut key_ids = std::collections::HashSet::with_capacity(document.keys.len());
+        if document
+            .keys
+            .iter()
+            .any(|key| key.kid.trim().is_empty() || !key_ids.insert(key.kid.as_str()))
+        {
+            return Err(AuthError::KeyServiceUnavailable);
+        }
+
         Ok(document.keys)
     }
 
@@ -745,6 +757,52 @@ Zpim6auiQJPHRNmd7KexQAE=
             .verify(&token)
             .await
             .expect("newly published key should be fetched by unknown-kid refresh");
+
+        assert_eq!(principal.subject, "test-subject-123");
+        assert_eq!(requests.load(std::sync::atomic::Ordering::SeqCst), 2);
+        server.abort();
+    }
+
+    #[tokio::test]
+    async fn retries_after_a_jwks_document_with_duplicate_key_ids() {
+        let duplicate_document = serde_json::json!({
+            "keys": [
+                {
+                    "kid": "duplicate-key",
+                    "kty": "RSA",
+                    "n": TEST_RSA_N,
+                    "e": "AQAB",
+                    "alg": "RS256",
+                    "use": "sig"
+                },
+                {
+                    "kid": "duplicate-key",
+                    "kty": "RSA",
+                    "n": ROTATED_TEST_RSA_N,
+                    "e": "AQAB",
+                    "alg": "RS256",
+                    "use": "sig"
+                }
+            ]
+        })
+        .to_string();
+        let (url, requests, server) = spawn_jwks_server(vec![
+            duplicate_document,
+            test_jwks("test-key"),
+        ])
+        .await;
+        let verifier = OidcVerifier::with_jwks_url(config(), url)
+            .expect("test verifier");
+        let token = signed_token("test-key", &valid_claims());
+
+        assert!(matches!(
+            verifier.verify(&token).await,
+            Err(AuthError::KeyServiceUnavailable)
+        ));
+        let principal = verifier
+            .verify(&token)
+            .await
+            .expect("valid JWKS should be fetched after rejecting duplicate key IDs");
 
         assert_eq!(principal.subject, "test-subject-123");
         assert_eq!(requests.load(std::sync::atomic::Ordering::SeqCst), 2);
