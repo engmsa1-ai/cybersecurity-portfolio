@@ -11,7 +11,7 @@ use axum::{Router, routing::get};
 use tower_http::trace::TraceLayer;
 
 use crate::{
-    routes::{assignments, control_assessments, engagements, evidence, health, identity as identity_routes, scope_items, tenants},
+    routes::{assignments, control_assessments, engagements, evidence, findings, health, identity as identity_routes, remediation, scope_items, tenants},
     state::AppState,
 };
 
@@ -44,6 +44,22 @@ pub fn build_router(state: AppState) -> Router {
         .route(
             "/api/v1/tenants/{tenant_id}/engagements/{engagement_id}/evidence",
             get(evidence::list).post(evidence::create),
+        )
+        .route(
+            "/api/v1/tenants/{tenant_id}/engagements/{engagement_id}/findings",
+            get(findings::list).post(findings::create),
+        )
+        .route(
+            "/api/v1/tenants/{tenant_id}/engagements/{engagement_id}/findings/{finding_id}",
+            axum::routing::patch(findings::update),
+        )
+        .route(
+            "/api/v1/tenants/{tenant_id}/findings/{finding_id}/remediation-actions",
+            get(remediation::list).post(remediation::create),
+        )
+        .route(
+            "/api/v1/tenants/{tenant_id}/findings/{finding_id}/remediation-actions/{action_id}",
+            axum::routing::patch(remediation::update),
         )
         .route(
             "/api/v1/tenants/{tenant_id}/control-definitions",
