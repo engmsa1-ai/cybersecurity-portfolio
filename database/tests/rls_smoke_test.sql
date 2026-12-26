@@ -27,7 +27,8 @@ INSERT INTO tenants (id, slug, display_name) VALUES
 INSERT INTO app_users (id, oidc_issuer, oidc_subject, email, display_name) VALUES
  ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','https://issuer.example.test/','subject-a','a@example.test','Test A'),
  ('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','https://issuer.example.test/','subject-b','b@example.test','Test B'),
- ('cccccccc-cccc-4ccc-8ccc-cccccccccccc','https://issuer.example.test/','subject-c','c@example.test','Test C');
+ ('cccccccc-cccc-4ccc-8ccc-cccccccccccc','https://issuer.example.test/','subject-c','c@example.test','Test C'),
+ ('dddddddd-dddd-4ddd-8ddd-dddddddddddd','https://issuer.example.test/','subject-d','d@example.test','Test D');
 
 INSERT INTO memberships (tenant_id, user_id, role, status) VALUES
  ('11111111-1111-4111-8111-111111111111','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','tenant_administrator','active'),
@@ -35,7 +36,9 @@ INSERT INTO memberships (tenant_id, user_id, role, status) VALUES
 
 INSERT INTO memberships (id, tenant_id, user_id, role, status) VALUES
  ('33333333-3333-4333-8333-333333333333','11111111-1111-4111-8111-111111111111',
-  'cccccccc-cccc-4ccc-8ccc-cccccccccccc','assessor','active');
+  'cccccccc-cccc-4ccc-8ccc-cccccccccccc','assessor','active'),
+ ('44444444-4444-4444-8444-444444444444','11111111-1111-4111-8111-111111111111',
+  'dddddddd-dddd-4ddd-8ddd-dddddddddddd','engagement_manager','active');
 
 INSERT INTO engagements (id, tenant_id, name, created_by) VALUES
  ('aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa','11111111-1111-4111-8111-111111111111','Tenant A engagement','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'),
@@ -106,6 +109,43 @@ BEGIN
     RAISE EXCEPTION 'composite audit cursor skipped a same-timestamp event';
   END IF;
 END $$;
+
+
+-- An engagement manager may create the initial engagement before any
+-- engagement-level assignment exists. The API appends its audit event in
+-- the same transaction; both writes must be accepted under the runtime role.
+SET ROLE app_runtime;
+BEGIN;
+SELECT set_config('app.user_id','dddddddd-dddd-4ddd-8ddd-dddddddddddd',true);
+SELECT set_config('app.tenant_id','11111111-1111-4111-8111-111111111111',true);
+DO $
+DECLARE
+  created_engagement_id uuid;
+BEGIN
+  INSERT INTO engagements (tenant_id, name, created_by)
+  VALUES ('11111111-1111-4111-8111-111111111111',
+          'Manager-created CI engagement',
+          'dddddddd-dddd-4ddd-8ddd-dddddddddddd')
+  RETURNING id INTO created_engagement_id;
+
+  INSERT INTO audit_events
+    (tenant_id, actor_user_id, action, resource_type, resource_id, outcome)
+  VALUES
+    ('11111111-1111-4111-8111-111111111111',
+     'dddddddd-dddd-4ddd-8ddd-dddddddddddd',
+     'engagement.created', 'engagement', created_engagement_id, 'success');
+
+  IF NOT EXISTS (
+    SELECT 1 FROM audit_events
+     WHERE tenant_id = '11111111-1111-4111-8111-111111111111'
+       AND action = 'engagement.created'
+       AND resource_id = created_engagement_id
+  ) THEN
+    RAISE EXCEPTION 'manager engagement creation did not append its audit event';
+  END IF;
+END $;
+ROLLBACK;
+RESET ROLE;
 
 -- Tenant administrators may see every engagement in their own tenant,
 -- including engagements that have not been delegated to an individual assessor.
