@@ -1175,6 +1175,48 @@ Zpim6auiQJPHRNmd7KexQAE=
     }
 
     #[tokio::test]
+    async fn expired_jwks_cache_recovers_after_temporary_upstream_failure() {
+        let (url, requests, server) = spawn_jwks_status_server(vec![
+            (503, String::new()),
+            (200, test_jwks("test-key")),
+        ])
+        .await;
+        let verifier = OidcVerifier::with_jwks_url(config(), url)
+            .expect("test verifier");
+
+        let stale_keys: Jwks =
+            serde_json::from_str(&test_jwks("test-key")).expect("valid stale test JWKS");
+        *verifier.cache.write().await = Some(CachedKeys {
+            keys: stale_keys.keys,
+            fetched_at: Instant::now() - JWKS_CACHE_TTL,
+        });
+
+        let token = signed_token("test-key", &valid_claims());
+        assert!(matches!(
+            verifier.verify(&token).await,
+            Err(AuthError::KeyServiceUnavailable)
+        ));
+
+        let principal = verifier
+            .verify(&token)
+            .await
+            .expect("expired cache should recover after the JWKS endpoint becomes available");
+        assert_eq!(principal.subject, "test-subject-123");
+        assert_eq!(
+            requests.load(std::sync::atomic::Ordering::SeqCst),
+            2,
+            "failed refresh must not be cached and the next request must retry"
+        );
+
+        let cached = verifier.cache.read().await;
+        let entry = cached.as_ref().expect("successful refresh populates cache");
+        assert!(is_jwks_cache_fresh(entry.fetched_at, Instant::now()));
+        assert_eq!(entry.keys.len(), 1);
+        assert_eq!(entry.keys[0].kid, "test-key");
+        server.abort();
+    }
+
+    #[tokio::test]
     async fn retries_jwks_fetch_after_an_invalid_json_response() {
         let (url, requests, server) = spawn_jwks_server(vec![
             r#"{"keys":[}"#.to_owned(),
