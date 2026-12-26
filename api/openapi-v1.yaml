@@ -93,7 +93,7 @@ paths:
       tags: [Engagements]
       summary: Create an engagement in an authorized tenant
       operationId: createTenantEngagement
-      description: Only tenant administrators and engagement managers may create engagements.
+      description: Only tenant administrators and engagement managers may create engagements. The engagement row and its append-only audit event are committed atomically.
       requestBody:
         required: true
         content:
@@ -117,6 +117,8 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
   /engagements/{engagementId}/findings:
     parameters:
       - $ref: '#/components/parameters/EngagementId'
