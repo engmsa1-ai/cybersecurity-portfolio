@@ -902,7 +902,7 @@ Zpim6auiQJPHRNmd7KexQAE=
             .expect("bind local raw JWKS server");
         let address = listener.local_addr().expect("raw server address");
         let fallback = responses.last().cloned().unwrap_or_else(|| {
-            "HTTP/1.1 503 Service Unavailable\\r\\ncontent-length: 0\\r\\nconnection: close\\r\\n\\r\\n".into()
+            "HTTP/1.1 503 Service Unavailable\r\ncontent-length: 0\r\nconnection: close\r\n\r\n".into()
         });
         let queue = StdArc::new(Mutex::new(VecDeque::from(responses)));
         let requests = StdArc::new(AtomicUsize::new(0));
@@ -933,12 +933,12 @@ Zpim6auiQJPHRNmd7KexQAE=
     #[tokio::test]
     async fn retries_jwks_fetch_after_a_truncated_http_response_body() {
         let truncated = format!(
-            "HTTP/1.1 200 OK\\r\\ncontent-type: application/json\\r\\ncontent-length: 128\\r\\nconnection: close\\r\\n\\r\\n{}",
+            "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: 128\r\nconnection: close\r\n\r\n{}",
             r#"{"keys":[]}"#
         );
         let valid_body = test_jwks("test-key");
         let valid_response = format!(
-            "HTTP/1.1 200 OK\\r\\ncontent-type: application/json\\r\\ncontent-length: {}\\r\\nconnection: close\\r\\n\\r\\n{}",
+            "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{}",
             valid_body.len(),
             valid_body
         );
