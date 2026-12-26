@@ -44,6 +44,7 @@ $runtime_privilege_check$;
 DO $security_definer_hardening$
 DECLARE
   runtime_oid oid;
+  executor_oid oid;
   definer_count integer;
 BEGIN
   SELECT oid INTO runtime_oid
@@ -73,36 +74,72 @@ BEGIN
     RAISE EXCEPTION 'assessment_api_runtime owns application tables';
   END IF;
 
+  SELECT oid INTO executor_oid
+    FROM pg_catalog.pg_roles
+   WHERE rolname = 'assessment_membership_executor';
+
+  IF executor_oid IS NULL OR EXISTS (
+    SELECT 1 FROM pg_catalog.pg_roles
+     WHERE oid = executor_oid
+       AND (rolcanlogin OR rolsuper OR rolcreatedb OR rolcreaterole
+            OR rolreplication OR rolbypassrls)
+  ) THEN
+    RAISE EXCEPTION 'membership executor role is missing or unsafe';
+  END IF;
+
+  IF EXISTS (
+    SELECT 1 FROM pg_catalog.pg_class c
+     JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
+     WHERE n.nspname = 'public'
+       AND c.relkind IN ('r','p')
+       AND c.relowner = executor_oid
+  ) THEN
+    RAISE EXCEPTION 'membership executor must not own application tables';
+  END IF;
+
   SELECT count(*) INTO definer_count
     FROM pg_catalog.pg_proc p
     JOIN pg_catalog.pg_namespace n ON n.oid = p.pronamespace
-   WHERE n.nspname = 'public'
-     AND p.prosecdef
-     AND p.proname IN (
-       'app_can_access_engagement',
-       'app_can_manage_engagement',
-       'app_is_engagement_creator',
-       'assign_engagement_creator_manager'
+   WHERE p.prosecdef
+     AND (
+       (n.nspname = 'public' AND p.proname IN (
+         'app_can_access_engagement',
+         'app_can_manage_engagement',
+         'app_is_engagement_creator',
+         'assign_engagement_creator_manager'
+       ))
+       OR
+       (n.nspname = 'membership_private' AND p.proname IN (
+         'app_create_tenant_membership',
+         'app_update_tenant_membership'
+       ))
      );
 
-  IF definer_count <> 4 THEN
-    RAISE EXCEPTION 'expected four reviewed SECURITY DEFINER functions, found %', definer_count;
+  IF definer_count <> 6 THEN
+    RAISE EXCEPTION 'expected six reviewed SECURITY DEFINER functions, found %', definer_count;
   END IF;
 
   IF EXISTS (
     SELECT 1
       FROM pg_catalog.pg_proc p
       JOIN pg_catalog.pg_namespace n ON n.oid = p.pronamespace
-     WHERE n.nspname = 'public'
-       AND p.prosecdef
-       AND p.proname IN (
-         'app_can_access_engagement',
-         'app_can_manage_engagement',
-         'app_is_engagement_creator',
-         'assign_engagement_creator_manager'
+     WHERE p.prosecdef
+       AND (
+         (n.nspname = 'public' AND p.proname IN (
+           'app_can_access_engagement',
+           'app_can_manage_engagement',
+           'app_is_engagement_creator',
+           'assign_engagement_creator_manager'
+         ))
+         OR
+         (n.nspname = 'membership_private' AND p.proname IN (
+           'app_create_tenant_membership',
+           'app_update_tenant_membership'
+         ))
        )
        AND (
          p.proowner = runtime_oid
+         OR (n.nspname = 'membership_private' AND p.proowner <> executor_oid)
          OR NOT (COALESCE(p.proconfig, ARRAY[]::text[])
                  @> ARRAY['search_path=pg_catalog, public']::text[])
          OR EXISTS (
@@ -120,7 +157,9 @@ BEGIN
 
   IF NOT has_function_privilege('app_runtime', 'public.app_can_access_engagement(uuid, uuid)', 'EXECUTE')
      OR NOT has_function_privilege('app_runtime', 'public.app_can_manage_engagement(uuid, uuid)', 'EXECUTE')
-     OR NOT has_function_privilege('app_runtime', 'public.app_is_engagement_creator(uuid, uuid)', 'EXECUTE') THEN
+     OR NOT has_function_privilege('app_runtime', 'public.app_is_engagement_creator(uuid, uuid)', 'EXECUTE')
+     OR NOT has_function_privilege('app_runtime', 'membership_private.app_create_tenant_membership(uuid, uuid, text)', 'EXECUTE')
+     OR NOT has_function_privilege('app_runtime', 'membership_private.app_update_tenant_membership(uuid, uuid, text, text)', 'EXECUTE') THEN
     RAISE EXCEPTION 'API runtime is missing an explicitly required authorization helper';
   END IF;
 END
