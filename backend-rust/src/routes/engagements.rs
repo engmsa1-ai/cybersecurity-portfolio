@@ -1,6 +1,6 @@
 use axum::{
     Json,
-    extract::{Path, State},
+    extract::{Path, State, rejection::JsonRejection},
     http::StatusCode,
 };
 use serde::{Deserialize, Serialize};
@@ -160,8 +160,9 @@ pub async fn create(
     State(state): State<AppState>,
     AuthenticatedPrincipal(principal): AuthenticatedPrincipal,
     Path(tenant_id): Path<String>,
-    Json(request): Json<CreateEngagementRequest>,
+    payload: Result<Json<CreateEngagementRequest>, JsonRejection>,
 ) -> Result<(StatusCode, Json<EngagementCreated>), StatusCode> {
+    let Json(request) = payload.map_err(|_| StatusCode::BAD_REQUEST)?;
     if !is_uuid(&tenant_id) || !validate_create_request(&request) {
         return Err(StatusCode::BAD_REQUEST);
     }
