@@ -163,7 +163,7 @@ BEGIN
       END IF;
     END IF;
   ELSE
-    RAISE EXCEPTION 'unsupported report state transition; publication remains disabled' USING ERRCODE = '42501';
+    RAISE EXCEPTION 'unsupported report state transition; publication remains disabled' USING ERRCODE = '23514';
   END IF;
   RETURN NEW;
 END
