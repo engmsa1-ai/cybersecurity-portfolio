@@ -18,7 +18,10 @@ BEGIN
      OR has_table_privilege('app_runtime', 'evidence_references', 'DELETE') THEN
     RAISE EXCEPTION 'API runtime has forbidden evidence lifecycle privileges';
   END IF;
-END $$;
+  IF NOT has_function_privilege('app_runtime', 'app_can_create_engagement(uuid)', 'EXECUTE') THEN
+    RAISE EXCEPTION 'API runtime lacks execute privilege on engagement creation authorization helper';
+  END IF;
+END $;
 
 INSERT INTO tenants (id, slug, display_name) VALUES
  ('11111111-1111-4111-8111-111111111111','rls-tenant-a','RLS Tenant A'),
