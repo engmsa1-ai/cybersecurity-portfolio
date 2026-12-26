@@ -64,6 +64,21 @@ VALUES ('11111111-1111-4111-8111-111111111111','aaaaaaaa-1111-4111-8111-aaaaaaaa
           AND user_id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'));
 
 
+
+-- A separately assigned reviewer is required for a review decision.
+INSERT INTO app_users (id, oidc_issuer, oidc_subject, email, display_name) VALUES
+ ('eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee','https://issuer.example.test/','subject-e','e@example.test','Test Reviewer');
+INSERT INTO memberships (id, tenant_id, user_id, role, status) VALUES
+ ('55555555-5555-4555-8555-555555555555','11111111-1111-4111-8111-111111111111',
+  'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee','reviewer','active');
+INSERT INTO engagement_assignments (tenant_id, engagement_id, membership_id, assignment_role, assigned_by_membership_id)
+VALUES ('11111111-1111-4111-8111-111111111111','aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa',
+        '55555555-5555-4555-8555-555555555555','reviewer',
+        (SELECT id FROM memberships WHERE tenant_id='11111111-1111-4111-8111-111111111111'
+          AND user_id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'));
+INSERT INTO control_definitions (id, framework, framework_version, control_code, title, description)
+VALUES ('99999999-9999-4999-8999-999999999999','GL-CI','1.0','AC-01','Access control review','Synthetic CI control definition');
+
 INSERT INTO evidence_references (tenant_id, engagement_id, evidence_type, storage_object_key, original_filename, media_type, byte_size)
 VALUES ('11111111-1111-4111-8111-111111111111','aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa',
         'other','quarantine/11111111-1111-4111-8111-111111111111/ci-evidence-a','synthetic.txt','text/plain',12);
@@ -296,6 +311,101 @@ BEGIN
     NULL;
   END;
 END $$;
+ROLLBACK;
+RESET ROLE;
+
+
+-- Control assessment workflow: assigned reviewer, self-review prevention, immutable review, audit.
+SET ROLE app_runtime;
+BEGIN;
+SELECT set_config('app.user_id','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',true);
+SELECT set_config('app.tenant_id','11111111-1111-4111-8111-111111111111',true);
+INSERT INTO control_assessments
+  (tenant_id, engagement_id, control_definition_id, maturity_level, status,
+   assessor_user_id, assigned_reviewer_user_id, notes)
+VALUES
+  ('11111111-1111-4111-8111-111111111111',
+   'aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa',
+   '99999999-9999-4999-8999-999999999999',2,'in_progress',
+   'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+   'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee','Synthetic assessment fixture');
+DO $
+DECLARE assessment_id uuid;
+BEGIN
+  SELECT id INTO assessment_id FROM control_assessments
+   WHERE tenant_id='11111111-1111-4111-8111-111111111111'
+     AND control_definition_id='99999999-9999-4999-8999-999999999999';
+  IF assessment_id IS NULL THEN
+    RAISE EXCEPTION 'assessment creation failed';
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM audit_events
+     WHERE action='control_assessment.created'
+       AND resource_id=assessment_id
+  ) THEN
+    RAISE EXCEPTION 'assessment creation audit event missing';
+  END IF;
+  BEGIN
+    UPDATE control_assessments
+       SET review_status='accepted',
+           reviewer_user_id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
+     WHERE id=assessment_id;
+    RAISE EXCEPTION 'assessor was able to self-review';
+  EXCEPTION WHEN insufficient_privilege THEN
+    NULL;
+  END;
+END $;
+COMMIT;
+RESET ROLE;
+
+-- The assigned reviewer may decide once, but may not alter assessor-owned assessment fields.
+SET ROLE app_runtime;
+BEGIN;
+SELECT set_config('app.user_id','eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',true);
+SELECT set_config('app.tenant_id','11111111-1111-4111-8111-111111111111',true);
+DO $
+DECLARE assessment_id uuid;
+BEGIN
+  SELECT id INTO assessment_id FROM control_assessments
+   WHERE tenant_id='11111111-1111-4111-8111-111111111111'
+     AND control_definition_id='99999999-9999-4999-8999-999999999999';
+  BEGIN
+    UPDATE control_assessments
+       SET review_status='accepted',
+           reviewer_user_id='eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',
+           maturity_level=5
+     WHERE id=assessment_id;
+    RAISE EXCEPTION 'reviewer was able to modify assessor-owned fields';
+  EXCEPTION WHEN insufficient_privilege THEN
+    NULL;
+  END;
+END $;
+UPDATE control_assessments
+   SET review_status='accepted',
+       reviewer_user_id='eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',
+       review_notes='Reviewed in CI'
+ WHERE tenant_id='11111111-1111-4111-8111-111111111111'
+   AND control_definition_id='99999999-9999-4999-8999-999999999999'
+   AND assigned_reviewer_user_id='eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee'
+   AND review_status='pending';
+DO $
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM control_assessments
+     WHERE control_definition_id='99999999-9999-4999-8999-999999999999'
+       AND review_status='accepted'
+       AND reviewer_user_id='eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee'
+  ) THEN
+    RAISE EXCEPTION 'assigned reviewer decision was not recorded';
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM audit_events
+     WHERE action='control_assessment.reviewed'
+       AND resource_type='control_assessment'
+  ) THEN
+    RAISE EXCEPTION 'review decision audit event missing';
+  END IF;
+END $;
 ROLLBACK;
 RESET ROLE;
 
