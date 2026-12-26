@@ -806,6 +806,37 @@ Zpim6auiQJPHRNmd7KexQAE=
     }
 
     #[tokio::test]
+    async fn concurrent_unknown_kid_requests_share_one_refresh_attempt() {
+        let empty_jwks = r#"{"keys":[]}"#.to_owned();
+        let (url, requests, server) =
+            spawn_jwks_server(vec![empty_jwks.clone(), empty_jwks]).await;
+        let verifier = OidcVerifier::with_jwks_url(config(), url)
+            .expect("test verifier");
+        let token = signed_token("unpublished-key", &valid_claims());
+
+        let mut tasks = Vec::new();
+        for _ in 0..24 {
+            let verifier = verifier.clone();
+            let token = token.clone();
+            tasks.push(tokio::spawn(async move { verifier.verify(&token).await }));
+        }
+
+        for task in tasks {
+            assert!(matches!(
+                task.await.expect("verification task"),
+                Err(AuthError::InvalidToken)
+            ));
+        }
+
+        assert_eq!(
+            requests.load(std::sync::atomic::Ordering::SeqCst),
+            2,
+            "concurrent unknown-kid requests must make one initial fetch and one throttled refresh"
+        );
+        server.abort();
+    }
+
+    #[tokio::test]
     async fn unknown_kid_requests_are_throttled_across_verification_calls() {
         let empty_jwks = r#"{"keys":[]}"#.to_owned();
         let (url, requests, server) =
