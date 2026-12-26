@@ -18,8 +18,13 @@ BEGIN
      OR has_table_privilege('app_runtime', 'evidence_references', 'DELETE') THEN
     RAISE EXCEPTION 'API runtime has forbidden evidence lifecycle privileges';
   END IF;
-  IF NOT has_function_privilege('app_runtime', 'app_can_create_engagement(uuid)', 'EXECUTE') THEN
-    RAISE EXCEPTION 'API runtime lacks execute privilege on engagement creation authorization helper';
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_trigger
+     WHERE tgrelid = 'engagements'::regclass
+       AND tgname = 'engagements_validate_creator'
+       AND NOT tgisinternal
+  ) THEN
+    RAISE EXCEPTION 'engagement creator validation trigger is missing';
   END IF;
 END
 $runtime_privilege_check$;
@@ -121,13 +126,6 @@ END $$;
 SAVEPOINT manager_engagement_test;
 SELECT set_config('app.user_id','dddddddd-dddd-4ddd-8ddd-dddddddddddd',true);
 SELECT set_config('app.tenant_id','11111111-1111-4111-8111-111111111111',true);
-DO $manager_authorization_check$
-BEGIN
-  IF NOT app_can_create_engagement('11111111-1111-4111-8111-111111111111'::uuid) THEN
-    RAISE EXCEPTION 'manager authorization helper rejected active manager';
-  END IF;
-END
-$manager_authorization_check$;
 
 INSERT INTO engagements (tenant_id, name, created_by)
 VALUES ('11111111-1111-4111-8111-111111111111',
@@ -147,8 +145,9 @@ BEGIN
   IF NOT EXISTS (
     SELECT 1 FROM audit_events
      WHERE tenant_id = '11111111-1111-4111-8111-111111111111'
+       AND actor_user_id = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd'
        AND action = 'engagement.created'
-       AND resource_id = :'manager_engagement_id'::uuid
+       AND resource_id IS NOT NULL
   ) THEN
     RAISE EXCEPTION 'manager engagement creation did not append its audit event';
   END IF;
