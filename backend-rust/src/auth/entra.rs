@@ -213,11 +213,20 @@ impl OidcVerifier {
 
     #[cfg(test)]
     fn with_jwks_url(config: AuthConfig, jwks_url: String) -> Result<Self, AuthError> {
-        // Test-only HTTP injection: production construction remains HTTPS-only and
-        // always derives the endpoint from the validated Microsoft tenant ID.
+        Self::with_jwks_url_and_timeout(config, jwks_url, Duration::from_secs(5))
+    }
+
+    #[cfg(test)]
+    fn with_jwks_url_and_timeout(
+        config: AuthConfig,
+        jwks_url: String,
+        timeout: Duration,
+    ) -> Result<Self, AuthError> {
+        // Test-only HTTP injection and timeout control: production construction
+        // remains HTTPS-only and derives its endpoint from the validated tenant ID.
         let client = Client::builder()
             .redirect(reqwest::redirect::Policy::none())
-            .timeout(Duration::from_secs(5))
+            .timeout(timeout)
             .build()
             .map_err(|_| AuthError::KeyServiceUnavailable)?;
         Ok(Self {
@@ -962,6 +971,76 @@ Zpim6auiQJPHRNmd7KexQAE=
             requests.load(std::sync::atomic::Ordering::SeqCst),
             2,
             "truncated response must not be cached and the next request must retry"
+        );
+        server.abort();
+    }
+
+    #[tokio::test]
+    async fn retries_jwks_fetch_after_request_timeout() {
+        use std::{
+            sync::{
+                Arc as StdArc,
+                atomic::{AtomicUsize, Ordering},
+            },
+            time::Duration,
+        };
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        use tokio::net::TcpListener;
+
+        let listener = TcpListener::bind("127.0.0.1:0")
+            .await
+            .expect("bind local timeout test server");
+        let address = listener.local_addr().expect("timeout server address");
+        let requests = StdArc::new(AtomicUsize::new(0));
+        let task_requests = StdArc::clone(&requests);
+        let body = test_jwks("test-key");
+        let response = format!(
+            "HTTP/1.1 200 OK\\r\\ncontent-type: application/json\\r\\ncontent-length: {}\\r\\nconnection: close\\r\\n\\r\\n{}",
+            body.len(),
+            body
+        );
+
+        let server = tokio::spawn(async move {
+            loop {
+                let Ok((mut stream, _)) = listener.accept().await else {
+                    break;
+                };
+                let request_number = task_requests.fetch_add(1, Ordering::SeqCst) + 1;
+                let response = response.clone();
+                tokio::spawn(async move {
+                    let mut request = [0_u8; 4096];
+                    let _ = stream.read(&mut request).await;
+                    if request_number == 1 {
+                        tokio::time::sleep(Duration::from_millis(150)).await;
+                    }
+                    let _ = stream.write_all(response.as_bytes()).await;
+                    let _ = stream.shutdown().await;
+                });
+            }
+        });
+
+        let verifier = OidcVerifier::with_jwks_url_and_timeout(
+            config(),
+            format!("http://{address}/keys"),
+            Duration::from_millis(30),
+        )
+        .expect("test verifier with short request timeout");
+        let token = signed_token("test-key", &valid_claims());
+
+        assert!(matches!(
+            verifier.verify(&token).await,
+            Err(AuthError::KeyServiceUnavailable)
+        ));
+        let principal = verifier
+            .verify(&token)
+            .await
+            .expect("JWKS fetch should recover after the timed-out request");
+
+        assert_eq!(principal.subject, "test-subject-123");
+        assert_eq!(
+            requests.load(Ordering::SeqCst),
+            2,
+            "timed-out response must not be cached and the next request must retry"
         );
         server.abort();
     }
