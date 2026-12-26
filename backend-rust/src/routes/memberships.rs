@@ -91,7 +91,7 @@ async fn begin_admin_tenant(
         }
     };
 
-    if scoped.tenant.checked_role() != Ok(TenantRole::TenantAdministrator) {
+    if !matches!(scoped.tenant.checked_role(), Ok(TenantRole::TenantAdministrator)) {
         return Err(StatusCode::FORBIDDEN);
     }
 
