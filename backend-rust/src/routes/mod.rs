@@ -1,3 +1,4 @@
+pub mod memberships;
 pub mod assignments;
 pub mod engagements;
 pub mod health;
