@@ -152,12 +152,13 @@ impl OidcVerifier {
             .timeout(Duration::from_secs(5))
             .build()
             .map_err(|_| AuthError::KeyServiceUnavailable)?;
+        let jwks_url = config.jwks_url();
         Ok(Self {
             config,
             client,
             cache: Arc::new(RwLock::new(None)),
             unknown_kid_refresh: Arc::new(RwLock::new(None)),
-            jwks_url: config.jwks_url(),
+            jwks_url,
         })
     }
 
