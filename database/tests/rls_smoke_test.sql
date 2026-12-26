@@ -114,6 +114,7 @@ END $$;
 -- An engagement manager may create the initial engagement before any
 -- engagement-level assignment exists. The API appends its audit event in
 -- the same transaction; both writes must be accepted under the runtime role.
+SAVEPOINT manager_engagement_test;
 SELECT set_config('app.user_id','dddddddd-dddd-4ddd-8ddd-dddddddddddd',true);
 DO $manager_create$
 DECLARE
@@ -142,7 +143,7 @@ BEGIN
   END IF;
 END
 $manager_create$;
-SELECT set_config('app.user_id','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',true);
+ROLLBACK TO SAVEPOINT manager_engagement_test;
 
 -- Tenant administrators may see every engagement in their own tenant,
 -- including engagements that have not been delegated to an individual assessor.
