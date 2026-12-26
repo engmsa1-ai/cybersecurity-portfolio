@@ -284,7 +284,7 @@ BEGIN
   EXCEPTION WHEN insufficient_privilege THEN
     NULL;
   END;
-END $;
+END $$;
 DO $$
 BEGIN
   BEGIN
