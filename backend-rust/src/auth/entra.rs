@@ -130,7 +130,12 @@ struct CachedKeys {
 }
 
 const UNKNOWN_KID_REFRESH_INTERVAL: Duration = Duration::from_secs(30);
+const JWKS_CACHE_TTL: Duration = Duration::from_secs(600);
 const MAX_JWKS_DOCUMENT_BYTES: usize = 256 * 1024;
+
+fn is_jwks_cache_fresh(fetched_at: Instant, now: Instant) -> bool {
+    now.saturating_duration_since(fetched_at) < JWKS_CACHE_TTL
+}
 
 fn rsa_modulus_bit_length(encoded: &str) -> Option<usize> {
     if encoded.is_empty() || encoded.contains('=') || encoded.len() % 4 == 1 {
@@ -326,9 +331,10 @@ impl OidcVerifier {
 
     async fn fresh_cached_keys(&self) -> Option<Vec<Jwk>> {
         let guard = self.cache.read().await;
+        let now = Instant::now();
         guard
             .as_ref()
-            .filter(|entry| entry.fetched_at.elapsed() < Duration::from_secs(600))
+            .filter(|entry| is_jwks_cache_fresh(entry.fetched_at, now))
             .map(|entry| entry.keys.clone())
     }
 
@@ -537,6 +543,24 @@ mod tests {
             alg: alg.map(str::to_owned),
             use_: use_.map(str::to_owned),
         }
+    }
+
+    #[test]
+    fn jwks_cache_freshness_uses_exact_ttl_boundary_without_sleeping() {
+        let fetched_at = Instant::now();
+
+        assert!(is_jwks_cache_fresh(
+            fetched_at,
+            fetched_at + JWKS_CACHE_TTL - Duration::from_nanos(1)
+        ));
+        assert!(!is_jwks_cache_fresh(
+            fetched_at,
+            fetched_at + JWKS_CACHE_TTL
+        ));
+        assert!(!is_jwks_cache_fresh(
+            fetched_at,
+            fetched_at + JWKS_CACHE_TTL + Duration::from_nanos(1)
+        ));
     }
 
     #[test]
