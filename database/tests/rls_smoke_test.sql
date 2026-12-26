@@ -717,6 +717,22 @@ SELECT set_config('app.user_id','eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',true);
 UPDATE assessment_reports
    SET status='approved',approved_by='eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',approved_at=now()
  WHERE id='88888888-8888-4888-8888-888888888888';
+SELECT set_config('app.user_id','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',true);
+INSERT INTO assessment_reports
+  (id,tenant_id,engagement_id,report_version,status,generated_by,generated_at)
+VALUES
+  ('99999999-9999-4999-8999-999999999998',
+   '11111111-1111-4111-8111-111111111111',
+   'aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa',3,'draft',
+   'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',now());
+UPDATE assessment_reports SET status='in_review'
+ WHERE id='99999999-9999-4999-8999-999999999998';
+SELECT set_config('app.user_id','eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',true);
+UPDATE assessment_reports
+   SET status='rejected',rejected_by='eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',
+       rejected_at=now(),rejection_reason='Evidence references require clarification.'
+ WHERE id='99999999-9999-4999-8999-999999999998';
+
 DO $report_audit_check$
 BEGIN
   IF NOT EXISTS (
@@ -731,6 +747,11 @@ BEGIN
     SELECT 1 FROM audit_events
      WHERE action='report.approved'
        AND resource_id='88888888-8888-4888-8888-888888888888'
+       AND actor_user_id='eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee'
+  ) OR NOT EXISTS (
+    SELECT 1 FROM audit_events
+     WHERE action='report.rejected'
+       AND resource_id='99999999-9999-4999-8999-999999999998'
        AND actor_user_id='eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee'
   ) THEN
     RAISE EXCEPTION 'report lifecycle audit trail is incomplete';
