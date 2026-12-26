@@ -54,18 +54,44 @@ pub struct MembershipListResponse {
 
 fn valid_cursor_timestamp(value: &str) -> bool {
     let bytes = value.as_bytes();
-    bytes.len() == 27
-        && bytes[4] == b'-'
-        && bytes[7] == b'-'
-        && bytes[10] == b'T'
-        && bytes[13] == b':'
-        && bytes[16] == b':'
-        && bytes[19] == b'.'
-        && bytes[26] == b'Z'
-        && bytes.iter().enumerate().all(|(index, byte)| {
-            [4, 7, 10, 13, 16, 19, 26].contains(&index)
-                || byte.is_ascii_digit()
+    if bytes.len() != 27
+        || bytes[4] != b'-'
+        || bytes[7] != b'-'
+        || bytes[10] != b'T'
+        || bytes[13] != b':'
+        || bytes[16] != b':'
+        || bytes[19] != b'.'
+        || bytes[26] != b'Z'
+        || !bytes.iter().enumerate().all(|(index, byte)| {
+            [4, 7, 10, 13, 16, 19, 26].contains(&index) || byte.is_ascii_digit()
         })
+    {
+        return false;
+    }
+
+    let number = |start: usize, end: usize| {
+        value.get(start..end).and_then(|part| part.parse::<u32>().ok())
+    };
+    let (Some(year), Some(month), Some(day), Some(hour), Some(minute), Some(second)) = (
+        number(0, 4), number(5, 7), number(8, 10),
+        number(11, 13), number(14, 16), number(17, 19),
+    ) else {
+        return false;
+    };
+    let leap_year = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0);
+    let days_in_month = match month {
+        1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
+        4 | 6 | 9 | 11 => 30,
+        2 if leap_year => 29,
+        2 => 28,
+        _ => return false,
+    };
+
+    year > 0
+        && (1..=days_in_month).contains(&day)
+        && hour <= 23
+        && minute <= 59
+        && second <= 59
 }
 
 fn parse_cursor(cursor: Option<&str>) -> Result<Option<(String, String)>, StatusCode> {
@@ -197,6 +223,8 @@ mod tests {
         assert!(valid_cursor_timestamp("2026-12-26T10:20:30.123456Z"));
         assert!(!valid_cursor_timestamp("2026-12-26T10:20:30Z"));
         assert!(!valid_cursor_timestamp("2026-13-26T10:20:30.123456Z"));
+        assert!(!valid_cursor_timestamp("2026-02-29T10:20:30.123456Z"));
+        assert!(!valid_cursor_timestamp("2026-12-26T25:20:30.123456Z"));
         assert!(!valid_cursor_timestamp("2026-12-26T10:20:30.12345XZ"));
     }
 }
