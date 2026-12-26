@@ -550,3 +550,38 @@ BEGIN
 END $$;
 ROLLBACK;
 RESET ROLE;
+
+
+-- Evidence metadata must follow engagement assignment RLS, not merely tenant membership.
+SET ROLE app_runtime;
+BEGIN;
+SELECT set_config('app.user_id','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',true);
+SELECT set_config('app.tenant_id','11111111-1111-4111-8111-111111111111',true);
+DO $evidence_admin_visibility$
+BEGIN
+  IF (SELECT count(*) FROM evidence_references
+       WHERE tenant_id='11111111-1111-4111-8111-111111111111') <> 1 THEN
+    RAISE EXCEPTION 'tenant administrator should see evidence metadata in its tenant';
+  END IF;
+END
+$evidence_admin_visibility$;
+ROLLBACK;
+RESET ROLE;
+
+SET ROLE app_runtime;
+BEGIN;
+SELECT set_config('app.user_id','cccccccc-cccc-4ccc-8ccc-cccccccccccc',true);
+SELECT set_config('app.tenant_id','11111111-1111-4111-8111-111111111111',true);
+DO $evidence_revoked_visibility$
+BEGIN
+  IF EXISTS (
+    SELECT 1 FROM evidence_references
+     WHERE tenant_id='11111111-1111-4111-8111-111111111111'
+       AND engagement_id='aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa'
+  ) THEN
+    RAISE EXCEPTION 'revoked assessor assignment still exposes evidence metadata';
+  END IF;
+END
+$evidence_revoked_visibility$;
+ROLLBACK;
+RESET ROLE;
