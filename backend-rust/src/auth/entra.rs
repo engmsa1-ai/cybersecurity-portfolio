@@ -1475,6 +1475,53 @@ Zpim6auiQJPHRNmd7KexQAE=
     }
 
     #[tokio::test]
+    async fn concurrent_expired_cache_rotation_shares_one_refresh_and_accepts_all_tokens() {
+        let rotated_jwks = jwks_with_modulus("rotated-key", ROTATED_TEST_RSA_N);
+        let (url, requests, server) = spawn_jwks_server(vec![rotated_jwks]).await;
+        let verifier = OidcVerifier::with_jwks_url(config(), url)
+            .expect("test verifier");
+
+        let stale_keys: Jwks =
+            serde_json::from_str(&test_jwks("old-key")).expect("valid stale test JWKS");
+        *verifier.cache.write().await = Some(CachedKeys {
+            keys: stale_keys.keys,
+            fetched_at: Instant::now() - JWKS_CACHE_TTL,
+        });
+
+        let token = signed_token_with_key(
+            "rotated-key",
+            &valid_claims(),
+            ROTATED_TEST_PRIVATE_KEY,
+        );
+        let mut tasks = Vec::new();
+        for _ in 0..24 {
+            let verifier = verifier.clone();
+            let token = token.clone();
+            tasks.push(tokio::spawn(async move { verifier.verify(&token).await }));
+        }
+
+        for task in tasks {
+            let principal = task
+                .await
+                .expect("verification task")
+                .expect("rotated-key token must verify after shared refresh");
+            assert_eq!(principal.subject, "test-subject-123");
+        }
+
+        assert_eq!(
+            requests.load(std::sync::atomic::Ordering::SeqCst),
+            1,
+            "concurrent expired-cache rotation must coalesce into one JWKS refresh"
+        );
+
+        let cached = verifier.cache.read().await;
+        let cached_keys = &cached.as_ref().expect("refreshed JWKS cache").keys;
+        assert_eq!(cached_keys.len(), 1);
+        assert_eq!(cached_keys[0].kid, "rotated-key");
+        server.abort();
+    }
+
+    #[tokio::test]
     async fn concurrent_unknown_kid_requests_share_one_refresh_attempt() {
         let empty_jwks = r#"{"keys":[]}"#.to_owned();
         let (url, requests, server) =
