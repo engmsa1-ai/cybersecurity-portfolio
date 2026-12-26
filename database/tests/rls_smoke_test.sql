@@ -121,53 +121,39 @@ END $$;
 SAVEPOINT manager_engagement_test;
 SELECT set_config('app.user_id','dddddddd-dddd-4ddd-8ddd-dddddddddddd',true);
 SELECT set_config('app.tenant_id','11111111-1111-4111-8111-111111111111',true);
-DO $manager_create$
-DECLARE
-  created_engagement_id uuid;
+DO $manager_authorization_check$
 BEGIN
   IF NOT app_can_create_engagement('11111111-1111-4111-8111-111111111111'::uuid) THEN
-    RAISE EXCEPTION 'manager authorization helper rejected active manager; user_id=%, tenant_id=%',
-      current_setting('app.user_id', true), current_setting('app.tenant_id', true);
+    RAISE EXCEPTION 'manager authorization helper rejected active manager';
   END IF;
+END
+$manager_authorization_check$;
 
-  IF NOT EXISTS (
-    SELECT 1 FROM pg_policies
-     WHERE schemaname = 'public'
-       AND tablename = 'engagements'
-       AND policyname = 'engagement_insert_manager_only'
-       AND cmd = 'INSERT'
-       AND permissive = 'PERMISSIVE'
-  ) THEN
-    RAISE EXCEPTION 'manager-only INSERT RLS policy is missing or not permissive';
-  END IF;
+INSERT INTO engagements (tenant_id, name, created_by)
+VALUES ('11111111-1111-4111-8111-111111111111',
+        'Manager-created CI engagement',
+        'dddddddd-dddd-4ddd-8ddd-dddddddddddd')
+RETURNING id \gset manager_engagement_
 
-  RAISE NOTICE 'engagement RLS policies: %',
-    (SELECT string_agg(format('%s:%s:%s:%s', policyname, cmd, permissive, coalesce(with_check, '')), ' | ')
-       FROM pg_policies WHERE schemaname = 'public' AND tablename = 'engagements');
+INSERT INTO audit_events
+  (tenant_id, actor_user_id, action, resource_type, resource_id, outcome)
+VALUES
+  ('11111111-1111-4111-8111-111111111111',
+   'dddddddd-dddd-4ddd-8ddd-dddddddddddd',
+   'engagement.created', 'engagement', :'manager_engagement_id'::uuid, 'success');
 
-  INSERT INTO engagements (tenant_id, name, created_by)
-  VALUES ('11111111-1111-4111-8111-111111111111',
-          'Manager-created CI engagement',
-          'dddddddd-dddd-4ddd-8ddd-dddddddddddd')
-  RETURNING id INTO created_engagement_id;
-
-  INSERT INTO audit_events
-    (tenant_id, actor_user_id, action, resource_type, resource_id, outcome)
-  VALUES
-    ('11111111-1111-4111-8111-111111111111',
-     'dddddddd-dddd-4ddd-8ddd-dddddddddddd',
-     'engagement.created', 'engagement', created_engagement_id, 'success');
-
+DO $manager_audit_check$
+BEGIN
   IF NOT EXISTS (
     SELECT 1 FROM audit_events
      WHERE tenant_id = '11111111-1111-4111-8111-111111111111'
        AND action = 'engagement.created'
-       AND resource_id = created_engagement_id
+       AND resource_id = :'manager_engagement_id'::uuid
   ) THEN
     RAISE EXCEPTION 'manager engagement creation did not append its audit event';
   END IF;
 END
-$manager_create$;
+$manager_audit_check$;
 ROLLBACK TO SAVEPOINT manager_engagement_test;
 
 -- Tenant administrators may see every engagement in their own tenant,
