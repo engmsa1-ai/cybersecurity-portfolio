@@ -10,3 +10,6 @@ pub mod evidence;
 
 pub mod findings;
 pub mod remediation;
+
+pub mod reports;
+pub mod audit;
