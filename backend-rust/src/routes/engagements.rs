@@ -59,7 +59,7 @@ pub async fn list(
                 status,
                 start_date::text AS start_date,
                 end_date::text AS end_date,
-                created_at::text AS created_at
+                to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS created_at
            FROM engagements
           WHERE tenant_id = $1::uuid
           ORDER BY created_at DESC
