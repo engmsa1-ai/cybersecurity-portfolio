@@ -132,8 +132,13 @@ pub async fn create(
     if !is_uuid(&tenant_id)||!is_uuid(&finding_id)||!valid_create(&request){return Err(StatusCode::BAD_REQUEST);}
     let mut scoped=context(&state,&principal,&tenant_id,&finding_id).await?;
     if !scoped.tenant.checked_role().map_err(|_|StatusCode::FORBIDDEN)?.can_assess(){return Err(StatusCode::FORBIDDEN);}
-    let owner=request.owner_user_id.as_deref().unwrap_or(&scoped.tenant.user_id);
-    if !validate_owner(&mut scoped,&finding_id,owner).await?{return Err(StatusCode::BAD_REQUEST);}
+    let owner = if let Some(owner)=request.owner_user_id.as_deref(){
+        if !validate_owner(&mut scoped,&finding_id,owner).await?{return Err(StatusCode::BAD_REQUEST);}
+        Some(owner.to_owned())
+    }else{
+        let actor_id=scoped.tenant.user_id.clone();
+        if validate_owner(&mut scoped,&finding_id,&actor_id).await?{Some(actor_id)}else{None}
+    };
     let item=sqlx::query_as::<_,RemediationAction>(
         r#"INSERT INTO remediation_actions (tenant_id,finding_id,description,owner_user_id,due_date)
            VALUES ($1::uuid,$2::uuid,$3,$4::uuid,$5::date)
@@ -142,7 +147,7 @@ pub async fn create(
              to_char(completed_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS completed_at,
              to_char(created_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS created_at"#,
     ).bind(&scoped.tenant.tenant_id).bind(&finding_id).bind(request.description.trim())
-      .bind(owner).bind(request.due_date.as_deref())
+      .bind(owner.as_deref()).bind(request.due_date.as_deref())
       .fetch_one(&mut *scoped.tx).await.map_err(|e|map_error(e,"remediation create"))?;
     scoped.tx.commit().await.map_err(|e|map_error(e,"remediation create commit"))?;
     Ok((StatusCode::CREATED,Json(RemediationResponse{item})))
@@ -161,7 +166,7 @@ pub async fn update(
         r#"UPDATE remediation_actions SET description=COALESCE($4,description),
              due_date=COALESCE($5::date,due_date),status=COALESCE($6,status),
              owner_user_id=COALESCE($7::uuid,owner_user_id),
-             completed_at=CASE WHEN $6='completed' THEN COALESCE(completed_at,now())
+             completed_at=CASE WHEN COALESCE($6,status)='completed' THEN COALESCE(completed_at,now())
                                WHEN $6 IS NOT NULL THEN NULL ELSE completed_at END
            WHERE tenant_id=$1::uuid AND finding_id=$2::uuid AND id=$3::uuid
            RETURNING id::text AS id,tenant_id::text AS tenant_id,finding_id::text AS finding_id,
