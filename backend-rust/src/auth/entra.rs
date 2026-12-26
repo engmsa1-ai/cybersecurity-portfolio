@@ -995,7 +995,7 @@ Zpim6auiQJPHRNmd7KexQAE=
         let task_requests = StdArc::clone(&requests);
         let body = test_jwks("test-key");
         let response = format!(
-            "HTTP/1.1 200 OK\\r\\ncontent-type: application/json\\r\\ncontent-length: {}\\r\\nconnection: close\\r\\n\\r\\n{}",
+            "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{}",
             body.len(),
             body
         );
