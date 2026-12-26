@@ -9,6 +9,10 @@ GRANT SELECT, UPDATE, DELETE ON audit_events TO audit_mutator_test;
 
 DO $runtime_privilege_check$
 BEGIN
+  IF has_table_privilege('app_runtime', 'memberships', 'UPDATE')
+     OR has_table_privilege('app_runtime', 'memberships', 'DELETE') THEN
+    RAISE EXCEPTION 'API runtime must not mutate tenant memberships without an admin-only workflow';
+  END IF;
   IF has_table_privilege('app_runtime', 'audit_events', 'UPDATE')
      OR has_table_privilege('app_runtime', 'audit_events', 'DELETE')
      OR has_table_privilege('app_runtime', 'audit_events', 'TRUNCATE') THEN
