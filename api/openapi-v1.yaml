@@ -119,6 +119,122 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+  /tenants/{tenantId}/engagements/{engagementId}/assignments:
+    parameters:
+      - name: tenantId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: engagementId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      tags: [Engagements]
+      summary: List assignments for a manageable engagement
+      operationId: listEngagementAssignments
+      description: Requires tenant administrator access or an active engagement_manager assignment on this engagement. Assignment rows remain protected by PostgreSQL RLS.
+      responses:
+        '200':
+          description: Assignment history for the engagement
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/EngagementAssignmentDetail'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    post:
+      tags: [Engagements]
+      summary: Assign an active tenant membership to an engagement
+      operationId: createEngagementAssignment
+      description: Tenant administrators may grant any supported assignment role. Engagement managers may grant assessor and client_viewer only. The target membership must be active and its tenant role must exactly match assignmentRole. The database trigger appends the audit event atomically.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EngagementAssignmentCreate'
+      responses:
+        '201':
+          description: Assignment created
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [item]
+                properties:
+                  item:
+                    $ref: '#/components/schemas/EngagementAssignment'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: An active assignment already exists for this membership and engagement
+        '422':
+          description: Target membership is inactive or its role does not match the requested assignment
+  /tenants/{tenantId}/engagements/{engagementId}/assignments/{assignmentId}:
+    parameters:
+      - name: tenantId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: engagementId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: assignmentId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    delete:
+      tags: [Engagements]
+      summary: Revoke an active engagement assignment
+      operationId: revokeEngagementAssignment
+      description: Revocation preserves the assignment record and appends an audit event. Only a tenant administrator or the engagement manager assigned to this engagement may revoke it.
+      responses:
+        '200':
+          description: Assignment revoked
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [item]
+                properties:
+                  item:
+                    $ref: '#/components/schemas/EngagementAssignment'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
   /engagements/{engagementId}/findings:
     parameters:
       - $ref: '#/components/parameters/EngagementId'
@@ -584,6 +700,76 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Engagement'
+    EngagementAssignmentCreate:
+      type: object
+      additionalProperties: false
+      required: [membershipId, assignmentRole]
+      properties:
+        membershipId:
+          type: string
+          format: uuid
+        assignmentRole:
+          type: string
+          enum: [engagement_manager, assessor, reviewer, client_viewer]
+    EngagementAssignment:
+      type: object
+      additionalProperties: false
+      required: [id, tenant_id, engagement_id, membership_id, assignment_role, status, assigned_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        tenant_id:
+          type: string
+          format: uuid
+        engagement_id:
+          type: string
+          format: uuid
+        membership_id:
+          type: string
+          format: uuid
+        assignment_role:
+          type: string
+          enum: [engagement_manager, assessor, reviewer, client_viewer]
+        status:
+          type: string
+          enum: [active, revoked]
+        assigned_at:
+          type: string
+          format: date-time
+        revoked_at:
+          type: [string, 'null']
+          format: date-time
+    EngagementAssignmentDetail:
+      type: object
+      additionalProperties: false
+      required: [id, membership_id, user_id, assignment_role, status, assigned_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        membership_id:
+          type: string
+          format: uuid
+        user_id:
+          type: string
+          format: uuid
+        email:
+          type: [string, 'null']
+        display_name:
+          type: [string, 'null']
+        assignment_role:
+          type: string
+          enum: [engagement_manager, assessor, reviewer, client_viewer]
+        status:
+          type: string
+          enum: [active, revoked]
+        assigned_at:
+          type: string
+          format: date-time
+        revoked_at:
+          type: [string, 'null']
+          format: date-time
     FindingCreate:
       type: object
       additionalProperties: false
