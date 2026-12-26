@@ -129,12 +129,6 @@ async fn validate_owner(
         .map_err(|e| map_error(e, "finding owner assignment validation"))?;
     Ok(exists)
 }
-const FINDING_SELECT: &str = r#"SELECT id::text AS id, tenant_id::text AS tenant_id,
-    engagement_id::text AS engagement_id, control_assessment_id::text AS control_assessment_id,
-    title, description, severity, status, likelihood, impact, owner_user_id::text AS owner_user_id,
-    to_char(created_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS created_at
-    FROM findings"#;
-
 pub async fn list(
     State(state): State<AppState>, AuthenticatedPrincipal(principal): AuthenticatedPrincipal,
     Path((tenant_id, engagement_id)): Path<(String, String)>,
@@ -180,8 +174,13 @@ pub async fn create(
             .fetch_one(&mut *scoped.tx).await.map_err(|e| map_error(e, "finding control assessment validation"))?;
         if !found { return Err(StatusCode::BAD_REQUEST); }
     }
-    let owner = request.owner_user_id.as_deref().unwrap_or(&scoped.tenant.user_id);
-    if !validate_owner(&mut scoped, &engagement_id, owner).await? { return Err(StatusCode::BAD_REQUEST); }
+    let owner = if let Some(owner) = request.owner_user_id.as_deref() {
+        if !validate_owner(&mut scoped, &engagement_id, owner).await? { return Err(StatusCode::BAD_REQUEST); }
+        Some(owner.to_owned())
+    } else {
+        let actor_id = scoped.tenant.user_id.clone();
+        if validate_owner(&mut scoped, &engagement_id, &actor_id).await? { Some(actor_id) } else { None }
+    };
 
     let item = sqlx::query_as::<_, Finding>(
         r#"INSERT INTO findings (tenant_id, engagement_id, control_assessment_id, title, description,
@@ -194,7 +193,7 @@ pub async fn create(
     ).bind(&scoped.tenant.tenant_id).bind(&engagement_id)
         .bind(request.control_assessment_id.as_deref()).bind(request.title.trim())
         .bind(request.description.trim()).bind(&request.severity).bind(request.likelihood)
-        .bind(request.impact).bind(owner)
+        .bind(request.impact).bind(owner.as_deref())
         .fetch_one(&mut *scoped.tx).await.map_err(|e| map_error(e, "finding create"))?;
     scoped.tx.commit().await.map_err(|e| map_error(e, "finding create commit"))?;
     Ok((StatusCode::CREATED, Json(FindingResponse { item })))
