@@ -51,7 +51,7 @@ pub fn build_router(state: AppState) -> Router {
         // Backward-compatible routes used by the existing portal.
         .route(
             "/api/v1/tenants/{tenant_id}/members",
-            get(membership_directory::list),
+            get(membership_directory::list_legacy),
         )
         .route(
             "/api/v1/tenants/{tenant_id}/members/{membership_id}",
