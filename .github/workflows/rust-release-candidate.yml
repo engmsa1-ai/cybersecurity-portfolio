@@ -172,9 +172,9 @@ jobs:
         run: |
           set -euo pipefail
           install -m 0644 build-inputs/Cargo.lock Cargo.lock
-          docker build --pull --file backend-rust/Dockerfile \\
+          docker build --pull --file backend-rust/Dockerfile \
             --tag global-line-assessment-api:${GITHUB_SHA} .
-          docker image inspect --format '{{.Id}}' \\
+          docker image inspect --format '{{.Id}}' \
             global-line-assessment-api:${GITHUB_SHA} > build-inputs/container-image-id.txt
 
       - name: Assemble release bundle and checksums
