@@ -177,6 +177,20 @@ jobs:
           docker image inspect --format '{{.Id}}' \
             global-line-assessment-api:${GITHUB_SHA} > build-inputs/container-image-id.txt
 
+      - name: Generate OCI image with BuildKit SBOM and provenance
+        run: |
+          set -euo pipefail
+          docker buildx version
+          docker buildx build --pull \
+            --file backend-rust/Dockerfile \
+            --tag global-line-assessment-api:${GITHUB_SHA} \
+            --provenance=mode=max \
+            --sbom=true \
+            --output=type=oci,dest=build-inputs/container-image-attested.oci.tar .
+          test -s build-inputs/container-image-attested.oci.tar
+          tar -tf build-inputs/container-image-attested.oci.tar | grep -qx 'index.json'
+          tar -tf build-inputs/container-image-attested.oci.tar | grep -qx 'oci-layout'
+
       - name: Assemble release bundle and checksums
         shell: bash
         run: |
@@ -188,6 +202,8 @@ jobs:
             release/bin/global-line-assessment-api
           install -m 0644 build-inputs/Cargo.lock release/Cargo.lock
           install -m 0644 build-inputs/container-image-id.txt release/container-image-id.txt
+          install -m 0644 build-inputs/container-image-attested.oci.tar \
+            release/rust-api-image-attested.oci.tar
           docker save "global-line-assessment-api:${GITHUB_SHA}" -o release/rust-api-image.tar
           cat > release/RELEASE-METADATA.txt <<EOF
           product=Global Line Enterprise Assessment API
@@ -202,6 +218,8 @@ jobs:
           lockfile_scope=generated-and-used-within-this-workflow-run
           container_image=global-line-assessment-api:${GITHUB_SHA}
           container_image_scan=not_performed
+          buildkit_sbom=generated
+          buildkit_provenance=generated-mode-max
           container_base_digest_pinning=pending
           EOF
           printf '{"source_commit":"%s","workflow_run":"%s","ref":"%s"}\n' \
@@ -235,6 +253,9 @@ jobs:
             echo "- Rust quality gate: passed"
             echo "- PostgreSQL/RLS gate: passed"
             echo "- Bundle checksum verification: passed"
+            echo "- BuildKit SBOM and provenance: generated in OCI image archive"
+            echo "- Container vulnerability scan: not performed; release remains blocked"
+            echo "- Base image digest pinning: pending"
             echo "- Production deployment: not performed"
             echo "- Release decision: candidate only; staging and external P0 gates remain mandatory"
           } >> "$GITHUB_STEP_SUMMARY"
