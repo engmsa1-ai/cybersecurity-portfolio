@@ -1245,7 +1245,8 @@ BEGIN
     ) page;
 
   IF v_page_two IS DISTINCT FROM ARRAY[
-    '91000000-0000-4000-8000-000000000001'::uuid
+    '91000000-0000-4000-8000-000000000001'::uuid,
+    '55555555-5555-4555-8555-555555555555'::uuid
   ] THEN
     RAISE EXCEPTION 'membership directory cursor did not continue after the tied timestamp: %', v_page_two;
   END IF;
