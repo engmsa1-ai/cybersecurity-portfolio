@@ -7,8 +7,14 @@ CREATE ROLE audit_mutator_test NOLOGIN NOSUPERUSER NOBYPASSRLS;
 GRANT USAGE ON SCHEMA public TO audit_mutator_test;
 GRANT SELECT, UPDATE, DELETE ON audit_events TO audit_mutator_test;
 
-DO $$
+DO $runtime_privilege_check$
 BEGIN
+  IF has_table_privilege('app_runtime', 'memberships', 'INSERT')
+     OR has_table_privilege('app_runtime', 'memberships', 'UPDATE')
+     OR has_table_privilege('app_runtime', 'memberships', 'DELETE')
+     OR has_table_privilege('app_runtime', 'memberships', 'TRUNCATE') THEN
+    RAISE EXCEPTION 'API runtime must not mutate tenant memberships without an admin-only workflow';
+  END IF;
   IF has_table_privilege('app_runtime', 'audit_events', 'UPDATE')
      OR has_table_privilege('app_runtime', 'audit_events', 'DELETE')
      OR has_table_privilege('app_runtime', 'audit_events', 'TRUNCATE') THEN
@@ -18,7 +24,147 @@ BEGIN
      OR has_table_privilege('app_runtime', 'evidence_references', 'DELETE') THEN
     RAISE EXCEPTION 'API runtime has forbidden evidence lifecycle privileges';
   END IF;
-END $$;
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_trigger
+     WHERE tgrelid = 'engagements'::regclass
+       AND tgname = 'engagements_validate_creator'
+       AND NOT tgisinternal
+  ) THEN
+    RAISE EXCEPTION 'engagement creator validation trigger is missing';
+  END IF;
+  IF NOT has_function_privilege('app_runtime', 'app_is_engagement_creator(uuid, uuid)', 'EXECUTE') THEN
+    RAISE EXCEPTION 'API runtime lacks execute privilege on creator visibility helper';
+  END IF;
+END
+$runtime_privilege_check$;
+
+-- SECURITY DEFINER hardening: only the intended helpers may elevate privileges.
+-- Every definer function must pin a safe search_path, avoid PUBLIC execution,
+-- and remain owned by a migration/administrative role rather than the API runtime.
+DO $security_definer_hardening$
+DECLARE
+  runtime_oid oid;
+  executor_oid oid;
+  definer_count integer;
+BEGIN
+  SELECT oid INTO runtime_oid
+    FROM pg_catalog.pg_roles
+   WHERE rolname = 'assessment_api_runtime';
+
+  IF runtime_oid IS NULL THEN
+    RAISE EXCEPTION 'assessment_api_runtime role is missing';
+  END IF;
+
+  IF EXISTS (
+    SELECT 1 FROM pg_catalog.pg_roles
+     WHERE oid = runtime_oid
+       AND (rolcanlogin OR rolsuper OR rolcreatedb OR rolcreaterole
+            OR rolreplication OR rolbypassrls)
+  ) THEN
+    RAISE EXCEPTION 'assessment_api_runtime has unsafe role attributes';
+  END IF;
+
+  IF EXISTS (
+    SELECT 1 FROM pg_catalog.pg_class c
+     JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
+     WHERE n.nspname = 'public'
+       AND c.relkind IN ('r','p')
+       AND c.relowner = runtime_oid
+  ) THEN
+    RAISE EXCEPTION 'assessment_api_runtime owns application tables';
+  END IF;
+
+  SELECT oid INTO executor_oid
+    FROM pg_catalog.pg_roles
+   WHERE rolname = 'assessment_membership_executor';
+
+  IF executor_oid IS NULL OR EXISTS (
+    SELECT 1 FROM pg_catalog.pg_roles
+     WHERE oid = executor_oid
+       AND (rolcanlogin OR rolsuper OR rolcreatedb OR rolcreaterole
+            OR rolreplication OR rolbypassrls)
+  ) THEN
+    RAISE EXCEPTION 'membership executor role is missing or unsafe';
+  END IF;
+
+  IF EXISTS (
+    SELECT 1 FROM pg_catalog.pg_class c
+     JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
+     WHERE n.nspname = 'public'
+       AND c.relkind IN ('r','p')
+       AND c.relowner = executor_oid
+  ) THEN
+    RAISE EXCEPTION 'membership executor must not own application tables';
+  END IF;
+
+  SELECT count(*) INTO definer_count
+    FROM pg_catalog.pg_proc p
+    JOIN pg_catalog.pg_namespace n ON n.oid = p.pronamespace
+   WHERE p.prosecdef
+     AND (
+       (n.nspname = 'public' AND p.proname IN (
+         'app_can_access_engagement',
+         'app_can_manage_engagement',
+         'app_is_engagement_creator',
+         'assign_engagement_creator_manager'
+       ))
+       OR
+       (n.nspname = 'membership_private' AND p.proname IN (
+         'app_create_tenant_membership',
+         'app_update_tenant_membership'
+       ))
+     );
+
+  IF definer_count <> 6 THEN
+    RAISE EXCEPTION 'expected six reviewed SECURITY DEFINER functions, found %', definer_count;
+  END IF;
+
+  IF EXISTS (
+    SELECT 1
+      FROM pg_catalog.pg_proc p
+      JOIN pg_catalog.pg_namespace n ON n.oid = p.pronamespace
+     WHERE p.prosecdef
+       AND (
+         (n.nspname = 'public' AND p.proname IN (
+           'app_can_access_engagement',
+           'app_can_manage_engagement',
+           'app_is_engagement_creator',
+           'assign_engagement_creator_manager'
+         ))
+         OR
+         (n.nspname = 'membership_private' AND p.proname IN (
+           'app_create_tenant_membership',
+           'app_update_tenant_membership'
+         ))
+       )
+       AND (
+         p.proowner = runtime_oid
+         OR (n.nspname = 'membership_private' AND p.proowner <> executor_oid)
+         OR NOT (COALESCE(p.proconfig, ARRAY[]::text[])
+                 @> ARRAY['search_path=pg_catalog, public']::text[])
+         OR EXISTS (
+           SELECT 1
+             FROM pg_catalog.aclexplode(
+               COALESCE(p.proacl, pg_catalog.acldefault('f', p.proowner))
+             ) acl
+            WHERE acl.grantee = 0
+              AND acl.privilege_type = 'EXECUTE'
+         )
+     )
+  ) THEN
+    RAISE EXCEPTION 'SECURITY DEFINER ownership, search_path, or PUBLIC EXECUTE policy is unsafe';
+  END IF;
+
+  IF NOT has_function_privilege('app_runtime', 'public.app_can_access_engagement(uuid, uuid)', 'EXECUTE')
+     OR NOT has_function_privilege('app_runtime', 'public.app_can_manage_engagement(uuid, uuid)', 'EXECUTE')
+     OR NOT has_function_privilege('app_runtime', 'public.app_is_engagement_creator(uuid, uuid)', 'EXECUTE')
+     OR NOT has_function_privilege('app_runtime', 'membership_private.app_create_tenant_membership(uuid, uuid, text)', 'EXECUTE')
+     OR NOT has_function_privilege('app_runtime', 'membership_private.app_update_tenant_membership(uuid, uuid, text, text)', 'EXECUTE') THEN
+    RAISE EXCEPTION 'API runtime is missing an explicitly required authorization helper';
+  END IF;
+END
+$security_definer_hardening$;
+
 
 INSERT INTO tenants (id, slug, display_name) VALUES
  ('11111111-1111-4111-8111-111111111111','rls-tenant-a','RLS Tenant A'),
@@ -27,7 +173,9 @@ INSERT INTO tenants (id, slug, display_name) VALUES
 INSERT INTO app_users (id, oidc_issuer, oidc_subject, email, display_name) VALUES
  ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','https://issuer.example.test/','subject-a','a@example.test','Test A'),
  ('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','https://issuer.example.test/','subject-b','b@example.test','Test B'),
- ('cccccccc-cccc-4ccc-8ccc-cccccccccccc','https://issuer.example.test/','subject-c','c@example.test','Test C');
+ ('cccccccc-cccc-4ccc-8ccc-cccccccccccc','https://issuer.example.test/','subject-c','c@example.test','Test C'),
+ ('dddddddd-dddd-4ddd-8ddd-dddddddddddd','https://issuer.example.test/','subject-d','d@example.test','Test D'),
+ ('ffffffff-ffff-4fff-8fff-ffffffffffff','https://issuer.example.test/','subject-f','f@example.test','Test F');
 
 INSERT INTO memberships (tenant_id, user_id, role, status) VALUES
  ('11111111-1111-4111-8111-111111111111','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','tenant_administrator','active'),
@@ -35,7 +183,9 @@ INSERT INTO memberships (tenant_id, user_id, role, status) VALUES
 
 INSERT INTO memberships (id, tenant_id, user_id, role, status) VALUES
  ('33333333-3333-4333-8333-333333333333','11111111-1111-4111-8111-111111111111',
-  'cccccccc-cccc-4ccc-8ccc-cccccccccccc','assessor','active');
+  'cccccccc-cccc-4ccc-8ccc-cccccccccccc','assessor','active'),
+ ('44444444-4444-4444-8444-444444444444','11111111-1111-4111-8111-111111111111',
+  'dddddddd-dddd-4ddd-8ddd-dddddddddddd','engagement_manager','active');
 
 INSERT INTO engagements (id, tenant_id, name, created_by) VALUES
  ('aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa','11111111-1111-4111-8111-111111111111','Tenant A engagement','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'),
@@ -49,6 +199,21 @@ VALUES ('11111111-1111-4111-8111-111111111111','aaaaaaaa-1111-4111-8111-aaaaaaaa
           AND user_id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'));
 
 
+
+-- A separately assigned reviewer is required for a review decision.
+INSERT INTO app_users (id, oidc_issuer, oidc_subject, email, display_name) VALUES
+ ('eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee','https://issuer.example.test/','subject-e','e@example.test','Test Reviewer');
+INSERT INTO memberships (id, tenant_id, user_id, role, status) VALUES
+ ('55555555-5555-4555-8555-555555555555','11111111-1111-4111-8111-111111111111',
+  'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee','reviewer','active');
+INSERT INTO engagement_assignments (tenant_id, engagement_id, membership_id, assignment_role, assigned_by_membership_id)
+VALUES ('11111111-1111-4111-8111-111111111111','aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa',
+        '55555555-5555-4555-8555-555555555555','reviewer',
+        (SELECT id FROM memberships WHERE tenant_id='11111111-1111-4111-8111-111111111111'
+          AND user_id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'));
+INSERT INTO control_definitions (id, framework, framework_version, control_code, title, description)
+VALUES ('99999999-9999-4999-8999-999999999999','GL-CI','1.0','AC-01','Access control review','Synthetic CI control definition');
+
 INSERT INTO evidence_references (tenant_id, engagement_id, evidence_type, storage_object_key, original_filename, media_type, byte_size)
 VALUES ('11111111-1111-4111-8111-111111111111','aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa',
         'other','quarantine/11111111-1111-4111-8111-111111111111/ci-evidence-a','synthetic.txt','text/plain',12);
@@ -57,6 +222,59 @@ INSERT INTO assessment_reports (id, tenant_id, engagement_id, report_version, st
 VALUES ('cccccccc-3333-4333-8333-cccccccccccc','11111111-1111-4111-8111-111111111111',
         'aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa',1,'approved',
         'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',now());
+
+-- Fail-closed tenant context and transaction-local pool isolation.
+-- A connection without a verified tenant context must see no tenant-owned rows.
+SET ROLE app_runtime;
+BEGIN;
+DO $missing_tenant_context$
+BEGIN
+  IF nullif(current_setting('app.tenant_id', true), '') IS NOT NULL THEN
+    RAISE EXCEPTION 'test requires an unset tenant context';
+  END IF;
+  IF EXISTS (SELECT 1 FROM engagements)
+     OR EXISTS (SELECT 1 FROM evidence_references)
+     OR EXISTS (SELECT 1 FROM findings)
+     OR EXISTS (SELECT 1 FROM assessment_reports)
+     OR EXISTS (SELECT 1 FROM audit_events) THEN
+    RAISE EXCEPTION 'tenant-owned rows are visible without tenant context';
+  END IF;
+END
+$missing_tenant_context$;
+ROLLBACK;
+
+-- SET LOCAL semantics must clear tenant identity when the transaction ends,
+-- even when the same pooled connection is reused for a later transaction.
+BEGIN;
+SELECT set_config('app.user_id','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',true);
+SELECT set_config('app.tenant_id','11111111-1111-4111-8111-111111111111',true);
+DO $scoped_context$
+BEGIN
+  IF (SELECT count(*) FROM engagements) <> 2 THEN
+    RAISE EXCEPTION 'authorized tenant context did not expose the expected tenant rows';
+  END IF;
+END
+$scoped_context$;
+COMMIT;
+
+BEGIN;
+DO $context_did_not_leak$
+BEGIN
+  IF nullif(current_setting('app.tenant_id', true), '') IS NOT NULL
+     OR nullif(current_setting('app.user_id', true), '') IS NOT NULL THEN
+    RAISE EXCEPTION 'transaction-local identity context leaked into the next transaction';
+  END IF;
+  IF EXISTS (SELECT 1 FROM engagements)
+     OR EXISTS (SELECT 1 FROM evidence_references)
+     OR EXISTS (SELECT 1 FROM findings)
+     OR EXISTS (SELECT 1 FROM assessment_reports)
+     OR EXISTS (SELECT 1 FROM audit_events) THEN
+    RAISE EXCEPTION 'tenant-owned rows became visible after transaction context reset';
+  END IF;
+END
+$context_did_not_leak$;
+ROLLBACK;
+RESET ROLE;
 
 -- Two audit rows intentionally share one timestamp to exercise the composite cursor.
 INSERT INTO audit_events (tenant_id, actor_user_id, action, resource_type, resource_id, occurred_at, outcome)
@@ -75,12 +293,241 @@ BEGIN
 END $$;
 
 SELECT set_config('app.tenant_id','11111111-1111-4111-8111-111111111111',true);
-DO $$
+
+-- Membership visibility must remain tenant-scoped after the verified tenant
+-- context is installed. The other tenant's administrator membership is not visible.
+DO $membership_tenant_isolation$
 BEGIN
-  IF (SELECT count(*) FROM audit_events WHERE action = 'engagement.assignment.created' AND resource_type = 'engagement_assignment') <> 1 THEN
+  IF (SELECT count(*) FROM memberships
+       WHERE tenant_id = '11111111-1111-4111-8111-111111111111') <> 4 THEN
+    RAISE EXCEPTION 'tenant A membership visibility does not match its four seeded members';
+  END IF;
+  IF EXISTS (
+    SELECT 1 FROM memberships
+     WHERE tenant_id = '22222222-2222-4222-8222-222222222222'
+  ) THEN
+    RAISE EXCEPTION 'tenant A context exposed tenant B membership records';
+  END IF;
+END
+$membership_tenant_isolation$;
+
+DO $assignment_audit_check$
+BEGIN
+  IF (SELECT count(*) FROM audit_events WHERE action = 'engagement.assignment.created' AND resource_type = 'engagement_assignment') < 1 THEN
     RAISE EXCEPTION 'assignment creation must automatically append an audit event';
   END IF;
-END $$;
+END $assignment_audit_check$;
+
+-- Tenant context and an administrator role do not grant direct membership DML.
+-- Until a separately reviewed lifecycle workflow exists, every runtime write path
+-- must fail at the SQL privilege boundary.
+DO $membership_write_denials$
+BEGIN
+  BEGIN
+    INSERT INTO memberships (tenant_id, user_id, role, status)
+    VALUES ('11111111-1111-4111-8111-111111111111',
+            'cccccccc-cccc-4ccc-8ccc-cccccccccccc',
+            'tenant_administrator', 'active');
+    RAISE EXCEPTION 'runtime unexpectedly inserted a tenant membership';
+  EXCEPTION WHEN insufficient_privilege THEN
+    NULL;
+  END;
+
+  BEGIN
+    UPDATE memberships
+       SET role = 'tenant_administrator'
+     WHERE tenant_id = '11111111-1111-4111-8111-111111111111'
+       AND user_id = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
+    RAISE EXCEPTION 'runtime unexpectedly escalated a membership role';
+  EXCEPTION WHEN insufficient_privilege THEN
+    NULL;
+  END;
+
+  BEGIN
+    DELETE FROM memberships
+     WHERE tenant_id = '11111111-1111-4111-8111-111111111111'
+       AND user_id = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
+    RAISE EXCEPTION 'runtime unexpectedly deleted a tenant membership';
+  EXCEPTION WHEN insufficient_privilege THEN
+    NULL;
+  END;
+
+  BEGIN
+    TRUNCATE TABLE memberships;
+    RAISE EXCEPTION 'runtime unexpectedly truncated tenant memberships';
+  EXCEPTION WHEN insufficient_privilege THEN
+    NULL;
+  END;
+END
+$membership_write_denials$;
+
+-- The API can invoke only the narrow SECURITY DEFINER lifecycle functions.
+-- Direct INSERT/UPDATE/DELETE/TRUNCATE remains denied at the table privilege layer.
+SELECT membership_private.app_create_tenant_membership(
+  '11111111-1111-4111-8111-111111111111',
+  'ffffffff-ffff-4fff-8fff-ffffffffffff',
+  'tenant_administrator'
+);
+
+DO $membership_create_check$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM memberships
+     WHERE tenant_id = '11111111-1111-4111-8111-111111111111'
+       AND user_id = 'ffffffff-ffff-4fff-8fff-ffffffffffff'
+       AND role = 'tenant_administrator'
+       AND status = 'active'
+  ) THEN
+    RAISE EXCEPTION 'membership lifecycle function did not create the expected membership';
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM audit_events
+     WHERE tenant_id = '11111111-1111-4111-8111-111111111111'
+       AND actor_user_id = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
+       AND action = 'tenant.membership.created'
+       AND resource_type = 'membership'
+  ) THEN
+    RAISE EXCEPTION 'membership creation did not append an audit event';
+  END IF;
+END
+$membership_create_check$;
+
+-- Repeating an identical membership update must be idempotent and must not
+-- append a misleading duplicate audit event.
+DO $membership_update_idempotency$
+DECLARE
+  target_membership_id uuid;
+  returned_membership_id uuid;
+  audit_count_before bigint;
+  audit_count_after bigint;
+BEGIN
+  SELECT id INTO target_membership_id
+    FROM memberships
+   WHERE tenant_id = '11111111-1111-4111-8111-111111111111'
+     AND user_id = 'ffffffff-ffff-4fff-8fff-ffffffffffff'
+     AND role = 'tenant_administrator'
+     AND status = 'active';
+
+  SELECT count(*) INTO audit_count_before
+    FROM audit_events
+   WHERE tenant_id = '11111111-1111-4111-8111-111111111111'
+     AND action = 'tenant.membership.updated'
+     AND resource_type = 'membership'
+     AND resource_id = target_membership_id;
+
+  returned_membership_id := membership_private.app_update_tenant_membership(
+    '11111111-1111-4111-8111-111111111111',
+    target_membership_id,
+    'tenant_administrator',
+    'active'
+  );
+
+  SELECT count(*) INTO audit_count_after
+    FROM audit_events
+   WHERE tenant_id = '11111111-1111-4111-8111-111111111111'
+     AND action = 'tenant.membership.updated'
+     AND resource_type = 'membership'
+     AND resource_id = target_membership_id;
+
+  IF target_membership_id IS NULL
+     OR returned_membership_id IS DISTINCT FROM target_membership_id
+     OR audit_count_after <> audit_count_before THEN
+    RAISE EXCEPTION 'identical membership update was not idempotent or emitted a duplicate audit event';
+  END IF;
+END
+$membership_update_idempotency$;
+
+-- A caller cannot change their own role, even when they are a tenant administrator.
+DO $membership_self_role_denial$
+DECLARE own_membership_id uuid;
+BEGIN
+  SELECT id INTO own_membership_id FROM memberships
+   WHERE tenant_id = '11111111-1111-4111-8111-111111111111'
+     AND user_id = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+  BEGIN
+    PERFORM membership_private.app_update_tenant_membership(
+      '11111111-1111-4111-8111-111111111111',
+      own_membership_id, 'engagement_manager', 'active'
+    );
+    RAISE EXCEPTION 'membership lifecycle function unexpectedly allowed self role change';
+  EXCEPTION WHEN insufficient_privilege THEN
+    NULL;
+  END;
+END
+$membership_self_role_denial$;
+
+-- A tenant administrator may suspend their own membership only while another
+-- active administrator remains. A sole active administrator cannot self-suspend.
+DO $membership_admin_lifecycle$
+DECLARE
+  admin_a_id uuid;
+  admin_f_id uuid;
+BEGIN
+  SELECT id INTO admin_a_id FROM memberships
+   WHERE tenant_id = '11111111-1111-4111-8111-111111111111'
+     AND user_id = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+  SELECT id INTO admin_f_id FROM memberships
+   WHERE tenant_id = '11111111-1111-4111-8111-111111111111'
+     AND user_id = 'ffffffff-ffff-4fff-8fff-ffffffffffff';
+
+  PERFORM membership_private.app_update_tenant_membership(
+    '11111111-1111-4111-8111-111111111111',
+    admin_a_id, 'tenant_administrator', 'suspended'
+  );
+  PERFORM set_config('app.user_id','ffffffff-ffff-4fff-8fff-ffffffffffff',true);
+
+  PERFORM membership_private.app_update_tenant_membership(
+    '11111111-1111-4111-8111-111111111111',
+    admin_a_id, 'tenant_administrator', 'active'
+  );
+  PERFORM membership_private.app_update_tenant_membership(
+    '11111111-1111-4111-8111-111111111111',
+    admin_a_id, 'tenant_administrator', 'suspended'
+  );
+
+  BEGIN
+    PERFORM membership_private.app_update_tenant_membership(
+      '11111111-1111-4111-8111-111111111111',
+      admin_f_id, 'tenant_administrator', 'suspended'
+    );
+    RAISE EXCEPTION 'membership lifecycle function unexpectedly removed the last active administrator';
+  EXCEPTION WHEN check_violation THEN
+    NULL;
+  END;
+
+  PERFORM membership_private.app_update_tenant_membership(
+    '11111111-1111-4111-8111-111111111111',
+    admin_a_id, 'tenant_administrator', 'active'
+  );
+
+  -- An administrator may change another member's role, but never their own.
+  PERFORM membership_private.app_update_tenant_membership(
+    '11111111-1111-4111-8111-111111111111',
+    admin_a_id, 'reviewer', 'active'
+  );
+  PERFORM membership_private.app_update_tenant_membership(
+    '11111111-1111-4111-8111-111111111111',
+    admin_a_id, 'tenant_administrator', 'active'
+  );
+
+  BEGIN
+    PERFORM membership_private.app_update_tenant_membership(
+      '11111111-1111-4111-8111-111111111111',
+      admin_f_id, 'reviewer', 'active'
+    );
+    RAISE EXCEPTION 'membership lifecycle function unexpectedly allowed self role change';
+  EXCEPTION WHEN insufficient_privilege THEN
+    NULL;
+  END;
+
+  IF (SELECT count(*) FROM audit_events
+       WHERE tenant_id = '11111111-1111-4111-8111-111111111111'
+         AND action = 'tenant.membership.updated'
+         AND resource_type = 'membership') < 5 THEN
+    RAISE EXCEPTION 'membership updates did not append the expected audit events';
+  END IF;
+END
+$membership_admin_lifecycle$;
 
 DO $$
 DECLARE
@@ -106,6 +553,66 @@ BEGIN
     RAISE EXCEPTION 'composite audit cursor skipped a same-timestamp event';
   END IF;
 END $$;
+
+
+-- An engagement manager may create the initial engagement before any
+-- engagement-level assignment exists. The API appends its audit event in
+-- the same transaction; both writes must be accepted under the runtime role.
+SAVEPOINT manager_engagement_test;
+SELECT set_config('app.user_id','dddddddd-dddd-4ddd-8ddd-dddddddddddd',true);
+SELECT set_config('app.tenant_id','11111111-1111-4111-8111-111111111111',true);
+INSERT INTO engagements (tenant_id, name, created_by)
+VALUES ('11111111-1111-4111-8111-111111111111',
+        'Manager-created CI engagement',
+        'dddddddd-dddd-4ddd-8ddd-dddddddddddd')
+RETURNING id \gset manager_engagement_
+
+INSERT INTO audit_events
+  (tenant_id, actor_user_id, action, resource_type, resource_id, outcome)
+VALUES
+  ('11111111-1111-4111-8111-111111111111',
+   'dddddddd-dddd-4ddd-8ddd-dddddddddddd',
+   'engagement.created', 'engagement', :'manager_engagement_id'::uuid, 'success');
+
+DO $manager_assignment_check$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1
+      FROM engagement_assignments ea
+      JOIN engagements e ON e.id = ea.engagement_id AND e.tenant_id = ea.tenant_id
+     WHERE e.name = 'Manager-created CI engagement'
+       AND ea.membership_id = '44444444-4444-4444-8444-444444444444'
+       AND ea.assignment_role = 'engagement_manager'
+       AND ea.status = 'active'
+  ) THEN
+    RAISE EXCEPTION 'engagement manager creator was not automatically assigned';
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM audit_events
+     WHERE tenant_id = '11111111-1111-4111-8111-111111111111'
+       AND actor_user_id = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd'
+       AND action = 'engagement.assignment.created'
+       AND resource_type = 'engagement_assignment'
+  ) THEN
+    RAISE EXCEPTION 'automatic creator assignment did not append its audit event';
+  END IF;
+END
+$manager_assignment_check$;
+
+DO $manager_audit_check$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM audit_events
+     WHERE tenant_id = '11111111-1111-4111-8111-111111111111'
+       AND actor_user_id = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd'
+       AND action = 'engagement.created'
+       AND resource_id IS NOT NULL
+  ) THEN
+    RAISE EXCEPTION 'manager engagement creation did not append its audit event';
+  END IF;
+END
+$manager_audit_check$;
+ROLLBACK TO SAVEPOINT manager_engagement_test;
 
 -- Tenant administrators may see every engagement in their own tenant,
 -- including engagements that have not been delegated to an individual assessor.
@@ -200,6 +707,15 @@ BEGIN
   IF (SELECT count(*) FROM engagement_assignments) <> 1 THEN
     RAISE EXCEPTION 'assessor must see only their own assignment';
   END IF;
+  BEGIN
+    INSERT INTO engagements (tenant_id, name, created_by)
+    VALUES ('11111111-1111-4111-8111-111111111111',
+            'Assessor must not create engagements',
+            'cccccccc-cccc-4ccc-8ccc-cccccccccccc');
+    RAISE EXCEPTION 'assessor unexpectedly created an engagement';
+  EXCEPTION WHEN insufficient_privilege THEN
+    NULL;
+  END;
 END $$;
 DO $$
 BEGIN
@@ -211,6 +727,101 @@ BEGIN
   EXCEPTION WHEN insufficient_privilege THEN
     NULL;
   END;
+END $$;
+ROLLBACK;
+RESET ROLE;
+
+
+-- Control assessment workflow: assigned reviewer, self-review prevention, immutable review, audit.
+SET ROLE app_runtime;
+BEGIN;
+SELECT set_config('app.user_id','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',true);
+SELECT set_config('app.tenant_id','11111111-1111-4111-8111-111111111111',true);
+INSERT INTO control_assessments
+  (tenant_id, engagement_id, control_definition_id, maturity_level, status,
+   assessor_user_id, assigned_reviewer_user_id, notes)
+VALUES
+  ('11111111-1111-4111-8111-111111111111',
+   'aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa',
+   '99999999-9999-4999-8999-999999999999',2,'in_progress',
+   'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+   'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee','Synthetic assessment fixture');
+DO $$
+DECLARE assessment_id uuid;
+BEGIN
+  SELECT id INTO assessment_id FROM control_assessments
+   WHERE tenant_id='11111111-1111-4111-8111-111111111111'
+     AND control_definition_id='99999999-9999-4999-8999-999999999999';
+  IF assessment_id IS NULL THEN
+    RAISE EXCEPTION 'assessment creation failed';
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM audit_events
+     WHERE action='control_assessment.created'
+       AND resource_id=assessment_id
+  ) THEN
+    RAISE EXCEPTION 'assessment creation audit event missing';
+  END IF;
+  BEGIN
+    UPDATE control_assessments
+       SET review_status='accepted',
+           reviewer_user_id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
+     WHERE id=assessment_id;
+    RAISE EXCEPTION 'assessor was able to self-review';
+  EXCEPTION WHEN insufficient_privilege THEN
+    NULL;
+  END;
+END $$;
+COMMIT;
+RESET ROLE;
+
+-- The assigned reviewer may decide once, but may not alter assessor-owned assessment fields.
+SET ROLE app_runtime;
+BEGIN;
+SELECT set_config('app.user_id','eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',true);
+SELECT set_config('app.tenant_id','11111111-1111-4111-8111-111111111111',true);
+DO $$
+DECLARE assessment_id uuid;
+BEGIN
+  SELECT id INTO assessment_id FROM control_assessments
+   WHERE tenant_id='11111111-1111-4111-8111-111111111111'
+     AND control_definition_id='99999999-9999-4999-8999-999999999999';
+  BEGIN
+    UPDATE control_assessments
+       SET review_status='accepted',
+           reviewer_user_id='eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',
+           maturity_level=5
+     WHERE id=assessment_id;
+    RAISE EXCEPTION 'reviewer was able to modify assessor-owned fields';
+  EXCEPTION WHEN insufficient_privilege THEN
+    NULL;
+  END;
+END $$;
+UPDATE control_assessments
+   SET review_status='accepted',
+       reviewer_user_id='eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',
+       review_notes='Reviewed in CI'
+ WHERE tenant_id='11111111-1111-4111-8111-111111111111'
+   AND control_definition_id='99999999-9999-4999-8999-999999999999'
+   AND assigned_reviewer_user_id='eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee'
+   AND review_status='pending';
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM control_assessments
+     WHERE control_definition_id='99999999-9999-4999-8999-999999999999'
+       AND review_status='accepted'
+       AND reviewer_user_id='eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee'
+  ) THEN
+    RAISE EXCEPTION 'assigned reviewer decision was not recorded';
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM audit_events
+     WHERE action='control_assessment.reviewed'
+       AND resource_type='control_assessment'
+  ) THEN
+    RAISE EXCEPTION 'review decision audit event missing';
+  END IF;
 END $$;
 ROLLBACK;
 RESET ROLE;
@@ -297,4 +908,397 @@ BEGIN
   END IF;
 END $$;
 COMMIT;
+RESET ROLE;
+
+-- Transaction-local security context must not survive commit/rollback on a pooled session.
+DO $$
+BEGIN
+  IF NULLIF(current_setting('app.user_id', true), '') IS NOT NULL THEN
+    RAISE EXCEPTION 'transaction-local app.user_id leaked beyond its transaction';
+  END IF;
+  IF NULLIF(current_setting('app.tenant_id', true), '') IS NOT NULL THEN
+    RAISE EXCEPTION 'transaction-local app.tenant_id leaked beyond its transaction';
+  END IF;
+END $$;
+
+
+-- Scope items are engagement-scoped, audited, and soft-excluded rather than deleted.
+SET ROLE app_runtime;
+BEGIN;
+SELECT set_config('app.user_id','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',true);
+SELECT set_config('app.tenant_id','11111111-1111-4111-8111-111111111111',true);
+INSERT INTO scope_items (tenant_id, engagement_id, asset_alias, asset_type, scope_status, notes)
+VALUES ('11111111-1111-4111-8111-111111111111',
+        'aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa',
+        'CI scope item', 'web_application', 'in_scope', 'Synthetic RLS fixture');
+DO $$
+BEGIN
+  IF (SELECT count(*) FROM scope_items
+       WHERE tenant_id = '11111111-1111-4111-8111-111111111111'
+         AND asset_alias = 'CI scope item') <> 1 THEN
+    RAISE EXCEPTION 'tenant administrator could not read its scope item';
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM audit_events
+     WHERE tenant_id = '11111111-1111-4111-8111-111111111111'
+       AND action = 'scope_item.created'
+       AND resource_type = 'scope_item'
+  ) THEN
+    RAISE EXCEPTION 'scope item creation did not append an audit event';
+  END IF;
+END $$;
+ROLLBACK;
+RESET ROLE;
+
+-- A tenant member whose engagement assignment was revoked cannot read or mutate scope items.
+SET ROLE app_runtime;
+BEGIN;
+SELECT set_config('app.user_id','cccccccc-cccc-4ccc-8ccc-cccccccccccc',true);
+SELECT set_config('app.tenant_id','11111111-1111-4111-8111-111111111111',true);
+DO $$
+BEGIN
+  IF EXISTS (
+    SELECT 1 FROM scope_items
+     WHERE tenant_id = '11111111-1111-4111-8111-111111111111'
+       AND engagement_id = 'aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa'
+  ) THEN
+    RAISE EXCEPTION 'revoked assessor assignment still exposes scope items';
+  END IF;
+END $$;
+ROLLBACK;
+RESET ROLE;
+
+
+-- Evidence metadata must follow engagement assignment RLS, not merely tenant membership.
+SET ROLE app_runtime;
+BEGIN;
+SELECT set_config('app.user_id','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',true);
+SELECT set_config('app.tenant_id','11111111-1111-4111-8111-111111111111',true);
+DO $evidence_admin_visibility$
+BEGIN
+  IF (SELECT count(*) FROM evidence_references
+       WHERE tenant_id='11111111-1111-4111-8111-111111111111') <> 1 THEN
+    RAISE EXCEPTION 'tenant administrator should see evidence metadata in its tenant';
+  END IF;
+END
+$evidence_admin_visibility$;
+ROLLBACK;
+RESET ROLE;
+
+SET ROLE app_runtime;
+BEGIN;
+SELECT set_config('app.user_id','cccccccc-cccc-4ccc-8ccc-cccccccccccc',true);
+SELECT set_config('app.tenant_id','11111111-1111-4111-8111-111111111111',true);
+DO $evidence_revoked_visibility$
+BEGIN
+  IF EXISTS (
+    SELECT 1 FROM evidence_references
+     WHERE tenant_id='11111111-1111-4111-8111-111111111111'
+       AND engagement_id='aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa'
+  ) THEN
+    RAISE EXCEPTION 'revoked assessor assignment still exposes evidence metadata';
+  END IF;
+END
+$evidence_revoked_visibility$;
+ROLLBACK;
+RESET ROLE;
+
+
+-- Findings and remediation actions inherit engagement assignment isolation and audit every write.
+SET ROLE app_runtime;
+BEGIN;
+SELECT set_config('app.user_id','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',true);
+SELECT set_config('app.tenant_id','11111111-1111-4111-8111-111111111111',true);
+INSERT INTO findings (id,tenant_id,engagement_id,title,description,severity,likelihood,impact)
+VALUES ('66666666-6666-4666-8666-666666666666',
+        '11111111-1111-4111-8111-111111111111',
+        'aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa',
+        'Synthetic CI finding','A synthetic finding used to verify database access controls.',
+        'high',3,4);
+INSERT INTO remediation_actions (id,tenant_id,finding_id,description,due_date)
+VALUES ('77777777-7777-4777-8777-777777777777',
+        '11111111-1111-4111-8111-111111111111',
+        '66666666-6666-4666-8666-666666666666',
+        'Apply and verify the documented corrective configuration.','2027-12-31');
+UPDATE remediation_actions
+   SET status='completed',completed_at=now()
+ WHERE id='77777777-7777-4777-8777-777777777777';
+DO $finding_audit_check$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM audit_events WHERE action='finding.created' AND resource_id='66666666-6666-4666-8666-666666666666') THEN
+    RAISE EXCEPTION 'finding creation audit event missing';
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM audit_events WHERE action='remediation.created' AND resource_id='77777777-7777-4777-8777-777777777777') THEN
+    RAISE EXCEPTION 'remediation creation audit event missing';
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM audit_events WHERE action='remediation.updated' AND resource_id='77777777-7777-4777-8777-777777777777') THEN
+    RAISE EXCEPTION 'remediation update audit event missing';
+  END IF;
+END
+$finding_audit_check$;
+COMMIT;
+RESET ROLE;
+
+-- A separately assigned reviewer can read but cannot mutate findings or remediation.
+SET ROLE app_runtime;
+BEGIN;
+SELECT set_config('app.user_id','eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',true);
+SELECT set_config('app.tenant_id','11111111-1111-4111-8111-111111111111',true);
+DO $reviewer_finding_write$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM findings WHERE id='66666666-6666-4666-8666-666666666666') THEN
+    RAISE EXCEPTION 'assigned reviewer cannot read finding';
+  END IF;
+  BEGIN
+    UPDATE findings SET severity='critical' WHERE id='66666666-6666-4666-8666-666666666666';
+    RAISE EXCEPTION 'reviewer unexpectedly updated finding';
+  EXCEPTION WHEN insufficient_privilege THEN
+    NULL;
+  END;
+  BEGIN
+    UPDATE remediation_actions SET description='Unauthorized reviewer change attempt'
+     WHERE id='77777777-7777-4777-8777-777777777777';
+    RAISE EXCEPTION 'reviewer unexpectedly updated remediation action';
+  EXCEPTION WHEN insufficient_privilege THEN
+    NULL;
+  END;
+END
+$reviewer_finding_write$;
+ROLLBACK;
+RESET ROLE;
+
+-- Tenant B cannot observe Tenant A finding or its remediation child.
+SET ROLE app_runtime;
+BEGIN;
+SELECT set_config('app.user_id','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',true);
+SELECT set_config('app.tenant_id','22222222-2222-4222-8222-222222222222',true);
+DO $cross_tenant_finding$
+BEGIN
+  IF EXISTS (SELECT 1 FROM findings WHERE id='66666666-6666-4666-8666-666666666666') THEN
+    RAISE EXCEPTION 'cross-tenant finding visibility detected';
+  END IF;
+  IF EXISTS (SELECT 1 FROM remediation_actions WHERE id='77777777-7777-4777-8777-777777777777') THEN
+    RAISE EXCEPTION 'cross-tenant remediation visibility detected';
+  END IF;
+END
+$cross_tenant_finding$;
+ROLLBACK;
+RESET ROLE;
+
+-- Revoked assessor assignment immediately removes finding and remediation visibility.
+SET ROLE app_runtime;
+BEGIN;
+SELECT set_config('app.user_id','cccccccc-cccc-4ccc-8ccc-cccccccccccc',true);
+SELECT set_config('app.tenant_id','11111111-1111-4111-8111-111111111111',true);
+DO $revoked_finding_visibility$
+BEGIN
+  IF EXISTS (SELECT 1 FROM findings WHERE id='66666666-6666-4666-8666-666666666666') THEN
+    RAISE EXCEPTION 'revoked assessor still sees finding';
+  END IF;
+  IF EXISTS (SELECT 1 FROM remediation_actions WHERE id='77777777-7777-4777-8777-777777777777') THEN
+    RAISE EXCEPTION 'revoked assessor still sees remediation';
+  END IF;
+END
+$revoked_finding_visibility$;
+ROLLBACK;
+RESET ROLE;
+
+
+-- Report lifecycle: report author cannot approve; a separately assigned reviewer can.
+SET ROLE app_runtime;
+BEGIN;
+SELECT set_config('app.user_id','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',true);
+SELECT set_config('app.tenant_id','11111111-1111-4111-8111-111111111111',true);
+UPDATE engagements SET status='active' WHERE id='aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa';
+INSERT INTO assessment_reports
+  (id,tenant_id,engagement_id,report_version,status,generated_by,generated_at)
+VALUES
+  ('88888888-8888-4888-8888-888888888888',
+   '11111111-1111-4111-8111-111111111111',
+   'aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa',2,'draft',
+   'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',now());
+UPDATE assessment_reports SET status='in_review'
+ WHERE id='88888888-8888-4888-8888-888888888888';
+DO $report_author_separation$
+BEGIN
+  BEGIN
+    UPDATE assessment_reports
+       SET status='approved',approved_by='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',approved_at=now()
+     WHERE id='88888888-8888-4888-8888-888888888888';
+    RAISE EXCEPTION 'report author unexpectedly approved own report';
+  EXCEPTION WHEN insufficient_privilege THEN
+    NULL;
+  END;
+END
+$report_author_separation$;
+SELECT set_config('app.user_id','eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',true);
+UPDATE assessment_reports
+   SET status='approved',approved_by='eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',approved_at=now()
+ WHERE id='88888888-8888-4888-8888-888888888888';
+SELECT set_config('app.user_id','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',true);
+INSERT INTO assessment_reports
+  (id,tenant_id,engagement_id,report_version,status,generated_by,generated_at)
+VALUES
+  ('99999999-9999-4999-8999-999999999998',
+   '11111111-1111-4111-8111-111111111111',
+   'aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa',3,'draft',
+   'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',now());
+UPDATE assessment_reports SET status='in_review'
+ WHERE id='99999999-9999-4999-8999-999999999998';
+SELECT set_config('app.user_id','eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',true);
+UPDATE assessment_reports
+   SET status='rejected',rejected_by='eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',
+       rejected_at=now(),rejection_reason='Evidence references require clarification.'
+ WHERE id='99999999-9999-4999-8999-999999999998';
+
+DO $report_audit_check$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM audit_events
+     WHERE action='report.draft_created'
+       AND resource_id='88888888-8888-4888-8888-888888888888'
+  ) OR NOT EXISTS (
+    SELECT 1 FROM audit_events
+     WHERE action='report.submitted'
+       AND resource_id='88888888-8888-4888-8888-888888888888'
+  ) OR NOT EXISTS (
+    SELECT 1 FROM audit_events
+     WHERE action='report.approved'
+       AND resource_id='88888888-8888-4888-8888-888888888888'
+       AND actor_user_id='eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee'
+  ) OR NOT EXISTS (
+    SELECT 1 FROM audit_events
+     WHERE action='report.rejected'
+       AND resource_id='99999999-9999-4999-8999-999999999998'
+       AND actor_user_id='eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee'
+  ) THEN
+    RAISE EXCEPTION 'report lifecycle audit trail is incomplete';
+  END IF;
+END
+$report_audit_check$;
+COMMIT;
+RESET ROLE;
+
+
+-- Membership directory keyset pagination: deterministic tie-breaking, filters,
+-- continuation without duplicates, and tenant isolation under the runtime role.
+INSERT INTO app_users (id, oidc_issuer, oidc_subject, email, display_name) VALUES
+ ('10101010-1010-4010-8010-101010101010','https://issuer.example.test/','pagination-a1','pagination-a1@example.test','Pagination A1'),
+ ('10101010-1010-4010-8010-101010101011','https://issuer.example.test/','pagination-a2','pagination-a2@example.test','Pagination A2'),
+ ('10101010-1010-4010-8010-101010101012','https://issuer.example.test/','pagination-a3','pagination-a3@example.test','Pagination A3'),
+ ('10101010-1010-4010-8010-101010101013','https://issuer.example.test/','pagination-a4','pagination-a4@example.test','Pagination A4'),
+ ('20202020-2020-4020-8020-202020202020','https://issuer.example.test/','pagination-b1','pagination-b1@example.test','Pagination B1');
+
+INSERT INTO memberships (id, tenant_id, user_id, role, status, created_at) VALUES
+ ('91000000-0000-4000-8000-000000000001','11111111-1111-4111-8111-111111111111','10101010-1010-4010-8010-101010101010','assessor','active','2099-12-31 23:59:59.123456+00'),
+ ('91000000-0000-4000-8000-000000000002','11111111-1111-4111-8111-111111111111','10101010-1010-4010-8010-101010101011','reviewer','active','2099-12-31 23:59:59.123456+00'),
+ ('91000000-0000-4000-8000-000000000003','11111111-1111-4111-8111-111111111111','10101010-1010-4010-8010-101010101012','client_viewer','active','2099-12-31 23:59:59.123456+00'),
+ ('91000000-0000-4000-8000-000000000004','11111111-1111-4111-8111-111111111111','10101010-1010-4010-8010-101010101013','assessor','suspended','2099-12-31 23:59:59.123456+00'),
+ ('92000000-0000-4000-8000-000000000001','22222222-2222-4222-8222-222222222222','20202020-2020-4020-8020-202020202020','assessor','active','2099-12-31 23:59:59.123456+00');
+
+SET ROLE app_runtime;
+BEGIN;
+SELECT set_config('app.user_id','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',true);
+SELECT set_config('app.tenant_id','11111111-1111-4111-8111-111111111111',true);
+DO $membership_directory_keyset_a$
+DECLARE
+  v_page_one uuid[];
+  v_page_two uuid[];
+  v_cursor_created_at timestamptz;
+  v_cursor_id uuid;
+  v_filtered uuid[];
+BEGIN
+  SELECT array_agg(page.id ORDER BY page.created_at DESC, page.id DESC)
+    INTO v_page_one
+    FROM (
+      SELECT m.id, m.created_at
+        FROM memberships m
+       WHERE m.tenant_id='11111111-1111-4111-8111-111111111111'
+         AND m.status='active'
+       ORDER BY m.created_at DESC, m.id DESC
+       LIMIT 2
+    ) page;
+
+  IF v_page_one IS DISTINCT FROM ARRAY[
+    '91000000-0000-4000-8000-000000000003'::uuid,
+    '91000000-0000-4000-8000-000000000002'::uuid
+  ] THEN
+    RAISE EXCEPTION 'membership directory first page is not deterministically ordered: %', v_page_one;
+  END IF;
+
+  v_cursor_id := v_page_one[2];
+  SELECT m.created_at INTO v_cursor_created_at
+    FROM memberships m
+   WHERE m.tenant_id='11111111-1111-4111-8111-111111111111'
+     AND m.id=v_cursor_id;
+
+  SELECT array_agg(page.id ORDER BY page.created_at DESC, page.id DESC)
+    INTO v_page_two
+    FROM (
+      SELECT m.id, m.created_at
+        FROM memberships m
+       WHERE m.tenant_id='11111111-1111-4111-8111-111111111111'
+         AND m.status='active'
+         AND (m.created_at, m.id) < (v_cursor_created_at, v_cursor_id)
+       ORDER BY m.created_at DESC, m.id DESC
+       LIMIT 2
+    ) page;
+
+  IF v_page_two IS DISTINCT FROM ARRAY[
+    '91000000-0000-4000-8000-000000000001'::uuid,
+    '55555555-5555-4555-8555-555555555555'::uuid
+  ] THEN
+    RAISE EXCEPTION 'membership directory cursor did not continue after the tied timestamp: %', v_page_two;
+  END IF;
+
+  SELECT array_agg(m.id ORDER BY m.created_at DESC, m.id DESC)
+    INTO v_filtered
+    FROM memberships m
+   WHERE m.tenant_id='11111111-1111-4111-8111-111111111111'
+     AND m.role='reviewer'
+     AND m.status='active';
+
+  IF v_filtered IS DISTINCT FROM ARRAY[
+    '91000000-0000-4000-8000-000000000002'::uuid,
+    '55555555-5555-4555-8555-555555555555'::uuid
+  ] THEN
+    RAISE EXCEPTION 'membership directory role/status filters returned unexpected rows: %', v_filtered;
+  END IF;
+
+  IF EXISTS (
+    SELECT 1 FROM memberships
+     WHERE id='92000000-0000-4000-8000-000000000001'
+  ) THEN
+    RAISE EXCEPTION 'Tenant A membership directory exposed a Tenant B membership';
+  END IF;
+END
+$membership_directory_keyset_a$;
+COMMIT;
+RESET ROLE;
+
+SET ROLE app_runtime;
+BEGIN;
+SELECT set_config('app.user_id','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',true);
+SELECT set_config('app.tenant_id','22222222-2222-4222-8222-222222222222',true);
+DO $membership_directory_keyset_b$
+BEGIN
+  IF EXISTS (
+    SELECT 1 FROM memberships
+     WHERE id IN (
+       '91000000-0000-4000-8000-000000000001',
+       '91000000-0000-4000-8000-000000000002',
+       '91000000-0000-4000-8000-000000000003',
+       '91000000-0000-4000-8000-000000000004'
+     )
+  ) THEN
+    RAISE EXCEPTION 'Tenant B membership directory exposed Tenant A memberships';
+  END IF;
+  IF (SELECT count(*) FROM memberships
+       WHERE id='92000000-0000-4000-8000-000000000001'
+         AND tenant_id='22222222-2222-4222-8222-222222222222') <> 1 THEN
+    RAISE EXCEPTION 'Tenant B could not read its own pagination fixture';
+  END IF;
+END
+$membership_directory_keyset_b$;
+ROLLBACK;
 RESET ROLE;

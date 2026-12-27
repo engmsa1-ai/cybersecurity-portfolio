@@ -1,0 +1,514 @@
+use axum::{
+    Json,
+    extract::{Path, State, rejection::JsonRejection},
+    http::{StatusCode, header::{CACHE_CONTROL, HeaderValue}},
+    response::{Html, IntoResponse},
+};
+use serde::{Deserialize, Serialize};
+use sqlx::FromRow;
+
+use crate::{
+    auth::AuthenticatedPrincipal,
+    state::AppState,
+    tenant_context::{TenantContextError, TenantRole, begin_for_tenant, is_uuid},
+};
+
+#[derive(Debug, Serialize, FromRow)]
+#[serde(rename_all = "camelCase")]
+pub struct AssessmentReport {
+    pub id: String,
+    pub engagement_id: String,
+    pub report_version: i32,
+    pub status: String,
+    pub generated_by: Option<String>,
+    pub approved_by: Option<String>,
+    pub rejected_by: Option<String>,
+    pub rejection_reason: Option<String>,
+    pub generated_at: Option<String>,
+    pub approved_at: Option<String>,
+    pub rejected_at: Option<String>,
+    pub created_at: String,
+}
+
+#[derive(Debug, Serialize)]
+pub struct ReportList { pub items: Vec<AssessmentReport> }
+#[derive(Debug, Serialize)]
+pub struct ReportResponse { pub item: AssessmentReport }
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RejectReportRequest { pub reason: String }
+
+fn valid_rejection(request: &RejectReportRequest) -> bool {
+    (5..=2000).contains(&request.reason.trim().chars().count())
+}
+
+fn map_error(error: sqlx::Error, operation: &'static str) -> StatusCode {
+    if let Some(db) = error.as_database_error() {
+        match db.code().as_deref() {
+            Some("23503") | Some("23514") | Some("22P02") => return StatusCode::BAD_REQUEST,
+            Some("42501") => return StatusCode::FORBIDDEN,
+            Some("23505") => return StatusCode::CONFLICT,
+            _ => {}
+        }
+    }
+    tracing::error!(%error, operation, "report database operation failed");
+    StatusCode::INTERNAL_SERVER_ERROR
+}
+
+async fn context(
+    state: &AppState,
+    principal: &crate::auth::Principal,
+    tenant_id: &str,
+) -> Result<crate::tenant_context::TenantScopedTransaction, StatusCode> {
+    match begin_for_tenant(&state.db, principal, tenant_id).await {
+        Ok(scoped) => Ok(scoped),
+        Err(TenantContextError::Forbidden) => Err(StatusCode::NOT_FOUND),
+        Err(TenantContextError::Database(error)) => {
+            tracing::error!(%error, "report tenant authorization failed");
+            Err(StatusCode::INTERNAL_SERVER_ERROR)
+        }
+    }
+}
+
+pub async fn list(
+    State(state): State<AppState>,
+    AuthenticatedPrincipal(principal): AuthenticatedPrincipal,
+    Path((tenant_id, engagement_id)): Path<(String, String)>,
+) -> Result<Json<ReportList>, StatusCode> {
+    if !is_uuid(&tenant_id) || !is_uuid(&engagement_id) { return Err(StatusCode::BAD_REQUEST); }
+    let mut scoped = context(&state, &principal, &tenant_id).await?;
+    scoped.tenant.checked_role().map_err(|_| StatusCode::FORBIDDEN)?;
+    let items = sqlx::query_as::<_, AssessmentReport>(
+        r#"SELECT id::text AS id, engagement_id::text AS engagement_id, report_version, status,
+                  generated_by::text AS generated_by, approved_by::text AS approved_by,
+                  rejected_by::text AS rejected_by, rejection_reason,
+                  to_char(generated_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS generated_at,
+                  to_char(approved_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS approved_at,
+                  to_char(rejected_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS rejected_at,
+                  to_char(created_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS created_at
+             FROM assessment_reports
+            WHERE tenant_id=$1::uuid AND engagement_id=$2::uuid
+            ORDER BY report_version DESC LIMIT 100"#
+    )
+    .bind(&scoped.tenant.tenant_id)
+    .bind(&engagement_id)
+    .fetch_all(&mut *scoped.tx)
+    .await
+    .map_err(|e| map_error(e, "report list"))?;
+    scoped.tx.commit().await.map_err(|e| map_error(e, "report list commit"))?;
+    Ok(Json(ReportList { items }))
+}
+
+pub async fn create(
+    State(state): State<AppState>,
+    AuthenticatedPrincipal(principal): AuthenticatedPrincipal,
+    Path((tenant_id, engagement_id)): Path<(String, String)>,
+) -> Result<(StatusCode, Json<ReportResponse>), StatusCode> {
+    if !is_uuid(&tenant_id) || !is_uuid(&engagement_id) { return Err(StatusCode::BAD_REQUEST); }
+    let mut scoped = context(&state, &principal, &tenant_id).await?;
+    if !scoped.tenant.checked_role().map_err(|_| StatusCode::FORBIDDEN)?.can_assess() {
+        return Err(StatusCode::FORBIDDEN);
+    }
+    let eligible = sqlx::query_scalar::<_, bool>(
+        "SELECT EXISTS(SELECT 1 FROM engagements WHERE tenant_id=$1::uuid AND id=$2::uuid AND status IN ('active','in_review','completed'))"
+    )
+    .bind(&scoped.tenant.tenant_id)
+    .bind(&engagement_id)
+    .fetch_one(&mut *scoped.tx)
+    .await
+    .map_err(|e| map_error(e, "report engagement validation"))?;
+    if !eligible { return Err(StatusCode::NOT_FOUND); }
+
+    sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))")
+        .bind(format!("{}:{engagement_id}", scoped.tenant.tenant_id))
+        .execute(&mut *scoped.tx)
+        .await
+        .map_err(|e| map_error(e, "report version lock"))?;
+
+    let next_version = sqlx::query_scalar::<_, i32>(
+        "SELECT COALESCE(MAX(report_version),0)::int + 1 FROM assessment_reports WHERE tenant_id=$1::uuid AND engagement_id=$2::uuid"
+    )
+    .bind(&scoped.tenant.tenant_id)
+    .bind(&engagement_id)
+    .fetch_one(&mut *scoped.tx)
+    .await
+    .map_err(|e| map_error(e, "report version allocation"))?;
+
+    let item = sqlx::query_as::<_, AssessmentReport>(
+        r#"INSERT INTO assessment_reports (tenant_id, engagement_id, report_version, status, generated_by, generated_at)
+           VALUES ($1::uuid,$2::uuid,$3,'draft',$4::uuid,now())
+           RETURNING id::text AS id, engagement_id::text AS engagement_id, report_version, status,
+             generated_by::text AS generated_by, approved_by::text AS approved_by,
+             rejected_by::text AS rejected_by, rejection_reason,
+             to_char(generated_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS generated_at,
+             to_char(approved_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS approved_at,
+             to_char(rejected_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS rejected_at,
+             to_char(created_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS created_at"#
+    )
+    .bind(&scoped.tenant.tenant_id)
+    .bind(&engagement_id)
+    .bind(next_version)
+    .bind(&scoped.tenant.user_id)
+    .fetch_one(&mut *scoped.tx)
+    .await
+    .map_err(|e| map_error(e, "report create"))?;
+    scoped.tx.commit().await.map_err(|e| map_error(e, "report create commit"))?;
+    Ok((StatusCode::CREATED, Json(ReportResponse { item })))
+}
+
+pub async fn submit(
+    State(state): State<AppState>,
+    AuthenticatedPrincipal(principal): AuthenticatedPrincipal,
+    Path((tenant_id, report_id)): Path<(String, String)>,
+) -> Result<Json<serde_json::Value>, StatusCode> {
+    if !is_uuid(&tenant_id) || !is_uuid(&report_id) { return Err(StatusCode::BAD_REQUEST); }
+    let mut scoped = context(&state, &principal, &tenant_id).await?;
+    if !scoped.tenant.checked_role().map_err(|_| StatusCode::FORBIDDEN)?.can_manage_engagements() {
+        return Err(StatusCode::FORBIDDEN);
+    }
+    let changed = sqlx::query_scalar::<_, String>(
+        "UPDATE assessment_reports SET status='in_review' WHERE tenant_id=$1::uuid AND id=$2::uuid AND status='draft' RETURNING id::text"
+    )
+    .bind(&scoped.tenant.tenant_id)
+    .bind(&report_id)
+    .fetch_optional(&mut *scoped.tx)
+    .await
+    .map_err(|e| map_error(e, "report submit"))?;
+    if changed.is_none() { return Err(StatusCode::CONFLICT); }
+    scoped.tx.commit().await.map_err(|e| map_error(e, "report submit commit"))?;
+    Ok(Json(serde_json::json!({"status":"in_review"})))
+}
+
+async fn ensure_reviewer_assignment(
+    scoped: &mut crate::tenant_context::TenantScopedTransaction,
+    report_id: &str,
+) -> Result<(), StatusCode> {
+    let assigned = sqlx::query_scalar::<_, bool>(
+        r#"SELECT EXISTS(
+             SELECT 1 FROM assessment_reports r
+             JOIN engagement_assignments ea
+               ON ea.tenant_id=r.tenant_id AND ea.engagement_id=r.engagement_id
+             JOIN memberships m
+               ON m.tenant_id=ea.tenant_id AND m.id=ea.membership_id
+            WHERE r.tenant_id=$1::uuid AND r.id=$2::uuid
+              AND m.user_id=$3::uuid AND m.role='reviewer' AND m.status='active'
+              AND ea.assignment_role='reviewer' AND ea.status='active'
+           )"#
+    )
+    .bind(&scoped.tenant.tenant_id)
+    .bind(report_id)
+    .bind(&scoped.tenant.user_id)
+    .fetch_one(&mut *scoped.tx)
+    .await
+    .map_err(|e| map_error(e, "report reviewer assignment"))?;
+    if assigned { Ok(()) } else { Err(StatusCode::FORBIDDEN) }
+}
+
+pub async fn approve(
+    State(state): State<AppState>,
+    AuthenticatedPrincipal(principal): AuthenticatedPrincipal,
+    Path((tenant_id, report_id)): Path<(String, String)>,
+) -> Result<Json<serde_json::Value>, StatusCode> {
+    if !is_uuid(&tenant_id) || !is_uuid(&report_id) { return Err(StatusCode::BAD_REQUEST); }
+    let mut scoped = context(&state, &principal, &tenant_id).await?;
+    let role = scoped.tenant.checked_role().map_err(|_| StatusCode::FORBIDDEN)?;
+    if !role.can_review() { return Err(StatusCode::FORBIDDEN); }
+    if role == TenantRole::Reviewer { ensure_reviewer_assignment(&mut scoped, &report_id).await?; }
+    let changed = sqlx::query_scalar::<_, String>(
+        "UPDATE assessment_reports SET status='approved',approved_by=$3::uuid,approved_at=now() WHERE tenant_id=$1::uuid AND id=$2::uuid AND status='in_review' AND generated_by<>$3::uuid RETURNING id::text"
+    )
+    .bind(&scoped.tenant.tenant_id)
+    .bind(&report_id)
+    .bind(&scoped.tenant.user_id)
+    .fetch_optional(&mut *scoped.tx)
+    .await
+    .map_err(|e| map_error(e, "report approve"))?;
+    if changed.is_none() { return Err(StatusCode::CONFLICT); }
+    scoped.tx.commit().await.map_err(|e| map_error(e, "report approve commit"))?;
+    Ok(Json(serde_json::json!({"status":"approved"})))
+}
+
+pub async fn reject(
+    State(state): State<AppState>,
+    AuthenticatedPrincipal(principal): AuthenticatedPrincipal,
+    Path((tenant_id, report_id)): Path<(String, String)>,
+    payload: Result<Json<RejectReportRequest>, JsonRejection>,
+) -> Result<Json<serde_json::Value>, StatusCode> {
+    let Json(request) = payload.map_err(|_| StatusCode::BAD_REQUEST)?;
+    if !is_uuid(&tenant_id) || !is_uuid(&report_id) || !valid_rejection(&request) {
+        return Err(StatusCode::BAD_REQUEST);
+    }
+    let mut scoped = context(&state, &principal, &tenant_id).await?;
+    let role = scoped.tenant.checked_role().map_err(|_| StatusCode::FORBIDDEN)?;
+    if !role.can_review() { return Err(StatusCode::FORBIDDEN); }
+    if role == TenantRole::Reviewer { ensure_reviewer_assignment(&mut scoped, &report_id).await?; }
+    let changed = sqlx::query_scalar::<_, String>(
+        "UPDATE assessment_reports SET status='rejected',rejected_by=$3::uuid,rejected_at=now(),rejection_reason=$4 WHERE tenant_id=$1::uuid AND id=$2::uuid AND status='in_review' AND generated_by<>$3::uuid RETURNING id::text"
+    )
+    .bind(&scoped.tenant.tenant_id)
+    .bind(&report_id)
+    .bind(&scoped.tenant.user_id)
+    .bind(request.reason.trim())
+    .fetch_optional(&mut *scoped.tx)
+    .await
+    .map_err(|e| map_error(e, "report reject"))?;
+    if changed.is_none() { return Err(StatusCode::CONFLICT); }
+    scoped.tx.commit().await.map_err(|e| map_error(e, "report reject commit"))?;
+    Ok(Json(serde_json::json!({"status":"rejected"})))
+}
+
+
+fn can_preview(role: TenantRole, report_status: &str) -> bool {
+    role != TenantRole::ClientViewer || report_status == "published"
+}
+
+#[derive(Debug, FromRow)]
+struct ReportPreviewMetadata {
+    report_version: i32,
+    status: String,
+    generated_at: Option<String>,
+    engagement_name: String,
+    start_date: Option<String>,
+    end_date: Option<String>,
+}
+
+#[derive(Debug, FromRow)]
+struct PreviewFinding {
+    title: String,
+    description: String,
+    severity: String,
+    status: String,
+    likelihood: Option<i16>,
+    impact: Option<i16>,
+}
+
+#[derive(Debug, FromRow)]
+struct PreviewControl {
+    framework: String,
+    control_code: String,
+    title: String,
+    status: String,
+    maturity_level: Option<i16>,
+    review_status: String,
+}
+
+fn html_escape(value: &str) -> String {
+    let mut escaped = String::with_capacity(value.len());
+    for character in value.chars() {
+        match character {
+            '&' => escaped.push_str("&amp;"),
+            '<' => escaped.push_str("&lt;"),
+            '>' => escaped.push_str("&gt;"),
+            '"' => escaped.push_str("&quot;"),
+            '\'' => escaped.push_str("&#39;"),
+            _ => escaped.push(character),
+        }
+    }
+    escaped
+}
+
+pub async fn preview(
+    State(state): State<AppState>,
+    AuthenticatedPrincipal(principal): AuthenticatedPrincipal,
+    Path((tenant_id, report_id)): Path<(String, String)>,
+) -> Result<axum::response::Response, StatusCode> {
+    if !is_uuid(&tenant_id) || !is_uuid(&report_id) {
+        return Err(StatusCode::BAD_REQUEST);
+    }
+
+    let mut scoped = context(&state, &principal, &tenant_id).await?;
+    let role = scoped.tenant.checked_role().map_err(|_| StatusCode::FORBIDDEN)?;
+
+    let report = sqlx::query_as::<_, ReportPreviewMetadata>(
+        r#"SELECT r.report_version, r.status,
+                  to_char(r.generated_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS"Z"') AS generated_at,
+                  e.name AS engagement_name, e.start_date::text AS start_date,
+                  e.end_date::text AS end_date
+             FROM assessment_reports r
+             JOIN engagements e
+               ON e.tenant_id = r.tenant_id AND e.id = r.engagement_id
+            WHERE r.tenant_id = $1::uuid AND r.id = $2::uuid
+            LIMIT 1"#
+    )
+    .bind(&scoped.tenant.tenant_id)
+    .bind(&report_id)
+    .fetch_optional(&mut *scoped.tx)
+    .await
+    .map_err(|error| map_error(error, "report preview metadata"))?
+    .ok_or(StatusCode::NOT_FOUND)?;
+
+    if !can_preview(role, &report.status) {
+        return Err(StatusCode::NOT_FOUND);
+    }
+
+    let findings = sqlx::query_as::<_, PreviewFinding>(
+        r#"SELECT title, description, severity, status, likelihood, impact
+             FROM findings
+            WHERE tenant_id = $1::uuid
+              AND engagement_id = (
+                SELECT engagement_id FROM assessment_reports
+                 WHERE tenant_id = $1::uuid AND id = $2::uuid
+              )
+            ORDER BY created_at DESC
+            LIMIT 500"#
+    )
+    .bind(&scoped.tenant.tenant_id)
+    .bind(&report_id)
+    .fetch_all(&mut *scoped.tx)
+    .await
+    .map_err(|error| map_error(error, "report preview findings"))?;
+
+    let controls = sqlx::query_as::<_, PreviewControl>(
+        r#"SELECT cd.framework, cd.control_code, cd.title, ca.status,
+                  ca.maturity_level, ca.review_status
+             FROM control_assessments ca
+             JOIN control_definitions cd ON cd.id = ca.control_definition_id
+            WHERE ca.tenant_id = $1::uuid
+              AND ca.engagement_id = (
+                SELECT engagement_id FROM assessment_reports
+                 WHERE tenant_id = $1::uuid AND id = $2::uuid
+              )
+            ORDER BY cd.framework, cd.control_code
+            LIMIT 500"#
+    )
+    .bind(&scoped.tenant.tenant_id)
+    .bind(&report_id)
+    .fetch_all(&mut *scoped.tx)
+    .await
+    .map_err(|error| map_error(error, "report preview controls"))?;
+
+    scoped.tx.commit().await.map_err(|error| map_error(error, "report preview commit"))?;
+
+    let finding_rows = findings.iter().map(|finding| format!(
+        "<tr><td>{}</td><td>{}</td><td>{}</td><td>{}</td><td>{}</td><td>{}</td></tr>",
+        html_escape(&finding.severity),
+        html_escape(&finding.title),
+        html_escape(&finding.description),
+        html_escape(&finding.status),
+        finding.likelihood.map(|value| value.to_string()).unwrap_or_else(|| "—".into()),
+        finding.impact.map(|value| value.to_string()).unwrap_or_else(|| "—".into()),
+    )).collect::<String>();
+
+    let control_rows = controls.iter().map(|control| format!(
+        "<tr><td>{}</td><td>{}</td><td>{}</td><td>{}</td><td>{}</td><td>{}</td></tr>",
+        html_escape(&control.framework),
+        html_escape(&control.control_code),
+        html_escape(&control.title),
+        html_escape(&control.status),
+        control.maturity_level.map(|value| value.to_string()).unwrap_or_else(|| "—".into()),
+        html_escape(&control.review_status),
+    )).collect::<String>();
+
+    let finding_rows = if finding_rows.is_empty() {
+        "<tr><td colspan=\"6\">No findings recorded.</td></tr>".to_string()
+    } else { finding_rows };
+    let control_rows = if control_rows.is_empty() {
+        "<tr><td colspan=\"6\">No control assessments recorded.</td></tr>".to_string()
+    } else { control_rows };
+
+    let html = format!(
+        r#"<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Security Assessment Report</title>
+<style>
+:root{{color-scheme:light}}body{{font:15px/1.55 Arial,sans-serif;max-width:1120px;margin:32px auto;padding:0 22px;color:#172033}}
+h1,h2{{color:#17345b}}header{{border-bottom:2px solid #17345b;padding-bottom:18px;margin-bottom:28px}}
+.meta{{color:#526176}}table{{border-collapse:collapse;width:100%;margin:14px 0 30px;table-layout:fixed}}
+th,td{{border:1px solid #cbd5e1;padding:8px;text-align:left;vertical-align:top;overflow-wrap:anywhere}}
+th{{background:#edf2f7}}.notice{{border-left:4px solid #64748b;padding:10px 14px;background:#f8fafc;color:#334155}}
+@media print{{body{{margin:0;max-width:none}}h2{{break-after:avoid}}tr{{break-inside:avoid}}}}
+</style>
+</head>
+<body>
+<header>
+<h1>Security Assessment Report</h1>
+<p class="meta">Version {version} · Status: {status}</p>
+</header>
+<h2>Engagement</h2>
+<p>{engagement}</p>
+<p class="meta">Start: {start} · End: {end} · Generated: {generated}</p>
+<h2>Executive Summary</h2>
+<p>Recorded findings: {finding_count}. Control assessments: {control_count}.</p>
+<h2>Findings</h2>
+<table><thead><tr><th>Severity</th><th>Title</th><th>Description</th><th>Status</th><th>Likelihood</th><th>Impact</th></tr></thead>
+<tbody>{finding_rows}</tbody></table>
+<h2>Control Assessments</h2>
+<table><thead><tr><th>Framework</th><th>Code</th><th>Control</th><th>Status</th><th>Maturity</th><th>Review</th></tr></thead>
+<tbody>{control_rows}</tbody></table>
+<p class="notice"><strong>Preview only:</strong> This page reflects current records. It is not a signed, immutable, or archived report artifact. Publication remains disabled until private immutable storage is configured.</p>
+</body></html>"#,
+        version = report.report_version,
+        status = html_escape(&report.status),
+        engagement = html_escape(&report.engagement_name),
+        start = html_escape(report.start_date.as_deref().unwrap_or("Not set")),
+        end = html_escape(report.end_date.as_deref().unwrap_or("Not set")),
+        generated = html_escape(report.generated_at.as_deref().unwrap_or("Not recorded")),
+        finding_count = findings.len(),
+        control_count = controls.len(),
+        finding_rows = finding_rows,
+        control_rows = control_rows,
+    );
+
+    let mut response = Html(html).into_response();
+    response.headers_mut().insert(CACHE_CONTROL, HeaderValue::from_static("no-store, private"));
+    Ok(response)
+}
+
+pub async fn publish_disabled(
+    State(state): State<AppState>,
+    AuthenticatedPrincipal(principal): AuthenticatedPrincipal,
+    Path((tenant_id, _report_id)): Path<(String, String)>,
+) -> Result<StatusCode, StatusCode> {
+    if !is_uuid(&tenant_id) { return Err(StatusCode::BAD_REQUEST); }
+    let scoped = context(&state, &principal, &tenant_id).await?;
+    if scoped.tenant.checked_role().map_err(|_| StatusCode::FORBIDDEN)? != TenantRole::TenantAdministrator {
+        return Err(StatusCode::FORBIDDEN);
+    }
+    scoped.tx.commit().await.map_err(|e| map_error(e, "report publish guard"))?;
+    Err(StatusCode::SERVICE_UNAVAILABLE)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn rejection_reason_is_required_and_bounded() {
+        assert!(valid_rejection(&RejectReportRequest { reason: "Evidence is incomplete.".into() }));
+        assert!(!valid_rejection(&RejectReportRequest { reason: "no".into() }));
+        assert!(!valid_rejection(&RejectReportRequest { reason: "x".repeat(2001) }));
+    }
+
+    #[test]
+    fn client_viewers_can_preview_only_published_reports() {
+        for status in ["draft", "in_review", "approved", "rejected", "withdrawn"] {
+            assert!(!can_preview(TenantRole::ClientViewer, status), "{status}");
+        }
+        assert!(can_preview(TenantRole::ClientViewer, "published"));
+    }
+
+    #[test]
+    fn internal_tenant_roles_can_preview_non_published_reports() {
+        for role in [
+            TenantRole::TenantAdministrator,
+            TenantRole::EngagementManager,
+            TenantRole::Assessor,
+            TenantRole::Reviewer,
+        ] {
+            assert!(can_preview(role, "draft"));
+            assert!(can_preview(role, "in_review"));
+        }
+    }
+
+    #[test]
+    fn html_preview_escapes_untrusted_report_content() {
+        assert_eq!(
+            html_escape("<script>alert('x')</script> & \"quoted\""),
+            "&lt;script&gt;alert(&#39;x&#39;)&lt;/script&gt; &amp; &quot;quoted&quot;"
+        );
+    }
+}

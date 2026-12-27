@@ -1,6 +1,7 @@
 import type { FastifyPluginAsync } from "fastify";
 import { z } from "zod";
 import { pool } from "../db.js";
+import { wouldRemoveLastActiveAdministrator, type MembershipRole, type MembershipStatus } from "../auth/membership-policy.js";
 
 const paramsSchema = z.object({ tenantId: z.string().uuid(), membershipId: z.string().uuid().optional() });
 const updateSchema = z.object({
@@ -64,13 +65,27 @@ export const memberRoutes: FastifyPluginAsync = async (app) => {
         if (!context) { await client.query("ROLLBACK"); return reply.code(403).send({ error: { code: "FORBIDDEN", message: "Tenant administrator access is required." } }); }
         // Serialize membership mutations per tenant so two administrators cannot concurrently remove each other.
         await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [params.data.tenantId]);
+        // Revalidate the actor after taking the tenant lock. An administrator may
+        // have been demoted/suspended while this request waited for the lock.
+        const actorMembership = await client.query(
+          `SELECT role, status FROM memberships
+            WHERE tenant_id = $1 AND user_id = $2
+            FOR UPDATE`,
+          [params.data.tenantId, context.userId]
+        );
+        if (actorMembership.rowCount !== 1 ||
+            actorMembership.rows[0].role !== "tenant_administrator" ||
+            actorMembership.rows[0].status !== "active") {
+          await client.query("ROLLBACK");
+          return reply.code(403).send({ error: { code: "ADMINISTRATOR_ACCESS_REVOKED", message: "Active tenant administrator access is required." } });
+        }
         const current = await client.query(
           "SELECT id, role, status FROM memberships WHERE tenant_id = $1 AND id = $2 FOR UPDATE",
           [params.data.tenantId, params.data.membershipId]
         );
         if (current.rowCount !== 1) { await client.query("ROLLBACK"); return reply.code(404).send({ error: { code: "MEMBERSHIP_NOT_FOUND", message: "Membership not found." } }); }
-        const nextRole = body.data.role ?? String(current.rows[0].role);
-        const nextStatus = body.data.status ?? String(current.rows[0].status);
+        const nextRole = body.data.role ?? (String(current.rows[0].role) as MembershipRole);
+        const nextStatus = body.data.status ?? (String(current.rows[0].status) as MembershipStatus);
         const removesAdmin = current.rows[0].role === "tenant_administrator" && current.rows[0].status === "active"
           && (nextRole !== "tenant_administrator" || nextStatus !== "active");
         if (removesAdmin) {
@@ -79,7 +94,13 @@ export const memberRoutes: FastifyPluginAsync = async (app) => {
               WHERE tenant_id = $1 AND status = 'active' AND role = 'tenant_administrator' AND id <> $2`,
             [params.data.tenantId, params.data.membershipId]
           );
-          if (Number(remaining.rows[0].count) < 1) {
+          if (wouldRemoveLastActiveAdministrator({
+            currentRole: String(current.rows[0].role),
+            currentStatus: String(current.rows[0].status),
+            nextRole,
+            nextStatus,
+            otherActiveAdministratorCount: Number(remaining.rows[0].count)
+          })) {
             await client.query("ROLLBACK");
             return reply.code(409).send({ error: { code: "LAST_ADMIN_PROTECTION", message: "The final active tenant administrator cannot be demoted or suspended." } });
           }
