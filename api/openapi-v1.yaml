@@ -1093,20 +1093,16 @@ paths:
           format: uuid
     get:
       tags: [Reports]
-      summary: Generate an authenticated on-demand PDF export
+      summary: Request an authenticated PDF export (currently disabled)
       operationId: downloadAssessmentReportPdf
+      description: Requires active tenant membership and report visibility. Returns 503 until Unicode-safe rendering, private immutable artifact storage, and signed archive infrastructure are configured.
       responses:
-        '200':
-          description: PDF report attachment
-          content:
-            application/pdf:
-              schema:
-                type: string
-                format: binary
+        '503':
+          description: PDF export is intentionally unavailable until secure artifact infrastructure is ready
         '401':
           $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
         '404':
           $ref: '#/components/responses/NotFound'
 
