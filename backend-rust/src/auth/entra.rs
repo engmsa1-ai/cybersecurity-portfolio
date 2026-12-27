@@ -20,6 +20,7 @@ pub struct AuthConfig {
     pub spa_client_id: String,
     pub audience: String,
     pub issuer: String,
+    pub required_scope: String,
 }
 
 impl AuthConfig {
@@ -28,8 +29,14 @@ impl AuthConfig {
         let spa_client_id = required_env("ENTRA_SPA_CLIENT_ID")?;
         let audience = required_env("OIDC_AUDIENCE")?;
         let issuer = required_env("OIDC_ISSUER")?;
+        let required_scope = std::env::var("OIDC_REQUIRED_SCOPE")
+            .unwrap_or_else(|_| "access_as_user".to_owned());
 
-        if !is_uuid(&tenant_id) || !is_uuid(&spa_client_id) || !is_uuid(&audience) {
+        if !is_uuid(&tenant_id)
+            || !is_uuid(&spa_client_id)
+            || !is_uuid(&audience)
+            || required_scope != "access_as_user"
+        {
             return Err(AuthError::InvalidConfiguration);
         }
 
@@ -43,6 +50,7 @@ impl AuthConfig {
             spa_client_id,
             audience,
             issuer: expected_issuer,
+            required_scope,
         })
     }
 
@@ -422,7 +430,7 @@ impl OidcVerifier {
                 .as_deref()
                 .unwrap_or("")
                 .split_ascii_whitespace()
-                .any(|scope| scope == "access_as_user")
+                .any(|scope| scope == self.config.required_scope)
         {
             return Err(AuthError::InvalidToken);
         }
@@ -515,6 +523,7 @@ mod tests {
             spa_client_id: SPA.into(),
             audience: SPA.into(),
             issuer: format!("https://login.microsoftonline.com/{TENANT}/v2.0"),
+            required_scope: "access_as_user".into(),
         }
     }
 
