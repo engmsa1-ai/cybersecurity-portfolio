@@ -392,6 +392,51 @@ BEGIN
 END
 $membership_create_check$;
 
+-- Repeating an identical membership update must be idempotent and must not
+-- append a misleading duplicate audit event.
+DO $membership_update_idempotency$
+DECLARE
+  target_membership_id uuid;
+  returned_membership_id uuid;
+  audit_count_before bigint;
+  audit_count_after bigint;
+BEGIN
+  SELECT id INTO target_membership_id
+    FROM memberships
+   WHERE tenant_id = '11111111-1111-4111-8111-111111111111'
+     AND user_id = 'ffffffff-ffff-4fff-8fff-ffffffffffff'
+     AND role = 'tenant_administrator'
+     AND status = 'active';
+
+  SELECT count(*) INTO audit_count_before
+    FROM audit_events
+   WHERE tenant_id = '11111111-1111-4111-8111-111111111111'
+     AND action = 'tenant.membership.updated'
+     AND resource_type = 'membership'
+     AND resource_id = target_membership_id;
+
+  returned_membership_id := membership_private.app_update_tenant_membership(
+    '11111111-1111-4111-8111-111111111111',
+    target_membership_id,
+    'tenant_administrator',
+    'active'
+  );
+
+  SELECT count(*) INTO audit_count_after
+    FROM audit_events
+   WHERE tenant_id = '11111111-1111-4111-8111-111111111111'
+     AND action = 'tenant.membership.updated'
+     AND resource_type = 'membership'
+     AND resource_id = target_membership_id;
+
+  IF target_membership_id IS NULL
+     OR returned_membership_id IS DISTINCT FROM target_membership_id
+     OR audit_count_after <> audit_count_before THEN
+    RAISE EXCEPTION 'identical membership update was not idempotent or emitted a duplicate audit event';
+  END IF;
+END
+$membership_update_idempotency$;
+
 -- A caller cannot change their own role, even when they are a tenant administrator.
 DO $membership_self_role_denial$
 DECLARE own_membership_id uuid;
