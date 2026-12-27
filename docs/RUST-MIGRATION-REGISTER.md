@@ -1,0 +1,68 @@
+# Rust Module Migration Register
+
+**Status:** Incremental migration in progress  
+**Migration strategy:** Preserve the existing HTTP contract, port one bounded capability at a time, verify parity, then retire the legacy implementation only after evidence supports cutover.  
+**Current safety posture:** No production deployment, no traffic cutover, and no deletion of the TypeScript implementation in this phase.
+
+## Architecture boundaries
+
+| Area | Current implementation | Target decision |
+|---|---|---|
+| API runtime and business rules | TypeScript/Fastify plus an expanding Rust/Axum API | Rust/Axum is the target API runtime. Keep the old service available until route-level parity and operational gates pass. |
+| Browser portal | JavaScript, HTML, CSS, Vite, OIDC browser client | Keep browser/UI work in JavaScript/TypeScript. Rust is not a replacement for DOM and browser integration. Consider Rust/WASM only for isolated CPU-heavy shared logic with a measured benefit. |
+| Database schema, RLS, triggers and security-definer functions | PostgreSQL SQL and PL/pgSQL | Keep database invariants in PostgreSQL. Rust calls the reviewed database boundary; do not translate RLS or transactional constraints into application-only checks. |
+| Repository validation utilities | Python scripts under `tools/` | Keep as Python while they remain repository QA/fixture validators. Port only if a specific tool becomes a production runtime component or a measured maintenance issue justifies it. |
+| CI/CD and packaging | GitHub Actions YAML, Dockerfiles, shell/PowerShell | Keep native declarative/build formats. Rust is for executable application logic, not workflow definitions or container manifests. |
+
+## Module inventory and migration order
+
+| Capability | Legacy module | Rust target | Status / acceptance gate |
+|---|---|---|---|
+| Process startup and configuration | `backend/src/server.ts`, `app.ts`, `config.ts` | `backend-rust/src/main.rs`, `config.rs`, `lib.rs` | Rust implementation exists; finish config parity, graceful shutdown, readiness and production preflight tests. |
+| Database access | `backend/src/db.ts` | `backend-rust/src/db.rs`, `tenant_context.rs` | Rust implementation exists; validate transaction-local tenant context reset, pool reuse and least-privilege runtime role. |
+| Entra/OIDC authentication | `backend/src/auth/oidc.ts`, `entra-claims.ts`, `auth-plugin.ts` | `backend-rust/src/auth/entra.rs` | Rust verifier exists; live Entra issuer/audience/scope/expiry/tenant and key-rotation integration evidence remains required. |
+| Current identity / memberships | `backend/src/routes/me.ts` | `identity.rs`, `routes/identity.rs` | Rust implementation exists; complete response and authorization parity tests. |
+| Tenant directory | Existing API tenant resolution | `routes/tenants.rs` | Rust implementation exists; verify pagination and cross-tenant isolation. |
+| Membership directory and lifecycle | `backend/src/routes/members.ts`, `membership-policy.ts` | `routes/membership_directory.rs`, `routes/memberships.rs` | **Phase 1 in progress:** preserve portal `/members` URLs and snake_case directory fields; make PATCH role/status independently optional while preserving omitted values; retain database-enforced last-admin protection and audit. |
+| Engagements | `backend/src/routes/engagements.ts` | `routes/engagements.rs` | Rust implementation exists; compare request validation, response schema, status transitions and authorization. |
+| Engagement assignments | `backend/src/routes/assignments.ts`, `assignment-policy.ts` | `routes/assignments.rs` | Rust implementation exists; verify role-grant matrix, revocation, engagement scoping and audit parity. |
+| Scope items | No separate legacy route in current tree | `routes/scope_items.rs` | Rust capability; verify it is intentionally new and not an accidental omission in the portal/API contract. |
+| Findings | `backend/src/routes/findings.ts` | `routes/findings.rs` | Rust implementation exists; compare validation, severity/state transitions and role checks. |
+| Remediation | `backend/src/routes/remediation.ts` | `routes/remediation.rs` | Rust implementation exists; compare state transitions, due-date handling and audit. |
+| Control assessments | `backend/src/routes/control-assessments.ts` | `routes/control_assessments.rs` | Rust implementation exists; verify separation of duties and review transitions. |
+| Evidence metadata and lifecycle | `backend/src/routes/evidence.ts` | `routes/evidence.rs` | Rust route exists; private object storage, short-lived transfer, checksum, quarantine, scanner worker and retention are still release blockers. |
+| Reports and workflow | `backend/src/routes/reports.ts` | `routes/reports.rs` | Rust route exists; immutable signed archive, publication, PDF rendering and workflow parity remain incomplete. |
+| Audit events | `backend/src/routes/audit.ts` | `routes/audit.rs` | Rust route exists; prove append-only behavior, retention, pagination and audit completeness. |
+| PDF/report rendering | Existing backend dependency / report workflow | Rust report service (not yet certified) | Keep behind an explicit artifact boundary; validate Persian/English fonts and deterministic output before replacing any renderer. |
+
+## Phase 1 change set
+
+The first migration slice is the membership lifecycle because it is bounded, security-sensitive, and already has a database-enforced transactional boundary.
+
+1. Add Rust route aliases for the portal's existing `GET /tenants/:tenantId/members` and `PATCH /tenants/:tenantId/members/:membershipId` contract. Keep the newer `/memberships` paths too.
+2. Preserve the legacy directory response field names (`user_id`, `display_name`, `created_at`) that the current portal reads.
+3. Make membership PATCH accept either `role` or `status` alone. Read the current row inside the tenant-scoped transaction and preserve the omitted value.
+4. Continue to delegate the final update to `membership_private.app_update_tenant_membership`, which serializes tenant lifecycle changes, prevents self-role changes, protects the last active administrator, and appends the audit event.
+5. Add unauthenticated route checks and serializer/partial-update unit tests. Run Rust formatting, Clippy, unit tests, PostgreSQL/RLS integration tests, and portal build before declaring this slice complete.
+
+## Required migration controls
+
+- Do not use a big-bang rewrite. Keep legacy and Rust implementations available until contract tests and staged verification pass.
+- Keep API paths, status codes, error envelopes, field names, pagination behavior and security semantics compatible unless a separately versioned API change is approved.
+- Add characterization tests against legacy behavior before changing a module; test success, validation errors, unauthorized access, cross-tenant access, concurrency and rollback.
+- Prefer one-way database writes through the Rust service during a cutover. Avoid uncoordinated dual writes.
+- Use feature flags or route-level proxying for staged traffic movement. Shadow comparison must not duplicate side effects.
+- Do not remove TypeScript modules until all callers use Rust, parity tests pass, observability is healthy, and rollback has been rehearsed.
+- Do not claim that a module is migrated merely because a Rust file exists. Mark it complete only after behavioral parity, integration tests and operational evidence.
+- Keep production deployment disabled until the enterprise release P0 register is closed and the owner explicitly approves the release.
+
+## Completion definition
+
+A module is considered migrated only when:
+1. its API contract is documented and version-compatible;
+2. positive, negative, authorization, tenant-isolation and concurrency tests pass;
+3. database transactions and audit events are verified;
+4. telemetry and rollback are ready;
+5. the Rust implementation has passed CI on the intended release commit;
+6. legacy code can be retired without breaking any known consumer.
+
