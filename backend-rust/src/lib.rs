@@ -238,6 +238,36 @@ mod security_header_tests {
                 "/api/v1/tenants/11111111-1111-4111-8111-111111111111/findings/33333333-3333-4333-8333-333333333333/remediation-actions/44444444-4444-4444-8444-444444444444",
                 StatusCode::UNAUTHORIZED,
             ),
+            (
+                Method::GET,
+                "/api/v1/tenants/11111111-1111-4111-8111-111111111111/engagements/22222222-2222-4222-8222-222222222222/evidence",
+                StatusCode::UNAUTHORIZED,
+            ),
+            (
+                Method::POST,
+                "/api/v1/tenants/11111111-1111-4111-8111-111111111111/engagements/22222222-2222-4222-8222-222222222222/evidence",
+                StatusCode::UNAUTHORIZED,
+            ),
+            (
+                Method::GET,
+                "/api/v1/tenants/11111111-1111-4111-8111-111111111111/engagements/22222222-2222-4222-8222-222222222222/evidence/33333333-3333-4333-8333-333333333333",
+                StatusCode::UNAUTHORIZED,
+            ),
+            (
+                Method::GET,
+                "/api/v1/tenants/11111111-1111-4111-8111-111111111111/engagements/22222222-2222-4222-8222-222222222222/reports",
+                StatusCode::UNAUTHORIZED,
+            ),
+            (
+                Method::POST,
+                "/api/v1/tenants/11111111-1111-4111-8111-111111111111/engagements/22222222-2222-4222-8222-222222222222/reports",
+                StatusCode::UNAUTHORIZED,
+            ),
+            (
+                Method::POST,
+                "/api/v1/tenants/11111111-1111-4111-8111-111111111111/reports/33333333-3333-4333-8333-333333333333/publish",
+                StatusCode::UNAUTHORIZED,
+            ),
             (Method::GET, "/route-that-does-not-exist", StatusCode::NOT_FOUND),
         ] {
             let response = test_app()
