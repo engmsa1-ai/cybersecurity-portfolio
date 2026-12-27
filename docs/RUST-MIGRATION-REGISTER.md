@@ -65,4 +65,3 @@ A module is considered migrated only when:
 4. telemetry and rollback are ready;
 5. the Rust implementation has passed CI on the intended release commit;
 6. legacy code can be retired without breaking any known consumer.
-
