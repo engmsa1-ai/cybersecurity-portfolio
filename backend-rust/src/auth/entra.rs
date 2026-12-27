@@ -1647,7 +1647,7 @@ Zpim6auiQJPHRNmd7KexQAE=
     async fn valid_entra_token_passes_http_authentication_and_reaches_tenant_handler() {
         use axum::{
             body::Body,
-            http::{Method, Request, StatusCode, header::AUTHORIZATION},
+            http::{Request, StatusCode, header::AUTHORIZATION},
         };
         use sqlx::postgres::PgPoolOptions;
         use tower::ServiceExt;
@@ -1696,7 +1696,7 @@ Zpim6auiQJPHRNmd7KexQAE=
     async fn valid_entra_token_uses_postgres_and_enforces_tenant_authorization() {
         use axum::{
             body::{Body, to_bytes},
-            http::{Request, StatusCode, header::AUTHORIZATION},
+            http::{Method, Request, StatusCode, header::AUTHORIZATION},
         };
         use sqlx::postgres::PgPoolOptions;
         use tower::ServiceExt;
