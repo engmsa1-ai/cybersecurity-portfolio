@@ -86,27 +86,6 @@ async fn context(
     }
 }
 
-async fn append_report_audit(
-    scoped: &mut crate::tenant_context::TenantScopedTransaction,
-    action: &'static str,
-    report_id: &str,
-) -> Result<(), StatusCode> {
-    sqlx::query(
-        r#"INSERT INTO audit_events
-             (tenant_id, actor_user_id, action, resource_type, resource_id, request_id, outcome)
-           VALUES ($1::uuid, $2::uuid, $3, 'assessment_report', $4::uuid,
-                   nullif(current_setting('app.request_id', true), '')::uuid, 'success')"#,
-    )
-    .bind(&scoped.tenant.tenant_id)
-    .bind(&scoped.tenant.user_id)
-    .bind(action)
-    .bind(report_id)
-    .execute(&mut *scoped.tx)
-    .await
-    .map_err(|error| map_error(error, "report audit append"))?;
-    Ok(())
-}
-
 pub async fn list(
     State(state): State<AppState>,
     AuthenticatedPrincipal(principal): AuthenticatedPrincipal,
@@ -189,7 +168,8 @@ pub async fn create(
     .fetch_one(&mut *scoped.tx)
     .await
     .map_err(|e| map_error(e, "report create"))?;
-    append_report_audit(&mut scoped, "report.draft_created", &item.id).await?;
+    // Migration 012 owns report audit events through its AFTER INSERT/UPDATE trigger.
+    // Do not append a second route-level audit row here.
     scoped.tx.commit().await.map_err(|e| map_error(e, "report create commit"))?;
     Ok((StatusCode::CREATED, Json(ReportResponse {
         item,
@@ -216,7 +196,6 @@ pub async fn submit(
     .await
     .map_err(|e| map_error(e, "report submit"))?;
     if changed.is_none() { return Err(StatusCode::CONFLICT); }
-    append_report_audit(&mut scoped, "report.submitted", &report_id).await?;
     scoped.tx.commit().await.map_err(|e| map_error(e, "report submit commit"))?;
     Ok(Json(serde_json::json!({"status":"in_review"})))
 }
@@ -266,7 +245,6 @@ pub async fn approve(
     .await
     .map_err(|e| map_error(e, "report approve"))?;
     if changed.is_none() { return Err(StatusCode::CONFLICT); }
-    append_report_audit(&mut scoped, "report.approved", &report_id).await?;
     scoped.tx.commit().await.map_err(|e| map_error(e, "report approve commit"))?;
     Ok(Json(serde_json::json!({"status":"approved"})))
 }
@@ -296,7 +274,6 @@ pub async fn reject(
     .await
     .map_err(|e| map_error(e, "report reject"))?;
     if changed.is_none() { return Err(StatusCode::CONFLICT); }
-    append_report_audit(&mut scoped, "report.rejected", &report_id).await?;
     scoped.tx.commit().await.map_err(|e| map_error(e, "report reject commit"))?;
     Ok(Json(serde_json::json!({"status":"rejected"})))
 }
