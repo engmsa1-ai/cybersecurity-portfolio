@@ -14,7 +14,6 @@ use crate::{
 };
 
 #[derive(Debug, Serialize, FromRow)]
-#[serde(rename_all = "camelCase")]
 pub struct AssessmentReport {
     pub id: String,
     pub engagement_id: String,
@@ -475,6 +474,29 @@ pub async fn publish_disabled(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn report_json_preserves_legacy_postgres_snake_case_contract() {
+        let report = AssessmentReport {
+            id: "33333333-3333-4333-8333-333333333333".into(),
+            engagement_id: "22222222-2222-4222-8222-222222222222".into(),
+            report_version: 3,
+            status: "draft".into(),
+            generated_by: None,
+            approved_by: None,
+            rejected_by: None,
+            rejection_reason: None,
+            generated_at: None,
+            approved_at: None,
+            rejected_at: None,
+            created_at: "2026-12-28T00:00:00Z".into(),
+        };
+        let value = serde_json::to_value(report).expect("report serializes");
+        assert_eq!(value["report_version"], 3);
+        assert!(value.get("reportVersion").is_none());
+        assert!(value.get("engagement_id").is_some());
+        assert!(value.get("engagementId").is_none());
+    }
 
     #[test]
     fn rejection_reason_is_required_and_bounded() {
