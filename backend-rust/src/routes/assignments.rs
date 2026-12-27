@@ -54,6 +54,21 @@ pub struct AssignmentItem {
     pub item: AssignmentSummary,
 }
 
+#[derive(Debug, Serialize, FromRow)]
+pub struct AssignmentRevocation {
+    pub id: String,
+    pub engagement_id: String,
+    pub membership_id: String,
+    pub assignment_role: String,
+    pub status: String,
+    pub revoked_at: String,
+}
+
+#[derive(Debug, Serialize)]
+pub struct AssignmentRevokedItem {
+    pub item: AssignmentRevocation,
+}
+
 fn can_grant_role(actor: TenantRole, target_role: &str) -> bool {
     match actor {
         TenantRole::TenantAdministrator => matches!(
@@ -253,7 +268,7 @@ pub async fn revoke(
     State(state): State<AppState>,
     AuthenticatedPrincipal(principal): AuthenticatedPrincipal,
     Path((tenant_id, engagement_id, assignment_id)): Path<(String, String, String)>,
-) -> Result<Json<AssignmentItem>, StatusCode> {
+) -> Result<Json<AssignmentRevokedItem>, StatusCode> {
     if !is_uuid(&tenant_id) || !is_uuid(&engagement_id) || !is_uuid(&assignment_id) {
         return Err(StatusCode::BAD_REQUEST);
     }
@@ -274,7 +289,7 @@ pub async fn revoke(
         return Err(StatusCode::NOT_FOUND);
     }
 
-    let item = sqlx::query_as::<_, AssignmentSummary>(
+    let item = sqlx::query_as::<_, AssignmentRevocation>(
         r#"UPDATE engagement_assignments
               SET status = 'revoked', revoked_at = now()
             WHERE tenant_id = $1::uuid
@@ -282,12 +297,10 @@ pub async fn revoke(
               AND id = $3::uuid
               AND status = 'active'
             RETURNING id::text AS id,
-                      tenant_id::text AS tenant_id,
                       engagement_id::text AS engagement_id,
                       membership_id::text AS membership_id,
                       assignment_role,
                       status,
-                      to_char(assigned_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS assigned_at,
                       to_char(revoked_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS revoked_at"#,
     )
     .bind(&scoped.tenant.tenant_id)
@@ -303,12 +316,31 @@ pub async fn revoke(
         StatusCode::INTERNAL_SERVER_ERROR
     })?;
 
-    Ok(Json(AssignmentItem { item }))
+    Ok(Json(AssignmentRevokedItem { item }))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn revocation_response_matches_legacy_api_shape() {
+        let item = AssignmentRevocation {
+            id: "11111111-2222-4333-8444-555555555555".to_owned(),
+            engagement_id: "22222222-3333-4444-8555-666666666666".to_owned(),
+            membership_id: "33333333-4444-4555-8666-777777777777".to_owned(),
+            assignment_role: "assessor".to_owned(),
+            status: "revoked".to_owned(),
+            revoked_at: "2026-12-28T00:00:00.000000Z".to_owned(),
+        };
+        let value = serde_json::to_value(AssignmentRevokedItem { item })
+            .expect("revocation response serializes");
+        let item = &value["item"];
+        assert!(item.get("tenant_id").is_none());
+        assert!(item.get("assigned_at").is_none());
+        assert_eq!(item["status"], "revoked");
+        assert!(item.get("revoked_at").is_some());
+    }
 
     #[test]
     fn tenant_administrator_can_grant_every_supported_assignment_role() {
