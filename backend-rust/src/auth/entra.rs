@@ -1662,4 +1662,178 @@ Zpim6auiQJPHRNmd7KexQAE=
         server.abort();
     }
 
+    #[tokio::test]
+    #[ignore = "requires migrated PostgreSQL database and least-privilege runtime grants"]
+    async fn valid_entra_token_uses_postgres_and_enforces_tenant_authorization() {
+        use axum::{
+            body::{Body, to_bytes},
+            http::{Request, StatusCode, header::AUTHORIZATION},
+        };
+        use sqlx::postgres::PgPoolOptions;
+        use tower::ServiceExt;
+
+        use crate::{build_router, state::AppState};
+
+        const APP_TENANT_A: &str = "11111111-1111-4111-8111-111111111111";
+        const APP_TENANT_B: &str = "22222222-2222-4222-8222-222222222222";
+        const ADMIN_ID: &str = "a1111111-1111-4111-8111-111111111111";
+        const ASSESSOR_ID: &str = "a2222222-2222-4222-8222-222222222222";
+        const MEMBER_ID: &str = "a3333333-3333-4333-8333-333333333333";
+        const ADMIN_MEMBERSHIP: &str = "b1111111-1111-4111-8111-111111111111";
+        const ASSESSOR_MEMBERSHIP: &str = "b2222222-2222-4222-8222-222222222222";
+        const MEMBER_MEMBERSHIP: &str = "b3333333-3333-4333-8333-333333333333";
+
+        let database_url = std::env::var("TEST_DATABASE_URL")
+            .expect("TEST_DATABASE_URL must point to the migrated CI PostgreSQL database");
+        let admin_db = PgPoolOptions::new()
+            .max_connections(1)
+            .connect(&database_url)
+            .await
+            .expect("connect as CI database administrator");
+
+        sqlx::query(
+            "INSERT INTO tenants (id, slug, display_name, status)
+             VALUES ($1::uuid, 'rust-http-integration-a', 'Rust HTTP Integration A', 'active'),
+                    ($2::uuid, 'rust-http-integration-b', 'Rust HTTP Integration B', 'active')
+             ON CONFLICT (id) DO NOTHING",
+        )
+        .bind(APP_TENANT_A)
+        .bind(APP_TENANT_B)
+        .execute(&admin_db)
+        .await
+        .expect("seed integration tenants");
+
+        let issuer = config().issuer;
+        sqlx::query(
+            "INSERT INTO app_users (id, oidc_issuer, oidc_subject, email, display_name, status)
+             VALUES
+               ($1::uuid, $4, 'rust-http-admin-subject', 'admin@integration.test', 'HTTP Admin', 'active'),
+               ($2::uuid, $4, 'rust-http-assessor-subject', 'assessor@integration.test', 'HTTP Assessor', 'active'),
+               ($3::uuid, $4, 'rust-http-member-subject', 'member@integration.test', 'HTTP Member', 'active')
+             ON CONFLICT (id) DO NOTHING",
+        )
+        .bind(ADMIN_ID)
+        .bind(ASSESSOR_ID)
+        .bind(MEMBER_ID)
+        .bind(&issuer)
+        .execute(&admin_db)
+        .await
+        .expect("seed integration users");
+
+        sqlx::query(
+            "INSERT INTO memberships (id, tenant_id, user_id, role, status)
+             VALUES
+               ($1::uuid, $4::uuid, $5::uuid, 'tenant_administrator', 'active'),
+               ($2::uuid, $4::uuid, $6::uuid, 'assessor', 'active'),
+               ($3::uuid, $4::uuid, $7::uuid, 'client_viewer', 'active')
+             ON CONFLICT (id) DO NOTHING",
+        )
+        .bind(ADMIN_MEMBERSHIP)
+        .bind(ASSESSOR_MEMBERSHIP)
+        .bind(MEMBER_MEMBERSHIP)
+        .bind(APP_TENANT_A)
+        .bind(ADMIN_ID)
+        .bind(ASSESSOR_ID)
+        .bind(MEMBER_ID)
+        .execute(&admin_db)
+        .await
+        .expect("seed integration memberships");
+        admin_db.close().await;
+
+        let runtime_db = PgPoolOptions::new()
+            .max_connections(1)
+            .connect(&database_url)
+            .await
+            .expect("connect runtime test pool");
+        sqlx::query("SET ROLE assessment_api_runtime")
+            .execute(&runtime_db)
+            .await
+            .expect("assume least-privilege API runtime role");
+
+        let (jwks_url, requests, server) =
+            spawn_jwks_server(vec![test_jwks("integration-key")]).await;
+        let oidc = OidcVerifier::with_jwks_url(config(), jwks_url)
+            .expect("test verifier with local JWKS endpoint");
+
+        let mut admin_claims = valid_claims();
+        admin_claims.sub = "rust-http-admin-subject".into();
+        let admin_token = signed_token("integration-key", &admin_claims);
+        let admin_app = build_router(AppState {
+            db: runtime_db.clone(),
+            oidc: oidc.clone(),
+        });
+        let admin_response = admin_app
+            .oneshot(
+                Request::builder()
+                    .uri(format!("/api/v1/tenants/{APP_TENANT_A}/memberships?limit=10"))
+                    .header(AUTHORIZATION, format!("Bearer {admin_token}"))
+                    .body(Body::empty())
+                    .expect("valid admin request"),
+            )
+            .await
+            .expect("admin router response");
+        assert_eq!(admin_response.status(), StatusCode::OK);
+        let admin_body = to_bytes(admin_response.into_body(), 64 * 1024)
+            .await
+            .expect("read admin response body");
+        let admin_json: serde_json::Value =
+            serde_json::from_slice(&admin_body).expect("valid membership JSON");
+        assert_eq!(
+            admin_json["items"].as_array().map(Vec::len),
+            Some(3),
+            "tenant administrator must receive only the three seeded tenant-A memberships"
+        );
+
+        let mut assessor_claims = valid_claims();
+        assessor_claims.sub = "rust-http-assessor-subject".into();
+        let assessor_token = signed_token("integration-key", &assessor_claims);
+        let assessor_app = build_router(AppState {
+            db: runtime_db.clone(),
+            oidc: oidc.clone(),
+        });
+        let assessor_response = assessor_app
+            .oneshot(
+                Request::builder()
+                    .uri(format!("/api/v1/tenants/{APP_TENANT_A}/memberships"))
+                    .header(AUTHORIZATION, format!("Bearer {assessor_token}"))
+                    .body(Body::empty())
+                    .expect("valid assessor request"),
+            )
+            .await
+            .expect("assessor router response");
+        assert_eq!(
+            assessor_response.status(),
+            StatusCode::FORBIDDEN,
+            "assessor must not access the administrator-only membership directory"
+        );
+
+        let cross_tenant_app = build_router(AppState {
+            db: runtime_db.clone(),
+            oidc,
+        });
+        let cross_tenant_response = cross_tenant_app
+            .oneshot(
+                Request::builder()
+                    .uri(format!("/api/v1/tenants/{APP_TENANT_B}/memberships"))
+                    .header(AUTHORIZATION, format!("Bearer {admin_token}"))
+                    .body(Body::empty())
+                    .expect("valid cross-tenant request"),
+            )
+            .await
+            .expect("cross-tenant router response");
+        assert_eq!(
+            cross_tenant_response.status(),
+            StatusCode::NOT_FOUND,
+            "a valid user from tenant A must not discover tenant B membership data"
+        );
+
+        assert_eq!(
+            requests.load(std::sync::atomic::Ordering::SeqCst),
+            1,
+            "all requests should reuse the verified local JWKS cache"
+        );
+        runtime_db.close().await;
+        server.abort();
+    }
+
 }
