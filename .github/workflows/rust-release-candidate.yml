@@ -225,8 +225,8 @@ jobs:
             --scanners vuln --severity CRITICAL,HIGH --exit-code 1 \
             --format json --output /work/release/container-vulnerability-report.json
           test -s release/container-vulnerability-report.json
-          printf '%s\\n' 'container_image_scan=passed' >> release/RELEASE-METADATA.txt
-          printf '%s\\n' 'sbom_format=CycloneDX-JSON' >> release/RELEASE-METADATA.txt
+          sed -i 's/^container_image_scan=pending$/container_image_scan=passed/' release/RELEASE-METADATA.txt
+          sed -i 's/^sbom=pending$/sbom=cyclonedx-json/' release/RELEASE-METADATA.txt
           printf '%s\\n' 'sbom_generator=Syft-v1.18.1' >> release/RELEASE-METADATA.txt
           printf '%s\\n' 'container_scanner=Trivy-v0.58.1' >> release/RELEASE-METADATA.txt
 
