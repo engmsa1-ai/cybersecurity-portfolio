@@ -161,6 +161,17 @@ pub async fn update(
     }
 
     let mut scoped = begin_admin_tenant(&state, &principal, &tenant_id).await?;
+    // Take the same transaction-scoped lock as the database lifecycle function
+    // before reading fields that a partial PATCH must preserve. This prevents
+    // concurrent role/status updates from overwriting one another.
+    sqlx::query(
+        "SELECT pg_catalog.pg_advisory_xact_lock(         pg_catalog.hashtextextended('tenant-membership:' || $1::uuid::text, 0))",
+    )
+    .bind(&tenant_id)
+    .execute(&mut *scoped.tx)
+    .await
+    .map_err(|error| map_database_error(error, "membership update lock"))?;
+
     let current = sqlx::query_as::<_, (String, String)>(
         "SELECT role, status FROM memberships WHERE tenant_id = $1::uuid AND id = $2::uuid",
     )
