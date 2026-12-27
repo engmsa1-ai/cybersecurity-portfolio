@@ -46,9 +46,9 @@ pub struct MembershipListItem {
 }
 
 #[derive(Debug, Serialize)]
-#[serde(rename_all = "snake_case")]
 pub struct MembershipListResponse {
     pub items: Vec<MembershipListItem>,
+    #[serde(rename = "nextCursor")]
     pub next_cursor: Option<String>,
 }
 
@@ -217,6 +217,16 @@ mod tests {
             status: status.map(str::to_owned),
             cursor: cursor.map(str::to_owned),
         }
+    }
+
+    #[test]
+    fn membership_response_preserves_portal_field_contracts() {
+        let value = serde_json::to_value(MembershipListResponse {
+            items: Vec::new(),
+            next_cursor: Some("opaque-cursor".to_owned()),
+        }).expect("membership response serializes");
+        assert!(value.get("nextCursor").is_some());
+        assert!(value.get("next_cursor").is_none());
     }
 
     #[test]
