@@ -55,7 +55,7 @@ for relative in required_files:
 auth_path = ROOT / "backend/src/auth/oidc.ts"
 if auth_path.is_file():
     auth = auth_path.read_text(encoding="utf-8")
-    for marker in ['issuer: config.OIDC_ISSUER', 'audience: config.OIDC_AUDIENCE', 'algorithms: ["RS256", "ES256"]']:
+    for marker in ['issuer: config.OIDC_ISSUER.replace(/\\/$/, "")', 'audience: config.OIDC_AUDIENCE', 'algorithms: ["RS256"]', 'config.ENTRA_SPA_CLIENT_ID', 'config.OIDC_REQUIRED_SCOPE']:
         require(marker in auth, f"OIDC verification marker missing: {marker}")
 
 routes_path = ROOT / "backend/src/routes/engagements.ts"
