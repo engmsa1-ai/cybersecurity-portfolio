@@ -60,6 +60,12 @@ fn valid_status(status: &str) -> bool {
     MEMBERSHIP_STATUSES.contains(&status)
 }
 
+fn valid_update_request(request: &UpdateMembershipRequest) -> bool {
+    request.role.as_deref().is_none_or(valid_role)
+        && request.status.as_deref().is_none_or(valid_status)
+        && (request.role.is_some() || request.status.is_some())
+}
+
 fn map_database_error(error: sqlx::Error, operation: &'static str) -> StatusCode {
     if let Some(database_error) = error.as_database_error() {
         match database_error.code().as_deref() {
@@ -150,11 +156,7 @@ pub async fn update(
     payload: Result<Json<UpdateMembershipRequest>, JsonRejection>,
 ) -> Result<Json<MembershipItem>, StatusCode> {
     let Json(request) = payload.map_err(|_| StatusCode::BAD_REQUEST)?;
-    if !is_uuid(&membership_id)
-        || request.role.as_deref().is_some_and(|role| !valid_role(role))
-        || request.status.as_deref().is_some_and(|status| !valid_status(status))
-        || (request.role.is_none() && request.status.is_none())
-    {
+    if !is_uuid(&membership_id) || !valid_update_request(&request) {
         return Err(StatusCode::BAD_REQUEST);
     }
 
@@ -215,6 +217,34 @@ mod tests {
         assert!(!valid_role("platform_superuser"));
         assert!(!valid_role("Tenant_Administrator"));
         assert!(!valid_role(""));
+    }
+
+    #[test]
+    fn membership_patch_accepts_role_or_status_independently() {
+        let role_only: UpdateMembershipRequest =
+            serde_json::from_str(r#"{"role":"assessor"}"#).expect("role-only patch");
+        assert_eq!(role_only.role.as_deref(), Some("assessor"));
+        assert!(role_only.status.is_none());
+        assert!(valid_update_request(&role_only));
+
+        let status_only: UpdateMembershipRequest =
+            serde_json::from_str(r#"{"status":"suspended"}"#).expect("status-only patch");
+        assert!(status_only.role.is_none());
+        assert_eq!(status_only.status.as_deref(), Some("suspended"));
+        assert!(valid_update_request(&status_only));
+
+        let empty: UpdateMembershipRequest =
+            serde_json::from_str("{}").expect("empty object deserializes");
+        assert!(!valid_update_request(&empty));
+
+        let invalid_role: UpdateMembershipRequest =
+            serde_json::from_str(r#"{"role":"platform_superuser"}"#).expect("role parses");
+        assert!(!valid_update_request(&invalid_role));
+
+        let unknown_field = serde_json::from_str::<UpdateMembershipRequest>(
+            r#"{"role":"assessor","isAdmin":true}"#,
+        );
+        assert!(unknown_field.is_err());
     }
 
     #[test]
