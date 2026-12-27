@@ -156,7 +156,7 @@ jobs:
   package:
     name: Assemble Rust release candidate
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     needs: [quality, database-security]
     steps:
       - name: Check out source
@@ -177,7 +177,7 @@ jobs:
           docker image inspect --format '{{.Id}}' \
             global-line-assessment-api:${GITHUB_SHA} > build-inputs/container-image-id.txt
 
-      - name: Assemble release bundle and checksums
+      - name: Assemble release bundle
         shell: bash
         run: |
           set -euo pipefail
@@ -201,22 +201,44 @@ jobs:
           deployment_status=not_deployed
           lockfile_scope=generated-and-used-within-this-workflow-run
           container_image=global-line-assessment-api:${GITHUB_SHA}
-          container_image_scan=not_performed
+          container_image_scan=pending
+          sbom=pending
           container_base_digest_pinning=pending
           EOF
-          printf '{"source_commit":"%s","workflow_run":"%s","ref":"%s"}\n' \
+          printf '{"source_commit":"%s","workflow_run":"%s","ref":"%s"}\\n' \
             "${GITHUB_SHA}" "${GITHUB_RUN_ID}" "${GITHUB_REF}" \
             > release/provenance/source.json
+
+      - name: Generate CycloneDX SBOM with Syft
+        run: |
+          set -euo pipefail
+          docker run --rm -v "$PWD:/work" -w /work anchore/syft:v1.18.1 \
+            dir:/work --exclude /work/.git/** --exclude /work/target/** \
+            -o cyclonedx-json=/work/release/sbom.cdx.json
+          test -s release/sbom.cdx.json
+
+      - name: Scan the exact packaged container image with Trivy
+        run: |
+          set -euo pipefail
+          docker run --rm -v "$PWD:/work" -w /work aquasec/trivy:0.58.1 \
+            image --input /work/release/rust-api-image.tar \
+            --scanners vuln --severity CRITICAL,HIGH --exit-code 1 \
+            --format json --output /work/release/container-vulnerability-report.json
+          test -s release/container-vulnerability-report.json
+          printf '%s\\n' 'container_image_scan=passed' >> release/RELEASE-METADATA.txt
+          printf '%s\\n' 'sbom_format=CycloneDX-JSON' >> release/RELEASE-METADATA.txt
+          printf '%s\\n' 'sbom_generator=Syft-v1.18.1' >> release/RELEASE-METADATA.txt
+          printf '%s\\n' 'container_scanner=Trivy-v0.58.1' >> release/RELEASE-METADATA.txt
+
+      - name: Generate and verify release bundle checksums
+        run: |
+          set -euo pipefail
           (
             cd release
             find . -type f ! -name SHA256SUMS -print0 | sort -z | \
               xargs -0 sha256sum > SHA256SUMS
+            sha256sum --check SHA256SUMS
           )
-
-      - name: Verify release bundle checksums
-        run: |
-          cd release
-          sha256sum --check SHA256SUMS
 
       - name: Upload Rust release candidate
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
@@ -234,7 +256,10 @@ jobs:
             echo "- Source commit: ${GITHUB_SHA}"
             echo "- Rust quality gate: passed"
             echo "- PostgreSQL/RLS gate: passed"
+            echo "- CycloneDX SBOM generation: passed"
+            echo "- Container vulnerability scan: passed (CRITICAL/HIGH threshold)"
             echo "- Bundle checksum verification: passed"
+            echo "- Base image digest pinning: still pending"
             echo "- Production deployment: not performed"
             echo "- Release decision: candidate only; staging and external P0 gates remain mandatory"
           } >> "$GITHUB_STEP_SUMMARY"
