@@ -12,7 +12,7 @@ use reqwest::Client;
 use serde::{Deserialize, Serialize};
 use tokio::sync::{Mutex, RwLock};
 
-use crate::state::AppState;
+use crate::{error::ApiError, state::AppState};
 
 #[derive(Clone, Debug)]
 pub struct AuthConfig {
@@ -454,24 +454,24 @@ impl OidcVerifier {
 #[derive(Clone, Debug)]
 pub struct AuthenticatedPrincipal(pub Principal);
 
-fn extract_bearer(headers: &axum::http::HeaderMap) -> Result<&str, StatusCode> {
+fn extract_bearer(headers: &axum::http::HeaderMap) -> Result<&str, ApiError> {
     let values = headers.get_all(AUTHORIZATION);
     if values.iter().count() != 1 {
-        return Err(StatusCode::UNAUTHORIZED);
+        return Err(ApiError::Unauthorized);
     }
     let value = values
         .iter()
         .next()
         .and_then(|header| header.to_str().ok())
-        .ok_or(StatusCode::UNAUTHORIZED)?;
+        .ok_or(ApiError::Unauthorized)?;
     value
         .strip_prefix("Bearer ")
         .filter(|token| !token.is_empty() && !token.bytes().any(|byte| byte.is_ascii_whitespace()))
-        .ok_or(StatusCode::UNAUTHORIZED)
+        .ok_or(ApiError::Unauthorized)
 }
 
 impl FromRequestParts<AppState> for AuthenticatedPrincipal {
-    type Rejection = StatusCode;
+    type Rejection = ApiError;
 
     async fn from_request_parts(
         parts: &mut axum::http::request::Parts,
@@ -483,7 +483,7 @@ impl FromRequestParts<AppState> for AuthenticatedPrincipal {
             .verify(token)
             .await
             .map(AuthenticatedPrincipal)
-            .map_err(|_| StatusCode::UNAUTHORIZED)
+            .map_err(|_| ApiError::Unauthorized)
     }
 }
 
