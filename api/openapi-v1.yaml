@@ -762,6 +762,45 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+  /tenants/{tenantId}/engagements/{engagementId}/evidence/{evidenceId}:
+    parameters:
+      - name: tenantId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - $ref: '#/components/parameters/EngagementId'
+      - name: evidenceId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      tags: [Evidence]
+      summary: Retrieve authorized evidence metadata
+      operationId: getEvidenceMetadata
+      description: Requires active tenant membership and engagement visibility. Client viewers are denied. Storage keys and file bytes are never returned.
+      responses:
+        '200':
+          description: Evidence metadata
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [item]
+                properties:
+                  item:
+                    $ref: '#/components/schemas/EvidenceMetadata'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
   /tenants/{tenantId}/engagements/{engagementId}/reports:
     parameters:
       - name: tenantId
@@ -1493,41 +1532,41 @@ components:
   schemas:
     AssessmentReport:
       type: object
-      required: [id, engagementId, reportVersion, status, createdAt]
+      required: [id, engagement_id, report_version, status, created_at]
       properties:
         id:
           type: string
           format: uuid
-        engagementId:
+        engagement_id:
           type: string
           format: uuid
-        reportVersion:
+        report_version:
           type: integer
           minimum: 1
         status:
           type: string
           enum: [draft, in_review, approved, rejected, published, withdrawn]
-        generatedBy:
+        generated_by:
           type: [string, 'null']
           format: uuid
-        approvedBy:
+        approved_by:
           type: [string, 'null']
           format: uuid
-        rejectedBy:
+        rejected_by:
           type: [string, 'null']
           format: uuid
-        rejectionReason:
+        rejection_reason:
           type: [string, 'null']
-        generatedAt:
-          type: [string, 'null']
-          format: date-time
-        approvedAt:
+        generated_at:
           type: [string, 'null']
           format: date-time
-        rejectedAt:
+        approved_at:
           type: [string, 'null']
           format: date-time
-        createdAt:
+        rejected_at:
+          type: [string, 'null']
+          format: date-time
+        created_at:
           type: string
           format: date-time
     EvidenceMetadata:
