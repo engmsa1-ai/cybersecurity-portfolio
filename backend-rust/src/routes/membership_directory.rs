@@ -34,7 +34,7 @@ pub struct MembershipListQuery {
 }
 
 #[derive(Debug, Serialize, FromRow)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct MembershipListItem {
     pub id: String,
     pub user_id: String,
@@ -46,7 +46,7 @@ pub struct MembershipListItem {
 }
 
 #[derive(Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct MembershipListResponse {
     pub items: Vec<MembershipListItem>,
     pub next_cursor: Option<String>,
@@ -217,6 +217,30 @@ mod tests {
             status: status.map(str::to_owned),
             cursor: cursor.map(str::to_owned),
         }
+    }
+
+    #[test]
+    fn legacy_portal_response_keeps_snake_case_member_fields() {
+        let item = MembershipListItem {
+            id: "11111111-2222-4333-8444-555555555555".to_owned(),
+            user_id: "22222222-3333-4444-8555-666666666666".to_owned(),
+            email: Some("member@example.invalid".to_owned()),
+            display_name: Some("Test Member".to_owned()),
+            role: "assessor".to_owned(),
+            status: "active".to_owned(),
+            created_at: "2026-12-28T00:00:00.000000Z".to_owned(),
+        };
+        let value = serde_json::to_value(MembershipListResponse {
+            items: vec![item],
+            next_cursor: None,
+        }).expect("membership response serializes");
+
+        assert!(value.get("next_cursor").is_some());
+        let member = &value["items"][0];
+        assert_eq!(member["user_id"], "22222222-3333-4444-8555-666666666666");
+        assert_eq!(member["display_name"], "Test Member");
+        assert!(member.get("userId").is_none());
+        assert!(member.get("displayName").is_none());
     }
 
     #[test]
