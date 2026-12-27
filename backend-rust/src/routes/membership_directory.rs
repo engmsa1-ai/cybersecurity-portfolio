@@ -245,7 +245,8 @@ mod tests {
             next_cursor: None,
         }).expect("membership response serializes");
 
-        assert!(value.get("next_cursor").is_some());
+        assert!(value.get("nextCursor").is_some());
+        assert!(value.get("next_cursor").is_none());
         let member = &value["items"][0];
         assert_eq!(member["user_id"], "22222222-3333-4444-8555-666666666666");
         assert_eq!(member["display_name"], "Test Member");
