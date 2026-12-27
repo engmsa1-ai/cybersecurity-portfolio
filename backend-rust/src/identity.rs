@@ -57,6 +57,7 @@ pub async fn load_identity(
 
     let user = sqlx::query_as::<_, UserRow>(
         "SELECT id::text AS id,
+                email,
                 display_name
            FROM app_users
           WHERE oidc_issuer = $1
@@ -65,7 +66,6 @@ pub async fn load_identity(
     )
     .bind(&principal.issuer)
     .bind(&principal.subject)
-    .bind(principal.name.as_deref())
     .fetch_optional(&mut *tx)
     .await?
     .ok_or(IdentityError::AccountNotActive)?;
