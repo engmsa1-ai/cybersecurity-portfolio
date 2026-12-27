@@ -1,0 +1,212 @@
+name: Rust release candidate
+
+on:
+  push:
+    branches:
+      - "rewrite/**"
+  pull_request:
+    branches: [main]
+    paths:
+      - "Cargo.toml"
+      - "backend-rust/**"
+      - "database/migrations/**"
+      - "database/deployment/**"
+      - "database/tests/**"
+      - ".github/workflows/rust-release-candidate.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rust-release-candidate-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  quality:
+    name: Rust quality and release build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Install stable Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - name: Cache Cargo artifacts
+        uses: Swatinem/rust-cache@v2
+
+      - name: Generate candidate dependency lockfile
+        run: cargo generate-lockfile
+
+      - name: Validate Rust formatting
+        run: cargo fmt --all -- --check
+
+      - name: Run Clippy with warnings denied
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+
+      - name: Run Rust tests
+        run: cargo test --workspace --all-targets --locked
+
+      - name: Check all workspace targets
+        run: cargo check --workspace --all-targets --locked
+
+      - name: Build optimized Rust API
+        run: cargo build -p global-line-assessment-api --release --locked
+
+      - name: Verify release binary
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -s target/release/global-line-assessment-api
+          file target/release/global-line-assessment-api
+
+      - name: Upload verified Rust build inputs
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: rust-build-inputs-${{ github.sha }}
+          path: |
+            Cargo.lock
+            target/release/global-line-assessment-api
+          if-no-files-found: error
+          retention-days: 14
+
+  database-security:
+    name: PostgreSQL migrations and authorization gates
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: assessment_test
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d assessment_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Install PostgreSQL client
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes postgresql-client
+
+      - name: Apply ordered database migrations
+        env:
+          PGPASSWORD: postgres
+        run: |
+          set -euo pipefail
+          for migration in database/migrations/*.sql; do
+            echo "Applying ${migration}"
+            psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d assessment_test -f "${migration}"
+          done
+
+      - name: Apply least-privilege runtime grants
+        env:
+          PGPASSWORD: postgres
+        run: |
+          psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d assessment_test \
+            -f database/deployment/production-runtime-grants.sql
+
+      - name: Verify PostgreSQL RLS and database controls
+        env:
+          PGPASSWORD: postgres
+        run: |
+          psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d assessment_test \
+            -f database/tests/rls_smoke_test.sql
+
+      - name: Install stable Rust for authenticated API integration test
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Cargo artifacts
+        uses: Swatinem/rust-cache@v2
+
+      - name: Generate candidate dependency lockfile
+        run: cargo generate-lockfile
+
+      - name: Run authenticated PostgreSQL HTTP authorization test
+        env:
+          TEST_DATABASE_URL: postgres://postgres:postgres@localhost:5432/assessment_test
+        run: |
+          cargo test -p global-line-assessment-api \
+            valid_entra_token_uses_postgres_and_enforces_tenant_authorization \
+            --locked -- --ignored
+
+  package:
+    name: Assemble Rust release candidate
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    needs: [quality, database-security]
+    steps:
+      - name: Download verified Rust build inputs
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: rust-build-inputs-${{ github.sha }}
+          path: build-inputs
+
+      - name: Assemble release bundle and checksums
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -s build-inputs/Cargo.lock
+          test -s build-inputs/target/release/global-line-assessment-api
+          mkdir -p release/bin release/provenance
+          install -m 0755 build-inputs/target/release/global-line-assessment-api \
+            release/bin/global-line-assessment-api
+          install -m 0644 build-inputs/Cargo.lock release/Cargo.lock
+          cat > release/RELEASE-METADATA.txt <<EOF
+          product=Global Line Enterprise Assessment API
+          implementation=Rust
+          source_commit=${GITHUB_SHA}
+          source_ref=${GITHUB_REF}
+          workflow_run=${GITHUB_RUN_ID}
+          built_at_utc=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+          artifact_type=release-candidate-not-production
+          database_security_gate=passed
+          deployment_status=not_deployed
+          lockfile_scope=generated-and-used-within-this-workflow-run
+          EOF
+          printf '{"source_commit":"%s","workflow_run":"%s","ref":"%s"}\n' \
+            "${GITHUB_SHA}" "${GITHUB_RUN_ID}" "${GITHUB_REF}" \
+            > release/provenance/source.json
+          (
+            cd release
+            find . -type f ! -name SHA256SUMS -print0 | sort -z | \
+              xargs -0 sha256sum > SHA256SUMS
+          )
+
+      - name: Verify release bundle checksums
+        run: |
+          cd release
+          sha256sum --check SHA256SUMS
+
+      - name: Upload Rust release candidate
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: global-line-rust-release-${{ github.sha }}
+          path: release/
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Record release decision
+        run: |
+          {
+            echo "## Rust release candidate"
+            echo
+            echo "- Source commit: `\${GITHUB_SHA}`"
+            echo "- Rust quality gate: passed"
+            echo "- PostgreSQL/RLS gate: passed"
+            echo "- Bundle checksum verification: passed"
+            echo "- Production deployment: not performed"
+            echo "- Release decision: candidate only; staging and external P0 gates remain mandatory"
+          } >> "$GITHUB_STEP_SUMMARY"
