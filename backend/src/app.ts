@@ -25,7 +25,7 @@ export async function buildApp() {
   });
 
   await app.register(helmet);
-  await app.register(cors, { origin: config.CORS_ORIGIN, credentials: false, methods: ["GET", "POST", "PATCH"], allowedHeaders: ["Authorization", "Content-Type"] });
+  await app.register(cors, { origin: config.CORS_ORIGIN, credentials: false, methods: ["GET", "POST", "PATCH", "DELETE"], allowedHeaders: ["Authorization", "Content-Type"] });
   await app.register(rateLimit, { max: 100, timeWindow: "1 minute" });
   await app.register(authPlugin);
 
