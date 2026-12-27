@@ -1948,7 +1948,7 @@ Zpim6auiQJPHRNmd7KexQAE=
 
         let cross_tenant_app = build_router(AppState {
             db: runtime_db.clone(),
-            oidc,
+            oidc: oidc.clone(),
         });
         let cross_tenant_response = cross_tenant_app
             .oneshot(
