@@ -1178,3 +1178,125 @@ END
 $report_audit_check$;
 COMMIT;
 RESET ROLE;
+
+
+-- Membership directory keyset pagination: deterministic tie-breaking, filters,
+-- continuation without duplicates, and tenant isolation under the runtime role.
+INSERT INTO app_users (id, oidc_issuer, oidc_subject, email, display_name) VALUES
+ ('10101010-1010-4010-8010-101010101010','https://issuer.example.test/','pagination-a1','pagination-a1@example.test','Pagination A1'),
+ ('10101010-1010-4010-8010-101010101011','https://issuer.example.test/','pagination-a2','pagination-a2@example.test','Pagination A2'),
+ ('10101010-1010-4010-8010-101010101012','https://issuer.example.test/','pagination-a3','pagination-a3@example.test','Pagination A3'),
+ ('10101010-1010-4010-8010-101010101013','https://issuer.example.test/','pagination-a4','pagination-a4@example.test','Pagination A4'),
+ ('20202020-2020-4020-8020-202020202020','https://issuer.example.test/','pagination-b1','pagination-b1@example.test','Pagination B1');
+
+INSERT INTO memberships (id, tenant_id, user_id, role, status, created_at) VALUES
+ ('91000000-0000-4000-8000-000000000001','11111111-1111-4111-8111-111111111111','10101010-1010-4010-8010-101010101010','assessor','active','2099-12-31 23:59:59.123456+00'),
+ ('91000000-0000-4000-8000-000000000002','11111111-1111-4111-8111-111111111111','10101010-1010-4010-8010-101010101011','reviewer','active','2099-12-31 23:59:59.123456+00'),
+ ('91000000-0000-4000-8000-000000000003','11111111-1111-4111-8111-111111111111','10101010-1010-4010-8010-101010101012','client_viewer','active','2099-12-31 23:59:59.123456+00'),
+ ('91000000-0000-4000-8000-000000000004','11111111-1111-4111-8111-111111111111','10101010-1010-4010-8010-101010101013','assessor','suspended','2099-12-31 23:59:59.123456+00'),
+ ('92000000-0000-4000-8000-000000000001','22222222-2222-4222-8222-222222222222','20202020-2020-4020-8020-202020202020','assessor','active','2099-12-31 23:59:59.123456+00');
+
+SET ROLE app_runtime;
+BEGIN;
+SELECT set_config('app.user_id','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',true);
+SELECT set_config('app.tenant_id','11111111-1111-4111-8111-111111111111',true);
+DO $membership_directory_keyset_a$
+DECLARE
+  v_page_one uuid[];
+  v_page_two uuid[];
+  v_cursor_created_at timestamptz;
+  v_cursor_id uuid;
+  v_filtered uuid[];
+BEGIN
+  SELECT array_agg(page.id ORDER BY page.created_at DESC, page.id DESC)
+    INTO v_page_one
+    FROM (
+      SELECT m.id, m.created_at
+        FROM memberships m
+       WHERE m.tenant_id='11111111-1111-4111-8111-111111111111'
+         AND m.status='active'
+       ORDER BY m.created_at DESC, m.id DESC
+       LIMIT 2
+    ) page;
+
+  IF v_page_one IS DISTINCT FROM ARRAY[
+    '91000000-0000-4000-8000-000000000003'::uuid,
+    '91000000-0000-4000-8000-000000000002'::uuid
+  ] THEN
+    RAISE EXCEPTION 'membership directory first page is not deterministically ordered: %', v_page_one;
+  END IF;
+
+  v_cursor_id := v_page_one[2];
+  SELECT m.created_at INTO v_cursor_created_at
+    FROM memberships m
+   WHERE m.tenant_id='11111111-1111-4111-8111-111111111111'
+     AND m.id=v_cursor_id;
+
+  SELECT array_agg(page.id ORDER BY page.created_at DESC, page.id DESC)
+    INTO v_page_two
+    FROM (
+      SELECT m.id, m.created_at
+        FROM memberships m
+       WHERE m.tenant_id='11111111-1111-4111-8111-111111111111'
+         AND m.status='active'
+         AND (m.created_at, m.id) < (v_cursor_created_at, v_cursor_id)
+       ORDER BY m.created_at DESC, m.id DESC
+       LIMIT 2
+    ) page;
+
+  IF v_page_two IS DISTINCT FROM ARRAY[
+    '91000000-0000-4000-8000-000000000001'::uuid
+  ] THEN
+    RAISE EXCEPTION 'membership directory cursor did not continue after the tied timestamp: %', v_page_two;
+  END IF;
+
+  SELECT array_agg(m.id ORDER BY m.created_at DESC, m.id DESC)
+    INTO v_filtered
+    FROM memberships m
+   WHERE m.tenant_id='11111111-1111-4111-8111-111111111111'
+     AND m.role='reviewer'
+     AND m.status='active';
+
+  IF v_filtered IS DISTINCT FROM ARRAY[
+    '91000000-0000-4000-8000-000000000002'::uuid
+  ] THEN
+    RAISE EXCEPTION 'membership directory role/status filters returned unexpected rows: %', v_filtered;
+  END IF;
+
+  IF EXISTS (
+    SELECT 1 FROM memberships
+     WHERE id='92000000-0000-4000-8000-000000000001'
+  ) THEN
+    RAISE EXCEPTION 'Tenant A membership directory exposed a Tenant B membership';
+  END IF;
+END
+$membership_directory_keyset_a$;
+COMMIT;
+RESET ROLE;
+
+SET ROLE app_runtime;
+BEGIN;
+SELECT set_config('app.user_id','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',true);
+SELECT set_config('app.tenant_id','22222222-2222-4222-8222-222222222222',true);
+DO $membership_directory_keyset_b$
+BEGIN
+  IF EXISTS (
+    SELECT 1 FROM memberships
+     WHERE id IN (
+       '91000000-0000-4000-8000-000000000001',
+       '91000000-0000-4000-8000-000000000002',
+       '91000000-0000-4000-8000-000000000003',
+       '91000000-0000-4000-8000-000000000004'
+     )
+  ) THEN
+    RAISE EXCEPTION 'Tenant B membership directory exposed Tenant A memberships';
+  END IF;
+  IF (SELECT count(*) FROM memberships
+       WHERE id='92000000-0000-4000-8000-000000000001'
+         AND tenant_id='22222222-2222-4222-8222-222222222222') <> 1 THEN
+    RAISE EXCEPTION 'Tenant B could not read its own pagination fixture';
+  END IF;
+END
+$membership_directory_keyset_b$;
+ROLLBACK;
+RESET ROLE;
