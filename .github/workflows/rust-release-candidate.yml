@@ -9,6 +9,7 @@ on:
     paths:
       - "Cargo.toml"
       - "backend-rust/**"
+      - ".dockerignore"
       - "database/migrations/**"
       - "database/deployment/**"
       - "database/tests/**"
@@ -114,6 +115,15 @@ jobs:
             psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d assessment_test -f "${migration}"
           done
 
+      - name: Download the exact dependency lockfile from the quality gate
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: rust-build-inputs-${{ github.sha }}
+          path: dependency-inputs
+
+      - name: Reuse the verified dependency lockfile
+        run: install -m 0644 dependency-inputs/Cargo.lock Cargo.lock
+
       - name: Apply least-privilege runtime grants
         env:
           PGPASSWORD: postgres
@@ -134,9 +144,6 @@ jobs:
       - name: Cache Cargo artifacts
         uses: Swatinem/rust-cache@v2
 
-      - name: Generate candidate dependency lockfile
-        run: cargo generate-lockfile
-
       - name: Run authenticated PostgreSQL HTTP authorization test
         env:
           TEST_DATABASE_URL: postgres://postgres:postgres@localhost:5432/assessment_test
@@ -148,14 +155,26 @@ jobs:
   package:
     name: Assemble Rust release candidate
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     needs: [quality, database-security]
     steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
       - name: Download verified Rust build inputs
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: rust-build-inputs-${{ github.sha }}
           path: build-inputs
+
+      - name: Build non-root Rust API container image
+        run: |
+          set -euo pipefail
+          install -m 0644 build-inputs/Cargo.lock Cargo.lock
+          docker build --pull --file backend-rust/Dockerfile \\
+            --tag global-line-assessment-api:${GITHUB_SHA} .
+          docker image inspect --format '{{.Id}}' \\
+            global-line-assessment-api:${GITHUB_SHA} > build-inputs/container-image-id.txt
 
       - name: Assemble release bundle and checksums
         shell: bash
@@ -167,6 +186,8 @@ jobs:
           install -m 0755 build-inputs/target/release/global-line-assessment-api \
             release/bin/global-line-assessment-api
           install -m 0644 build-inputs/Cargo.lock release/Cargo.lock
+          install -m 0644 build-inputs/container-image-id.txt release/container-image-id.txt
+          docker save "global-line-assessment-api:${GITHUB_SHA}" -o release/rust-api-image.tar
           cat > release/RELEASE-METADATA.txt <<EOF
           product=Global Line Enterprise Assessment API
           implementation=Rust
@@ -178,6 +199,9 @@ jobs:
           database_security_gate=passed
           deployment_status=not_deployed
           lockfile_scope=generated-and-used-within-this-workflow-run
+          container_image=global-line-assessment-api:${GITHUB_SHA}
+          container_image_scan=not_performed
+          container_base_digest_pinning=pending
           EOF
           printf '{"source_commit":"%s","workflow_run":"%s","ref":"%s"}\n' \
             "${GITHUB_SHA}" "${GITHUB_RUN_ID}" "${GITHUB_REF}" \
