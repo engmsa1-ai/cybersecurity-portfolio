@@ -94,6 +94,19 @@ fn valid_cursor_timestamp(value: &str) -> bool {
         && second <= 59
 }
 
+fn validate_query(
+    query: &MembershipListQuery,
+) -> Result<(i64, Option<(String, String)>), StatusCode> {
+    let limit = query.limit.unwrap_or(DEFAULT_LIMIT);
+    if !(1..=MAX_LIMIT).contains(&limit)
+        || query.role.as_deref().is_some_and(|role| !ROLES.contains(&role))
+        || query.status.as_deref().is_some_and(|status| !STATUSES.contains(&status))
+    {
+        return Err(StatusCode::BAD_REQUEST);
+    }
+    Ok((limit, parse_cursor(query.cursor.as_deref())?))
+}
+
 fn parse_cursor(cursor: Option<&str>) -> Result<Option<(String, String)>, StatusCode> {
     let Some(cursor) = cursor else {
         return Ok(None);
@@ -119,14 +132,7 @@ pub async fn list(
         return Err(StatusCode::BAD_REQUEST);
     }
 
-    let limit = query.limit.unwrap_or(DEFAULT_LIMIT);
-    if !(1..=MAX_LIMIT).contains(&limit)
-        || query.role.as_deref().is_some_and(|role| !ROLES.contains(&role))
-        || query.status.as_deref().is_some_and(|status| !STATUSES.contains(&status))
-    {
-        return Err(StatusCode::BAD_REQUEST);
-    }
-    let cursor = parse_cursor(query.cursor.as_deref())?;
+    let (limit, cursor) = validate_query(&query)?;
     let (cursor_timestamp, cursor_id) = match cursor {
         Some((timestamp, id)) => (Some(timestamp), Some(id)),
         None => (None, None),
@@ -198,6 +204,84 @@ pub async fn list(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn query(
+        limit: Option<i64>,
+        role: Option<&str>,
+        status: Option<&str>,
+        cursor: Option<&str>,
+    ) -> MembershipListQuery {
+        MembershipListQuery {
+            limit,
+            role: role.map(str::to_owned),
+            status: status.map(str::to_owned),
+            cursor: cursor.map(str::to_owned),
+        }
+    }
+
+    #[test]
+    fn query_validation_enforces_pagination_limit_boundaries() {
+        assert_eq!(validate_query(&query(None, None, None, None)).unwrap().0, DEFAULT_LIMIT);
+        assert_eq!(validate_query(&query(Some(1), None, None, None)).unwrap().0, 1);
+        assert_eq!(validate_query(&query(Some(MAX_LIMIT), None, None, None)).unwrap().0, MAX_LIMIT);
+
+        for invalid in [Some(0), Some(-1), Some(MAX_LIMIT + 1), Some(i64::MAX), Some(i64::MIN)] {
+            assert_eq!(
+                validate_query(&query(invalid, None, None, None)),
+                Err(StatusCode::BAD_REQUEST),
+                "{invalid:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn query_validation_accepts_only_declared_roles_and_statuses() {
+        for role in ROLES {
+            assert!(validate_query(&query(None, Some(role), None, None)).is_ok(), "{role}");
+        }
+        for status in STATUSES {
+            assert!(validate_query(&query(None, None, Some(status), None)).is_ok(), "{status}");
+        }
+
+        for role in ["Tenant_Administrator", "admin", "", "platform_superuser"] {
+            assert_eq!(
+                validate_query(&query(None, Some(role), None, None)),
+                Err(StatusCode::BAD_REQUEST),
+                "{role}"
+            );
+        }
+        for status in ["ACTIVE", "deleted", "", "pending"] {
+            assert_eq!(
+                validate_query(&query(None, None, Some(status), None)),
+                Err(StatusCode::BAD_REQUEST),
+                "{status}"
+            );
+        }
+    }
+
+    #[test]
+    fn query_validation_rejects_unknown_cursor_and_preserves_valid_filters() {
+        let cursor = "2026-12-26T10:20:30.123456Z,11111111-2222-4333-8444-555555555555";
+        let (limit, parsed) = validate_query(&query(
+            Some(25),
+            Some("reviewer"),
+            Some("active"),
+            Some(cursor),
+        )).unwrap();
+
+        assert_eq!(limit, 25);
+        assert_eq!(
+            parsed,
+            Some((
+                "2026-12-26T10:20:30.123456Z".to_owned(),
+                "11111111-2222-4333-8444-555555555555".to_owned(),
+            ))
+        );
+        assert_eq!(
+            validate_query(&query(None, None, None, Some("bad-cursor"))),
+            Err(StatusCode::BAD_REQUEST)
+        );
+    }
 
     #[test]
     fn cursor_requires_canonical_timestamp_and_uuid() {
