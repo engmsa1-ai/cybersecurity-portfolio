@@ -1821,6 +1821,33 @@ Zpim6auiQJPHRNmd7KexQAE=
             "tenant administrator must receive only the seven seeded tenant-A memberships"
         );
 
+        // The legacy portal endpoint must retain its original response shape,
+        // ordering contract and 500-row cap instead of exposing the paginated API.
+        let legacy_app = build_router(AppState {
+            db: runtime_db.clone(),
+            oidc: oidc.clone(),
+        });
+        let legacy_response = legacy_app
+            .oneshot(
+                Request::builder()
+                    .uri(format!("/api/v1/tenants/{APP_TENANT_A}/members"))
+                    .header(AUTHORIZATION, format!("Bearer {admin_token}"))
+                    .body(Body::empty())
+                    .expect("valid legacy member directory request"),
+            )
+            .await
+            .expect("legacy member directory response");
+        assert_eq!(legacy_response.status(), StatusCode::OK);
+        let legacy_body = to_bytes(legacy_response.into_body(), 64 * 1024)
+            .await
+            .expect("read legacy member directory body");
+        let legacy_json: serde_json::Value =
+            serde_json::from_slice(&legacy_body).expect("valid legacy member directory JSON");
+        assert_eq!(legacy_json["items"].as_array().map(Vec::len), Some(7));
+        assert!(legacy_json.get("nextCursor").is_none());
+        assert!(legacy_json["items"][0].get("user_id").is_some());
+        assert!(legacy_json["items"][0].get("userId").is_none());
+
         // Exercise the real PostgreSQL-backed keyset pagination path. Every page
         // is requested through the authenticated HTTP router, and the collected
         // membership IDs must be unique and cover all seven tenant-A rows.
@@ -1938,6 +1965,67 @@ Zpim6auiQJPHRNmd7KexQAE=
             StatusCode::NOT_FOUND,
             "a valid user from tenant A must not discover tenant B membership data"
         );
+
+        // Exercise partial updates through the portal's legacy route alias.
+        // Status-only and role-only PATCH operations must preserve the omitted field.
+        for (body, expected_role, expected_status) in [
+            (r#"{"status":"suspended"}"#, "client_viewer", "suspended"),
+            (r#"{"status":"active"}"#, "client_viewer", "active"),
+            (r#"{"role":"reviewer"}"#, "reviewer", "active"),
+            (r#"{"role":"client_viewer"}"#, "client_viewer", "active"),
+        ] {
+            let patch_app = build_router(AppState {
+                db: runtime_db.clone(),
+                oidc: oidc.clone(),
+            });
+            let patch_response = patch_app
+                .oneshot(
+                    Request::builder()
+                        .method(Method::PATCH)
+                        .uri(format!(
+                            "/api/v1/tenants/{APP_TENANT_A}/members/{MEMBER_MEMBERSHIP}"
+                        ))
+                        .header(AUTHORIZATION, format!("Bearer {admin_token}"))
+                        .header("content-type", "application/json")
+                        .body(Body::from(body))
+                        .expect("valid partial membership patch"),
+                )
+                .await
+                .expect("partial membership patch response");
+            assert_eq!(patch_response.status(), StatusCode::OK);
+            let patch_body = to_bytes(patch_response.into_body(), 64 * 1024)
+                .await
+                .expect("read partial membership patch body");
+            let patch_json: serde_json::Value =
+                serde_json::from_slice(&patch_body).expect("valid partial membership patch JSON");
+            assert_eq!(patch_json["item"]["role"], expected_role);
+            assert_eq!(patch_json["item"]["status"], expected_status);
+            assert!(patch_json["item"].get("user_id").is_some());
+            assert!(patch_json["item"].get("created_at").is_some());
+        }
+
+        // The database lifecycle function must receive a per-request correlation ID.
+        let audit_db = PgPoolOptions::new()
+            .max_connections(1)
+            .connect(&database_url)
+            .await
+            .expect("reconnect as database administrator for audit verification");
+        let has_request_id = sqlx::query_scalar::<_, bool>(
+            "SELECT EXISTS (
+                SELECT 1 FROM audit_events
+                 WHERE tenant_id = $1::uuid
+                   AND resource_id = $2::uuid
+                   AND action = 'tenant.membership.updated'
+                   AND request_id IS NOT NULL
+             )",
+        )
+        .bind(APP_TENANT_A)
+        .bind(MEMBER_MEMBERSHIP)
+        .fetch_one(&audit_db)
+        .await
+        .expect("query membership audit correlation");
+        assert!(has_request_id, "membership audit events must carry request IDs");
+        audit_db.close().await;
 
         assert_eq!(
             requests.load(std::sync::atomic::Ordering::SeqCst),
