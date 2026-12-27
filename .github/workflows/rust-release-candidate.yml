@@ -213,7 +213,7 @@ jobs:
         run: |
           set -euo pipefail
           docker run --rm -v "$PWD:/work" -w /work anchore/syft:v1.18.1 \
-            dir:/work --exclude /work/.git/** --exclude /work/target/** \
+            docker-archive:/work/release/rust-api-image.tar \
             -o cyclonedx-json=/work/release/sbom.cdx.json
           test -s release/sbom.cdx.json
 
