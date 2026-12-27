@@ -44,9 +44,20 @@ pub struct ReportListItem {
 
 #[derive(Debug, Serialize)]
 pub struct ReportList { pub items: Vec<ReportListItem> }
+#[derive(Debug, Serialize, FromRow)]
+pub struct ReportCreateItem {
+    pub id: String,
+    pub engagement_id: String,
+    pub report_version: i32,
+    pub status: String,
+    pub generated_by: Option<String>,
+    pub generated_at: Option<String>,
+    pub created_at: String,
+}
+
 #[derive(Debug, Serialize)]
 pub struct ReportResponse {
-    pub item: AssessmentReport,
+    pub item: ReportCreateItem,
     pub note: &'static str,
 }
 
@@ -150,15 +161,12 @@ pub async fn create(
     .await
     .map_err(|e| map_error(e, "report version allocation"))?;
 
-    let item = sqlx::query_as::<_, AssessmentReport>(
+    let item = sqlx::query_as::<_, ReportCreateItem>(
         r#"INSERT INTO assessment_reports (tenant_id, engagement_id, report_version, status, generated_by, generated_at)
            VALUES ($1::uuid,$2::uuid,$3,'draft',$4::uuid,now())
            RETURNING id::text AS id, engagement_id::text AS engagement_id, report_version, status,
-             generated_by::text AS generated_by, approved_by::text AS approved_by,
-             rejected_by::text AS rejected_by, rejection_reason,
+             generated_by::text AS generated_by,
              to_char(generated_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS generated_at,
-             to_char(approved_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS approved_at,
-             to_char(rejected_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS rejected_at,
              to_char(created_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS created_at"#
     )
     .bind(&scoped.tenant.tenant_id)
@@ -521,6 +529,31 @@ mod tests {
         assert!(value.get("reportVersion").is_none());
         assert!(value.get("engagement_id").is_some());
         assert!(value.get("engagementId").is_none());
+    }
+
+    #[test]
+    fn report_create_json_matches_legacy_insert_projection_exactly() {
+        let item = ReportCreateItem {
+            id: "33333333-3333-4333-8333-333333333333".into(),
+            engagement_id: "22222222-2222-4222-8222-222222222222".into(),
+            report_version: 1,
+            status: "draft".into(),
+            generated_by: Some("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa".into()),
+            generated_at: Some("2026-12-28T00:00:00Z".into()),
+            created_at: "2026-12-28T00:00:00Z".into(),
+        };
+        let value = serde_json::to_value(ReportResponse {
+            item,
+            note: "Report workflow record created.",
+        }).expect("create response serializes");
+        let row = &value["item"];
+        for field in ["id", "engagement_id", "report_version", "status", "generated_by", "generated_at", "created_at"] {
+            assert!(row.get(field).is_some(), "missing legacy field {field}");
+        }
+        for field in ["approved_by", "approved_at", "rejected_by", "rejected_at", "rejection_reason", "reportVersion"] {
+            assert!(row.get(field).is_none(), "unexpected create field {field}");
+        }
+        assert!(value.get("note").is_some());
     }
 
     #[test]
