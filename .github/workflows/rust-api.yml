@@ -107,3 +107,16 @@ jobs:
         run: |
           psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d assessment_test \
             -f database/tests/rls_smoke_test.sql
+
+      - name: Install stable Rust for authenticated database integration test
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Cargo artifacts for database integration test
+        uses: Swatinem/rust-cache@v2
+
+      - name: Run authenticated PostgreSQL HTTP authorization test
+        env:
+          TEST_DATABASE_URL: postgres://postgres:postgres@localhost:5432/assessment_test
+        run: |
+          cargo test -p global-line-assessment-api \
+            valid_entra_token_uses_postgres_and_enforces_tenant_authorization -- --ignored
