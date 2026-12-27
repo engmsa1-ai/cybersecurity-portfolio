@@ -293,7 +293,25 @@ BEGIN
 END $$;
 
 SELECT set_config('app.tenant_id','11111111-1111-4111-8111-111111111111',true);
-DO $$
+
+-- Membership visibility must remain tenant-scoped after the verified tenant
+-- context is installed. The other tenant's administrator membership is not visible.
+DO $membership_tenant_isolation$
+BEGIN
+  IF (SELECT count(*) FROM memberships
+       WHERE tenant_id = '11111111-1111-4111-8111-111111111111') <> 4 THEN
+    RAISE EXCEPTION 'tenant A membership visibility does not match its four seeded members';
+  END IF;
+  IF EXISTS (
+    SELECT 1 FROM memberships
+     WHERE tenant_id = '22222222-2222-4222-8222-222222222222'
+  ) THEN
+    RAISE EXCEPTION 'tenant A context exposed tenant B membership records';
+  END IF;
+END
+$membership_tenant_isolation$;
+
+DO $
 BEGIN
   IF (SELECT count(*) FROM audit_events WHERE action = 'engagement.assignment.created' AND resource_type = 'engagement_assignment') < 1 THEN
     RAISE EXCEPTION 'assignment creation must automatically append an audit event';
