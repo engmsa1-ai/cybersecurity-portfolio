@@ -29,15 +29,19 @@ pub struct RemediationResponse { pub item: RemediationAction }
 #[serde(deny_unknown_fields)]
 pub struct CreateRemediationRequest {
     pub description: String,
+    #[serde(rename = "dueDate", alias = "due_date")]
     pub due_date: Option<String>,
+    #[serde(rename = "ownerUserId", alias = "owner_user_id")]
     pub owner_user_id: Option<String>,
 }
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct UpdateRemediationRequest {
     pub description: Option<String>,
+    #[serde(rename = "dueDate", alias = "due_date")]
     pub due_date: Option<String>,
     pub status: Option<String>,
+    #[serde(rename = "ownerUserId", alias = "owner_user_id")]
     pub owner_user_id: Option<String>,
 }
 
@@ -191,8 +195,48 @@ mod tests {
     #[test]
     fn remediation_validation_rejects_bad_dates_and_statuses() {
         assert!(valid_date("2027-12-31"));
+        assert!(valid_date("2024-02-29"));
         assert!(!valid_date("2027-02-30"));
+        assert!(!valid_date("2027-12-31T10:30:00Z"));
+        assert!(!valid_date("31-12-2027"));
         assert!(!valid_status("done"));
         assert!(valid_status("completed"));
+    }
+
+    #[test]
+    fn remediation_requests_preserve_portal_camel_case_and_accept_snake_case_aliases() {
+        let portal: CreateRemediationRequest = serde_json::from_value(serde_json::json!({
+            "description": "Rotate exposed credentials",
+            "dueDate": "2027-12-31",
+            "ownerUserId": "11111111-1111-4111-8111-111111111111"
+        })).expect("portal camelCase request must deserialize");
+        assert_eq!(portal.due_date.as_deref(), Some("2027-12-31"));
+        assert_eq!(portal.owner_user_id.as_deref(), Some("11111111-1111-4111-8111-111111111111"));
+
+        let legacy_alias: CreateRemediationRequest = serde_json::from_value(serde_json::json!({
+            "description": "Rotate exposed credentials",
+            "due_date": "2027-12-31",
+            "owner_user_id": "11111111-1111-4111-8111-111111111111"
+        })).expect("snake_case compatibility aliases must deserialize");
+        assert_eq!(legacy_alias.due_date, portal.due_date);
+        assert_eq!(legacy_alias.owner_user_id, portal.owner_user_id);
+
+        let patch: UpdateRemediationRequest = serde_json::from_value(serde_json::json!({
+            "dueDate": "2028-01-15",
+            "status": "in_progress"
+        })).expect("portal PATCH request must deserialize");
+        assert_eq!(patch.due_date.as_deref(), Some("2028-01-15"));
+        assert_eq!(patch.status.as_deref(), Some("in_progress"));
+    }
+
+    #[test]
+    fn remediation_update_requires_at_least_one_valid_field() {
+        assert!(!valid_update(&UpdateRemediationRequest {
+            description: None, due_date: None, status: None, owner_user_id: None
+        }));
+        assert!(valid_update(&UpdateRemediationRequest {
+            description: None, due_date: Some("2027-12-31".into()),
+            status: None, owner_user_id: None
+        }));
     }
 }
