@@ -37,13 +37,13 @@ pub struct UpdateMembershipRequest {
 }
 
 #[derive(Debug, Serialize, FromRow)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct MembershipRecord {
     pub id: String,
-    pub tenant_id: String,
     pub user_id: String,
     pub role: String,
     pub status: String,
+    pub created_at: String,
 }
 
 #[derive(Debug, Serialize)]
@@ -129,7 +129,11 @@ pub async fn create(
     .map_err(|error| map_database_error(error, "membership create"))?;
 
     let item = sqlx::query_as::<_, MembershipRecord>(
-        "SELECT id::text AS id, tenant_id::text AS tenant_id, user_id::text AS user_id, role, status
+        "SELECT id::text AS id,
+                user_id::text AS user_id,
+                role,
+                status,
+                to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.US\"Z\"') AS created_at
            FROM memberships
           WHERE tenant_id = $1::uuid AND id = $2::uuid",
     )
@@ -198,7 +202,11 @@ pub async fn update(
     .map_err(|error| map_database_error(error, "membership update"))?;
 
     let item = sqlx::query_as::<_, MembershipRecord>(
-        "SELECT id::text AS id, tenant_id::text AS tenant_id, user_id::text AS user_id, role, status
+        "SELECT id::text AS id,
+                user_id::text AS user_id,
+                role,
+                status,
+                to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.US\"Z\"') AS created_at
            FROM memberships
           WHERE tenant_id = $1::uuid AND id = $2::uuid",
     )
@@ -228,6 +236,24 @@ mod tests {
         assert!(!valid_role("platform_superuser"));
         assert!(!valid_role("Tenant_Administrator"));
         assert!(!valid_role(""));
+    }
+
+    #[test]
+    fn membership_item_matches_legacy_snake_case_response() {
+        let value = serde_json::to_value(MembershipItem {
+            item: MembershipRecord {
+                id: "11111111-2222-4333-8444-555555555555".to_owned(),
+                user_id: "22222222-3333-4444-8555-666666666666".to_owned(),
+                role: "assessor".to_owned(),
+                status: "active".to_owned(),
+                created_at: "2026-12-28T00:00:00.000000Z".to_owned(),
+            },
+        }).expect("membership item serializes");
+        let item = &value["item"];
+        assert!(item.get("user_id").is_some());
+        assert!(item.get("created_at").is_some());
+        assert!(item.get("userId").is_none());
+        assert!(item.get("tenant_id").is_none());
     }
 
     #[test]
