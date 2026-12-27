@@ -502,6 +502,37 @@ th{{background:#edf2f7}}.notice{{border-left:4px solid #64748b;padding:10px 14px
     Ok(response)
 }
 
+/// PDF export intentionally fails closed until deterministic Unicode rendering,
+/// private immutable artifact storage, and signed publication are implemented.
+pub async fn pdf_disabled(
+    State(state): State<AppState>,
+    AuthenticatedPrincipal(principal): AuthenticatedPrincipal,
+    Path((tenant_id, report_id)): Path<(String, String)>,
+) -> Result<StatusCode, StatusCode> {
+    if !is_uuid(&tenant_id) || !is_uuid(&report_id) {
+        return Err(StatusCode::BAD_REQUEST);
+    }
+
+    let mut scoped = context(&state, &principal, &tenant_id).await?;
+    let role = scoped.tenant.checked_role().map_err(|_| StatusCode::FORBIDDEN)?;
+    let status = sqlx::query_scalar::<_, String>(
+        "SELECT status FROM assessment_reports WHERE tenant_id=$1::uuid AND id=$2::uuid",
+    )
+    .bind(&scoped.tenant.tenant_id)
+    .bind(&report_id)
+    .fetch_optional(&mut *scoped.tx)
+    .await
+    .map_err(|error| map_error(error, "report PDF availability lookup"))?
+    .ok_or(StatusCode::NOT_FOUND)?;
+
+    if !can_preview(role, &status) {
+        return Err(StatusCode::NOT_FOUND);
+    }
+
+    scoped.tx.commit().await.map_err(|error| map_error(error, "report PDF guard commit"))?;
+    Err(StatusCode::SERVICE_UNAVAILABLE)
+}
+
 pub async fn publish_disabled(
     State(state): State<AppState>,
     AuthenticatedPrincipal(principal): AuthenticatedPrincipal,
