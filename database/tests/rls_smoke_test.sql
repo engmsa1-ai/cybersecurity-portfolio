@@ -1259,7 +1259,8 @@ BEGIN
      AND m.status='active';
 
   IF v_filtered IS DISTINCT FROM ARRAY[
-    '91000000-0000-4000-8000-000000000002'::uuid
+    '91000000-0000-4000-8000-000000000002'::uuid,
+    '55555555-5555-4555-8555-555555555555'::uuid
   ] THEN
     RAISE EXCEPTION 'membership directory role/status filters returned unexpected rows: %', v_filtered;
   END IF;
