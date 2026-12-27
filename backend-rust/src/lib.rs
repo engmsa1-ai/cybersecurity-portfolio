@@ -126,6 +126,10 @@ pub fn build_router(state: AppState) -> Router {
             axum::routing::post(reports::publish_disabled),
         )
         .route(
+            "/api/v1/tenants/{tenant_id}/reports/{report_id}/pdf",
+            get(reports::pdf_disabled),
+        )
+        .route(
             "/api/v1/tenants/{tenant_id}/audit-events",
             get(audit::list),
         )
@@ -266,6 +270,7 @@ mod security_header_tests {
             (
                 Method::POST,
                 "/api/v1/tenants/11111111-1111-4111-8111-111111111111/reports/33333333-3333-4333-8333-333333333333/publish",
+                "/api/v1/tenants/11111111-1111-4111-8111-111111111111/reports/33333333-3333-4333-8333-333333333333/pdf",
                 StatusCode::UNAUTHORIZED,
             ),
             (Method::GET, "/route-that-does-not-exist", StatusCode::NOT_FOUND),
