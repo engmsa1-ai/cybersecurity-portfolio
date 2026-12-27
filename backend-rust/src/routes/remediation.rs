@@ -49,6 +49,13 @@ fn valid_status(value: &str) -> bool {
     matches!(value, "planned" | "in_progress" | "blocked" | "completed" | "cancelled")
 }
 fn valid_date(value: &str) -> bool {
+    // Match the portal's date-only contract exactly. The general ISO-8601
+    // parser also accepts timestamps, which PostgreSQL would silently coerce
+    // to dates; reject those rather than accepting ambiguous input.
+    let bytes = value.as_bytes();
+    if bytes.len() != 10 || bytes[4] != b'-' || bytes[7] != b'-' {
+        return false;
+    }
     time::Date::parse(
         value,
         &time::format_description::well_known::Iso8601::DEFAULT,
