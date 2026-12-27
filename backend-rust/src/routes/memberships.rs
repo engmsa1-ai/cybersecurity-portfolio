@@ -32,8 +32,8 @@ pub struct CreateMembershipRequest {
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct UpdateMembershipRequest {
-    pub role: String,
-    pub status: String,
+    pub role: Option<String>,
+    pub status: Option<String>,
 }
 
 #[derive(Debug, Serialize, FromRow)]
@@ -150,18 +150,36 @@ pub async fn update(
     payload: Result<Json<UpdateMembershipRequest>, JsonRejection>,
 ) -> Result<Json<MembershipItem>, StatusCode> {
     let Json(request) = payload.map_err(|_| StatusCode::BAD_REQUEST)?;
-    if !is_uuid(&membership_id) || !valid_role(&request.role) || !valid_status(&request.status) {
+    if !is_uuid(&membership_id)
+        || request.role.as_deref().is_some_and(|role| !valid_role(role))
+        || request.status.as_deref().is_some_and(|status| !valid_status(status))
+        || (request.role.is_none() && request.status.is_none())
+    {
         return Err(StatusCode::BAD_REQUEST);
     }
 
     let mut scoped = begin_admin_tenant(&state, &principal, &tenant_id).await?;
+    let current = sqlx::query_as::<_, (String, String)>(
+        "SELECT role, status FROM memberships WHERE tenant_id = $1::uuid AND id = $2::uuid",
+    )
+    .bind(&tenant_id)
+    .bind(&membership_id)
+    .fetch_optional(&mut *scoped.tx)
+    .await
+    .map_err(|error| map_database_error(error, "membership update lookup"))?
+    .ok_or(StatusCode::NOT_FOUND)?;
+
+    // PATCH preserves omitted fields exactly as the TypeScript API did.
+    let next_role = request.role.as_deref().unwrap_or(&current.0);
+    let next_status = request.status.as_deref().unwrap_or(&current.1);
+
     let updated_id = sqlx::query_scalar::<_, String>(
         "SELECT membership_private.app_update_tenant_membership($1::uuid, $2::uuid, $3, $4)::text",
     )
     .bind(&tenant_id)
     .bind(&membership_id)
-    .bind(&request.role)
-    .bind(&request.status)
+    .bind(next_role)
+    .bind(next_status)
     .fetch_one(&mut *scoped.tx)
     .await
     .map_err(|error| map_database_error(error, "membership update"))?;
