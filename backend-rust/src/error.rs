@@ -59,8 +59,7 @@ impl IntoResponse for ApiError {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use axum::{body::to_bytes, http::Request};
-    use tower::ServiceExt;
+    use axum::body::to_bytes;
 
     #[tokio::test]
     async fn identity_errors_keep_legacy_json_envelope() {
