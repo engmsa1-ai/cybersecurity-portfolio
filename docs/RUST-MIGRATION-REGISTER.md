@@ -25,7 +25,7 @@
 | Tenant directory | Existing API tenant resolution | `routes/tenants.rs` | Rust implementation exists; verify pagination and cross-tenant isolation. |
 | Membership directory and lifecycle | `backend/src/routes/members.ts`, `membership-policy.ts` | `routes/membership_directory.rs`, `routes/memberships.rs` | **Phase 1 in progress:** preserve portal `/members` URLs and snake_case directory fields; make PATCH role/status independently optional while preserving omitted values; retain database-enforced last-admin protection and audit. |
 | Engagements | `backend/src/routes/engagements.ts` | `routes/engagements.rs` | Rust implementation exists; compare request validation, response schema, status transitions and authorization. |
-| Engagement assignments | `backend/src/routes/assignments.ts`, `assignment-policy.ts` | `routes/assignments.rs` | Rust implementation exists; verify role-grant matrix, revocation, engagement scoping and audit parity. |
+| Engagement assignments | `backend/src/routes/assignments.ts`, `assignment-policy.ts` | `routes/assignments.rs` | Rust role-grant matrix tests exist; revocation response now matches the legacy API shape. Authenticated route/DB audit integration coverage remains a follow-up gate. |
 | Scope items | No separate legacy route in current tree | `routes/scope_items.rs` | Rust capability; verify it is intentionally new and not an accidental omission in the portal/API contract. |
 | Findings | `backend/src/routes/findings.ts` | `routes/findings.rs` | Rust implementation exists; compare validation, severity/state transitions and role checks. |
 | Remediation | `backend/src/routes/remediation.ts` | `routes/remediation.rs` | Rust implementation exists; compare state transitions, due-date handling and audit. |
@@ -52,6 +52,13 @@ The first migration slice is the membership lifecycle because it is bounded, sec
 3. Match the existing Entra delegated-scope setting by validating `OIDC_REQUIRED_SCOPE` against the approved `access_as_user` scope, and require an exact whitespace-delimited scope token rather than a substring.
 4. Keep issuer and audience verification, tenant binding, v2 token version, approved SPA client (`azp`), RS256-only signatures, expiry validation, and bounded JWKS caching.
 5. Complete live Entra and PostgreSQL-backed HTTP tests before marking the module complete.
+
+## Cross-cutting request correlation
+
+- After an active tenant membership is verified, `begin_for_tenant` creates a transaction-local UUID and stores it in `app.request_id`.
+- Database lifecycle functions and audit triggers can use the same request identifier without trusting a client-supplied value.
+- The membership lifecycle HTTP integration test verifies that resulting audit events carry a request ID; engagement creation reads the same transaction-local setting.
+- The request identifier is transaction-local and resets automatically when the transaction completes, preventing pooled-connection leakage.
 
 ## Required migration controls
 
