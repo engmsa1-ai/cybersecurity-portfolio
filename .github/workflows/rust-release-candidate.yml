@@ -80,6 +80,7 @@ jobs:
 
   database-security:
     name: PostgreSQL migrations and authorization gates
+    needs: [quality]
     runs-on: ubuntu-latest
     timeout-minutes: 25
     services:
