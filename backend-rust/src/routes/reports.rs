@@ -269,7 +269,7 @@ pub async fn reject(
     }
     let mut scoped = context(&state, &principal, &tenant_id).await?;
     let role = scoped.tenant.checked_role().map_err(|_| StatusCode::FORBIDDEN)?;
-    if !role.can_review() { return Err(StatusCode::FORBIDDEN); }
+    if !can_decide_report(role) { return Err(StatusCode::FORBIDDEN); }
     if role == TenantRole::Reviewer { ensure_reviewer_assignment(&mut scoped, &report_id).await?; }
     let changed = sqlx::query_scalar::<_, String>(
         "UPDATE assessment_reports SET status='rejected',rejected_by=$3::uuid,rejected_at=now(),rejection_reason=$4 WHERE tenant_id=$1::uuid AND id=$2::uuid AND status='in_review' AND generated_by<>$3::uuid RETURNING id::text"
