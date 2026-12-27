@@ -133,7 +133,7 @@ pub async fn create(
 ) -> Result<(StatusCode, Json<ReportResponse>), StatusCode> {
     if !is_uuid(&tenant_id) || !is_uuid(&engagement_id) { return Err(StatusCode::BAD_REQUEST); }
     let mut scoped = context(&state, &principal, &tenant_id).await?;
-    if !scoped.tenant.checked_role().map_err(|_| StatusCode::FORBIDDEN)?.can_assess() {
+    if !can_create_report(scoped.tenant.checked_role().map_err(|_| StatusCode::FORBIDDEN)?) {
         return Err(StatusCode::FORBIDDEN);
     }
     let eligible = sqlx::query_scalar::<_, bool>(
@@ -192,7 +192,7 @@ pub async fn submit(
 ) -> Result<Json<serde_json::Value>, StatusCode> {
     if !is_uuid(&tenant_id) || !is_uuid(&report_id) { return Err(StatusCode::BAD_REQUEST); }
     let mut scoped = context(&state, &principal, &tenant_id).await?;
-    if !scoped.tenant.checked_role().map_err(|_| StatusCode::FORBIDDEN)?.can_manage_engagements() {
+    if !can_submit_report(scoped.tenant.checked_role().map_err(|_| StatusCode::FORBIDDEN)?) {
         return Err(StatusCode::FORBIDDEN);
     }
     let changed = sqlx::query_scalar::<_, String>(
@@ -241,7 +241,7 @@ pub async fn approve(
     if !is_uuid(&tenant_id) || !is_uuid(&report_id) { return Err(StatusCode::BAD_REQUEST); }
     let mut scoped = context(&state, &principal, &tenant_id).await?;
     let role = scoped.tenant.checked_role().map_err(|_| StatusCode::FORBIDDEN)?;
-    if !role.can_review() { return Err(StatusCode::FORBIDDEN); }
+    if !can_decide_report(role) { return Err(StatusCode::FORBIDDEN); }
     if role == TenantRole::Reviewer { ensure_reviewer_assignment(&mut scoped, &report_id).await?; }
     let changed = sqlx::query_scalar::<_, String>(
         "UPDATE assessment_reports SET status='approved',approved_by=$3::uuid,approved_at=now() WHERE tenant_id=$1::uuid AND id=$2::uuid AND status='in_review' AND generated_by<>$3::uuid RETURNING id::text"
@@ -286,6 +286,18 @@ pub async fn reject(
     Ok(Json(serde_json::json!({"status":"rejected"})))
 }
 
+
+fn can_create_report(role: TenantRole) -> bool {
+    role.can_assess()
+}
+
+fn can_submit_report(role: TenantRole) -> bool {
+    role.can_manage_engagements()
+}
+
+fn can_decide_report(role: TenantRole) -> bool {
+    role.can_review()
+}
 
 fn can_list_all_reports(role: TenantRole) -> bool {
     role != TenantRole::ClientViewer
@@ -576,6 +588,22 @@ mod tests {
         }
         for field in ["rejected_by", "rejection_reason", "rejected_at", "engagementId", "reportVersion"] {
             assert!(row.get(field).is_none(), "unexpected field {field}");
+        }
+    }
+
+    #[test]
+    fn report_workflow_role_matrix_matches_database_guard() {
+        let cases = [
+            (TenantRole::TenantAdministrator, true, true, true),
+            (TenantRole::EngagementManager, true, true, false),
+            (TenantRole::Assessor, true, false, false),
+            (TenantRole::Reviewer, false, false, true),
+            (TenantRole::ClientViewer, false, false, false),
+        ];
+        for (role, create, submit, decide) in cases {
+            assert_eq!(can_create_report(role), create, "create: {role:?}");
+            assert_eq!(can_submit_report(role), submit, "submit: {role:?}");
+            assert_eq!(can_decide_report(role), decide, "decide: {role:?}");
         }
     }
 
