@@ -167,6 +167,7 @@ mod security_header_tests {
             spa_client_id: "22222222-2222-4222-8222-222222222222".into(),
             audience: "33333333-3333-4333-8333-333333333333".into(),
             issuer: "https://login.microsoftonline.com/11111111-1111-4111-8111-111111111111/v2.0".into(),
+            required_scope: "access_as_user".into(),
         })
         .expect("test OIDC verifier");
         build_router(AppState { db, oidc })
