@@ -849,7 +849,7 @@ paths:
                 required: [item, note]
                 properties:
                   item:
-                    $ref: '#/components/schemas/AssessmentReport'
+                    $ref: '#/components/schemas/AssessmentReportCreateItem'
                   note:
                     type: string
         '403':
@@ -1558,6 +1558,32 @@ components:
           type: [string, 'null']
           format: date-time
         approved_at:
+          type: [string, 'null']
+          format: date-time
+        created_at:
+          type: string
+          format: date-time
+    AssessmentReportCreateItem:
+      type: object
+      required: [id, engagement_id, report_version, status, created_at]
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+          format: uuid
+        engagement_id:
+          type: string
+          format: uuid
+        report_version:
+          type: integer
+          minimum: 1
+        status:
+          type: string
+          enum: [draft]
+        generated_by:
+          type: [string, 'null']
+          format: uuid
+        generated_at:
           type: [string, 'null']
           format: date-time
         created_at:
