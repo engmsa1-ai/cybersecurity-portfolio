@@ -5,7 +5,7 @@ use std::{
 
 use axum::{
     extract::FromRequestParts,
-    http::{StatusCode, header::AUTHORIZATION},
+    http::header::AUTHORIZATION,
 };
 use jsonwebtoken::{Algorithm, DecodingKey, Validation, decode};
 use reqwest::Client;
@@ -491,6 +491,7 @@ impl FromRequestParts<AppState> for AuthenticatedPrincipal {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use axum::http::StatusCode;
 
     #[test]
     fn delegated_scope_matching_requires_an_exact_scope_token() {
