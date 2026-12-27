@@ -491,7 +491,6 @@ impl FromRequestParts<AppState> for AuthenticatedPrincipal {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use axum::http::StatusCode;
 
     #[test]
     fn delegated_scope_matching_requires_an_exact_scope_token() {
