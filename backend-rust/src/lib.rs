@@ -139,7 +139,7 @@ pub fn build_router(state: AppState) -> Router {
 
 #[cfg(test)]
 mod security_header_tests {
-    use axum::{body::Body, http::{Request, StatusCode}};
+    use axum::{body::Body, http::{Method, Request, StatusCode}};
     use sqlx::postgres::PgPoolOptions;
     use tower::ServiceExt;
 
@@ -165,15 +165,31 @@ mod security_header_tests {
 
     #[tokio::test]
     async fn security_headers_are_present_on_success_and_error_responses() {
-        for (path, expected_status) in [
-            ("/health/live", StatusCode::OK),
-            ("/api/v1/me", StatusCode::UNAUTHORIZED),
-            ("/api/v1/tenants", StatusCode::UNAUTHORIZED),
-            ("/route-that-does-not-exist", StatusCode::NOT_FOUND),
+        for (method, path, expected_status) in [
+            (Method::GET, "/health/live", StatusCode::OK),
+            (Method::GET, "/api/v1/me", StatusCode::UNAUTHORIZED),
+            (Method::GET, "/api/v1/tenants", StatusCode::UNAUTHORIZED),
+            (
+                Method::GET,
+                "/api/v1/tenants/11111111-1111-4111-8111-111111111111/memberships",
+                StatusCode::UNAUTHORIZED,
+            ),
+            (
+                Method::POST,
+                "/api/v1/tenants/11111111-1111-4111-8111-111111111111/memberships",
+                StatusCode::UNAUTHORIZED,
+            ),
+            (
+                Method::PATCH,
+                "/api/v1/tenants/11111111-1111-4111-8111-111111111111/memberships/33333333-3333-4333-8333-333333333333",
+                StatusCode::UNAUTHORIZED,
+            ),
+            (Method::GET, "/route-that-does-not-exist", StatusCode::NOT_FOUND),
         ] {
             let response = test_app()
                 .oneshot(
                     Request::builder()
+                        .method(method)
                         .uri(path)
                         .body(Body::empty())
                         .expect("valid request"),
