@@ -48,6 +48,15 @@ pub fn build_router(state: AppState) -> Router {
             "/api/v1/tenants/{tenant_id}/memberships/{membership_id}",
             axum::routing::patch(memberships::update),
         )
+        // Backward-compatible routes used by the existing portal.
+        .route(
+            "/api/v1/tenants/{tenant_id}/members",
+            get(membership_directory::list),
+        )
+        .route(
+            "/api/v1/tenants/{tenant_id}/members/{membership_id}",
+            axum::routing::patch(memberships::update),
+        )
         .route(
             "/api/v1/tenants/{tenant_id}/engagements",
             get(engagements::list).post(engagements::create),
@@ -182,6 +191,16 @@ mod security_header_tests {
             (
                 Method::PATCH,
                 "/api/v1/tenants/11111111-1111-4111-8111-111111111111/memberships/33333333-3333-4333-8333-333333333333",
+                StatusCode::UNAUTHORIZED,
+            ),
+            (
+                Method::GET,
+                "/api/v1/tenants/11111111-1111-4111-8111-111111111111/members",
+                StatusCode::UNAUTHORIZED,
+            ),
+            (
+                Method::PATCH,
+                "/api/v1/tenants/11111111-1111-4111-8111-111111111111/members/33333333-3333-4333-8333-333333333333",
                 StatusCode::UNAUTHORIZED,
             ),
             (Method::GET, "/route-that-does-not-exist", StatusCode::NOT_FOUND),
