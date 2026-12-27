@@ -1674,14 +1674,14 @@ Zpim6auiQJPHRNmd7KexQAE=
 
         use crate::{build_router, state::AppState};
 
-        const APP_TENANT_A: &str = "11111111-1111-4111-8111-111111111111";
-        const APP_TENANT_B: &str = "22222222-2222-4222-8222-222222222222";
-        const ADMIN_ID: &str = "a1111111-1111-4111-8111-111111111111";
-        const ASSESSOR_ID: &str = "a2222222-2222-4222-8222-222222222222";
-        const MEMBER_ID: &str = "a3333333-3333-4333-8333-333333333333";
-        const ADMIN_MEMBERSHIP: &str = "b1111111-1111-4111-8111-111111111111";
-        const ASSESSOR_MEMBERSHIP: &str = "b2222222-2222-4222-8222-222222222222";
-        const MEMBER_MEMBERSHIP: &str = "b3333333-3333-4333-8333-333333333333";
+        const APP_TENANT_A: &str = "91111111-1111-4111-8111-111111111111";
+        const APP_TENANT_B: &str = "92222222-2222-4222-8222-222222222222";
+        const ADMIN_ID: &str = "9a111111-1111-4111-8111-111111111111";
+        const ASSESSOR_ID: &str = "9a222222-2222-4222-8222-222222222222";
+        const MEMBER_ID: &str = "9a333333-3333-4333-8333-333333333333";
+        const ADMIN_MEMBERSHIP: &str = "9b111111-1111-4111-8111-111111111111";
+        const ASSESSOR_MEMBERSHIP: &str = "9b222222-2222-4222-8222-222222222222";
+        const MEMBER_MEMBERSHIP: &str = "9b333333-3333-4333-8333-333333333333";
 
         let database_url = std::env::var("TEST_DATABASE_URL")
             .expect("TEST_DATABASE_URL must point to the migrated CI PostgreSQL database");
@@ -1693,8 +1693,8 @@ Zpim6auiQJPHRNmd7KexQAE=
 
         sqlx::query(
             "INSERT INTO tenants (id, slug, display_name, status)
-             VALUES ($1::uuid, 'rust-http-integration-a', 'Rust HTTP Integration A', 'active'),
-                    ($2::uuid, 'rust-http-integration-b', 'Rust HTTP Integration B', 'active')
+             VALUES ($1::uuid, 'rust-http-it-a-20261227', 'Rust HTTP Integration A', 'active'),
+                    ($2::uuid, 'rust-http-it-b-20261227', 'Rust HTTP Integration B', 'active')
              ON CONFLICT (id) DO NOTHING",
         )
         .bind(APP_TENANT_A)
