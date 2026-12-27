@@ -1709,7 +1709,11 @@ Zpim6auiQJPHRNmd7KexQAE=
              VALUES
                ($1::uuid, $4, 'rust-http-admin-subject', 'admin@integration.test', 'HTTP Admin', 'active'),
                ($2::uuid, $4, 'rust-http-assessor-subject', 'assessor@integration.test', 'HTTP Assessor', 'active'),
-               ($3::uuid, $4, 'rust-http-member-subject', 'member@integration.test', 'HTTP Member', 'active')
+               ($3::uuid, $4, 'rust-http-member-subject', 'member@integration.test', 'HTTP Member', 'active'),
+               ('9a444444-1111-4111-8111-111111111111'::uuid, $4, 'rust-http-reviewer-one', 'reviewer1@integration.test', 'HTTP Reviewer One', 'active'),
+               ('9a555555-1111-4111-8111-111111111111'::uuid, $4, 'rust-http-reviewer-two', 'reviewer2@integration.test', 'HTTP Reviewer Two', 'active'),
+               ('9a666666-1111-4111-8111-111111111111'::uuid, $4, 'rust-http-manager-subject', 'manager@integration.test', 'HTTP Manager', 'active'),
+               ('9a777777-1111-4111-8111-111111111111'::uuid, $4, 'rust-http-viewer-subject', 'viewer@integration.test', 'HTTP Viewer', 'active')
              ON CONFLICT (id) DO NOTHING",
         )
         .bind(ADMIN_ID)
@@ -1725,7 +1729,11 @@ Zpim6auiQJPHRNmd7KexQAE=
              VALUES
                ($1::uuid, $4::uuid, $5::uuid, 'tenant_administrator', 'active'),
                ($2::uuid, $4::uuid, $6::uuid, 'assessor', 'active'),
-               ($3::uuid, $4::uuid, $7::uuid, 'client_viewer', 'active')
+               ($3::uuid, $4::uuid, $7::uuid, 'client_viewer', 'active'),
+               ('9b444444-1111-4111-8111-111111111111'::uuid, $4::uuid, '9a444444-1111-4111-8111-111111111111'::uuid, 'reviewer', 'active'),
+               ('9b555555-1111-4111-8111-111111111111'::uuid, $4::uuid, '9a555555-1111-4111-8111-111111111111'::uuid, 'reviewer', 'active'),
+               ('9b666666-1111-4111-8111-111111111111'::uuid, $4::uuid, '9a666666-1111-4111-8111-111111111111'::uuid, 'engagement_manager', 'active'),
+               ('9b777777-1111-4111-8111-111111111111'::uuid, $4::uuid, '9a777777-1111-4111-8111-111111111111'::uuid, 'client_viewer', 'active')
              ON CONFLICT (id) DO NOTHING",
         )
         .bind(ADMIN_MEMBERSHIP)
@@ -1780,9 +1788,84 @@ Zpim6auiQJPHRNmd7KexQAE=
             serde_json::from_slice(&admin_body).expect("valid membership JSON");
         assert_eq!(
             admin_json["items"].as_array().map(Vec::len),
-            Some(3),
-            "tenant administrator must receive only the three seeded tenant-A memberships"
+            Some(7),
+            "tenant administrator must receive only the seven seeded tenant-A memberships"
         );
+
+        // Exercise the real PostgreSQL-backed keyset pagination path. Every page
+        // is requested through the authenticated HTTP router, and the collected
+        // membership IDs must be unique and cover all seven tenant-A rows.
+        let mut collected_ids = Vec::new();
+        let mut cursor: Option<String> = None;
+        loop {
+            let mut uri = format!("/api/v1/tenants/{APP_TENANT_A}/memberships?limit=2");
+            if let Some(value) = cursor.as_deref() {
+                uri.push_str("&cursor=");
+                uri.push_str(&value.replace('+', "%2B"));
+            }
+            let page_app = build_router(AppState {
+                db: runtime_db.clone(),
+                oidc: oidc.clone(),
+            });
+            let page_response = page_app
+                .oneshot(
+                    Request::builder()
+                        .uri(uri)
+                        .header(AUTHORIZATION, format!("Bearer {admin_token}"))
+                        .body(Body::empty())
+                        .expect("valid paginated admin request"),
+                )
+                .await
+                .expect("paginated router response");
+            assert_eq!(page_response.status(), StatusCode::OK);
+            let page_body = to_bytes(page_response.into_body(), 64 * 1024)
+                .await
+                .expect("read paginated response body");
+            let page_json: serde_json::Value =
+                serde_json::from_slice(&page_body).expect("valid paginated membership JSON");
+            let page_items = page_json["items"].as_array().expect("items array");
+            assert!(page_items.len() <= 2, "page must respect the requested limit");
+            for item in page_items {
+                collected_ids.push(
+                    item["id"].as_str().expect("membership ID").to_owned()
+                );
+            }
+            cursor = page_json["nextCursor"].as_str().map(str::to_owned);
+            if cursor.is_none() {
+                break;
+            }
+            assert!(!page_items.is_empty(), "a continuation cursor requires a non-empty page");
+        }
+        let unique_ids: std::collections::HashSet<_> = collected_ids.iter().collect();
+        assert_eq!(collected_ids.len(), 7, "pagination must not skip tenant-A rows");
+        assert_eq!(unique_ids.len(), 7, "pagination must not duplicate rows");
+
+        // Role and status filters must be applied by PostgreSQL, not in-memory.
+        let filtered_app = build_router(AppState {
+            db: runtime_db.clone(),
+            oidc: oidc.clone(),
+        });
+        let filtered_response = filtered_app
+            .oneshot(
+                Request::builder()
+                    .uri(format!("/api/v1/tenants/{APP_TENANT_A}/memberships?role=reviewer&status=active&limit=10"))
+                    .header(AUTHORIZATION, format!("Bearer {admin_token}"))
+                    .body(Body::empty())
+                    .expect("valid filtered admin request"),
+            )
+            .await
+            .expect("filtered router response");
+        assert_eq!(filtered_response.status(), StatusCode::OK);
+        let filtered_body = to_bytes(filtered_response.into_body(), 64 * 1024)
+            .await
+            .expect("read filtered response body");
+        let filtered_json: serde_json::Value =
+            serde_json::from_slice(&filtered_body).expect("valid filtered membership JSON");
+        let filtered_items = filtered_json["items"].as_array().expect("filtered items array");
+        assert_eq!(filtered_items.len(), 2, "reviewer + active filters must match two rows");
+        assert!(filtered_items.iter().all(|item| {
+            item["role"] == "reviewer" && item["status"] == "active"
+        }));
 
         let mut assessor_claims = valid_claims();
         assessor_claims.sub = "rust-http-assessor-subject".into();
