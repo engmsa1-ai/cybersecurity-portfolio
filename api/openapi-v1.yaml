@@ -831,7 +831,7 @@ paths:
                   items:
                     type: array
                     items:
-                      $ref: '#/components/schemas/AssessmentReport'
+                      $ref: '#/components/schemas/AssessmentReportListItem'
         '403':
           $ref: '#/components/responses/Forbidden'
     post:
@@ -846,10 +846,12 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [item]
+                required: [item, note]
                 properties:
                   item:
                     $ref: '#/components/schemas/AssessmentReport'
+                  note:
+                    type: string
         '403':
           $ref: '#/components/responses/Forbidden'
         '404':
@@ -1530,6 +1532,37 @@ components:
           schema:
             $ref: '#/components/schemas/Error'
   schemas:
+    AssessmentReportListItem:
+      type: object
+      required: [id, engagement_id, report_version, status, created_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        engagement_id:
+          type: string
+          format: uuid
+        report_version:
+          type: integer
+          minimum: 1
+        status:
+          type: string
+          enum: [draft, in_review, approved, rejected, published, withdrawn]
+        generated_by:
+          type: [string, 'null']
+          format: uuid
+        approved_by:
+          type: [string, 'null']
+          format: uuid
+        generated_at:
+          type: [string, 'null']
+          format: date-time
+        approved_at:
+          type: [string, 'null']
+          format: date-time
+        created_at:
+          type: string
+          format: date-time
     AssessmentReport:
       type: object
       required: [id, engagement_id, report_version, status, created_at]
