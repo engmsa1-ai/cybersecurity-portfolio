@@ -45,7 +45,10 @@ pub struct ReportListItem {
 #[derive(Debug, Serialize)]
 pub struct ReportList { pub items: Vec<ReportListItem> }
 #[derive(Debug, Serialize)]
-pub struct ReportResponse { pub item: AssessmentReport }
+pub struct ReportResponse {
+    pub item: AssessmentReport,
+    pub note: &'static str,
+}
 
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -166,7 +169,10 @@ pub async fn create(
     .await
     .map_err(|e| map_error(e, "report create"))?;
     scoped.tx.commit().await.map_err(|e| map_error(e, "report create commit"))?;
-    Ok((StatusCode::CREATED, Json(ReportResponse { item })))
+    Ok((StatusCode::CREATED, Json(ReportResponse {
+        item,
+        note: "Report workflow record created. PDF rendering and evidence attachment are not yet configured.",
+    })))
 }
 
 pub async fn submit(
