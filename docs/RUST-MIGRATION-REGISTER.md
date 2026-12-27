@@ -21,7 +21,7 @@
 | Process startup and configuration | `backend/src/server.ts`, `app.ts`, `config.ts` | `backend-rust/src/main.rs`, `config.rs`, `lib.rs` | Rust implementation exists; finish config parity, graceful shutdown, readiness and production preflight tests. |
 | Database access | `backend/src/db.ts` | `backend-rust/src/db.rs`, `tenant_context.rs` | Rust implementation exists; validate transaction-local tenant context reset, pool reuse and least-privilege runtime role. |
 | Entra/OIDC authentication | `backend/src/auth/oidc.ts`, `entra-claims.ts`, `auth-plugin.ts` | `backend-rust/src/auth/entra.rs` | Rust verifier exists; live Entra issuer/audience/scope/expiry/tenant and key-rotation integration evidence remains required. |
-| Current identity / memberships | `backend/src/routes/me.ts` | `identity.rs`, `routes/identity.rs` | Rust implementation exists; complete response and authorization parity tests. |
+| Current identity / memberships | `backend/src/routes/me.ts` | `identity.rs`, `routes/identity.rs` | **Phase 2 in progress:** preserve the legacy nullable `displayName` and `email` fields and omit the extra membership `status` field; add JSON contract test. PostgreSQL-backed identity/RLS test remains required. |
 | Tenant directory | Existing API tenant resolution | `routes/tenants.rs` | Rust implementation exists; verify pagination and cross-tenant isolation. |
 | Membership directory and lifecycle | `backend/src/routes/members.ts`, `membership-policy.ts` | `routes/membership_directory.rs`, `routes/memberships.rs` | **Phase 1 in progress:** preserve portal `/members` URLs and snake_case directory fields; make PATCH role/status independently optional while preserving omitted values; retain database-enforced last-admin protection and audit. |
 | Engagements | `backend/src/routes/engagements.ts` | `routes/engagements.rs` | Rust implementation exists; compare request validation, response schema, status transitions and authorization. |
@@ -35,7 +35,7 @@
 | Audit events | `backend/src/routes/audit.ts` | `routes/audit.rs` | Rust route exists; prove append-only behavior, retention, pagination and audit completeness. |
 | PDF/report rendering | Existing backend dependency / report workflow | Rust report service (not yet certified) | Keep behind an explicit artifact boundary; validate Persian/English fonts and deterministic output before replacing any renderer. |
 
-## Phase 1 change set
+## Phase 1 change set — membership lifecycle
 
 The first migration slice is the membership lifecycle because it is bounded, security-sensitive, and already has a database-enforced transactional boundary.
 
@@ -44,6 +44,14 @@ The first migration slice is the membership lifecycle because it is bounded, sec
 3. Make membership PATCH accept either `role` or `status` alone. Read the current row inside the tenant-scoped transaction and preserve the omitted value.
 4. Continue to delegate the final update to `membership_private.app_update_tenant_membership`, which serializes tenant lifecycle changes, prevents self-role changes, protects the last active administrator, and appends the audit event.
 5. Add unauthenticated route checks and serializer/partial-update unit tests. Run Rust formatting, Clippy, unit tests, PostgreSQL/RLS integration tests, and portal build before declaring this slice complete.
+
+## Phase 2 change set — identity and Entra parity
+
+1. Match the existing `GET /me` response exactly: camelCase portal fields, nullable email/displayName, and membership objects containing tenantId, tenantName and role only.
+2. Keep identity resolution inside a transaction; set the transaction-local `app.user_id` before reading RLS-protected memberships.
+3. Match the existing Entra delegated-scope setting by validating `OIDC_REQUIRED_SCOPE` against the approved `access_as_user` scope, and require an exact whitespace-delimited scope token rather than a substring.
+4. Keep issuer and audience verification, tenant binding, v2 token version, approved SPA client (`azp`), RS256-only signatures, expiry validation, and bounded JWKS caching.
+5. Complete live Entra and PostgreSQL-backed HTTP tests before marking the module complete.
 
 ## Required migration controls
 
