@@ -204,27 +204,56 @@ mod tests {
         let valid = "2026-12-26T10:20:30.123456Z,11111111-2222-4333-8444-555555555555";
         assert!(parse_cursor(Some(valid)).is_ok());
         assert!(parse_cursor(None).unwrap().is_none());
-        assert_eq!(
-            parse_cursor(Some("2026-12-26,11111111-2222-4333-8444-555555555555")),
-            Err(StatusCode::BAD_REQUEST)
-        );
-        assert_eq!(
-            parse_cursor(Some("2026-12-26T10:20:30.123456Z,not-a-uuid")),
-            Err(StatusCode::BAD_REQUEST)
-        );
-        assert_eq!(
-            parse_cursor(Some("2026-12-26T10:20:30.123456Z,11111111-2222-4333-8444-555555555555,extra")),
-            Err(StatusCode::BAD_REQUEST)
-        );
+
+        for invalid in [
+            "",
+            "2026-12-26T10:20:30.123456Z",
+            ",11111111-2222-4333-8444-555555555555",
+            "2026-12-26T10:20:30.123456Z,",
+            "2026-12-26,11111111-2222-4333-8444-555555555555",
+            "2026-12-26T10:20:30.123456Z,not-a-uuid",
+            "2026-12-26T10:20:30.123456Z,11111111-2222-4333-8444-555555555555,extra",
+            "2026-12-26T10:20:30.123456Z, 11111111-2222-4333-8444-555555555555",
+        ] {
+            assert_eq!(parse_cursor(Some(invalid)), Err(StatusCode::BAD_REQUEST), "{invalid}");
+        }
+
+        // UUID hexadecimal digits are case-insensitive, as defined by PostgreSQL.
+        assert!(parse_cursor(Some(
+            "2026-12-26T10:20:30.123456Z,11111111-2222-4333-8444-55555555555A"
+        )).is_ok());
     }
 
     #[test]
-    fn cursor_timestamp_rejects_noncanonical_values() {
-        assert!(valid_cursor_timestamp("2026-12-26T10:20:30.123456Z"));
-        assert!(!valid_cursor_timestamp("2026-12-26T10:20:30Z"));
-        assert!(!valid_cursor_timestamp("2026-13-26T10:20:30.123456Z"));
-        assert!(!valid_cursor_timestamp("2026-02-29T10:20:30.123456Z"));
-        assert!(!valid_cursor_timestamp("2026-12-26T25:20:30.123456Z"));
-        assert!(!valid_cursor_timestamp("2026-12-26T10:20:30.12345XZ"));
+    fn cursor_timestamp_validates_calendar_and_clock_boundaries() {
+        for valid in [
+            "0001-01-01T00:00:00.000000Z",
+            "2000-02-29T23:59:59.999999Z",
+            "2024-02-29T12:30:45.123456Z",
+            "2026-12-31T23:59:59.000001Z",
+        ] {
+            assert!(valid_cursor_timestamp(valid), "{valid}");
+        }
+
+        for invalid in [
+            "0000-01-01T00:00:00.000000Z",
+            "2023-02-29T10:20:30.123456Z",
+            "1900-02-29T10:20:30.123456Z",
+            "2026-04-31T10:20:30.123456Z",
+            "2026-00-10T10:20:30.123456Z",
+            "2026-13-10T10:20:30.123456Z",
+            "2026-01-00T10:20:30.123456Z",
+            "2026-01-01T24:00:00.123456Z",
+            "2026-01-01T10:60:00.123456Z",
+            "2026-01-01T10:20:60.123456Z",
+            "2026-01-01T10:20:30.12345Z",
+            "2026-01-01T10:20:30.1234567Z",
+            "2026-01-01T10:20:30.123456+00:00",
+            "2026-01-01t10:20:30.123456Z",
+            "2026-01-01T10:20:30.123456z",
+            " 2026-01-01T10:20:30.123456Z",
+        ] {
+            assert!(!valid_cursor_timestamp(invalid), "{invalid}");
+        }
     }
 }
