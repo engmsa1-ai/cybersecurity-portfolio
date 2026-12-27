@@ -1,0 +1,9 @@
+# Narrow exception for generated test-only RSA key fixtures in the Entra verifier tests.
+# These commits introduced the fixtures; no production credential is allowlisted.
+# The exception is commit-scoped, not path-scoped, so future findings remain visible.
+[[allowlists]]
+description = "Synthetic RSA keys used only by Entra verifier unit tests"
+commits = [
+  "882d9b41b7147dc21528ae8eadf9663217cef1fe",
+  "5a5de6706e8c78394b81f066fee487542b75325a",
+]
