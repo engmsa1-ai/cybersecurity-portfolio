@@ -82,6 +82,10 @@ pub fn build_router(state: AppState) -> Router {
             get(evidence::list).post(evidence::create),
         )
         .route(
+            "/api/v1/tenants/{tenant_id}/engagements/{engagement_id}/evidence/{evidence_id}",
+            get(evidence::get_detail),
+        )
+        .route(
             "/api/v1/tenants/{tenant_id}/engagements/{engagement_id}/findings",
             get(findings::list).post(findings::create),
         )
