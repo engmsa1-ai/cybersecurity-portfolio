@@ -173,6 +173,12 @@ pub async fn begin_for_tenant(
         .execute(&mut *tx)
         .await?;
 
+    // Give every authenticated tenant-scoped transaction a correlation ID.
+    // Database lifecycle functions and route-level audit inserts can share it.
+    sqlx::query("SELECT set_config('app.request_id', gen_random_uuid()::text, true)")
+        .execute(&mut *tx)
+        .await?;
+
     Ok(TenantScopedTransaction { tx, tenant })
 }
 
