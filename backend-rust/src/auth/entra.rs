@@ -430,7 +430,8 @@ impl OidcVerifier {
             decode::<EntraClaims>(token, &key, &validation).map_err(|_| AuthError::InvalidToken)?;
         let claims = token_data.claims;
 
-        if claims.tid != self.config.tenant_id
+        if claims.sub.trim().is_empty()
+            || claims.tid != self.config.tenant_id
             || claims.ver != "2.0"
             || claims.azp.as_deref() != Some(self.config.spa_client_id.as_str())
             || !has_required_scope(
