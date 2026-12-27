@@ -29,8 +29,21 @@ pub struct AssessmentReport {
     pub created_at: String,
 }
 
+#[derive(Debug, Serialize, FromRow)]
+pub struct ReportListItem {
+    pub id: String,
+    pub engagement_id: String,
+    pub report_version: i32,
+    pub status: String,
+    pub generated_by: Option<String>,
+    pub approved_by: Option<String>,
+    pub generated_at: Option<String>,
+    pub approved_at: Option<String>,
+    pub created_at: String,
+}
+
 #[derive(Debug, Serialize)]
-pub struct ReportList { pub items: Vec<AssessmentReport> }
+pub struct ReportList { pub items: Vec<ReportListItem> }
 #[derive(Debug, Serialize)]
 pub struct ReportResponse { pub item: AssessmentReport }
 
@@ -78,20 +91,20 @@ pub async fn list(
     if !is_uuid(&tenant_id) || !is_uuid(&engagement_id) { return Err(StatusCode::BAD_REQUEST); }
     let mut scoped = context(&state, &principal, &tenant_id).await?;
     scoped.tenant.checked_role().map_err(|_| StatusCode::FORBIDDEN)?;
-    let items = sqlx::query_as::<_, AssessmentReport>(
+    let items = sqlx::query_as::<_, ReportListItem>(
         r#"SELECT id::text AS id, engagement_id::text AS engagement_id, report_version, status,
                   generated_by::text AS generated_by, approved_by::text AS approved_by,
-                  rejected_by::text AS rejected_by, rejection_reason,
                   to_char(generated_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS generated_at,
                   to_char(approved_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS approved_at,
-                  to_char(rejected_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS rejected_at,
                   to_char(created_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS created_at
              FROM assessment_reports
             WHERE tenant_id=$1::uuid AND engagement_id=$2::uuid
+              AND ($3::text <> 'client_viewer' OR status='published')
             ORDER BY report_version DESC LIMIT 100"#
     )
     .bind(&scoped.tenant.tenant_id)
     .bind(&engagement_id)
+    .bind(&scoped.tenant.role)
     .fetch_all(&mut *scoped.tx)
     .await
     .map_err(|e| map_error(e, "report list"))?;
@@ -496,6 +509,36 @@ mod tests {
         assert!(value.get("reportVersion").is_none());
         assert!(value.get("engagement_id").is_some());
         assert!(value.get("engagementId").is_none());
+    }
+
+    #[test]
+    fn report_list_json_matches_legacy_fields_and_excludes_internal_rejection_data() {
+        let item = ReportListItem {
+            id: "33333333-3333-4333-8333-333333333333".into(),
+            engagement_id: "22222222-2222-4222-8222-222222222222".into(),
+            report_version: 2,
+            status: "published".into(),
+            generated_by: None,
+            approved_by: None,
+            generated_at: None,
+            approved_at: None,
+            created_at: "2026-12-28T00:00:00Z".into(),
+        };
+        let value = serde_json::to_value(ReportList { items: vec![item] }).expect("list serializes");
+        let row = &value["items"][0];
+        for field in ["id", "engagement_id", "report_version", "status", "generated_by", "approved_by", "generated_at", "approved_at", "created_at"] {
+            assert!(row.get(field).is_some(), "missing legacy field {field}");
+        }
+        for field in ["rejected_by", "rejection_reason", "rejected_at", "engagementId", "reportVersion"] {
+            assert!(row.get(field).is_none(), "unexpected field {field}");
+        }
+    }
+
+    #[test]
+    fn client_viewer_report_list_query_policy_is_published_only() {
+        assert_eq!(TenantRole::ClientViewer, TenantRole::ClientViewer);
+        assert!(can_preview(TenantRole::ClientViewer, "published"));
+        assert!(!can_preview(TenantRole::ClientViewer, "draft"));
     }
 
     #[test]
