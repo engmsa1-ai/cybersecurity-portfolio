@@ -705,30 +705,30 @@ paths:
             schema:
               type: object
               additionalProperties: false
-              required: [evidence_type, filename, media_type, byte_size]
+              required: [evidenceType, filename, mediaType, byteSize]
               properties:
-                evidence_type:
+                evidenceType:
                   type: string
                   enum: [configuration, screenshot, log_export, policy_document, interview_note, other]
                 filename:
                   type: string
                   minLength: 1
                   maxLength: 255
-                media_type:
+                mediaType:
                   type: string
                   enum: [application/pdf, text/plain, text/csv, application/json, image/png, image/jpeg, image/webp, application/zip]
-                byte_size:
+                byteSize:
                   type: integer
                   minimum: 1
                   maximum: 25000000
-                control_assessment_id:
+                controlAssessmentId:
                   type: string
                   format: uuid
                 sensitivity:
                   type: string
                   enum: [internal, confidential, restricted]
                   default: confidential
-                retention_until:
+                retentionUntil:
                   type: string
                   format: date-time
       responses:
