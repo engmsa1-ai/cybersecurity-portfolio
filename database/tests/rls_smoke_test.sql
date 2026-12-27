@@ -311,12 +311,12 @@ BEGIN
 END
 $membership_tenant_isolation$;
 
-DO $
+DO $assignment_audit_check$
 BEGIN
   IF (SELECT count(*) FROM audit_events WHERE action = 'engagement.assignment.created' AND resource_type = 'engagement_assignment') < 1 THEN
     RAISE EXCEPTION 'assignment creation must automatically append an audit event';
   END IF;
-END $$;
+END $assignment_audit_check$;
 
 -- Tenant context and an administrator role do not grant direct membership DML.
 -- Until a separately reviewed lifecycle workflow exists, every runtime write path
