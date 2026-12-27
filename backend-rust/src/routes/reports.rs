@@ -99,12 +99,12 @@ pub async fn list(
                   to_char(created_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS created_at
              FROM assessment_reports
             WHERE tenant_id=$1::uuid AND engagement_id=$2::uuid
-              AND ($3::text <> 'client_viewer' OR status='published')
+              AND ($3::boolean OR status='published')
             ORDER BY report_version DESC LIMIT 100"#
     )
     .bind(&scoped.tenant.tenant_id)
     .bind(&engagement_id)
-    .bind(&scoped.tenant.role)
+    .bind(can_list_all_reports(scoped.tenant.checked_role().map_err(|_| StatusCode::FORBIDDEN)?))
     .fetch_all(&mut *scoped.tx)
     .await
     .map_err(|e| map_error(e, "report list"))?;
@@ -270,6 +270,10 @@ pub async fn reject(
     Ok(Json(serde_json::json!({"status":"rejected"})))
 }
 
+
+fn can_list_all_reports(role: TenantRole) -> bool {
+    role != TenantRole::ClientViewer
+}
 
 fn can_preview(role: TenantRole, report_status: &str) -> bool {
     role != TenantRole::ClientViewer || report_status == "published"
@@ -535,10 +539,11 @@ mod tests {
     }
 
     #[test]
-    fn client_viewer_report_list_query_policy_is_published_only() {
-        assert_eq!(TenantRole::ClientViewer, TenantRole::ClientViewer);
-        assert!(can_preview(TenantRole::ClientViewer, "published"));
-        assert!(!can_preview(TenantRole::ClientViewer, "draft"));
+    fn report_list_visibility_is_restricted_for_client_viewers() {
+        assert!(!can_list_all_reports(TenantRole::ClientViewer));
+        for role in [TenantRole::TenantAdministrator, TenantRole::EngagementManager, TenantRole::Assessor, TenantRole::Reviewer] {
+            assert!(can_list_all_reports(role));
+        }
     }
 
     #[test]
