@@ -53,12 +53,17 @@ pub struct UploadAvailability {
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct CreateEvidenceRequest {
+    #[serde(rename = "evidenceType", alias = "evidence_type")]
     pub evidence_type: String,
     pub filename: String,
+    #[serde(rename = "mediaType", alias = "media_type")]
     pub media_type: String,
+    #[serde(rename = "byteSize", alias = "byte_size")]
     pub byte_size: i64,
+    #[serde(rename = "controlAssessmentId", alias = "control_assessment_id")]
     pub control_assessment_id: Option<String>,
     pub sensitivity: Option<String>,
+    #[serde(rename = "retentionUntil", alias = "retention_until")]
     pub retention_until: Option<String>,
 }
 
@@ -285,9 +290,11 @@ pub async fn create(
 
     sqlx::query(
         r#"INSERT INTO audit_events
-             (tenant_id, actor_user_id, action, resource_type, resource_id, outcome, metadata)
+             (tenant_id, actor_user_id, action, resource_type, resource_id, request_id, outcome, metadata)
            VALUES ($1::uuid, $2::uuid, 'evidence.metadata_registered',
-                   'evidence_reference', $3::uuid, 'success',
+                   'evidence_reference', $3::uuid,
+                   nullif(current_setting('app.request_id', true), ''),
+                   'success',
                    jsonb_build_object('engagement_id', $4::uuid, 'evidence_type', $5))"#,
     )
     .bind(&scoped.tenant.tenant_id)
@@ -331,6 +338,39 @@ mod tests {
             sensitivity: Some("confidential".into()),
             retention_until: Some("2027-12-31T23:59:59Z".into()),
         }
+    }
+
+    #[test]
+    fn portal_camel_case_and_snake_case_evidence_payloads_are_compatible() {
+        let portal: CreateEvidenceRequest = serde_json::from_value(serde_json::json!({
+            "evidenceType": "configuration",
+            "filename": "network-config.txt",
+            "mediaType": "text/plain",
+            "byteSize": 1024,
+            "controlAssessmentId": "11111111-1111-4111-8111-111111111111",
+            "sensitivity": "confidential",
+            "retentionUntil": "2027-12-31T23:59:59Z"
+        })).expect("portal camelCase evidence payload must deserialize");
+        assert_eq!(portal.evidence_type, "configuration");
+        assert_eq!(portal.media_type, "text/plain");
+        assert_eq!(portal.byte_size, 1024);
+        assert_eq!(portal.control_assessment_id.as_deref(), Some("11111111-1111-4111-8111-111111111111"));
+        assert_eq!(portal.retention_until.as_deref(), Some("2027-12-31T23:59:59Z"));
+
+        let legacy: CreateEvidenceRequest = serde_json::from_value(serde_json::json!({
+            "evidence_type": "configuration",
+            "filename": "network-config.txt",
+            "media_type": "text/plain",
+            "byte_size": 1024,
+            "control_assessment_id": "11111111-1111-4111-8111-111111111111",
+            "sensitivity": "confidential",
+            "retention_until": "2027-12-31T23:59:59Z"
+        })).expect("snake_case compatibility payload must deserialize");
+        assert_eq!(legacy.evidence_type, portal.evidence_type);
+        assert_eq!(legacy.media_type, portal.media_type);
+        assert_eq!(legacy.byte_size, portal.byte_size);
+        assert_eq!(legacy.control_assessment_id, portal.control_assessment_id);
+        assert_eq!(legacy.retention_until, portal.retention_until);
     }
 
     #[test]
