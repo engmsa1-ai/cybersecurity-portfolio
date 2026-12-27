@@ -190,6 +190,14 @@ fn should_refresh_unknown_kid(last_refresh: Option<Instant>, now: Instant) -> bo
     last_refresh.is_none_or(|last| now.duration_since(last) >= UNKNOWN_KID_REFRESH_INTERVAL)
 }
 
+fn has_required_scope(scopes: Option<&str>, required_scope: &str) -> bool {
+    scopes.is_some_and(|value| {
+        value
+            .split_ascii_whitespace()
+            .any(|scope| scope == required_scope)
+    })
+}
+
 #[derive(Clone)]
 pub struct OidcVerifier {
     config: AuthConfig,
@@ -425,12 +433,10 @@ impl OidcVerifier {
         if claims.tid != self.config.tenant_id
             || claims.ver != "2.0"
             || claims.azp.as_deref() != Some(self.config.spa_client_id.as_str())
-            || !claims
-                .scp
-                .as_deref()
-                .unwrap_or("")
-                .split_ascii_whitespace()
-                .any(|scope| scope == self.config.required_scope)
+            || !has_required_scope(
+                claims.scp.as_deref(),
+                &self.config.required_scope,
+            )
         {
             return Err(AuthError::InvalidToken);
         }
@@ -484,6 +490,19 @@ impl FromRequestParts<AppState> for AuthenticatedPrincipal {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn delegated_scope_matching_requires_an_exact_scope_token() {
+        assert!(has_required_scope(
+            Some("openid profile access_as_user"),
+            "access_as_user"
+        ));
+        assert!(has_required_scope(Some(" access_as_user "), "access_as_user"));
+        assert!(!has_required_scope(Some("openid profile"), "access_as_user"));
+        assert!(!has_required_scope(Some("not_access_as_user"), "access_as_user"));
+        assert!(!has_required_scope(None, "access_as_user"));
+        assert!(!has_required_scope(Some("access_as_user_extra"), "access_as_user"));
+    }
 
     #[test]
     fn bearer_header_requires_one_well_formed_value() {
