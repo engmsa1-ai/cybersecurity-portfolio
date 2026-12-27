@@ -202,6 +202,49 @@ pub async fn list(
     Ok(Json(EvidenceList { items }))
 }
 
+/// Retrieve one evidence metadata record without exposing its private storage key or file bytes.
+pub async fn get_detail(
+    State(state): State<AppState>,
+    AuthenticatedPrincipal(principal): AuthenticatedPrincipal,
+    Path((tenant_id, engagement_id, evidence_id)): Path<(String, String, String)>,
+) -> Result<Json<serde_json::Value>, StatusCode> {
+    if !is_uuid(&tenant_id) || !is_uuid(&engagement_id) || !is_uuid(&evidence_id) {
+        return Err(StatusCode::BAD_REQUEST);
+    }
+
+    let mut scoped =
+        begin_evidence_context(&state, &principal, &tenant_id, &engagement_id).await?;
+
+    let item = sqlx::query_as::<_, EvidenceMetadata>(
+        r#"SELECT id::text AS id, evidence_type, original_filename, media_type, byte_size,
+                  sensitivity, verification_status, upload_status, scan_status,
+                  control_assessment_id::text AS control_assessment_id,
+                  to_char(collected_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS collected_at,
+                  to_char(uploaded_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS uploaded_at,
+                  to_char(retention_until AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS retention_until,
+                  to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS created_at
+             FROM evidence_references
+            WHERE tenant_id = $1::uuid AND engagement_id = $2::uuid AND id = $3::uuid"#
+    )
+    .bind(&scoped.tenant.tenant_id)
+    .bind(&engagement_id)
+    .bind(&evidence_id)
+    .fetch_optional(&mut *scoped.tx)
+    .await
+    .map_err(|error| map_database_error(error, "evidence metadata detail"))?;
+
+    let Some(item) = item else {
+        return Err(StatusCode::NOT_FOUND);
+    };
+
+    scoped.tx.commit().await.map_err(|error| {
+        tracing::error!(%error, "evidence metadata detail transaction commit failed");
+        StatusCode::INTERNAL_SERVER_ERROR
+    })?;
+
+    Ok(Json(serde_json::json!({"item": item})))
+}
+
 /// Register metadata in quarantine-pending state. No upload URL or storage access is issued.
 pub async fn create(
     State(state): State<AppState>,
