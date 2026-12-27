@@ -77,3 +77,44 @@ async fn membership_directory_rejects_malformed_bearer_token_without_database_ac
 
     assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
 }
+
+#[tokio::test]
+async fn membership_directory_rejects_malformed_and_ambiguous_authorization_headers() {
+    let malformed = [
+        vec![(AUTHORIZATION, "Basic abc")],
+        vec![(AUTHORIZATION, "Bearer ")],
+        vec![(AUTHORIZATION, "Bearer token with spaces")],
+    ];
+
+    for headers in malformed {
+        let mut request = Request::builder()
+            .uri(format!("/api/v1/tenants/{TENANT_ID}/memberships"));
+        for (name, value) in headers {
+            request = request.header(name, value);
+        }
+        let response = app()
+            .await
+            .oneshot(request.body(Body::empty()).expect("valid request"))
+            .await
+            .expect("router response");
+
+        assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+        assert_eq!(response.headers()[axum::http::header::CACHE_CONTROL], "no-store");
+    }
+
+    let response = app()
+        .await
+        .oneshot(
+            Request::builder()
+                .uri(format!("/api/v1/tenants/{TENANT_ID}/memberships"))
+                .header(AUTHORIZATION, "Bearer first.token.value")
+                .header(AUTHORIZATION, "Bearer second.token.value")
+                .body(Body::empty())
+                .expect("valid request"),
+        )
+        .await
+        .expect("router response");
+
+    assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+    assert_eq!(response.headers()[axum::http::header::CACHE_CONTROL], "no-store");
+}
