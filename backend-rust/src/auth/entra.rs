@@ -1613,4 +1613,53 @@ Zpim6auiQJPHRNmd7KexQAE=
         server.abort();
     }
 
+
+    #[tokio::test]
+    async fn valid_entra_token_passes_http_authentication_and_reaches_tenant_handler() {
+        use axum::{
+            body::Body,
+            http::{Request, StatusCode, header::AUTHORIZATION},
+        };
+        use sqlx::postgres::PgPoolOptions;
+        use tower::ServiceExt;
+
+        use crate::{build_router, state::AppState};
+
+        let (jwks_url, requests, server) = spawn_jwks_server(vec![test_jwks("test-key")]).await;
+        let oidc = OidcVerifier::with_jwks_url(config(), jwks_url)
+            .expect("test verifier with local JWKS endpoint");
+        let db = PgPoolOptions::new()
+            .max_connections(1)
+            .connect_lazy("postgres://test:test@127.0.0.1:1/test")
+            .expect("lazy test database pool");
+        let app = build_router(AppState { db, oidc });
+        let token = signed_token("test-key", &valid_claims());
+
+        let response = app
+            .oneshot(
+                Request::builder()
+                    .uri(format!("/api/v1/tenants/{TENANT}/memberships"))
+                    .header(AUTHORIZATION, format!("Bearer {token}"))
+                    .body(Body::empty())
+                    .expect("valid authenticated request"),
+            )
+            .await
+            .expect("router response");
+
+        // The deliberately unreachable database makes the tenant handler return
+        // 500 only after the signed token has passed OIDC verification. A 401
+        // would mean the HTTP authentication path rejected the valid test token.
+        assert_eq!(response.status(), StatusCode::INTERNAL_SERVER_ERROR);
+        assert_eq!(
+            requests.load(std::sync::atomic::Ordering::SeqCst),
+            1,
+            "valid token should trigger exactly one local JWKS fetch"
+        );
+        assert_eq!(
+            response.headers()[axum::http::header::CACHE_CONTROL],
+            "no-store"
+        );
+        server.abort();
+    }
+
 }
