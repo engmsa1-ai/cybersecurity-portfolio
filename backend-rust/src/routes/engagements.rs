@@ -206,7 +206,10 @@ pub async fn create(
     sqlx::query(
         r#"INSERT INTO audit_events
              (tenant_id, actor_user_id, action, resource_type, resource_id, request_id, outcome)
-           VALUES ($1::uuid, $2::uuid, 'engagement.created', 'engagement', $3::uuid, NULL, 'success')"#,
+           VALUES (
+             $1::uuid, $2::uuid, 'engagement.created', 'engagement', $3::uuid,
+             nullif(current_setting('app.request_id', true), ''), 'success'
+           )"#,
     )
     .bind(&scoped.tenant.tenant_id)
     .bind(&scoped.tenant.user_id)
