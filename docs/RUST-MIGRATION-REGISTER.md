@@ -76,6 +76,13 @@ The first migration slice is the membership lifecycle because it is bounded, sec
 - Added serialization regression coverage for exact create-response fields and a role-matrix test covering create, submit, and approve/reject capabilities.
 - Database migration 012 remains the authoritative enforcement boundary, including assigned manager/assessor creation and assigned reviewer decisions. Rust route checks provide early denial; database guards remain decisive.
 
+## Report lifecycle route authentication coverage
+
+- Expanded the unauthenticated router guard suite to exercise each mounted report lifecycle endpoint independently: list, draft creation, submit, HTML preview, approve, reject, publication, and PDF export.
+- Each protected route must reject a request without a bearer token before attempting tenant database access; the test also checks the shared no-store and browser security headers.
+- The reject handler now uses the same centralized `can_decide_report` policy helper as approval, preventing authorization policy drift between the two decision paths. PostgreSQL migration 012 remains the authoritative role, assignment, and separation-of-duties enforcement layer.
+- This is route-level negative-path coverage only; authenticated state-transition and assignment tests against PostgreSQL remain part of the next integration gate.
+
 ## Report audit trigger parity correction
 
 - Inspected `database/migrations/012_report_workflow_authorization.sql` and confirmed that `assessment_reports_audit_write` already appends immutable, request-correlated audit rows for report INSERT and UPDATE transitions.
