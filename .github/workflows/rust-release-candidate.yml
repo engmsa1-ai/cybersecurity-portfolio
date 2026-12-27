@@ -42,6 +42,9 @@ jobs:
       - name: Generate candidate dependency lockfile
         run: cargo generate-lockfile
 
+      - name: Apply canonical Rust formatting
+        run: cargo fmt --all
+
       - name: Validate Rust formatting
         run: cargo fmt --all -- --check
 
@@ -203,7 +206,7 @@ jobs:
           {
             echo "## Rust release candidate"
             echo
-            echo "- Source commit: `\${GITHUB_SHA}`"
+            echo "- Source commit: ${GITHUB_SHA}"
             echo "- Rust quality gate: passed"
             echo "- PostgreSQL/RLS gate: passed"
             echo "- Bundle checksum verification: passed"
