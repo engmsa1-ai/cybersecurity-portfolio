@@ -4,6 +4,10 @@
 # Do not add path-wide or rule-wide exceptions; all other findings remain blocking.
 [[allowlists]]
 description = "Known test-only RSA fixture keys; exact historical fingerprints only"
+commits = [
+  "5a5de6706e8c78394b81f066fee487542b75325a",
+  "882d9b41b7147dc21528ae8eadf9663217cef1fe",
+]
 fingerprints = [
   "5a5de6706e8c78394b81f066fee487542b75325a:backend-rust/src/auth/entra.rs:private-key:488",
   "882d9b41b7147dc21528ae8eadf9663217cef1fe:backend-rust/src/auth/entra.rs:private-key:533",
