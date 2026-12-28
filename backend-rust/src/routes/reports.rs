@@ -822,7 +822,7 @@ fn render_report_pdf(
     );
 
     let mut warnings = Vec::new();
-    PdfDocument::new(format!("Global Line Assessment Report v{}", report.report_version))
+    PdfDocument::new(&format!("Global Line Assessment Report v{}", report.report_version))
         .with_pages(page.finish())
         .save(&PdfSaveOptions::default(), &mut warnings)
 }
