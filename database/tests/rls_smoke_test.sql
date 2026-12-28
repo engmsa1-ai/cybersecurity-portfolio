@@ -985,13 +985,18 @@ END $$;
 ROLLBACK;
 RESET ROLE;
 
--- The scanner must be able to evaluate the engagement-scoped evidence RLS policy.
-DO $$
+-- The scanner may evaluate engagement RLS but cannot write to the audit trail
+-- or invoke the trigger function as an ordinary SQL function.
+DO $
 BEGIN
   IF NOT has_function_privilege('evidence_scanner', 'app_can_access_engagement(uuid, uuid)', 'EXECUTE') THEN
     RAISE EXCEPTION 'evidence scanner lacks execute privilege on engagement RLS helper';
   END IF;
-END $$;
+  IF has_table_privilege('evidence_scanner', 'audit_events', 'INSERT')
+     OR has_function_privilege('evidence_scanner', 'record_evidence_lifecycle_transition()', 'EXECUTE') THEN
+    RAISE EXCEPTION 'evidence scanner has a direct audit write or trigger-function execution privilege';
+  END IF;
+END $;
 
 -- A second-tenant evidence row makes scanner RLS isolation observable.
 INSERT INTO evidence_references
@@ -1010,8 +1015,19 @@ SELECT set_config('app.tenant_id','11111111-1111-4111-8111-111111111111',true);
 UPDATE evidence_references
    SET upload_status = 'available', scan_status = 'clean', uploaded_at = now()
  WHERE tenant_id = '11111111-1111-4111-8111-111111111111';
-DO $$
+DO $
 BEGIN
+  BEGIN
+    INSERT INTO audit_events
+      (tenant_id, action, resource_type, resource_id, outcome)
+    VALUES
+      ('11111111-1111-4111-8111-111111111111',
+       'evidence.scanner_forged_event', 'evidence_reference',
+       'aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa', 'success');
+    RAISE EXCEPTION 'evidence scanner unexpectedly inserted a forged audit event';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
+
   IF (SELECT count(*) FROM evidence_references
        WHERE tenant_id = '11111111-1111-4111-8111-111111111111'
          AND upload_status = 'available' AND scan_status = 'clean') <> 1 THEN
