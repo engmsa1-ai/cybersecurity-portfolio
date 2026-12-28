@@ -913,7 +913,7 @@ BEGIN
   EXCEPTION WHEN insufficient_privilege THEN
     NULL;
   END;
-END $;
+END $$;
 ROLLBACK;
 RESET ROLE;
 
