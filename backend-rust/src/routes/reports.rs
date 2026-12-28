@@ -307,6 +307,10 @@ fn can_preview(role: TenantRole, report_status: &str) -> bool {
     role != TenantRole::ClientViewer || report_status == "published"
 }
 
+fn can_publish_report(report_status: &str) -> bool {
+    report_status == "approved"
+}
+
 #[derive(Debug, FromRow)]
 struct ReportPreviewMetadata {
     report_version: i32,
@@ -536,14 +540,33 @@ pub async fn pdf_disabled(
 pub async fn publish_disabled(
     State(state): State<AppState>,
     AuthenticatedPrincipal(principal): AuthenticatedPrincipal,
-    Path((tenant_id, _report_id)): Path<(String, String)>,
+    Path((tenant_id, report_id)): Path<(String, String)>,
 ) -> Result<StatusCode, StatusCode> {
-    if !is_uuid(&tenant_id) { return Err(StatusCode::BAD_REQUEST); }
-    let scoped = context(&state, &principal, &tenant_id).await?;
-    if scoped.tenant.checked_role().map_err(|_| StatusCode::FORBIDDEN)? != TenantRole::TenantAdministrator {
+    if !is_uuid(&tenant_id) || !is_uuid(&report_id) {
+        return Err(StatusCode::BAD_REQUEST);
+    }
+    let mut scoped = context(&state, &principal, &tenant_id).await?;
+    if scoped.tenant.checked_role().map_err(|_| StatusCode::FORBIDDEN)?
+        != TenantRole::TenantAdministrator
+    {
         return Err(StatusCode::FORBIDDEN);
     }
-    scoped.tx.commit().await.map_err(|e| map_error(e, "report publish guard"))?;
+
+    let status = sqlx::query_scalar::<_, String>(
+        "SELECT status FROM assessment_reports WHERE tenant_id=$1::uuid AND id=$2::uuid",
+    )
+    .bind(&scoped.tenant.tenant_id)
+    .bind(&report_id)
+    .fetch_optional(&mut *scoped.tx)
+    .await
+    .map_err(|error| map_error(error, "report publication precondition lookup"))?
+    .ok_or(StatusCode::NOT_FOUND)?;
+
+    if !can_publish_report(&status) {
+        return Err(StatusCode::CONFLICT);
+    }
+
+    scoped.tx.commit().await.map_err(|e| map_error(e, "report publish guard commit"))?;
     Err(StatusCode::SERVICE_UNAVAILABLE)
 }
 
@@ -651,6 +674,14 @@ mod tests {
         assert!(valid_rejection(&RejectReportRequest { reason: "Evidence is incomplete.".into() }));
         assert!(!valid_rejection(&RejectReportRequest { reason: "no".into() }));
         assert!(!valid_rejection(&RejectReportRequest { reason: "x".repeat(2001) }));
+    }
+
+    #[test]
+    fn publication_precondition_requires_an_approved_report() {
+        assert!(can_publish_report("approved"));
+        for status in ["draft", "in_review", "rejected", "published", "withdrawn"] {
+            assert!(!can_publish_report(status), "{status}");
+        }
     }
 
     #[test]
