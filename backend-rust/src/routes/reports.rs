@@ -307,8 +307,8 @@ fn can_preview(role: TenantRole, report_status: &str) -> bool {
     role != TenantRole::ClientViewer || report_status == "published"
 }
 
-fn can_publish_report(report_status: &str) -> bool {
-    report_status == "approved"
+fn can_publish_report(role: TenantRole, report_status: &str) -> bool {
+    role == TenantRole::TenantAdministrator && report_status == "approved"
 }
 
 #[derive(Debug, FromRow)]
@@ -546,11 +546,7 @@ pub async fn publish_disabled(
         return Err(StatusCode::BAD_REQUEST);
     }
     let mut scoped = context(&state, &principal, &tenant_id).await?;
-    if scoped.tenant.checked_role().map_err(|_| StatusCode::FORBIDDEN)?
-        != TenantRole::TenantAdministrator
-    {
-        return Err(StatusCode::FORBIDDEN);
-    }
+    let role = scoped.tenant.checked_role().map_err(|_| StatusCode::FORBIDDEN)?;
 
     let status = sqlx::query_scalar::<_, String>(
         "SELECT status FROM assessment_reports WHERE tenant_id=$1::uuid AND id=$2::uuid",
@@ -562,8 +558,12 @@ pub async fn publish_disabled(
     .map_err(|error| map_error(error, "report publication precondition lookup"))?
     .ok_or(StatusCode::NOT_FOUND)?;
 
-    if !can_publish_report(&status) {
-        return Err(StatusCode::CONFLICT);
+    if !can_publish_report(role, &status) {
+        return Err(if role == TenantRole::TenantAdministrator {
+            StatusCode::CONFLICT
+        } else {
+            StatusCode::FORBIDDEN
+        });
     }
 
     scoped.tx.commit().await.map_err(|e| map_error(e, "report publish guard commit"))?;
@@ -694,8 +694,21 @@ mod tests {
     }
 
     #[test]
-    fn publication_precondition_requires_an_approved_report() {
-        assert!(can_publish_report("approved"));
+    fn publication_requires_tenant_administrator_and_approved_status() {
+        assert!(can_publish_report(TenantRole::TenantAdministrator, "approved"));
+
+        for role in [
+            TenantRole::EngagementManager,
+            TenantRole::Assessor,
+            TenantRole::Reviewer,
+            TenantRole::ClientViewer,
+        ] {
+            assert!(
+                !can_publish_report(role, "approved"),
+                "non-administrator role {role:?} must not publish"
+            );
+        }
+
         for status in [
             "draft",
             "in_review",
@@ -706,7 +719,10 @@ mod tests {
             "",
             "unknown",
         ] {
-            assert!(!can_publish_report(status), "{status:?}");
+            assert!(
+                !can_publish_report(TenantRole::TenantAdministrator, status),
+                "administrator must not publish status {status:?}"
+            );
         }
     }
 
