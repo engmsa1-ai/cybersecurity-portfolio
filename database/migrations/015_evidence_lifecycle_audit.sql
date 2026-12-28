@@ -7,7 +7,7 @@ RETURNS trigger
 LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = pg_catalog, public
-AS $$
+AS $function$
 BEGIN
   INSERT INTO public.audit_events
     (tenant_id, actor_user_id, action, resource_type, resource_id,
@@ -32,7 +32,7 @@ BEGIN
 
   RETURN NEW;
 END
-$;
+$function$;
 
 -- Trigger execution does not require application roles to invoke this function directly.
 REVOKE ALL ON FUNCTION record_evidence_lifecycle_transition() FROM PUBLIC;
