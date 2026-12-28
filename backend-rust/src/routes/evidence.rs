@@ -541,4 +541,61 @@ mod tests {
         assert!(!valid_create(&request));
     }
 
+
+    #[test]
+    fn optional_control_assessment_id_must_be_a_canonical_uuid_shape() {
+        let mut request = valid_request();
+        request.control_assessment_id = None;
+        assert!(valid_create(&request), "an omitted control assessment is allowed");
+
+        for invalid_id in ["", "not-a-uuid", "11111111222243338444555555555555",
+            "11111111-2222-4333-8444-55555555555g",
+            "11111111-2222-4333-8444-555555555555/extra"] {
+            request.control_assessment_id = Some(invalid_id.to_owned());
+            assert!(!valid_create(&request), "invalid control assessment ID: {invalid_id}");
+        }
+
+        request.control_assessment_id = Some("AAAAAAAA-AAAA-4AAA-8AAA-AAAAAAAAAAAA".to_owned());
+        assert!(valid_create(&request), "UUID hexadecimal digits are case-insensitive");
+    }
+
+    #[test]
+    fn evidence_request_rejects_unrecognized_fields() {
+        let payload = serde_json::json!({
+            "evidenceType": "configuration",
+            "filename": "network-config.txt",
+            "mediaType": "text/plain",
+            "byteSize": 1024,
+            "unexpectedStorageKey": "private/object/key"
+        });
+        assert!(
+            serde_json::from_value::<CreateEvidenceRequest>(payload).is_err(),
+            "unknown fields must not be silently accepted"
+        );
+    }
+
+    #[test]
+    fn evidence_type_and_sensitivity_allowlists_fail_closed() {
+        let mut request = valid_request();
+        for evidence_type in ["configuration", "screenshot", "log_export", "policy_document",
+            "interview_note", "other"] {
+            request.evidence_type = evidence_type.to_owned();
+            assert!(valid_create(&request), "declared evidence type: {evidence_type}");
+        }
+        for evidence_type in ["", "CONFIGURATION", "executable", "unknown"] {
+            request.evidence_type = evidence_type.to_owned();
+            assert!(!valid_create(&request), "undeclared evidence type: {evidence_type}");
+        }
+
+        request.evidence_type = "configuration".to_owned();
+        for sensitivity in ["internal", "confidential", "restricted"] {
+            request.sensitivity = Some(sensitivity.to_owned());
+            assert!(valid_create(&request), "declared sensitivity: {sensitivity}");
+        }
+        for sensitivity in ["", "public", "secret", "Restricted"] {
+            request.sensitivity = Some(sensitivity.to_owned());
+            assert!(!valid_create(&request), "undeclared sensitivity: {sensitivity}");
+        }
+    }
+
 }
