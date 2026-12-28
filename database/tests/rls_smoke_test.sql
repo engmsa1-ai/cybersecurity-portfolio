@@ -375,7 +375,8 @@ RESET ROLE;
 INSERT INTO audit_events (tenant_id, actor_user_id, action, resource_type, resource_id, occurred_at, outcome)
 VALUES
  ('11111111-1111-4111-8111-111111111111','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','test.page_one','test',NULL,'2026-01-01T00:00:00Z','success'),
- ('11111111-1111-4111-8111-111111111111','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','test.page_two','test',NULL,'2026-01-01T00:00:00Z','success');
+ ('11111111-1111-4111-8111-111111111111','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','test.page_two','test',NULL,'2026-01-01T00:00:00Z','success'),
+ ('22222222-2222-4222-8222-222222222222','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','test.tenant_b_only','test',NULL,'2026-01-01T00:00:00Z','success');
 
 SET ROLE app_runtime;
 BEGIN;
@@ -405,6 +406,37 @@ BEGIN
   END IF;
 END
 $membership_tenant_isolation$;
+
+-- Audit event visibility is isolated by tenant in both directions.
+DO $audit_event_tenant_isolation$
+BEGIN
+  IF (SELECT count(*) FROM audit_events WHERE action IN ('test.page_one','test.page_two')) <> 2 THEN
+    RAISE EXCEPTION 'tenant A administrator cannot see its own audit events';
+  END IF;
+  IF EXISTS (SELECT 1 FROM audit_events WHERE action = 'test.tenant_b_only') THEN
+    RAISE EXCEPTION 'tenant A context exposed tenant B audit events';
+  END IF;
+END
+$audit_event_tenant_isolation$;
+
+-- Switch identity and tenant context to prove tenant B can see its own event,
+-- but cannot see tenant A's audit history.
+SELECT set_config('app.user_id','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',true);
+SELECT set_config('app.tenant_id','22222222-2222-4222-8222-222222222222',true);
+DO $audit_event_tenant_b_isolation$
+BEGIN
+  IF (SELECT count(*) FROM audit_events WHERE action = 'test.tenant_b_only') <> 1 THEN
+    RAISE EXCEPTION 'tenant B administrator cannot see its own audit event';
+  END IF;
+  IF EXISTS (SELECT 1 FROM audit_events WHERE action IN ('test.page_one','test.page_two')) THEN
+    RAISE EXCEPTION 'tenant B context exposed tenant A audit events';
+  END IF;
+END
+$audit_event_tenant_b_isolation$;
+
+-- Restore Tenant A context for the remaining assertions in this transaction.
+SELECT set_config('app.user_id','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',true);
+SELECT set_config('app.tenant_id','11111111-1111-4111-8111-111111111111',true);
 
 DO $assignment_audit_check$
 BEGIN
