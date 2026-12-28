@@ -1069,7 +1069,7 @@ COMMIT;
 RESET ROLE;
 
 -- Scanner lifecycle changes must produce a durable, non-sensitive audit event.
-DO $
+DO $$
 BEGIN
   IF (
     SELECT count(*)
@@ -1095,7 +1095,7 @@ BEGIN
   ) THEN
     RAISE EXCEPTION 'evidence lifecycle audit event exposed private storage metadata';
   END IF;
-END $;
+END $$;
 
 -- Transaction-local security context must not survive commit/rollback on a pooled session.
 DO $$
