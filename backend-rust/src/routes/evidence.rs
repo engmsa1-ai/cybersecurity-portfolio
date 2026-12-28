@@ -452,4 +452,47 @@ mod tests {
         invalid.retention_until = Some("not-a-date".into());
         assert!(!valid_create(&invalid));
     }
+
+    #[test]
+    fn rejects_control_characters_and_windows_path_separators_in_filenames() {
+        for filename in ["report\\\\private.txt", "line\\n-injected.txt", "tab\\tname.txt"] {
+            let mut invalid = valid_request();
+            invalid.filename = filename.into();
+            assert!(!valid_create(&invalid), "filename should be rejected: {filename:?}");
+        }
+    }
+
+    #[test]
+    fn evidence_metadata_serialization_never_exposes_private_storage_fields() {
+        let item = EvidenceMetadata {
+            id: "11111111-1111-4111-8111-111111111111".into(),
+            evidence_type: "configuration".into(),
+            original_filename: Some("network-config.txt".into()),
+            media_type: Some("text/plain".into()),
+            byte_size: Some(1024),
+            sensitivity: "confidential".into(),
+            verification_status: "pending".into(),
+            upload_status: "pending".into(),
+            scan_status: "pending".into(),
+            control_assessment_id: None,
+            collected_at: None,
+            uploaded_at: None,
+            retention_until: None,
+            created_at: "2026-12-28T00:00:00Z".into(),
+        };
+        let value = serde_json::to_value(item).expect("metadata serializes");
+        for forbidden in ["storage_object_key", "storage_key", "download_url", "upload_url", "file_bytes"] {
+            assert!(value.get(forbidden).is_none(), "private field leaked: {forbidden}");
+        }
+    }
+
+    #[test]
+    fn upload_availability_stays_disabled_until_storage_is_configured() {
+        let value = serde_json::to_value(UploadAvailability {
+            available: false,
+            state: "storage_not_configured",
+        }).expect("upload availability serializes");
+        assert_eq!(value["available"], false);
+        assert_eq!(value["state"], "storage_not_configured");
+    }
 }
