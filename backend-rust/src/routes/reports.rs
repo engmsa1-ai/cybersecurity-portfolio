@@ -547,6 +547,9 @@ pub async fn publish_disabled(
     }
     let mut scoped = context(&state, &principal, &tenant_id).await?;
     let role = scoped.tenant.checked_role().map_err(|_| StatusCode::FORBIDDEN)?;
+    if role != TenantRole::TenantAdministrator {
+        return Err(StatusCode::FORBIDDEN);
+    }
 
     let status = sqlx::query_scalar::<_, String>(
         "SELECT status FROM assessment_reports WHERE tenant_id=$1::uuid AND id=$2::uuid",
