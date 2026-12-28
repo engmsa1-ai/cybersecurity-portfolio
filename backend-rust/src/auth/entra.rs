@@ -574,7 +574,7 @@ mod tests {
             "Bearer ",
         ] {
             let mut headers = axum::http::HeaderMap::new();
-            headers.insert(AUTHORIZATION, axum::http::HeaderValue::from_str(value).unwrap());
+            headers.insert(AUTHORIZATION, axum::http::HeaderValue::from_bytes(value.as_bytes()).unwrap());
             assert!(
                 extract_bearer(&headers).is_err(),
                 "non-canonical bearer value must be rejected: {value:?}"
