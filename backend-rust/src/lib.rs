@@ -7,6 +7,9 @@ pub mod routes;
 pub mod state;
 pub mod tenant_context;
 
+#[cfg(test)]
+mod route_security_tests;
+
 use axum::{
     Router,
     http::header::{CACHE_CONTROL, PRAGMA, REFERRER_POLICY, X_CONTENT_TYPE_OPTIONS},
