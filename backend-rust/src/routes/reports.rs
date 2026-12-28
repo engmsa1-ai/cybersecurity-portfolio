@@ -1,11 +1,13 @@
 use axum::{
     Json,
     extract::{Path, State, rejection::JsonRejection},
-    http::{StatusCode, header::{CACHE_CONTROL, HeaderValue}},
+    body::Body,
+    http::{StatusCode, header::{CACHE_CONTROL, CONTENT_DISPOSITION, CONTENT_TYPE, HeaderValue}},
     response::{Html, IntoResponse},
 };
 use serde::{Deserialize, Serialize};
 use sqlx::FromRow;
+use printpdf::{BuiltinFont, Mm, Op, PdfDocument, PdfPage, PdfSaveOptions, Point, Pt, TextItem};
 
 use crate::{
     auth::AuthenticatedPrincipal,
@@ -534,7 +536,7 @@ fn apply_preview_security_headers(response: &mut axum::response::Response) {
 
 /// PDF export intentionally fails closed until deterministic Unicode rendering,
 /// private immutable artifact storage, and signed publication are implemented.
-pub async fn pdf_disabled(
+pub async fn pdf(
     State(state): State<AppState>,
     AuthenticatedPrincipal(principal): AuthenticatedPrincipal,
     Path((tenant_id, report_id)): Path<(String, String)>,
@@ -545,28 +547,284 @@ pub async fn pdf_disabled(
 
     let mut scoped = context(&state, &principal, &tenant_id).await?;
     let role = scoped.tenant.checked_role().map_err(|_| StatusCode::FORBIDDEN)?;
-    let status = sqlx::query_scalar::<_, String>(
-        "SELECT status FROM assessment_reports WHERE tenant_id=$1::uuid AND id=$2::uuid",
+
+    let report = sqlx::query_as::<_, ReportPreviewMetadata>(
+        r#"SELECT r.report_version, r.status,
+                  to_char(r.generated_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS"Z"') AS generated_at,
+                  e.name AS engagement_name, e.start_date::text AS start_date,
+                  e.end_date::text AS end_date
+             FROM assessment_reports r
+             JOIN engagements e
+               ON e.tenant_id = r.tenant_id AND e.id = r.engagement_id
+            WHERE r.tenant_id = $1::uuid AND r.id = $2::uuid
+            LIMIT 1"#
     )
     .bind(&scoped.tenant.tenant_id)
     .bind(&report_id)
     .fetch_optional(&mut *scoped.tx)
     .await
-    .map_err(|error| map_error(error, "report PDF availability lookup"))?
+    .map_err(|error| map_error(error, "report PDF metadata"))?
     .ok_or(StatusCode::NOT_FOUND)?;
 
-    if !can_preview(role, &status) {
+    if !can_preview(role, &report.status) {
         return Err(StatusCode::NOT_FOUND);
     }
 
-    scoped.tx.commit().await.map_err(|error| map_error(error, "report PDF guard commit"))?;
-    Ok(pdf_unavailable_response())
+    let findings = sqlx::query_as::<_, PreviewFinding>(
+        r#"SELECT title, description, severity, status, likelihood, impact
+             FROM findings
+            WHERE tenant_id = $1::uuid
+              AND engagement_id = (
+                SELECT engagement_id FROM assessment_reports
+                 WHERE tenant_id = $1::uuid AND id = $2::uuid
+              )
+            ORDER BY created_at DESC
+            LIMIT 500"#
+    )
+    .bind(&scoped.tenant.tenant_id)
+    .bind(&report_id)
+    .fetch_all(&mut *scoped.tx)
+    .await
+    .map_err(|error| map_error(error, "report PDF findings"))?;
+
+    let controls = sqlx::query_as::<_, PreviewControl>(
+        r#"SELECT cd.framework, cd.control_code, cd.title, ca.status,
+                  ca.maturity_level, ca.review_status
+             FROM control_assessments ca
+             JOIN control_definitions cd ON cd.id = ca.control_definition_id
+            WHERE ca.tenant_id = $1::uuid
+              AND ca.engagement_id = (
+                SELECT engagement_id FROM assessment_reports
+                 WHERE tenant_id = $1::uuid AND id = $2::uuid
+              )
+            ORDER BY cd.framework, cd.control_code
+            LIMIT 500"#
+    )
+    .bind(&scoped.tenant.tenant_id)
+    .bind(&report_id)
+    .fetch_all(&mut *scoped.tx)
+    .await
+    .map_err(|error| map_error(error, "report PDF controls"))?;
+
+    sqlx::query(
+        r#"INSERT INTO audit_events
+             (tenant_id, actor_user_id, action, resource_type, resource_id, request_id, outcome)
+           VALUES (
+             $1::uuid, $2::uuid, 'report.pdf_generated', 'assessment_report', $3::uuid,
+             nullif(current_setting('app.request_id', true), ''), 'success'
+           )"#
+    )
+    .bind(&scoped.tenant.tenant_id)
+    .bind(&scoped.tenant.user_id)
+    .bind(&report_id)
+    .execute(&mut *scoped.tx)
+    .await
+    .map_err(|error| map_error(error, "report PDF audit event"))?;
+
+    scoped.tx.commit().await.map_err(|error| map_error(error, "report PDF commit"))?;
+
+    let pdf_bytes = render_report_pdf(&report_id, &report, &findings, &controls);
+    let mut response = axum::response::Response::builder()
+        .status(StatusCode::OK)
+        .header(CONTENT_TYPE, "application/pdf")
+        .header(CACHE_CONTROL, "no-store, private")
+        .header(
+            CONTENT_DISPOSITION,
+            format!("attachment; filename=\"global-line-assessment-{report_id}.pdf\""),
+        )
+        .body(Body::from(pdf_bytes))
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    apply_preview_security_headers(&mut response);
+    Ok(response)
 }
 
-fn pdf_unavailable_response() -> axum::response::Response {
-    let mut response = StatusCode::SERVICE_UNAVAILABLE.into_response();
-    apply_preview_security_headers(&mut response);
-    response
+struct PdfPageBuilder {
+    pages: Vec<PdfPage>,
+    operations: Vec<Op>,
+    y: f32,
+}
+
+impl PdfPageBuilder {
+    fn new() -> Self {
+        Self {
+            pages: Vec::new(),
+            operations: vec![Op::StartTextSection],
+            y: 276.0,
+        }
+    }
+
+    fn finish_page(&mut self) {
+        self.operations.push(Op::EndTextSection);
+        self.pages.push(PdfPage::new(Mm(210.0), Mm(297.0), std::mem::take(&mut self.operations)));
+    }
+
+    fn next_page(&mut self) {
+        self.finish_page();
+        self.operations = vec![Op::StartTextSection];
+        self.y = 276.0;
+    }
+
+    fn line(&mut self, text: &str, size: f32, bold: bool) {
+        if self.y < 18.0 {
+            self.next_page();
+        }
+        let font = if bold { BuiltinFont::HelveticaBold } else { BuiltinFont::Helvetica };
+        let safe_text = pdf_printable(text);
+        self.operations.push(Op::SetTextCursor {
+            pos: Point::new(Mm(17.0), Mm(self.y)),
+        });
+        self.operations.push(Op::SetFontSizeBuiltinFont {
+            size: Pt(size),
+            font,
+        });
+        self.operations.push(Op::WriteTextBuiltinFont {
+            items: vec![TextItem::Text(safe_text)],
+            font,
+        });
+        self.y -= (size * 0.48).max(4.5) + 2.0;
+    }
+
+    fn paragraph(&mut self, text: &str, size: f32) {
+        for line in wrap_pdf_text(&pdf_printable(text), 86) {
+            self.line(&line, size, false);
+        }
+    }
+
+    fn heading(&mut self, text: &str) {
+        self.y -= 2.0;
+        self.line(text, 13.0, true);
+        self.y -= 1.0;
+    }
+
+    fn finish(mut self) -> Vec<PdfPage> {
+        self.finish_page();
+        self.pages
+    }
+}
+
+fn pdf_printable(value: &str) -> String {
+    value
+        .chars()
+        .map(|character| {
+            if character.is_ascii_graphic() || character == ' ' {
+                character
+            } else {
+                '?'
+            }
+        })
+        .collect()
+}
+
+fn wrap_pdf_text(value: &str, max_chars: usize) -> Vec<String> {
+    let mut lines = Vec::new();
+    for paragraph in value.lines() {
+        let mut current = String::new();
+        for word in paragraph.split_whitespace() {
+            if current.is_empty() {
+                current.push_str(word);
+            } else if current.chars().count() + 1 + word.chars().count() <= max_chars {
+                current.push(' ');
+                current.push_str(word);
+            } else {
+                lines.push(std::mem::take(&mut current));
+                current.push_str(word);
+            }
+        }
+        if !current.is_empty() {
+            lines.push(current);
+        }
+    }
+    if lines.is_empty() {
+        lines.push(String::new());
+    }
+    lines
+}
+
+fn render_report_pdf(
+    report_id: &str,
+    report: &ReportPreviewMetadata,
+    findings: &[PreviewFinding],
+    controls: &[PreviewControl],
+) -> Vec<u8> {
+    let mut page = PdfPageBuilder::new();
+    page.line("GLOBAL LINE LTD", 20.0, true);
+    page.line("SECURITY ASSESSMENT REPORT", 15.0, true);
+    page.line(&format!("Report ID: {report_id}"), 9.0, false);
+    page.line(
+        &format!("Version: {} | Status: {}", report.report_version, report.status),
+        9.0,
+        false,
+    );
+    page.line(
+        &format!("Generated: {}", report.generated_at.as_deref().unwrap_or("Not recorded")),
+        9.0,
+        false,
+    );
+    page.heading("Engagement");
+    page.paragraph(&report.engagement_name, 10.0);
+    page.paragraph(
+        &format!(
+            "Start: {} | End: {}",
+            report.start_date.as_deref().unwrap_or("Not set"),
+            report.end_date.as_deref().unwrap_or("Not set")
+        ),
+        9.0,
+    );
+    page.heading("Executive Summary");
+    page.line(&format!("Recorded findings: {}", findings.len()), 10.0, false);
+    page.line(&format!("Control assessments: {}", controls.len()), 10.0, false);
+    page.heading("Findings");
+    if findings.is_empty() {
+        page.line("No findings recorded.", 9.0, false);
+    }
+    for (index, finding) in findings.iter().enumerate() {
+        page.paragraph(
+            &format!("{}. [{}] {}", index + 1, finding.severity, finding.title),
+            10.0,
+        );
+        page.paragraph(&finding.description, 9.0);
+        page.paragraph(
+            &format!(
+                "Status: {} | Likelihood: {} | Impact: {}",
+                finding.status,
+                finding.likelihood.map(|value| value.to_string()).unwrap_or_else(|| "N/A".into()),
+                finding.impact.map(|value| value.to_string()).unwrap_or_else(|| "N/A".into())
+            ),
+            9.0,
+        );
+    }
+
+    page.next_page();
+    page.heading("Control Assessments");
+    if controls.is_empty() {
+        page.line("No control assessments recorded.", 9.0, false);
+    }
+    for (index, control) in controls.iter().enumerate() {
+        page.paragraph(
+            &format!("{}. {} / {}", index + 1, control.framework, control.control_code),
+            10.0,
+        );
+        page.paragraph(&control.title, 9.0);
+        page.paragraph(
+            &format!(
+                "Status: {} | Maturity: {} | Review: {}",
+                control.status,
+                control.maturity_level.map(|value| value.to_string()).unwrap_or_else(|| "N/A".into()),
+                control.review_status
+            ),
+            9.0,
+        );
+    }
+    page.heading("Notice");
+    page.paragraph(
+        "On-demand PDF export. This file is not digitally signed or stored as an immutable archive.",
+        9.0,
+    );
+
+    let mut warnings = Vec::new();
+    PdfDocument::new(format!("Global Line Assessment Report v{}", report.report_version))
+        .with_pages(page.finish())
+        .save(&PdfSaveOptions::default(), &mut warnings)
 }
 
 pub async fn publish_disabled(
@@ -801,9 +1059,30 @@ mod tests {
     }
 
     #[test]
-    fn disabled_pdf_response_is_not_cacheable_and_has_browser_security_headers() {
-        let response = pdf_unavailable_response();
-        assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
+    fn report_pdf_renderer_returns_a_valid_pdf_document() {
+        let report = ReportPreviewMetadata {
+            report_version: 2,
+            status: "approved".into(),
+            generated_at: Some("2026-12-28T00:00:00Z".into()),
+            engagement_name: "Annual security review".into(),
+            start_date: Some("2026-01-01".into()),
+            end_date: Some("2026-12-31".into()),
+        };
+        let bytes = render_report_pdf("33333333-3333-4333-8333-333333333333", &report, &[], &[]);
+        assert!(bytes.starts_with(b"%PDF-"));
+        assert!(bytes.len() > 500);
+    }
+
+    #[test]
+    fn pdf_text_is_safely_normalized_for_the_builtin_helvetica_font() {
+        assert_eq!(pdf_printable("Report 2026 — آزمون"), "Report 2026 ? ?????");
+        assert_eq!(wrap_pdf_text("alpha beta gamma", 10), vec!["alpha beta", "gamma"]);
+    }
+
+    #[test]
+    fn pdf_response_security_headers_are_not_cacheable() {
+        let mut response = StatusCode::OK.into_response();
+        apply_preview_security_headers(&mut response);
         let headers = response.headers();
         assert_eq!(headers.get(CACHE_CONTROL).unwrap(), "no-store, private");
         assert_eq!(headers.get("x-content-type-options").unwrap(), "nosniff");
