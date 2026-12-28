@@ -212,8 +212,10 @@ pub async fn update(
     if !scoped.tenant.checked_role().map_err(|_| StatusCode::FORBIDDEN)?.can_assess() {
         return Err(StatusCode::FORBIDDEN);
     }
-    if let Some(owner) = request.owner_user_id.as_deref() {
-        if !validate_owner(&mut scoped, &engagement_id, owner).await? { return Err(StatusCode::BAD_REQUEST); }
+    if let Some(owner) = request.owner_user_id.as_deref()
+        && !validate_owner(&mut scoped, &engagement_id, owner).await?
+    {
+        return Err(StatusCode::BAD_REQUEST);
     }
     let item = sqlx::query_as::<_, Finding>(
         r#"UPDATE findings SET title=COALESCE($4,title), description=COALESCE($5,description),
