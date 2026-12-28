@@ -22,7 +22,7 @@
     "pg": "8.13.3",
     "zod": "4.6.7",
     "fastify-plugin": "5.0.1",
-    "@fastify/cors": "10.0.2",
+    "@fastify/cors": "11.4.3",
     "pdfkit": "0.17.2"
   },
   "devDependencies": {
