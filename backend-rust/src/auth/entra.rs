@@ -792,12 +792,12 @@ mod tests {
         assert_eq!(rsa_modulus_bit_length("AQAB"), Some(17));
         assert_eq!(rsa_modulus_bit_length(TEST_RSA_N), Some(2048));
         assert_eq!(
-            rsa_modulus_bit_length(&format!("D{}", "A".repeat(1365))),
+            rsa_modulus_bit_length(&format!("gA{}", "A".repeat(1364))),
             Some(8192),
             "the maximum supported 8192-bit modulus must remain accepted"
         );
         assert_eq!(
-            rsa_modulus_bit_length(&format!("P{}", "A".repeat(1365))),
+            rsa_modulus_bit_length(&format!("AQ{}", "A".repeat(1365))),
             None,
             "a canonical base64url value representing more than 8192 bits must be rejected"
         );
