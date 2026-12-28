@@ -201,6 +201,11 @@ fn rsa_modulus_bit_length(encoded: &str) -> Option<usize> {
     }
 
     let first_nonzero = decoded.iter().position(|byte| *byte != 0)?;
+    // Base64urlUInt encodes the minimum-length unsigned integer. Leading
+    // zero octets are non-canonical and must not create alternate encodings.
+    if first_nonzero != 0 {
+        return None;
+    }
     let first_byte = decoded[first_nonzero];
     let significant_bits = (u8::BITS - first_byte.leading_zeros()) as usize;
     let modulus_bits = (decoded.len() - first_nonzero - 1) * 8 + significant_bits;
@@ -817,6 +822,11 @@ mod tests {
         assert_eq!(rsa_modulus_bit_length("AQ=A"), None);
         assert_eq!(rsa_modulus_bit_length("AQAB+"), None);
         assert_eq!(rsa_modulus_bit_length("AR"), None);
+        assert_eq!(
+            rsa_modulus_bit_length("AAECAw"),
+            None,
+            "Base64urlUInt modulus values must not contain leading zero octets"
+        );
     }
 
     #[test]
