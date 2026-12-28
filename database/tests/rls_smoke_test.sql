@@ -907,7 +907,13 @@ BEGIN
   EXCEPTION WHEN insufficient_privilege THEN
     NULL;
   END;
-END $$;
+  BEGIN
+    TRUNCATE TABLE audit_events;
+    RAISE EXCEPTION 'audit event truncate unexpectedly succeeded';
+  EXCEPTION WHEN insufficient_privilege THEN
+    NULL;
+  END;
+END $;
 ROLLBACK;
 RESET ROLE;
 
