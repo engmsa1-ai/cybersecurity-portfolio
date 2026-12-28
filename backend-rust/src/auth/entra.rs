@@ -331,15 +331,25 @@ impl OidcVerifier {
     }
 
     fn decoding_key(keys: &[Jwk], kid: &str) -> Result<DecodingKey, AuthError> {
-        let jwk = keys
-            .iter()
-            .find(|key| {
-                key.kid == kid
-                    && key.kty == "RSA"
-                    && key.alg.as_deref().unwrap_or("RS256") == "RS256"
-                    && key.use_.as_deref().unwrap_or("sig") == "sig"
-            })
-            .ok_or(AuthError::InvalidToken)?;
+        if kid.is_empty() {
+            return Err(AuthError::InvalidToken);
+        }
+
+        // A JWKS document must identify exactly one key for a given kid.
+        // Reject ambiguous documents rather than silently selecting whichever
+        // duplicate happens to appear first in the provider response.
+        let mut matching_keys = keys.iter().filter(|key| key.kid == kid);
+        let jwk = matching_keys.next().ok_or(AuthError::InvalidToken)?;
+        if matching_keys.next().is_some() {
+            return Err(AuthError::InvalidToken);
+        }
+
+        if jwk.kty != "RSA"
+            || jwk.alg.as_deref().unwrap_or("RS256") != "RS256"
+            || jwk.use_.as_deref().unwrap_or("sig") != "sig"
+        {
+            return Err(AuthError::InvalidToken);
+        }
 
         // Entra RS256 signing keys use a 2048-bit-or-stronger RSA modulus
         // and the standard public exponent 65537 (base64url: AQAB).
@@ -723,6 +733,34 @@ mod tests {
         ];
 
         assert!(OidcVerifier::decoding_key(&keys, "requested-key").is_ok());
+    }
+
+    #[test]
+    fn rejects_empty_and_ambiguous_key_identifiers() {
+        let valid = jwk("duplicate-key", "RSA", Some("RS256"), Some("sig"));
+        assert!(matches!(
+            OidcVerifier::decoding_key(std::slice::from_ref(&valid), ""),
+            Err(AuthError::InvalidToken)
+        ));
+
+        let duplicate = vec![
+            valid.clone(),
+            jwk("duplicate-key", "RSA", Some("RS256"), Some("sig")),
+        ];
+        assert!(matches!(
+            OidcVerifier::decoding_key(&duplicate, "duplicate-key"),
+            Err(AuthError::InvalidToken)
+        ));
+
+        // An otherwise valid duplicate must not mask a conflicting entry.
+        let conflicting = vec![
+            valid,
+            jwk("duplicate-key", "RSA", Some("HS256"), Some("sig")),
+        ];
+        assert!(matches!(
+            OidcVerifier::decoding_key(&conflicting, "duplicate-key"),
+            Err(AuthError::InvalidToken)
+        ));
     }
 
     #[test]
