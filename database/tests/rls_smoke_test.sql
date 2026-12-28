@@ -326,8 +326,8 @@ SELECT set_config('app.tenant_id','11111111-1111-4111-8111-111111111111',true);
 DO $membership_tenant_isolation$
 BEGIN
   IF (SELECT count(*) FROM memberships
-       WHERE tenant_id = '11111111-1111-4111-8111-111111111111') <> 4 THEN
-    RAISE EXCEPTION 'tenant A membership visibility does not match its four seeded members';
+       WHERE tenant_id = '11111111-1111-4111-8111-111111111111') <> 5 THEN
+    RAISE EXCEPTION 'tenant A membership visibility does not match its five seeded members';
   END IF;
   IF EXISTS (
     SELECT 1 FROM memberships
