@@ -538,7 +538,7 @@ pub async fn pdf_disabled(
     State(state): State<AppState>,
     AuthenticatedPrincipal(principal): AuthenticatedPrincipal,
     Path((tenant_id, report_id)): Path<(String, String)>,
-) -> Result<StatusCode, StatusCode> {
+) -> Result<axum::response::Response, StatusCode> {
     if !is_uuid(&tenant_id) || !is_uuid(&report_id) {
         return Err(StatusCode::BAD_REQUEST);
     }
@@ -560,7 +560,13 @@ pub async fn pdf_disabled(
     }
 
     scoped.tx.commit().await.map_err(|error| map_error(error, "report PDF guard commit"))?;
-    Err(StatusCode::SERVICE_UNAVAILABLE)
+    Ok(pdf_unavailable_response())
+}
+
+fn pdf_unavailable_response() -> axum::response::Response {
+    let mut response = StatusCode::SERVICE_UNAVAILABLE.into_response();
+    apply_preview_security_headers(&mut response);
+    response
 }
 
 pub async fn publish_disabled(
@@ -792,6 +798,22 @@ mod tests {
         assert!(csp.contains("default-src 'none'"));
         assert!(csp.contains("frame-ancestors 'none'"));
         assert!(csp.contains("object-src 'none'"));
+    }
+
+    #[test]
+    fn disabled_pdf_response_is_not_cacheable_and_has_browser_security_headers() {
+        let response = pdf_unavailable_response();
+        assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
+        let headers = response.headers();
+        assert_eq!(headers.get(CACHE_CONTROL).unwrap(), "no-store, private");
+        assert_eq!(headers.get("x-content-type-options").unwrap(), "nosniff");
+        assert_eq!(headers.get("x-frame-options").unwrap(), "DENY");
+        assert_eq!(headers.get("referrer-policy").unwrap(), "no-referrer");
+        assert_eq!(headers.get("cross-origin-resource-policy").unwrap(), "same-origin");
+        assert_eq!(
+            headers.get("permissions-policy").unwrap(),
+            "camera=(), microphone=(), geolocation=(), payment=(), usb=()"
+        );
     }
 
     #[test]
