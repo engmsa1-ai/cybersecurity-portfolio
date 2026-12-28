@@ -985,11 +985,16 @@ END $$;
 ROLLBACK;
 RESET ROLE;
 
--- The scanner must be able to evaluate the engagement-scoped evidence RLS policy.
+-- The scanner may evaluate engagement RLS but cannot write to the audit trail
+-- or invoke the trigger function as an ordinary SQL function.
 DO $$
 BEGIN
   IF NOT has_function_privilege('evidence_scanner', 'app_can_access_engagement(uuid, uuid)', 'EXECUTE') THEN
     RAISE EXCEPTION 'evidence scanner lacks execute privilege on engagement RLS helper';
+  END IF;
+  IF has_table_privilege('evidence_scanner', 'audit_events', 'INSERT')
+     OR has_function_privilege('evidence_scanner', 'record_evidence_lifecycle_transition()', 'EXECUTE') THEN
+    RAISE EXCEPTION 'evidence scanner has a direct audit write or trigger-function execution privilege';
   END IF;
 END $$;
 
@@ -1012,6 +1017,17 @@ UPDATE evidence_references
  WHERE tenant_id = '11111111-1111-4111-8111-111111111111';
 DO $$
 BEGIN
+  BEGIN
+    INSERT INTO audit_events
+      (tenant_id, action, resource_type, resource_id, outcome)
+    VALUES
+      ('11111111-1111-4111-8111-111111111111',
+       'evidence.scanner_forged_event', 'evidence_reference',
+       'aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa', 'success');
+    RAISE EXCEPTION 'evidence scanner unexpectedly inserted a forged audit event';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
+
   IF (SELECT count(*) FROM evidence_references
        WHERE tenant_id = '11111111-1111-4111-8111-111111111111'
          AND upload_status = 'available' AND scan_status = 'clean') <> 1 THEN
@@ -1067,6 +1083,35 @@ BEGIN
 END $$;
 COMMIT;
 RESET ROLE;
+
+-- Scanner lifecycle changes must produce a durable, non-sensitive audit event.
+DO $$
+BEGIN
+  IF (
+    SELECT count(*)
+      FROM audit_events
+     WHERE tenant_id = '11111111-1111-4111-8111-111111111111'
+       AND action = 'evidence.lifecycle_updated'
+       AND resource_type = 'evidence_reference'
+       AND outcome = 'success'
+       AND metadata->>'previous_upload_status' = 'pending'
+       AND metadata->>'upload_status' = 'available'
+       AND metadata->>'previous_scan_status' = 'pending'
+       AND metadata->>'scan_status' = 'clean'
+  ) <> 1 THEN
+    RAISE EXCEPTION 'evidence lifecycle transition was not recorded exactly once in the audit trail';
+  END IF;
+
+  IF EXISTS (
+    SELECT 1
+      FROM audit_events
+     WHERE tenant_id = '11111111-1111-4111-8111-111111111111'
+       AND action = 'evidence.lifecycle_updated'
+       AND (metadata ? 'storage_object_key' OR metadata ? 'download_url')
+  ) THEN
+    RAISE EXCEPTION 'evidence lifecycle audit event exposed private storage metadata';
+  END IF;
+END $$;
 
 -- Transaction-local security context must not survive commit/rollback on a pooled session.
 DO $$
