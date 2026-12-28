@@ -32,7 +32,10 @@ BEGIN
 
   RETURN NEW;
 END
-$$;
+$;
+
+-- Trigger execution does not require application roles to invoke this function directly.
+REVOKE ALL ON FUNCTION record_evidence_lifecycle_transition() FROM PUBLIC;
 
 DROP TRIGGER IF EXISTS evidence_lifecycle_audit ON evidence_references;
 CREATE TRIGGER evidence_lifecycle_audit
