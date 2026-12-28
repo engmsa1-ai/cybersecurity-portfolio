@@ -1104,6 +1104,34 @@ ROLLBACK;
 RESET ROLE;
 
 
+-- The earlier assignment-revocation test intentionally revoked the assessor.
+-- Restore that assignment as the fixture administrator so the following UPDATE
+-- reaches the report workflow trigger instead of silently affecting zero rows.
+BEGIN;
+SELECT set_config('app.user_id','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',true);
+SELECT set_config('app.tenant_id','11111111-1111-4111-8111-111111111111',true);
+UPDATE engagement_assignments
+   SET status='active', revoked_at=NULL
+ WHERE tenant_id='11111111-1111-4111-8111-111111111111'
+   AND engagement_id='aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa'
+   AND membership_id='33333333-3333-4333-8333-333333333333'
+   AND assignment_role='assessor'
+   AND status='revoked';
+DO $restore_assessor_assignment$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM engagement_assignments
+     WHERE tenant_id='11111111-1111-4111-8111-111111111111'
+       AND engagement_id='aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa'
+       AND membership_id='33333333-3333-4333-8333-333333333333'
+       AND assignment_role='assessor' AND status='active'
+  ) THEN
+    RAISE EXCEPTION 'assessor assignment fixture was not restored';
+  END IF;
+END
+$restore_assessor_assignment$;
+COMMIT;
+
 -- Give the engagement manager an explicit assignment so the database
 -- workflow guard, rather than engagement RLS, is what rejects the decision.
 INSERT INTO engagement_assignments
