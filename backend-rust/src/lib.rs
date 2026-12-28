@@ -130,7 +130,7 @@ pub fn build_router(state: AppState) -> Router {
         )
         .route(
             "/api/v1/tenants/{tenant_id}/reports/{report_id}/pdf",
-            get(reports::pdf_disabled),
+            get(reports::pdf),
         )
         .route(
             "/api/v1/tenants/{tenant_id}/audit-events",
