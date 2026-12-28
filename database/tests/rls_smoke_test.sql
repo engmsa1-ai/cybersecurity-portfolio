@@ -1134,6 +1134,9 @@ COMMIT;
 
 -- Give the engagement manager an explicit assignment so the database
 -- workflow guard, rather than engagement RLS, is what rejects the decision.
+BEGIN;
+SELECT set_config('app.user_id','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',true);
+SELECT set_config('app.tenant_id','11111111-1111-4111-8111-111111111111',true);
 INSERT INTO engagement_assignments
   (tenant_id, engagement_id, membership_id, assignment_role, assigned_by_membership_id)
 VALUES
@@ -1143,6 +1146,7 @@ VALUES
   (SELECT id FROM memberships
     WHERE tenant_id='11111111-1111-4111-8111-111111111111'
       AND user_id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'));
+COMMIT;
 
 -- Report lifecycle: author, assessor, and engagement manager cannot approve;
 -- only a separately assigned reviewer can decide the report.
