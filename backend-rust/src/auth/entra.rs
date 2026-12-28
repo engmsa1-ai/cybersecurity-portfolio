@@ -99,6 +99,8 @@ pub struct EntraClaims {
     pub aud: serde_json::Value,
     pub exp: usize,
     pub iat: usize,
+    #[serde(default)]
+    pub nbf: Option<usize>,
     pub tid: String,
     pub ver: String,
     pub azp: Option<String>,
@@ -826,6 +828,7 @@ Zpim6auiQJPHRNmd7KexQAE=
             aud: serde_json::json!(SPA),
             exp: now + 3600,
             iat: now,
+            nbf: None,
             tid: TENANT.into(),
             ver: "2.0".into(),
             azp: Some(SPA.into()),
@@ -1465,6 +1468,16 @@ Zpim6auiQJPHRNmd7KexQAE=
             .as_secs() as usize
             + MAX_IAT_CLOCK_SKEW_SECS as usize
             + 1;
+        cases.push(claims);
+
+        let mut claims = valid_claims();
+        claims.nbf = Some(
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .expect("system clock after epoch")
+                .as_secs() as usize
+                + 300,
+        );
         cases.push(claims);
 
         let mut claims = valid_claims();
