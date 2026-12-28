@@ -244,7 +244,7 @@ INSERT INTO assessment_reports
    artifact_media_type,artifact_stored_at,published_at,published_by)
 VALUES
  ('dddddddd-3333-4333-8333-dddddddddddd','11111111-1111-4111-8111-111111111111',
-  'aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa',2,'published',
+  'aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa',4,'published',
   'reports/11111111-1111-4111-8111-111111111111/ci-published-report-v2.pdf',
   'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',
   now(),now(),repeat('a',64),128,'application/pdf',now(),now(),
