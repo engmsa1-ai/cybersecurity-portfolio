@@ -87,7 +87,9 @@ pub async fn list(
         }
     };
     let role = scoped.tenant.checked_role().map_err(|_| StatusCode::FORBIDDEN)?;
-    if !matches!(role, TenantRole::TenantAdministrator | TenantRole::Reviewer) {
+    // Keep the endpoint authorization aligned with the shared role capability
+    // matrix so audit access cannot drift from other review permissions.
+    if !role.can_review() {
         return Err(StatusCode::FORBIDDEN);
     }
 
@@ -132,6 +134,24 @@ pub async fn list(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+
+    #[test]
+    fn audit_reader_role_matrix_allows_only_tenant_administrators_and_reviewers() {
+        assert!(TenantRole::TenantAdministrator.can_review());
+        assert!(TenantRole::Reviewer.can_review());
+
+        assert!(!TenantRole::EngagementManager.can_review());
+        assert!(!TenantRole::Assessor.can_review());
+        assert!(!TenantRole::ClientViewer.can_review());
+    }
+
+    #[test]
+    fn unknown_database_roles_fail_closed_for_audit_access() {
+        assert_eq!(TenantRole::from_database("unknown_role"), None);
+        assert_eq!(TenantRole::from_database("tenant_administrator"), Some(TenantRole::TenantAdministrator));
+        assert_eq!(TenantRole::from_database("reviewer"), Some(TenantRole::Reviewer));
+    }
 
     #[test]
     fn audit_cursor_requires_a_valid_timestamp_and_numeric_id_pair() {
