@@ -495,4 +495,50 @@ mod tests {
         assert_eq!(value["available"], false);
         assert_eq!(value["state"], "storage_not_configured");
     }
+
+    #[test]
+    fn evidence_size_boundaries_are_inclusive_and_reject_zero_or_over_limit() {
+        let mut request = valid_request();
+        request.byte_size = 1;
+        assert!(valid_create(&request), "one byte is the minimum accepted size");
+
+        request.byte_size = MAX_EVIDENCE_BYTES;
+        assert!(valid_create(&request), "the configured maximum is inclusive");
+
+        request.byte_size = 0;
+        assert!(!valid_create(&request), "empty evidence must be rejected");
+
+        request.byte_size = -1;
+        assert!(!valid_create(&request), "negative evidence size must be rejected");
+
+        request.byte_size = MAX_EVIDENCE_BYTES + 1;
+        assert!(!valid_create(&request), "evidence above the configured maximum must be rejected");
+    }
+
+    #[test]
+    fn evidence_filename_limit_counts_unicode_scalar_values_after_trimming() {
+        let mut request = valid_request();
+        request.filename = format!(" {} ", "ع".repeat(255));
+        assert!(valid_create(&request), "255 Unicode scalar values are accepted after trimming");
+
+        request.filename = "ع".repeat(256);
+        assert!(!valid_create(&request), "256 Unicode scalar values exceed the filename limit");
+    }
+
+    #[test]
+    fn evidence_media_type_allowlist_is_case_insensitive_but_exact() {
+        let mut request = valid_request();
+        request.media_type = "TEXT/PLAIN".into();
+        assert!(valid_create(&request));
+
+        request.media_type = " application/pdf ".into();
+        assert!(valid_create(&request));
+
+        request.media_type = "text/plain; charset=utf-8".into();
+        assert!(!valid_create(&request), "parameters are not accepted as a different MIME value");
+
+        request.media_type = "application/x-msdownload".into();
+        assert!(!valid_create(&request));
+    }
+
 }
