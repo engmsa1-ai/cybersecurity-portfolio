@@ -9,9 +9,10 @@ COPY backend-rust/src ./backend-rust/src
 
 RUN cargo build --locked --release --package global-line-assessment-api
 
-FROM debian:bookworm-slim AS runtime
+FROM debian:trixie-slim AS runtime
 
 RUN apt-get update \
+    && apt-get upgrade --yes --no-install-recommends \
     && apt-get install --yes --no-install-recommends ca-certificates \
     && rm -rf /var/lib/apt/lists/* \
     && groupadd --system --gid 10001 app \
