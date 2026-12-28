@@ -135,3 +135,11 @@ A module is considered migrated only when:
 4. telemetry and rollback are ready;
 5. the Rust implementation has passed CI on the intended release commit;
 6. legacy code can be retired without breaking any known consumer.
+
+## Report publication precondition hardening
+
+- The fail-closed publication route now validates both tenant and report UUIDs instead of ignoring the report identifier.
+- It verifies the report exists inside the authorized tenant context and returns 404 for an unknown report.
+- Publication is only eligible from the approved state; other states return 409 Conflict before the archive-not-configured response.
+- The route remains disabled with 503 Service Unavailable for approved reports until immutable snapshot generation, private archive storage and signed publication are implemented.
+- Added a focused state-precondition unit test and documented the 400, 404, 409 and 503 OpenAPI responses.
