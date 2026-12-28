@@ -677,10 +677,28 @@ mod tests {
     }
 
     #[test]
+    fn rejection_reason_uses_trimmed_unicode_character_boundaries() {
+        // Five visible Unicode characters satisfy the minimum; surrounding
+        // whitespace does not inflate the accepted reason length.
+        assert!(valid_rejection(&RejectReportRequest { reason: "  علت‌۱  ".into() }));
+        assert!(!valid_rejection(&RejectReportRequest { reason: "  abc  ".into() }));
+        assert!(!valid_rejection(&RejectReportRequest { reason: "     ".into() }));
+    }
+
+    #[test]
     fn publication_precondition_requires_an_approved_report() {
         assert!(can_publish_report("approved"));
-        for status in ["draft", "in_review", "rejected", "published", "withdrawn"] {
-            assert!(!can_publish_report(status), "{status}");
+        for status in [
+            "draft",
+            "in_review",
+            "rejected",
+            "published",
+            "withdrawn",
+            "APPROVED",
+            "",
+            "unknown",
+        ] {
+            assert!(!can_publish_report(status), "{status:?}");
         }
     }
 
