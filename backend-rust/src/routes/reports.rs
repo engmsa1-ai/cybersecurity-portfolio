@@ -678,11 +678,19 @@ mod tests {
 
     #[test]
     fn rejection_reason_uses_trimmed_unicode_character_boundaries() {
-        // Five visible Unicode characters satisfy the minimum; surrounding
+        // Five Unicode scalar values satisfy the minimum; surrounding
         // whitespace does not inflate the accepted reason length.
         assert!(valid_rejection(&RejectReportRequest { reason: "  علت‌۱  ".into() }));
         assert!(!valid_rejection(&RejectReportRequest { reason: "  abc  ".into() }));
         assert!(!valid_rejection(&RejectReportRequest { reason: "     ".into() }));
+    }
+
+    #[test]
+    fn rejection_reason_enforces_unicode_maximum_after_trimming() {
+        let maximum = format!(" {} ", "ع".repeat(2000));
+        let too_long = "ع".repeat(2001);
+        assert!(valid_rejection(&RejectReportRequest { reason: maximum }));
+        assert!(!valid_rejection(&RejectReportRequest { reason: too_long }));
     }
 
     #[test]
