@@ -887,32 +887,32 @@ END $$;
 ROLLBACK;
 RESET ROLE;
 
--- Verify the database trigger rejects mutation even for a deliberately over-privileged test identity.
+-- Verify the database trigger rejects every mutation, including TRUNCATE, for an over-privileged identity.
 SET ROLE audit_mutator_test;
 BEGIN;
 SELECT set_config('app.tenant_id','11111111-1111-4111-8111-111111111111',true);
 DO $$
 BEGIN
-  BEGIN
-    UPDATE audit_events SET outcome = 'failure'
-     WHERE tenant_id = '11111111-1111-4111-8111-111111111111' AND action = 'test.page_one';
-    RAISE EXCEPTION 'audit event update unexpectedly succeeded';
-  EXCEPTION WHEN insufficient_privilege THEN
-    NULL;
-  END;
-  BEGIN
-    DELETE FROM audit_events
-     WHERE tenant_id = '11111111-1111-4111-8111-111111111111' AND action = 'test.page_one';
-    RAISE EXCEPTION 'audit event delete unexpectedly succeeded';
-  EXCEPTION WHEN insufficient_privilege THEN
-    NULL;
-  END;
-  BEGIN
-    TRUNCATE TABLE audit_events;
-    RAISE EXCEPTION 'audit event truncate unexpectedly succeeded';
-  EXCEPTION WHEN insufficient_privilege THEN
-    NULL;
-  END;
+  UPDATE audit_events SET outcome = 'failure'
+   WHERE tenant_id = '11111111-1111-4111-8111-111111111111' AND action = 'test.page_one';
+  RAISE EXCEPTION 'audit event update unexpectedly succeeded';
+EXCEPTION WHEN insufficient_privilege THEN
+  NULL;
+END $$;
+DO $$
+BEGIN
+  DELETE FROM audit_events
+   WHERE tenant_id = '11111111-1111-4111-8111-111111111111' AND action = 'test.page_one';
+  RAISE EXCEPTION 'audit event delete unexpectedly succeeded';
+EXCEPTION WHEN insufficient_privilege THEN
+  NULL;
+END $$;
+DO $$
+BEGIN
+  TRUNCATE TABLE audit_events;
+  RAISE EXCEPTION 'audit event truncate unexpectedly succeeded';
+EXCEPTION WHEN insufficient_privilege THEN
+  NULL;
 END $$;
 ROLLBACK;
 RESET ROLE;
