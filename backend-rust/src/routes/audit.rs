@@ -10,7 +10,7 @@ use sqlx::FromRow;
 use crate::{
     auth::AuthenticatedPrincipal,
     state::AppState,
-    tenant_context::{TenantContextError, TenantRole, begin_for_tenant, is_uuid},
+    tenant_context::{TenantContextError, begin_for_tenant, is_uuid},
 };
 
 #[derive(Debug, Deserialize)]
@@ -134,6 +134,7 @@ pub async fn list(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::tenant_context::TenantRole;
 
 
     #[test]
