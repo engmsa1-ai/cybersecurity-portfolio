@@ -5,9 +5,10 @@ on:
     branches:
       - "rewrite/**"
   pull_request:
-    branches: [main]
+    # Run release-candidate gates on stacked security/migration PRs as well as main-bound PRs.
     paths:
       - "Cargo.toml"
+      - "Cargo.lock"
       - "backend-rust/**"
       - ".dockerignore"
       - "database/migrations/**"
