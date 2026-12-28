@@ -54,8 +54,7 @@ fn valid_cursor(before: Option<&str>, before_id: Option<&str>) -> bool {
     match (before, before_id) {
         (None, None) => true,
         (Some(timestamp), Some(id)) => {
-            !id.is_empty()
-                && id.bytes().all(|b| b.is_ascii_digit())
+            id.parse::<i64>().is_ok_and(|value| value > 0)
                 && time::OffsetDateTime::parse(
                     timestamp,
                     &time::format_description::well_known::Rfc3339,
@@ -141,5 +140,11 @@ mod tests {
         assert!(!valid_cursor(Some("2026-12-26T10:00:00Z"), None));
         assert!(!valid_cursor(Some("not-a-date"), Some("42")));
         assert!(!valid_cursor(Some("2026-12-26T10:00:00Z"), Some("4x")));
+        assert!(!valid_cursor(Some("2026-12-26T10:00:00Z"), Some("0")));
+        assert!(!valid_cursor(Some("2026-12-26T10:00:00Z"), Some("-1")));
+        assert!(!valid_cursor(Some("2026-12-26T10:00:00Z"), Some("9223372036854775808")));
+        assert!(!valid_cursor(Some("2026-12-26T10:00:00Z"), Some("999999999999999999999999999999")));
+        assert!(valid_cursor(Some("2026-12-26T10:00:00Z"), Some("1")));
+        assert!(valid_cursor(Some("2026-12-26T10:00:00Z"), Some("9223372036854775807")));
     }
 }
