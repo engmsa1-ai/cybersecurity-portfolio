@@ -1104,7 +1104,20 @@ ROLLBACK;
 RESET ROLE;
 
 
--- Report lifecycle: report author cannot approve; a separately assigned reviewer can.
+-- Give the engagement manager an explicit assignment so the database
+-- workflow guard, rather than engagement RLS, is what rejects the decision.
+INSERT INTO engagement_assignments
+  (tenant_id, engagement_id, membership_id, assignment_role, assigned_by_membership_id)
+VALUES
+ ('11111111-1111-4111-8111-111111111111',
+  'aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa',
+  '44444444-4444-4444-8444-444444444444','engagement_manager',
+  (SELECT id FROM memberships
+    WHERE tenant_id='11111111-1111-4111-8111-111111111111'
+      AND user_id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'));
+
+-- Report lifecycle: author, assessor, and engagement manager cannot approve;
+-- only a separately assigned reviewer can decide the report.
 SET ROLE app_runtime;
 BEGIN;
 SELECT set_config('app.user_id','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',true);
@@ -1131,6 +1144,37 @@ BEGIN
   END;
 END
 $report_author_separation$;
+
+-- Assigned assessors may prepare report content but cannot make the review decision.
+SELECT set_config('app.user_id','cccccccc-cccc-4ccc-8ccc-cccccccccccc',true);
+DO $report_assessor_separation$
+BEGIN
+  BEGIN
+    UPDATE assessment_reports
+       SET status='approved',approved_by='cccccccc-cccc-4ccc-8ccc-cccccccccccc',approved_at=now()
+     WHERE id='88888888-8888-4888-8888-888888888888';
+    RAISE EXCEPTION 'assessor unexpectedly approved report';
+  EXCEPTION WHEN insufficient_privilege THEN
+    NULL;
+  END;
+END
+$report_assessor_separation$;
+
+-- Even an assigned engagement manager cannot bypass the reviewer decision boundary.
+SELECT set_config('app.user_id','dddddddd-dddd-4ddd-8ddd-dddddddddddd',true);
+DO $report_manager_separation$
+BEGIN
+  BEGIN
+    UPDATE assessment_reports
+       SET status='approved',approved_by='dddddddd-dddd-4ddd-8ddd-dddddddddddd',approved_at=now()
+     WHERE id='88888888-8888-4888-8888-888888888888';
+    RAISE EXCEPTION 'engagement manager unexpectedly approved report';
+  EXCEPTION WHEN insufficient_privilege THEN
+    NULL;
+  END;
+END
+$report_manager_separation$;
+
 SELECT set_config('app.user_id','eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',true);
 UPDATE assessment_reports
    SET status='approved',approved_by='eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',approved_at=now()
