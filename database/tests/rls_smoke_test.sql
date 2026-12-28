@@ -250,6 +250,74 @@ VALUES
   now(),now(),repeat('a',64),128,'application/pdf',now(),now(),
   'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee');
 
+-- Artifact metadata CHECK constraints reject malformed provenance even for
+-- privileged fixture writers; runtime workflow writes are separately guarded.
+DO $report_artifact_metadata_constraints$
+DECLARE
+  v_rejected boolean;
+BEGIN
+  v_rejected := false;
+  BEGIN
+    INSERT INTO assessment_reports
+      (tenant_id,engagement_id,report_version,status,generated_by,generated_at,artifact_sha256)
+    VALUES
+      ('11111111-1111-4111-8111-111111111111',
+       'aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa',90,'draft',
+       'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',now(),repeat('A',64));
+  EXCEPTION WHEN check_violation THEN
+    v_rejected := true;
+  END;
+  IF NOT v_rejected THEN
+    RAISE EXCEPTION 'uppercase/noncanonical SHA-256 digest was accepted';
+  END IF;
+
+  v_rejected := false;
+  BEGIN
+    INSERT INTO assessment_reports
+      (tenant_id,engagement_id,report_version,status,generated_by,generated_at,artifact_size)
+    VALUES
+      ('11111111-1111-4111-8111-111111111111',
+       'aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa',91,'draft',
+       'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',now(),0);
+  EXCEPTION WHEN check_violation THEN
+    v_rejected := true;
+  END;
+  IF NOT v_rejected THEN
+    RAISE EXCEPTION 'zero-byte report artifact was accepted';
+  END IF;
+
+  v_rejected := false;
+  BEGIN
+    INSERT INTO assessment_reports
+      (tenant_id,engagement_id,report_version,status,generated_by,generated_at,artifact_media_type)
+    VALUES
+      ('11111111-1111-4111-8111-111111111111',
+       'aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa',92,'draft',
+       'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',now(),'application/octet-stream');
+  EXCEPTION WHEN check_violation THEN
+    v_rejected := true;
+  END;
+  IF NOT v_rejected THEN
+    RAISE EXCEPTION 'non-PDF report artifact media type was accepted';
+  END IF;
+
+  v_rejected := false;
+  BEGIN
+    INSERT INTO assessment_reports
+      (tenant_id,engagement_id,report_version,status,generated_by,generated_at)
+    VALUES
+      ('11111111-1111-4111-8111-111111111111',
+       'aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa',93,'published',
+       'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',now());
+  EXCEPTION WHEN check_violation THEN
+    v_rejected := true;
+  END;
+  IF NOT v_rejected THEN
+    RAISE EXCEPTION 'published report without complete artifact provenance was accepted';
+  END IF;
+END
+$report_artifact_metadata_constraints$;
+
 -- Fail-closed tenant context and transaction-local pool isolation.
 -- A connection without a verified tenant context must see no tenant-owned rows.
 SET ROLE app_runtime;
@@ -1369,6 +1437,41 @@ BEGIN
     RAISE EXCEPTION 'published report digest was unexpectedly mutable';
   EXCEPTION WHEN check_violation THEN
     NULL;
+  END;
+
+  BEGIN
+    UPDATE assessment_reports SET artifact_size=artifact_size + 1
+     WHERE id='dddddddd-3333-4333-8333-dddddddddddd';
+    RAISE EXCEPTION 'published report artifact size was unexpectedly mutable';
+  EXCEPTION WHEN check_violation THEN NULL;
+  END;
+
+  BEGIN
+    UPDATE assessment_reports SET artifact_media_type='application/octet-stream'
+     WHERE id='dddddddd-3333-4333-8333-dddddddddddd';
+    RAISE EXCEPTION 'published report media type was unexpectedly mutable';
+  EXCEPTION WHEN check_violation THEN NULL;
+  END;
+
+  BEGIN
+    UPDATE assessment_reports SET artifact_stored_at=artifact_stored_at + interval '1 second'
+     WHERE id='dddddddd-3333-4333-8333-dddddddddddd';
+    RAISE EXCEPTION 'published report storage timestamp was unexpectedly mutable';
+  EXCEPTION WHEN check_violation THEN NULL;
+  END;
+
+  BEGIN
+    UPDATE assessment_reports SET published_at=published_at + interval '1 second'
+     WHERE id='dddddddd-3333-4333-8333-dddddddddddd';
+    RAISE EXCEPTION 'published report publication timestamp was unexpectedly mutable';
+  EXCEPTION WHEN check_violation THEN NULL;
+  END;
+
+  BEGIN
+    UPDATE assessment_reports SET published_by='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
+     WHERE id='dddddddd-3333-4333-8333-dddddddddddd';
+    RAISE EXCEPTION 'published report publisher identity was unexpectedly mutable';
+  EXCEPTION WHEN check_violation THEN NULL;
   END;
 END
 $published_report_immutability$;
