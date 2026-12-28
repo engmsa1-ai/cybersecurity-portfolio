@@ -153,13 +153,20 @@ struct CachedKeys {
 const UNKNOWN_KID_REFRESH_INTERVAL: Duration = Duration::from_secs(30);
 const JWKS_CACHE_TTL: Duration = Duration::from_secs(600);
 const MAX_JWKS_DOCUMENT_BYTES: usize = 256 * 1024;
+// RSA signing keys larger than 8192 bits are not accepted. Bound the encoded
+// modulus before allocating decoded storage or passing it to the crypto library.
+const MAX_RSA_MODULUS_BASE64URL_CHARS: usize = 1366;
 
 fn is_jwks_cache_fresh(fetched_at: Instant, now: Instant) -> bool {
     now.saturating_duration_since(fetched_at) < JWKS_CACHE_TTL
 }
 
 fn rsa_modulus_bit_length(encoded: &str) -> Option<usize> {
-    if encoded.is_empty() || encoded.contains('=') || encoded.len() % 4 == 1 {
+    if encoded.is_empty()
+        || encoded.len() > MAX_RSA_MODULUS_BASE64URL_CHARS
+        || encoded.contains('=')
+        || encoded.len() % 4 == 1
+    {
         return None;
     }
 
@@ -785,6 +792,11 @@ mod tests {
         assert_eq!(rsa_modulus_bit_length(TEST_RSA_N), Some(2048));
         assert_eq!(rsa_modulus_bit_length(""), None);
         assert_eq!(rsa_modulus_bit_length("A"), None);
+        assert_eq!(
+            rsa_modulus_bit_length(&"A".repeat(MAX_RSA_MODULUS_BASE64URL_CHARS + 1)),
+            None,
+            "modulus encodings above the 8192-bit ceiling must be rejected before decoding"
+        );
         assert_eq!(rsa_modulus_bit_length("AQ=A"), None);
         assert_eq!(rsa_modulus_bit_length("AQAB+"), None);
         assert_eq!(rsa_modulus_bit_length("AR"), None);
