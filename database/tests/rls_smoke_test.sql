@@ -175,7 +175,8 @@ INSERT INTO app_users (id, oidc_issuer, oidc_subject, email, display_name) VALUE
  ('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','https://issuer.example.test/','subject-b','b@example.test','Test B'),
  ('cccccccc-cccc-4ccc-8ccc-cccccccccccc','https://issuer.example.test/','subject-c','c@example.test','Test C'),
  ('dddddddd-dddd-4ddd-8ddd-dddddddddddd','https://issuer.example.test/','subject-d','d@example.test','Test D'),
- ('ffffffff-ffff-4fff-8fff-ffffffffffff','https://issuer.example.test/','subject-f','f@example.test','Test F');
+ ('ffffffff-ffff-4fff-8fff-ffffffffffff','https://issuer.example.test/','subject-f','f@example.test','Test F'),
+ ('99999999-9999-4999-8999-999999999998','https://issuer.example.test/','subject-viewer','viewer@example.test','Test Client Viewer');
 
 INSERT INTO memberships (tenant_id, user_id, role, status) VALUES
  ('11111111-1111-4111-8111-111111111111','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','tenant_administrator','active'),
@@ -186,6 +187,9 @@ INSERT INTO memberships (id, tenant_id, user_id, role, status) VALUES
   'cccccccc-cccc-4ccc-8ccc-cccccccccccc','assessor','active'),
  ('44444444-4444-4444-8444-444444444444','11111111-1111-4111-8111-111111111111',
   'dddddddd-dddd-4ddd-8ddd-dddddddddddd','engagement_manager','active');
+INSERT INTO memberships (id, tenant_id, user_id, role, status) VALUES
+ ('66666666-6666-4666-8666-666666666667','11111111-1111-4111-8111-111111111111',
+  '99999999-9999-4999-8999-999999999998','client_viewer','active');
 
 INSERT INTO engagements (id, tenant_id, name, created_by) VALUES
  ('aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa','11111111-1111-4111-8111-111111111111','Tenant A engagement','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'),
@@ -197,6 +201,12 @@ VALUES ('11111111-1111-4111-8111-111111111111','aaaaaaaa-1111-4111-8111-aaaaaaaa
         '33333333-3333-4333-8333-333333333333','assessor',
         (SELECT id FROM memberships WHERE tenant_id='11111111-1111-4111-8111-111111111111'
           AND user_id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'));
+INSERT INTO engagement_assignments (tenant_id, engagement_id, membership_id, assignment_role, assigned_by_membership_id)
+VALUES ('11111111-1111-4111-8111-111111111111','aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa',
+        '66666666-6666-4666-8666-666666666667','client_viewer',
+        (SELECT id FROM memberships WHERE tenant_id='11111111-1111-4111-8111-111111111111'
+          AND user_id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'));
+
 
 
 
@@ -227,6 +237,18 @@ INSERT INTO assessment_reports (id, tenant_id, engagement_id, report_version, st
 VALUES ('bbbbbbbb-3333-4333-8333-bbbbbbbbbbbb','22222222-2222-4222-8222-222222222222',
         'bbbbbbbb-2222-4222-8222-bbbbbbbbbbbb',1,'approved',
         'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',now());
+
+INSERT INTO assessment_reports
+  (id,tenant_id,engagement_id,report_version,status,storage_object_key,generated_by,
+   approved_by,generated_at,approved_at,artifact_sha256,artifact_size,
+   artifact_media_type,artifact_stored_at,published_at,published_by)
+VALUES
+ ('cccccccc-3333-4333-8333-cccccccccccc','11111111-1111-4111-8111-111111111111',
+  'aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa',2,'published',
+  'reports/11111111-1111-4111-8111-111111111111/ci-published-report-v2.pdf',
+  'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',
+  now(),now(),repeat('a',64),128,'application/pdf',now(),now(),
+  'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee');
 
 -- Fail-closed tenant context and transaction-local pool isolation.
 -- A connection without a verified tenant context must see no tenant-owned rows.
@@ -1079,7 +1101,7 @@ SELECT set_config('app.user_id','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',true);
 SELECT set_config('app.tenant_id','11111111-1111-4111-8111-111111111111',true);
 DO $tenant_a_report_isolation$
 BEGIN
-  IF (SELECT count(*) FROM assessment_reports) <> 1
+  IF (SELECT count(*) FROM assessment_reports) <> 2
      OR NOT EXISTS (
        SELECT 1 FROM assessment_reports
         WHERE id='cccccccc-3333-4333-8333-cccccccccccc'
@@ -1114,6 +1136,32 @@ BEGIN
   END IF;
 END
 $tenant_b_report_isolation$;
+ROLLBACK;
+RESET ROLE;
+
+-- Client viewers may read published reports in assigned engagements,
+-- but must not see approved, unpublished reports.
+SET ROLE app_runtime;
+BEGIN;
+SELECT set_config('app.user_id','99999999-9999-4999-8999-999999999998',true);
+SELECT set_config('app.tenant_id','11111111-1111-4111-8111-111111111111',true);
+DO $client_viewer_report_visibility$
+BEGIN
+  IF (SELECT count(*) FROM assessment_reports) <> 1
+     OR NOT EXISTS (
+       SELECT 1 FROM assessment_reports
+        WHERE id='cccccccc-3333-4333-8333-cccccccccccc'
+          AND status='published'
+     )
+     OR EXISTS (
+       SELECT 1 FROM assessment_reports
+        WHERE id='cccccccc-3333-4333-8333-cccccccccccc'
+          AND status <> 'published'
+     ) THEN
+    RAISE EXCEPTION 'client viewer must see only published reports';
+  END IF;
+END
+$client_viewer_report_visibility$;
 ROLLBACK;
 RESET ROLE;
 
