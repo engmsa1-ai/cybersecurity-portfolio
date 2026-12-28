@@ -53,12 +53,17 @@ pub struct UploadAvailability {
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct CreateEvidenceRequest {
+    #[serde(rename = "evidenceType", alias = "evidence_type")]
     pub evidence_type: String,
     pub filename: String,
+    #[serde(rename = "mediaType", alias = "media_type")]
     pub media_type: String,
+    #[serde(rename = "byteSize", alias = "byte_size")]
     pub byte_size: i64,
+    #[serde(rename = "controlAssessmentId", alias = "control_assessment_id")]
     pub control_assessment_id: Option<String>,
     pub sensitivity: Option<String>,
+    #[serde(rename = "retentionUntil", alias = "retention_until")]
     pub retention_until: Option<String>,
 }
 
@@ -197,6 +202,49 @@ pub async fn list(
     Ok(Json(EvidenceList { items }))
 }
 
+/// Retrieve one evidence metadata record without exposing its private storage key or file bytes.
+pub async fn get_detail(
+    State(state): State<AppState>,
+    AuthenticatedPrincipal(principal): AuthenticatedPrincipal,
+    Path((tenant_id, engagement_id, evidence_id)): Path<(String, String, String)>,
+) -> Result<Json<serde_json::Value>, StatusCode> {
+    if !is_uuid(&tenant_id) || !is_uuid(&engagement_id) || !is_uuid(&evidence_id) {
+        return Err(StatusCode::BAD_REQUEST);
+    }
+
+    let mut scoped =
+        begin_evidence_context(&state, &principal, &tenant_id, &engagement_id).await?;
+
+    let item = sqlx::query_as::<_, EvidenceMetadata>(
+        r#"SELECT id::text AS id, evidence_type, original_filename, media_type, byte_size,
+                  sensitivity, verification_status, upload_status, scan_status,
+                  control_assessment_id::text AS control_assessment_id,
+                  to_char(collected_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS collected_at,
+                  to_char(uploaded_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS uploaded_at,
+                  to_char(retention_until AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS retention_until,
+                  to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS created_at
+             FROM evidence_references
+            WHERE tenant_id = $1::uuid AND engagement_id = $2::uuid AND id = $3::uuid"#
+    )
+    .bind(&scoped.tenant.tenant_id)
+    .bind(&engagement_id)
+    .bind(&evidence_id)
+    .fetch_optional(&mut *scoped.tx)
+    .await
+    .map_err(|error| map_database_error(error, "evidence metadata detail"))?;
+
+    let Some(item) = item else {
+        return Err(StatusCode::NOT_FOUND);
+    };
+
+    scoped.tx.commit().await.map_err(|error| {
+        tracing::error!(%error, "evidence metadata detail transaction commit failed");
+        StatusCode::INTERNAL_SERVER_ERROR
+    })?;
+
+    Ok(Json(serde_json::json!({"item": item})))
+}
+
 /// Register metadata in quarantine-pending state. No upload URL or storage access is issued.
 pub async fn create(
     State(state): State<AppState>,
@@ -285,9 +333,11 @@ pub async fn create(
 
     sqlx::query(
         r#"INSERT INTO audit_events
-             (tenant_id, actor_user_id, action, resource_type, resource_id, outcome, metadata)
+             (tenant_id, actor_user_id, action, resource_type, resource_id, request_id, outcome, metadata)
            VALUES ($1::uuid, $2::uuid, 'evidence.metadata_registered',
-                   'evidence_reference', $3::uuid, 'success',
+                   'evidence_reference', $3::uuid,
+                   nullif(current_setting('app.request_id', true), ''),
+                   'success',
                    jsonb_build_object('engagement_id', $4::uuid, 'evidence_type', $5))"#,
     )
     .bind(&scoped.tenant.tenant_id)
@@ -334,6 +384,39 @@ mod tests {
     }
 
     #[test]
+    fn portal_camel_case_and_snake_case_evidence_payloads_are_compatible() {
+        let portal: CreateEvidenceRequest = serde_json::from_value(serde_json::json!({
+            "evidenceType": "configuration",
+            "filename": "network-config.txt",
+            "mediaType": "text/plain",
+            "byteSize": 1024,
+            "controlAssessmentId": "11111111-1111-4111-8111-111111111111",
+            "sensitivity": "confidential",
+            "retentionUntil": "2027-12-31T23:59:59Z"
+        })).expect("portal camelCase evidence payload must deserialize");
+        assert_eq!(portal.evidence_type, "configuration");
+        assert_eq!(portal.media_type, "text/plain");
+        assert_eq!(portal.byte_size, 1024);
+        assert_eq!(portal.control_assessment_id.as_deref(), Some("11111111-1111-4111-8111-111111111111"));
+        assert_eq!(portal.retention_until.as_deref(), Some("2027-12-31T23:59:59Z"));
+
+        let legacy: CreateEvidenceRequest = serde_json::from_value(serde_json::json!({
+            "evidence_type": "configuration",
+            "filename": "network-config.txt",
+            "media_type": "text/plain",
+            "byte_size": 1024,
+            "control_assessment_id": "11111111-1111-4111-8111-111111111111",
+            "sensitivity": "confidential",
+            "retention_until": "2027-12-31T23:59:59Z"
+        })).expect("snake_case compatibility payload must deserialize");
+        assert_eq!(legacy.evidence_type, portal.evidence_type);
+        assert_eq!(legacy.media_type, portal.media_type);
+        assert_eq!(legacy.byte_size, portal.byte_size);
+        assert_eq!(legacy.control_assessment_id, portal.control_assessment_id);
+        assert_eq!(legacy.retention_until, portal.retention_until);
+    }
+
+    #[test]
     fn accepts_only_supported_evidence_metadata() {
         assert!(valid_create(&valid_request()));
         let mut invalid = valid_request();
@@ -369,4 +452,93 @@ mod tests {
         invalid.retention_until = Some("not-a-date".into());
         assert!(!valid_create(&invalid));
     }
+
+    #[test]
+    fn rejects_control_characters_and_windows_path_separators_in_filenames() {
+        for filename in [r"report\\private.txt", "line\\u{000A}-injected.txt", "tab\\u{0009}name.txt"] {
+            let mut invalid = valid_request();
+            invalid.filename = filename.into();
+            assert!(!valid_create(&invalid), "filename should be rejected: {filename:?}");
+        }
+    }
+
+    #[test]
+    fn evidence_metadata_serialization_never_exposes_private_storage_fields() {
+        let item = EvidenceMetadata {
+            id: "11111111-1111-4111-8111-111111111111".into(),
+            evidence_type: "configuration".into(),
+            original_filename: Some("network-config.txt".into()),
+            media_type: Some("text/plain".into()),
+            byte_size: Some(1024),
+            sensitivity: "confidential".into(),
+            verification_status: "pending".into(),
+            upload_status: "pending".into(),
+            scan_status: "pending".into(),
+            control_assessment_id: None,
+            collected_at: None,
+            uploaded_at: None,
+            retention_until: None,
+            created_at: "2026-12-28T00:00:00Z".into(),
+        };
+        let value = serde_json::to_value(item).expect("metadata serializes");
+        for forbidden in ["storage_object_key", "storage_key", "download_url", "upload_url", "file_bytes"] {
+            assert!(value.get(forbidden).is_none(), "private field leaked: {forbidden}");
+        }
+    }
+
+    #[test]
+    fn upload_availability_stays_disabled_until_storage_is_configured() {
+        let value = serde_json::to_value(UploadAvailability {
+            available: false,
+            state: "storage_not_configured",
+        }).expect("upload availability serializes");
+        assert_eq!(value["available"], false);
+        assert_eq!(value["state"], "storage_not_configured");
+    }
+
+    #[test]
+    fn evidence_size_boundaries_are_inclusive_and_reject_zero_or_over_limit() {
+        let mut request = valid_request();
+        request.byte_size = 1;
+        assert!(valid_create(&request), "one byte is the minimum accepted size");
+
+        request.byte_size = MAX_EVIDENCE_BYTES;
+        assert!(valid_create(&request), "the configured maximum is inclusive");
+
+        request.byte_size = 0;
+        assert!(!valid_create(&request), "empty evidence must be rejected");
+
+        request.byte_size = -1;
+        assert!(!valid_create(&request), "negative evidence size must be rejected");
+
+        request.byte_size = MAX_EVIDENCE_BYTES + 1;
+        assert!(!valid_create(&request), "evidence above the configured maximum must be rejected");
+    }
+
+    #[test]
+    fn evidence_filename_limit_counts_unicode_scalar_values_after_trimming() {
+        let mut request = valid_request();
+        request.filename = format!(" {} ", "ع".repeat(255));
+        assert!(valid_create(&request), "255 Unicode scalar values are accepted after trimming");
+
+        request.filename = "ع".repeat(256);
+        assert!(!valid_create(&request), "256 Unicode scalar values exceed the filename limit");
+    }
+
+    #[test]
+    fn evidence_media_type_allowlist_is_case_insensitive_but_exact() {
+        let mut request = valid_request();
+        request.media_type = "TEXT/PLAIN".into();
+        assert!(valid_create(&request));
+
+        request.media_type = " application/pdf ".into();
+        assert!(valid_create(&request));
+
+        request.media_type = "text/plain; charset=utf-8".into();
+        assert!(!valid_create(&request), "parameters are not accepted as a different MIME value");
+
+        request.media_type = "application/x-msdownload".into();
+        assert!(!valid_create(&request));
+    }
+
 }

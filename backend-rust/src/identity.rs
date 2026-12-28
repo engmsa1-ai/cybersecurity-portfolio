@@ -16,7 +16,7 @@ pub enum IdentityError {
 pub struct IdentityUser {
     pub id: String,
     pub email: Option<String>,
-    pub display_name: String,
+    pub display_name: Option<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -25,7 +25,6 @@ pub struct IdentityMembership {
     pub tenant_id: String,
     pub tenant_name: String,
     pub role: String,
-    pub status: String,
 }
 
 #[derive(Debug, Serialize)]
@@ -38,7 +37,7 @@ pub struct IdentityResponse {
 struct UserRow {
     id: String,
     email: Option<String>,
-    display_name: String,
+    display_name: Option<String>,
 }
 
 #[derive(FromRow)]
@@ -59,7 +58,7 @@ pub async fn load_identity(
     let user = sqlx::query_as::<_, UserRow>(
         "SELECT id::text AS id,
                 email,
-                COALESCE(NULLIF(display_name, ''), NULLIF($3, ''), email, 'Unnamed user') AS display_name
+                display_name
            FROM app_users
           WHERE oidc_issuer = $1
             AND oidc_subject = $2
@@ -67,7 +66,6 @@ pub async fn load_identity(
     )
     .bind(&principal.issuer)
     .bind(&principal.subject)
-    .bind(principal.name.as_deref())
     .fetch_optional(&mut *tx)
     .await?
     .ok_or(IdentityError::AccountNotActive)?;
@@ -106,8 +104,35 @@ pub async fn load_identity(
                 tenant_id: row.tenant_id,
                 tenant_name: row.tenant_name,
                 role: row.role,
-                status: "active".to_owned(),
             })
             .collect(),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn me_response_matches_legacy_portal_json_contract() {
+        let response = IdentityResponse {
+            user: IdentityUser {
+                id: "11111111-1111-4111-8111-111111111111".to_owned(),
+                email: None,
+                display_name: None,
+            },
+            memberships: vec![IdentityMembership {
+                tenant_id: "22222222-2222-4222-8222-222222222222".to_owned(),
+                tenant_name: "Example tenant".to_owned(),
+                role: "assessor".to_owned(),
+            }],
+        };
+        let value = serde_json::to_value(response).expect("identity response serializes");
+        assert_eq!(value["user"]["displayName"], serde_json::Value::Null);
+        assert!(value["user"].get("display_name").is_none());
+        assert_eq!(value["memberships"][0]["tenantId"], "22222222-2222-4222-8222-222222222222");
+        assert_eq!(value["memberships"][0]["tenantName"], "Example tenant");
+        assert_eq!(value["memberships"][0]["role"], "assessor");
+        assert!(value["memberships"][0].get("status").is_none());
+    }
 }

@@ -34,7 +34,7 @@ pub struct MembershipListQuery {
 }
 
 #[derive(Debug, Serialize, FromRow)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct MembershipListItem {
     pub id: String,
     pub user_id: String,
@@ -46,10 +46,15 @@ pub struct MembershipListItem {
 }
 
 #[derive(Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
 pub struct MembershipListResponse {
     pub items: Vec<MembershipListItem>,
+    #[serde(rename = "nextCursor")]
     pub next_cursor: Option<String>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct LegacyMembershipListResponse {
+    pub items: Vec<MembershipListItem>,
 }
 
 fn valid_cursor_timestamp(value: &str) -> bool {
@@ -201,6 +206,60 @@ pub async fn list(
     Ok(Json(MembershipListResponse { items, next_cursor }))
 }
 
+/// Preserve the original portal's unpaginated, ascending, 500-member directory contract.
+pub async fn list_legacy(
+    State(state): State<AppState>,
+    AuthenticatedPrincipal(principal): AuthenticatedPrincipal,
+    Path(tenant_id): Path<String>,
+) -> Result<Json<LegacyMembershipListResponse>, StatusCode> {
+    if !is_uuid(&tenant_id) {
+        return Err(StatusCode::BAD_REQUEST);
+    }
+
+    let mut scoped = match begin_for_tenant(&state.db, &principal, &tenant_id).await {
+        Ok(scoped) => scoped,
+        Err(TenantContextError::Forbidden) => return Err(StatusCode::NOT_FOUND),
+        Err(TenantContextError::Database(error)) => {
+            tracing::error!(%error, "legacy membership directory tenant authorization failed");
+            return Err(StatusCode::INTERNAL_SERVER_ERROR);
+        }
+    };
+
+    if !matches!(scoped.tenant.checked_role(), Ok(TenantRole::TenantAdministrator)) {
+        return Err(StatusCode::FORBIDDEN);
+    }
+
+    let items = sqlx::query_as::<_, MembershipListItem>(
+        r#"SELECT m.id::text AS id,
+                  m.user_id::text AS user_id,
+                  u.email,
+                  u.display_name,
+                  m.role,
+                  m.status,
+                  to_char(m.created_at AT TIME ZONE 'UTC',
+                          'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS created_at
+             FROM memberships m
+             JOIN app_users u ON u.id = m.user_id
+            WHERE m.tenant_id = $1::uuid
+            ORDER BY m.created_at ASC
+            LIMIT 500"#,
+    )
+    .bind(&scoped.tenant.tenant_id)
+    .fetch_all(&mut *scoped.tx)
+    .await
+    .map_err(|error| {
+        tracing::error!(%error, "legacy membership directory query failed");
+        StatusCode::INTERNAL_SERVER_ERROR
+    })?;
+
+    scoped.tx.commit().await.map_err(|error| {
+        tracing::error!(%error, "legacy membership directory transaction commit failed");
+        StatusCode::INTERNAL_SERVER_ERROR
+    })?;
+
+    Ok(Json(LegacyMembershipListResponse { items }))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -217,6 +276,60 @@ mod tests {
             status: status.map(str::to_owned),
             cursor: cursor.map(str::to_owned),
         }
+    }
+
+    #[test]
+    fn legacy_directory_response_contains_only_items_and_keeps_snake_case_fields() {
+        let response = LegacyMembershipListResponse {
+            items: vec![MembershipListItem {
+                id: "11111111-2222-4333-8444-555555555555".to_owned(),
+                user_id: "22222222-3333-4444-8555-666666666666".to_owned(),
+                email: None,
+                display_name: None,
+                role: "assessor".to_owned(),
+                status: "active".to_owned(),
+                created_at: "2026-12-28T00:00:00.000000Z".to_owned(),
+            }],
+        };
+        let value = serde_json::to_value(response).expect("legacy directory response serializes");
+        assert!(value.get("nextCursor").is_none());
+        assert!(value["items"][0].get("user_id").is_some());
+        assert!(value["items"][0].get("userId").is_none());
+    }
+
+    #[test]
+    fn membership_response_preserves_portal_field_contracts() {
+        let value = serde_json::to_value(MembershipListResponse {
+            items: Vec::new(),
+            next_cursor: Some("opaque-cursor".to_owned()),
+        }).expect("membership response serializes");
+        assert!(value.get("nextCursor").is_some());
+        assert!(value.get("next_cursor").is_none());
+    }
+
+    #[test]
+    fn legacy_portal_response_keeps_snake_case_member_fields() {
+        let item = MembershipListItem {
+            id: "11111111-2222-4333-8444-555555555555".to_owned(),
+            user_id: "22222222-3333-4444-8555-666666666666".to_owned(),
+            email: Some("member@example.invalid".to_owned()),
+            display_name: Some("Test Member".to_owned()),
+            role: "assessor".to_owned(),
+            status: "active".to_owned(),
+            created_at: "2026-12-28T00:00:00.000000Z".to_owned(),
+        };
+        let value = serde_json::to_value(MembershipListResponse {
+            items: vec![item],
+            next_cursor: None,
+        }).expect("membership response serializes");
+
+        assert!(value.get("nextCursor").is_some());
+        assert!(value.get("next_cursor").is_none());
+        let member = &value["items"][0];
+        assert_eq!(member["user_id"], "22222222-3333-4444-8555-666666666666");
+        assert_eq!(member["display_name"], "Test Member");
+        assert!(member.get("userId").is_none());
+        assert!(member.get("displayName").is_none());
     }
 
     #[test]

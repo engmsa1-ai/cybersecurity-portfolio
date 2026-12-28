@@ -14,7 +14,6 @@ use crate::{
 };
 
 #[derive(Debug, Serialize, FromRow)]
-#[serde(rename_all = "camelCase")]
 pub struct AssessmentReport {
     pub id: String,
     pub engagement_id: String,
@@ -30,10 +29,37 @@ pub struct AssessmentReport {
     pub created_at: String,
 }
 
+#[derive(Debug, Serialize, FromRow)]
+pub struct ReportListItem {
+    pub id: String,
+    pub engagement_id: String,
+    pub report_version: i32,
+    pub status: String,
+    pub generated_by: Option<String>,
+    pub approved_by: Option<String>,
+    pub generated_at: Option<String>,
+    pub approved_at: Option<String>,
+    pub created_at: String,
+}
+
 #[derive(Debug, Serialize)]
-pub struct ReportList { pub items: Vec<AssessmentReport> }
+pub struct ReportList { pub items: Vec<ReportListItem> }
+#[derive(Debug, Serialize, FromRow)]
+pub struct ReportCreateItem {
+    pub id: String,
+    pub engagement_id: String,
+    pub report_version: i32,
+    pub status: String,
+    pub generated_by: Option<String>,
+    pub generated_at: Option<String>,
+    pub created_at: String,
+}
+
 #[derive(Debug, Serialize)]
-pub struct ReportResponse { pub item: AssessmentReport }
+pub struct ReportResponse {
+    pub item: ReportCreateItem,
+    pub note: &'static str,
+}
 
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -79,20 +105,20 @@ pub async fn list(
     if !is_uuid(&tenant_id) || !is_uuid(&engagement_id) { return Err(StatusCode::BAD_REQUEST); }
     let mut scoped = context(&state, &principal, &tenant_id).await?;
     scoped.tenant.checked_role().map_err(|_| StatusCode::FORBIDDEN)?;
-    let items = sqlx::query_as::<_, AssessmentReport>(
+    let items = sqlx::query_as::<_, ReportListItem>(
         r#"SELECT id::text AS id, engagement_id::text AS engagement_id, report_version, status,
                   generated_by::text AS generated_by, approved_by::text AS approved_by,
-                  rejected_by::text AS rejected_by, rejection_reason,
                   to_char(generated_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS generated_at,
                   to_char(approved_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS approved_at,
-                  to_char(rejected_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS rejected_at,
                   to_char(created_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS created_at
              FROM assessment_reports
             WHERE tenant_id=$1::uuid AND engagement_id=$2::uuid
+              AND ($3::boolean OR status='published')
             ORDER BY report_version DESC LIMIT 100"#
     )
     .bind(&scoped.tenant.tenant_id)
     .bind(&engagement_id)
+    .bind(can_list_all_reports(scoped.tenant.checked_role().map_err(|_| StatusCode::FORBIDDEN)?))
     .fetch_all(&mut *scoped.tx)
     .await
     .map_err(|e| map_error(e, "report list"))?;
@@ -107,7 +133,7 @@ pub async fn create(
 ) -> Result<(StatusCode, Json<ReportResponse>), StatusCode> {
     if !is_uuid(&tenant_id) || !is_uuid(&engagement_id) { return Err(StatusCode::BAD_REQUEST); }
     let mut scoped = context(&state, &principal, &tenant_id).await?;
-    if !scoped.tenant.checked_role().map_err(|_| StatusCode::FORBIDDEN)?.can_assess() {
+    if !can_create_report(scoped.tenant.checked_role().map_err(|_| StatusCode::FORBIDDEN)?) {
         return Err(StatusCode::FORBIDDEN);
     }
     let eligible = sqlx::query_scalar::<_, bool>(
@@ -135,15 +161,12 @@ pub async fn create(
     .await
     .map_err(|e| map_error(e, "report version allocation"))?;
 
-    let item = sqlx::query_as::<_, AssessmentReport>(
+    let item = sqlx::query_as::<_, ReportCreateItem>(
         r#"INSERT INTO assessment_reports (tenant_id, engagement_id, report_version, status, generated_by, generated_at)
            VALUES ($1::uuid,$2::uuid,$3,'draft',$4::uuid,now())
            RETURNING id::text AS id, engagement_id::text AS engagement_id, report_version, status,
-             generated_by::text AS generated_by, approved_by::text AS approved_by,
-             rejected_by::text AS rejected_by, rejection_reason,
+             generated_by::text AS generated_by,
              to_char(generated_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS generated_at,
-             to_char(approved_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS approved_at,
-             to_char(rejected_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS rejected_at,
              to_char(created_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS created_at"#
     )
     .bind(&scoped.tenant.tenant_id)
@@ -153,8 +176,13 @@ pub async fn create(
     .fetch_one(&mut *scoped.tx)
     .await
     .map_err(|e| map_error(e, "report create"))?;
+    // Migration 012 owns report audit events through its AFTER INSERT/UPDATE trigger.
+    // Do not append a second route-level audit row here.
     scoped.tx.commit().await.map_err(|e| map_error(e, "report create commit"))?;
-    Ok((StatusCode::CREATED, Json(ReportResponse { item })))
+    Ok((StatusCode::CREATED, Json(ReportResponse {
+        item,
+        note: "Report workflow record created. PDF rendering and evidence attachment are not yet configured.",
+    })))
 }
 
 pub async fn submit(
@@ -164,7 +192,7 @@ pub async fn submit(
 ) -> Result<Json<serde_json::Value>, StatusCode> {
     if !is_uuid(&tenant_id) || !is_uuid(&report_id) { return Err(StatusCode::BAD_REQUEST); }
     let mut scoped = context(&state, &principal, &tenant_id).await?;
-    if !scoped.tenant.checked_role().map_err(|_| StatusCode::FORBIDDEN)?.can_manage_engagements() {
+    if !can_submit_report(scoped.tenant.checked_role().map_err(|_| StatusCode::FORBIDDEN)?) {
         return Err(StatusCode::FORBIDDEN);
     }
     let changed = sqlx::query_scalar::<_, String>(
@@ -213,7 +241,7 @@ pub async fn approve(
     if !is_uuid(&tenant_id) || !is_uuid(&report_id) { return Err(StatusCode::BAD_REQUEST); }
     let mut scoped = context(&state, &principal, &tenant_id).await?;
     let role = scoped.tenant.checked_role().map_err(|_| StatusCode::FORBIDDEN)?;
-    if !role.can_review() { return Err(StatusCode::FORBIDDEN); }
+    if !can_decide_report(role) { return Err(StatusCode::FORBIDDEN); }
     if role == TenantRole::Reviewer { ensure_reviewer_assignment(&mut scoped, &report_id).await?; }
     let changed = sqlx::query_scalar::<_, String>(
         "UPDATE assessment_reports SET status='approved',approved_by=$3::uuid,approved_at=now() WHERE tenant_id=$1::uuid AND id=$2::uuid AND status='in_review' AND generated_by<>$3::uuid RETURNING id::text"
@@ -241,7 +269,7 @@ pub async fn reject(
     }
     let mut scoped = context(&state, &principal, &tenant_id).await?;
     let role = scoped.tenant.checked_role().map_err(|_| StatusCode::FORBIDDEN)?;
-    if !role.can_review() { return Err(StatusCode::FORBIDDEN); }
+    if !can_decide_report(role) { return Err(StatusCode::FORBIDDEN); }
     if role == TenantRole::Reviewer { ensure_reviewer_assignment(&mut scoped, &report_id).await?; }
     let changed = sqlx::query_scalar::<_, String>(
         "UPDATE assessment_reports SET status='rejected',rejected_by=$3::uuid,rejected_at=now(),rejection_reason=$4 WHERE tenant_id=$1::uuid AND id=$2::uuid AND status='in_review' AND generated_by<>$3::uuid RETURNING id::text"
@@ -259,8 +287,28 @@ pub async fn reject(
 }
 
 
+fn can_create_report(role: TenantRole) -> bool {
+    role.can_assess()
+}
+
+fn can_submit_report(role: TenantRole) -> bool {
+    role.can_manage_engagements()
+}
+
+fn can_decide_report(role: TenantRole) -> bool {
+    role.can_review()
+}
+
+fn can_list_all_reports(role: TenantRole) -> bool {
+    role != TenantRole::ClientViewer
+}
+
 fn can_preview(role: TenantRole, report_status: &str) -> bool {
     role != TenantRole::ClientViewer || report_status == "published"
+}
+
+fn can_publish_report(report_status: &str) -> bool {
+    report_status == "approved"
 }
 
 #[derive(Debug, FromRow)]
@@ -458,17 +506,67 @@ th{{background:#edf2f7}}.notice{{border-left:4px solid #64748b;padding:10px 14px
     Ok(response)
 }
 
+/// PDF export intentionally fails closed until deterministic Unicode rendering,
+/// private immutable artifact storage, and signed publication are implemented.
+pub async fn pdf_disabled(
+    State(state): State<AppState>,
+    AuthenticatedPrincipal(principal): AuthenticatedPrincipal,
+    Path((tenant_id, report_id)): Path<(String, String)>,
+) -> Result<StatusCode, StatusCode> {
+    if !is_uuid(&tenant_id) || !is_uuid(&report_id) {
+        return Err(StatusCode::BAD_REQUEST);
+    }
+
+    let mut scoped = context(&state, &principal, &tenant_id).await?;
+    let role = scoped.tenant.checked_role().map_err(|_| StatusCode::FORBIDDEN)?;
+    let status = sqlx::query_scalar::<_, String>(
+        "SELECT status FROM assessment_reports WHERE tenant_id=$1::uuid AND id=$2::uuid",
+    )
+    .bind(&scoped.tenant.tenant_id)
+    .bind(&report_id)
+    .fetch_optional(&mut *scoped.tx)
+    .await
+    .map_err(|error| map_error(error, "report PDF availability lookup"))?
+    .ok_or(StatusCode::NOT_FOUND)?;
+
+    if !can_preview(role, &status) {
+        return Err(StatusCode::NOT_FOUND);
+    }
+
+    scoped.tx.commit().await.map_err(|error| map_error(error, "report PDF guard commit"))?;
+    Err(StatusCode::SERVICE_UNAVAILABLE)
+}
+
 pub async fn publish_disabled(
     State(state): State<AppState>,
     AuthenticatedPrincipal(principal): AuthenticatedPrincipal,
-    Path((tenant_id, _report_id)): Path<(String, String)>,
+    Path((tenant_id, report_id)): Path<(String, String)>,
 ) -> Result<StatusCode, StatusCode> {
-    if !is_uuid(&tenant_id) { return Err(StatusCode::BAD_REQUEST); }
-    let scoped = context(&state, &principal, &tenant_id).await?;
-    if scoped.tenant.checked_role().map_err(|_| StatusCode::FORBIDDEN)? != TenantRole::TenantAdministrator {
+    if !is_uuid(&tenant_id) || !is_uuid(&report_id) {
+        return Err(StatusCode::BAD_REQUEST);
+    }
+    let mut scoped = context(&state, &principal, &tenant_id).await?;
+    if scoped.tenant.checked_role().map_err(|_| StatusCode::FORBIDDEN)?
+        != TenantRole::TenantAdministrator
+    {
         return Err(StatusCode::FORBIDDEN);
     }
-    scoped.tx.commit().await.map_err(|e| map_error(e, "report publish guard"))?;
+
+    let status = sqlx::query_scalar::<_, String>(
+        "SELECT status FROM assessment_reports WHERE tenant_id=$1::uuid AND id=$2::uuid",
+    )
+    .bind(&scoped.tenant.tenant_id)
+    .bind(&report_id)
+    .fetch_optional(&mut *scoped.tx)
+    .await
+    .map_err(|error| map_error(error, "report publication precondition lookup"))?
+    .ok_or(StatusCode::NOT_FOUND)?;
+
+    if !can_publish_report(&status) {
+        return Err(StatusCode::CONFLICT);
+    }
+
+    scoped.tx.commit().await.map_err(|e| map_error(e, "report publish guard commit"))?;
     Err(StatusCode::SERVICE_UNAVAILABLE)
 }
 
@@ -477,10 +575,139 @@ mod tests {
     use super::*;
 
     #[test]
+    fn report_json_preserves_legacy_postgres_snake_case_contract() {
+        let report = AssessmentReport {
+            id: "33333333-3333-4333-8333-333333333333".into(),
+            engagement_id: "22222222-2222-4222-8222-222222222222".into(),
+            report_version: 3,
+            status: "draft".into(),
+            generated_by: None,
+            approved_by: None,
+            rejected_by: None,
+            rejection_reason: None,
+            generated_at: None,
+            approved_at: None,
+            rejected_at: None,
+            created_at: "2026-12-28T00:00:00Z".into(),
+        };
+        let value = serde_json::to_value(report).expect("report serializes");
+        assert_eq!(value["report_version"], 3);
+        assert!(value.get("reportVersion").is_none());
+        assert!(value.get("engagement_id").is_some());
+        assert!(value.get("engagementId").is_none());
+    }
+
+    #[test]
+    fn report_create_json_matches_legacy_insert_projection_exactly() {
+        let item = ReportCreateItem {
+            id: "33333333-3333-4333-8333-333333333333".into(),
+            engagement_id: "22222222-2222-4222-8222-222222222222".into(),
+            report_version: 1,
+            status: "draft".into(),
+            generated_by: Some("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa".into()),
+            generated_at: Some("2026-12-28T00:00:00Z".into()),
+            created_at: "2026-12-28T00:00:00Z".into(),
+        };
+        let value = serde_json::to_value(ReportResponse {
+            item,
+            note: "Report workflow record created.",
+        }).expect("create response serializes");
+        let row = &value["item"];
+        for field in ["id", "engagement_id", "report_version", "status", "generated_by", "generated_at", "created_at"] {
+            assert!(row.get(field).is_some(), "missing legacy field {field}");
+        }
+        for field in ["approved_by", "approved_at", "rejected_by", "rejected_at", "rejection_reason", "reportVersion"] {
+            assert!(row.get(field).is_none(), "unexpected create field {field}");
+        }
+        assert!(value.get("note").is_some());
+    }
+
+    #[test]
+    fn report_list_json_matches_legacy_fields_and_excludes_internal_rejection_data() {
+        let item = ReportListItem {
+            id: "33333333-3333-4333-8333-333333333333".into(),
+            engagement_id: "22222222-2222-4222-8222-222222222222".into(),
+            report_version: 2,
+            status: "published".into(),
+            generated_by: None,
+            approved_by: None,
+            generated_at: None,
+            approved_at: None,
+            created_at: "2026-12-28T00:00:00Z".into(),
+        };
+        let value = serde_json::to_value(ReportList { items: vec![item] }).expect("list serializes");
+        let row = &value["items"][0];
+        for field in ["id", "engagement_id", "report_version", "status", "generated_by", "approved_by", "generated_at", "approved_at", "created_at"] {
+            assert!(row.get(field).is_some(), "missing legacy field {field}");
+        }
+        for field in ["rejected_by", "rejection_reason", "rejected_at", "engagementId", "reportVersion"] {
+            assert!(row.get(field).is_none(), "unexpected field {field}");
+        }
+    }
+
+    #[test]
+    fn report_workflow_role_matrix_matches_database_guard() {
+        let cases = [
+            (TenantRole::TenantAdministrator, true, true, true),
+            (TenantRole::EngagementManager, true, true, false),
+            (TenantRole::Assessor, true, false, false),
+            (TenantRole::Reviewer, false, false, true),
+            (TenantRole::ClientViewer, false, false, false),
+        ];
+        for (role, create, submit, decide) in cases {
+            assert_eq!(can_create_report(role), create, "create: {role:?}");
+            assert_eq!(can_submit_report(role), submit, "submit: {role:?}");
+            assert_eq!(can_decide_report(role), decide, "decide: {role:?}");
+        }
+    }
+
+    #[test]
+    fn report_list_visibility_is_restricted_for_client_viewers() {
+        assert!(!can_list_all_reports(TenantRole::ClientViewer));
+        for role in [TenantRole::TenantAdministrator, TenantRole::EngagementManager, TenantRole::Assessor, TenantRole::Reviewer] {
+            assert!(can_list_all_reports(role));
+        }
+    }
+
+    #[test]
     fn rejection_reason_is_required_and_bounded() {
         assert!(valid_rejection(&RejectReportRequest { reason: "Evidence is incomplete.".into() }));
         assert!(!valid_rejection(&RejectReportRequest { reason: "no".into() }));
         assert!(!valid_rejection(&RejectReportRequest { reason: "x".repeat(2001) }));
+    }
+
+    #[test]
+    fn rejection_reason_uses_trimmed_unicode_character_boundaries() {
+        // Five Unicode scalar values satisfy the minimum; surrounding
+        // whitespace does not inflate the accepted reason length.
+        assert!(valid_rejection(&RejectReportRequest { reason: "  علت‌۱  ".into() }));
+        assert!(!valid_rejection(&RejectReportRequest { reason: "  abc  ".into() }));
+        assert!(!valid_rejection(&RejectReportRequest { reason: "     ".into() }));
+    }
+
+    #[test]
+    fn rejection_reason_enforces_unicode_maximum_after_trimming() {
+        let maximum = format!(" {} ", "ع".repeat(2000));
+        let too_long = "ع".repeat(2001);
+        assert!(valid_rejection(&RejectReportRequest { reason: maximum }));
+        assert!(!valid_rejection(&RejectReportRequest { reason: too_long }));
+    }
+
+    #[test]
+    fn publication_precondition_requires_an_approved_report() {
+        assert!(can_publish_report("approved"));
+        for status in [
+            "draft",
+            "in_review",
+            "rejected",
+            "published",
+            "withdrawn",
+            "APPROVED",
+            "",
+            "unknown",
+        ] {
+            assert!(!can_publish_report(status), "{status:?}");
+        }
     }
 
     #[test]

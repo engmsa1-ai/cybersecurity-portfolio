@@ -48,6 +48,15 @@ pub fn build_router(state: AppState) -> Router {
             "/api/v1/tenants/{tenant_id}/memberships/{membership_id}",
             axum::routing::patch(memberships::update),
         )
+        // Backward-compatible routes used by the existing portal.
+        .route(
+            "/api/v1/tenants/{tenant_id}/members",
+            get(membership_directory::list_legacy),
+        )
+        .route(
+            "/api/v1/tenants/{tenant_id}/members/{membership_id}",
+            axum::routing::patch(memberships::update),
+        )
         .route(
             "/api/v1/tenants/{tenant_id}/engagements",
             get(engagements::list).post(engagements::create),
@@ -71,6 +80,10 @@ pub fn build_router(state: AppState) -> Router {
         .route(
             "/api/v1/tenants/{tenant_id}/engagements/{engagement_id}/evidence",
             get(evidence::list).post(evidence::create),
+        )
+        .route(
+            "/api/v1/tenants/{tenant_id}/engagements/{engagement_id}/evidence/{evidence_id}",
+            get(evidence::get_detail),
         )
         .route(
             "/api/v1/tenants/{tenant_id}/engagements/{engagement_id}/findings",
@@ -111,6 +124,10 @@ pub fn build_router(state: AppState) -> Router {
         .route(
             "/api/v1/tenants/{tenant_id}/reports/{report_id}/publish",
             axum::routing::post(reports::publish_disabled),
+        )
+        .route(
+            "/api/v1/tenants/{tenant_id}/reports/{report_id}/pdf",
+            get(reports::pdf_disabled),
         )
         .route(
             "/api/v1/tenants/{tenant_id}/audit-events",
@@ -158,6 +175,7 @@ mod security_header_tests {
             spa_client_id: "22222222-2222-4222-8222-222222222222".into(),
             audience: "33333333-3333-4333-8333-333333333333".into(),
             issuer: "https://login.microsoftonline.com/11111111-1111-4111-8111-111111111111/v2.0".into(),
+            required_scope: "access_as_user".into(),
         })
         .expect("test OIDC verifier");
         build_router(AppState { db, oidc })
@@ -182,6 +200,101 @@ mod security_header_tests {
             (
                 Method::PATCH,
                 "/api/v1/tenants/11111111-1111-4111-8111-111111111111/memberships/33333333-3333-4333-8333-333333333333",
+                StatusCode::UNAUTHORIZED,
+            ),
+            (
+                Method::GET,
+                "/api/v1/tenants/11111111-1111-4111-8111-111111111111/members",
+                StatusCode::UNAUTHORIZED,
+            ),
+            (
+                Method::PATCH,
+                "/api/v1/tenants/11111111-1111-4111-8111-111111111111/members/33333333-3333-4333-8333-333333333333",
+                StatusCode::UNAUTHORIZED,
+            ),
+            (
+                Method::GET,
+                "/api/v1/tenants/11111111-1111-4111-8111-111111111111/engagements/22222222-2222-4222-8222-222222222222/findings",
+                StatusCode::UNAUTHORIZED,
+            ),
+            (
+                Method::POST,
+                "/api/v1/tenants/11111111-1111-4111-8111-111111111111/engagements/22222222-2222-4222-8222-222222222222/findings",
+                StatusCode::UNAUTHORIZED,
+            ),
+            (
+                Method::PATCH,
+                "/api/v1/tenants/11111111-1111-4111-8111-111111111111/engagements/22222222-2222-4222-8222-222222222222/findings/33333333-3333-4333-8333-333333333333",
+                StatusCode::UNAUTHORIZED,
+            ),
+            (
+                Method::GET,
+                "/api/v1/tenants/11111111-1111-4111-8111-111111111111/findings/33333333-3333-4333-8333-333333333333/remediation-actions",
+                StatusCode::UNAUTHORIZED,
+            ),
+            (
+                Method::POST,
+                "/api/v1/tenants/11111111-1111-4111-8111-111111111111/findings/33333333-3333-4333-8333-333333333333/remediation-actions",
+                StatusCode::UNAUTHORIZED,
+            ),
+            (
+                Method::PATCH,
+                "/api/v1/tenants/11111111-1111-4111-8111-111111111111/findings/33333333-3333-4333-8333-333333333333/remediation-actions/44444444-4444-4444-8444-444444444444",
+                StatusCode::UNAUTHORIZED,
+            ),
+            (
+                Method::GET,
+                "/api/v1/tenants/11111111-1111-4111-8111-111111111111/engagements/22222222-2222-4222-8222-222222222222/evidence",
+                StatusCode::UNAUTHORIZED,
+            ),
+            (
+                Method::POST,
+                "/api/v1/tenants/11111111-1111-4111-8111-111111111111/engagements/22222222-2222-4222-8222-222222222222/evidence",
+                StatusCode::UNAUTHORIZED,
+            ),
+            (
+                Method::GET,
+                "/api/v1/tenants/11111111-1111-4111-8111-111111111111/engagements/22222222-2222-4222-8222-222222222222/evidence/33333333-3333-4333-8333-333333333333",
+                StatusCode::UNAUTHORIZED,
+            ),
+            (
+                Method::GET,
+                "/api/v1/tenants/11111111-1111-4111-8111-111111111111/engagements/22222222-2222-4222-8222-222222222222/reports",
+                StatusCode::UNAUTHORIZED,
+            ),
+            (
+                Method::POST,
+                "/api/v1/tenants/11111111-1111-4111-8111-111111111111/engagements/22222222-2222-4222-8222-222222222222/reports",
+                StatusCode::UNAUTHORIZED,
+            ),
+            (
+                Method::POST,
+                "/api/v1/tenants/11111111-1111-4111-8111-111111111111/reports/33333333-3333-4333-8333-333333333333/publish",
+                StatusCode::UNAUTHORIZED,
+            ),
+            (
+                Method::GET,
+                "/api/v1/tenants/11111111-1111-4111-8111-111111111111/reports/33333333-3333-4333-8333-333333333333/pdf",
+                StatusCode::UNAUTHORIZED,
+            ),
+            (
+                Method::POST,
+                "/api/v1/tenants/11111111-1111-4111-8111-111111111111/reports/33333333-3333-4333-8333-333333333333/submit",
+                StatusCode::UNAUTHORIZED,
+            ),
+            (
+                Method::GET,
+                "/api/v1/tenants/11111111-1111-4111-8111-111111111111/reports/33333333-3333-4333-8333-333333333333/preview",
+                StatusCode::UNAUTHORIZED,
+            ),
+            (
+                Method::POST,
+                "/api/v1/tenants/11111111-1111-4111-8111-111111111111/reports/33333333-3333-4333-8333-333333333333/approve",
+                StatusCode::UNAUTHORIZED,
+            ),
+            (
+                Method::POST,
+                "/api/v1/tenants/11111111-1111-4111-8111-111111111111/reports/33333333-3333-4333-8333-333333333333/reject",
                 StatusCode::UNAUTHORIZED,
             ),
             (Method::GET, "/route-that-does-not-exist", StatusCode::NOT_FOUND),

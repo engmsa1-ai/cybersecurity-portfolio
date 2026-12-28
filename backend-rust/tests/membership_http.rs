@@ -20,6 +20,7 @@ async fn app() -> axum::Router {
         spa_client_id: SPA_CLIENT_ID.to_owned(),
         audience: SPA_CLIENT_ID.to_owned(),
         issuer: format!("https://login.microsoftonline.com/{TENANT_ID}/v2.0"),
+        required_scope: "access_as_user".to_owned(),
     };
     let oidc = OidcVerifier::new(config).expect("test OIDC client");
     let db = PgPoolOptions::new()

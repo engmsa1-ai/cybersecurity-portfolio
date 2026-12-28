@@ -705,30 +705,30 @@ paths:
             schema:
               type: object
               additionalProperties: false
-              required: [evidence_type, filename, media_type, byte_size]
+              required: [evidenceType, filename, mediaType, byteSize]
               properties:
-                evidence_type:
+                evidenceType:
                   type: string
                   enum: [configuration, screenshot, log_export, policy_document, interview_note, other]
                 filename:
                   type: string
                   minLength: 1
                   maxLength: 255
-                media_type:
+                mediaType:
                   type: string
                   enum: [application/pdf, text/plain, text/csv, application/json, image/png, image/jpeg, image/webp, application/zip]
-                byte_size:
+                byteSize:
                   type: integer
                   minimum: 1
                   maximum: 25000000
-                control_assessment_id:
+                controlAssessmentId:
                   type: string
                   format: uuid
                 sensitivity:
                   type: string
                   enum: [internal, confidential, restricted]
                   default: confidential
-                retention_until:
+                retentionUntil:
                   type: string
                   format: date-time
       responses:
@@ -754,6 +754,45 @@ paths:
                         const: storage_not_configured
                   note:
                     type: string
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /tenants/{tenantId}/engagements/{engagementId}/evidence/{evidenceId}:
+    parameters:
+      - name: tenantId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - $ref: '#/components/parameters/EngagementId'
+      - name: evidenceId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      tags: [Evidence]
+      summary: Retrieve authorized evidence metadata
+      operationId: getEvidenceMetadata
+      description: Requires active tenant membership and engagement visibility. Client viewers are denied. Storage keys and file bytes are never returned.
+      responses:
+        '200':
+          description: Evidence metadata
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [item]
+                properties:
+                  item:
+                    $ref: '#/components/schemas/EvidenceMetadata'
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':
@@ -792,7 +831,7 @@ paths:
                   items:
                     type: array
                     items:
-                      $ref: '#/components/schemas/AssessmentReport'
+                      $ref: '#/components/schemas/AssessmentReportListItem'
         '403':
           $ref: '#/components/responses/Forbidden'
     post:
@@ -807,10 +846,12 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [item]
+                required: [item, note]
                 properties:
                   item:
-                    $ref: '#/components/schemas/AssessmentReport'
+                    $ref: '#/components/schemas/AssessmentReportCreateItem'
+                  note:
+                    type: string
         '403':
           $ref: '#/components/responses/Forbidden'
         '404':
@@ -1052,20 +1093,16 @@ paths:
           format: uuid
     get:
       tags: [Reports]
-      summary: Generate an authenticated on-demand PDF export
+      summary: Request an authenticated PDF export (currently disabled)
       operationId: downloadAssessmentReportPdf
+      description: Requires active tenant membership and report visibility. Returns 503 until Unicode-safe rendering, private immutable artifact storage, and signed archive infrastructure are configured.
       responses:
-        '200':
-          description: PDF report attachment
-          content:
-            application/pdf:
-              schema:
-                type: string
-                format: binary
+        '503':
+          description: PDF export is intentionally unavailable until secure artifact infrastructure is ready
         '401':
           $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
         '404':
           $ref: '#/components/responses/NotFound'
 
@@ -1089,12 +1126,18 @@ paths:
       operationId: publishAssessmentReport
       description: Currently disabled until immutable snapshot generation and private archive storage are configured.
       responses:
-        '503':
-          description: REPORT_ARCHIVE_NOT_CONFIGURED
+        '400':
+          $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: Report is not approved for publication
+        '503':
+          description: REPORT_ARCHIVE_NOT_CONFIGURED
 
   /tenants/{tenantId}/engagements/{engagementId}/scope-items:
     parameters:
@@ -1491,43 +1534,100 @@ components:
           schema:
             $ref: '#/components/schemas/Error'
   schemas:
-    AssessmentReport:
+    AssessmentReportListItem:
       type: object
-      required: [id, engagementId, reportVersion, status, createdAt]
+      required: [id, engagement_id, report_version, status, created_at]
       properties:
         id:
           type: string
           format: uuid
-        engagementId:
+        engagement_id:
           type: string
           format: uuid
-        reportVersion:
+        report_version:
           type: integer
           minimum: 1
         status:
           type: string
           enum: [draft, in_review, approved, rejected, published, withdrawn]
-        generatedBy:
+        generated_by:
           type: [string, 'null']
           format: uuid
-        approvedBy:
+        approved_by:
           type: [string, 'null']
           format: uuid
-        rejectedBy:
+        generated_at:
+          type: [string, 'null']
+          format: date-time
+        approved_at:
+          type: [string, 'null']
+          format: date-time
+        created_at:
+          type: string
+          format: date-time
+    AssessmentReportCreateItem:
+      type: object
+      required: [id, engagement_id, report_version, status, created_at]
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+          format: uuid
+        engagement_id:
+          type: string
+          format: uuid
+        report_version:
+          type: integer
+          minimum: 1
+        status:
+          type: string
+          enum: [draft]
+        generated_by:
           type: [string, 'null']
           format: uuid
-        rejectionReason:
-          type: [string, 'null']
-        generatedAt:
+        generated_at:
           type: [string, 'null']
           format: date-time
-        approvedAt:
+        created_at:
+          type: string
+          format: date-time
+    AssessmentReport:
+      type: object
+      required: [id, engagement_id, report_version, status, created_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        engagement_id:
+          type: string
+          format: uuid
+        report_version:
+          type: integer
+          minimum: 1
+        status:
+          type: string
+          enum: [draft, in_review, approved, rejected, published, withdrawn]
+        generated_by:
+          type: [string, 'null']
+          format: uuid
+        approved_by:
+          type: [string, 'null']
+          format: uuid
+        rejected_by:
+          type: [string, 'null']
+          format: uuid
+        rejection_reason:
+          type: [string, 'null']
+        generated_at:
           type: [string, 'null']
           format: date-time
-        rejectedAt:
+        approved_at:
           type: [string, 'null']
           format: date-time
-        createdAt:
+        rejected_at:
+          type: [string, 'null']
+          format: date-time
+        created_at:
           type: string
           format: date-time
     EvidenceMetadata:

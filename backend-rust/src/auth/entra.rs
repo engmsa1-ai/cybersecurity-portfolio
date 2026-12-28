@@ -5,14 +5,14 @@ use std::{
 
 use axum::{
     extract::FromRequestParts,
-    http::{StatusCode, header::AUTHORIZATION},
+    http::header::AUTHORIZATION,
 };
 use jsonwebtoken::{Algorithm, DecodingKey, Validation, decode};
 use reqwest::Client;
 use serde::{Deserialize, Serialize};
 use tokio::sync::{Mutex, RwLock};
 
-use crate::state::AppState;
+use crate::{error::ApiError, state::AppState};
 
 #[derive(Clone, Debug)]
 pub struct AuthConfig {
@@ -20,6 +20,7 @@ pub struct AuthConfig {
     pub spa_client_id: String,
     pub audience: String,
     pub issuer: String,
+    pub required_scope: String,
 }
 
 impl AuthConfig {
@@ -28,8 +29,14 @@ impl AuthConfig {
         let spa_client_id = required_env("ENTRA_SPA_CLIENT_ID")?;
         let audience = required_env("OIDC_AUDIENCE")?;
         let issuer = required_env("OIDC_ISSUER")?;
+        let required_scope = std::env::var("OIDC_REQUIRED_SCOPE")
+            .unwrap_or_else(|_| "access_as_user".to_owned());
 
-        if !is_uuid(&tenant_id) || !is_uuid(&spa_client_id) || !is_uuid(&audience) {
+        if !is_uuid(&tenant_id)
+            || !is_uuid(&spa_client_id)
+            || !is_uuid(&audience)
+            || required_scope != "access_as_user"
+        {
             return Err(AuthError::InvalidConfiguration);
         }
 
@@ -43,6 +50,7 @@ impl AuthConfig {
             spa_client_id,
             audience,
             issuer: expected_issuer,
+            required_scope,
         })
     }
 
@@ -180,6 +188,21 @@ fn rsa_modulus_bit_length(encoded: &str) -> Option<usize> {
 
 fn should_refresh_unknown_kid(last_refresh: Option<Instant>, now: Instant) -> bool {
     last_refresh.is_none_or(|last| now.duration_since(last) >= UNKNOWN_KID_REFRESH_INTERVAL)
+}
+
+const MAX_IAT_CLOCK_SKEW_SECS: u64 = 60;
+
+fn issued_at_is_valid(iat: usize, now_unix_seconds: u64) -> bool {
+    u64::try_from(iat)
+        .is_ok_and(|issued_at| issued_at <= now_unix_seconds.saturating_add(MAX_IAT_CLOCK_SKEW_SECS))
+}
+
+fn has_required_scope(scopes: Option<&str>, required_scope: &str) -> bool {
+    scopes.is_some_and(|value| {
+        value
+            .split_ascii_whitespace()
+            .any(|scope| scope == required_scope)
+    })
 }
 
 #[derive(Clone)]
@@ -413,16 +436,23 @@ impl OidcVerifier {
         let token_data =
             decode::<EntraClaims>(token, &key, &validation).map_err(|_| AuthError::InvalidToken)?;
         let claims = token_data.claims;
+        let now_unix_seconds = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_err(|_| AuthError::InvalidToken)?
+            .as_secs();
 
-        if claims.tid != self.config.tenant_id
+        // The JWT library requires iat to be present but does not reject a
+        // timestamp materially in the future. Allow only a small clock-skew
+        // window so a token with a future issuance time fails closed.
+        if !issued_at_is_valid(claims.iat, now_unix_seconds)
+            || claims.sub.trim().is_empty()
+            || claims.tid != self.config.tenant_id
             || claims.ver != "2.0"
             || claims.azp.as_deref() != Some(self.config.spa_client_id.as_str())
-            || !claims
-                .scp
-                .as_deref()
-                .unwrap_or("")
-                .split_ascii_whitespace()
-                .any(|scope| scope == "access_as_user")
+            || !has_required_scope(
+                claims.scp.as_deref(),
+                &self.config.required_scope,
+            )
         {
             return Err(AuthError::InvalidToken);
         }
@@ -440,24 +470,24 @@ impl OidcVerifier {
 #[derive(Clone, Debug)]
 pub struct AuthenticatedPrincipal(pub Principal);
 
-fn extract_bearer(headers: &axum::http::HeaderMap) -> Result<&str, StatusCode> {
+fn extract_bearer(headers: &axum::http::HeaderMap) -> Result<&str, ApiError> {
     let values = headers.get_all(AUTHORIZATION);
     if values.iter().count() != 1 {
-        return Err(StatusCode::UNAUTHORIZED);
+        return Err(ApiError::Unauthorized);
     }
     let value = values
         .iter()
         .next()
         .and_then(|header| header.to_str().ok())
-        .ok_or(StatusCode::UNAUTHORIZED)?;
+        .ok_or(ApiError::Unauthorized)?;
     value
         .strip_prefix("Bearer ")
         .filter(|token| !token.is_empty() && !token.bytes().any(|byte| byte.is_ascii_whitespace()))
-        .ok_or(StatusCode::UNAUTHORIZED)
+        .ok_or(ApiError::Unauthorized)
 }
 
 impl FromRequestParts<AppState> for AuthenticatedPrincipal {
-    type Rejection = StatusCode;
+    type Rejection = ApiError;
 
     async fn from_request_parts(
         parts: &mut axum::http::request::Parts,
@@ -469,13 +499,26 @@ impl FromRequestParts<AppState> for AuthenticatedPrincipal {
             .verify(token)
             .await
             .map(AuthenticatedPrincipal)
-            .map_err(|_| StatusCode::UNAUTHORIZED)
+            .map_err(|_| ApiError::Unauthorized)
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn delegated_scope_matching_requires_an_exact_scope_token() {
+        assert!(has_required_scope(
+            Some("openid profile access_as_user"),
+            "access_as_user"
+        ));
+        assert!(has_required_scope(Some(" access_as_user "), "access_as_user"));
+        assert!(!has_required_scope(Some("openid profile"), "access_as_user"));
+        assert!(!has_required_scope(Some("not_access_as_user"), "access_as_user"));
+        assert!(!has_required_scope(None, "access_as_user"));
+        assert!(!has_required_scope(Some("access_as_user_extra"), "access_as_user"));
+    }
 
     #[test]
     fn bearer_header_requires_one_well_formed_value() {
@@ -515,6 +558,7 @@ mod tests {
             spa_client_id: SPA.into(),
             audience: SPA.into(),
             issuer: format!("https://login.microsoftonline.com/{TENANT}/v2.0"),
+            required_scope: "access_as_user".into(),
         }
     }
 
@@ -570,6 +614,21 @@ mod tests {
             fetched_at,
             fetched_at + JWKS_CACHE_TTL + Duration::from_nanos(1)
         ));
+    }
+
+    #[test]
+    fn rejects_tokens_with_issued_at_beyond_clock_skew() {
+        let now = 1_800_000_000_u64;
+        assert!(issued_at_is_valid(now as usize, now));
+        assert!(issued_at_is_valid(
+            (now + MAX_IAT_CLOCK_SKEW_SECS) as usize,
+            now
+        ));
+        assert!(!issued_at_is_valid(
+            (now + MAX_IAT_CLOCK_SKEW_SECS + 1) as usize,
+            now
+        ));
+        assert!(!issued_at_is_valid(usize::MAX, now));
     }
 
     #[test]
@@ -1667,7 +1726,7 @@ Zpim6auiQJPHRNmd7KexQAE=
     async fn valid_entra_token_uses_postgres_and_enforces_tenant_authorization() {
         use axum::{
             body::{Body, to_bytes},
-            http::{Request, StatusCode, header::AUTHORIZATION},
+            http::{Method, Request, StatusCode, header::AUTHORIZATION},
         };
         use sqlx::postgres::PgPoolOptions;
         use tower::ServiceExt;
@@ -1792,6 +1851,33 @@ Zpim6auiQJPHRNmd7KexQAE=
             "tenant administrator must receive only the seven seeded tenant-A memberships"
         );
 
+        // The legacy portal endpoint must retain its original response shape,
+        // ordering contract and 500-row cap instead of exposing the paginated API.
+        let legacy_app = build_router(AppState {
+            db: runtime_db.clone(),
+            oidc: oidc.clone(),
+        });
+        let legacy_response = legacy_app
+            .oneshot(
+                Request::builder()
+                    .uri(format!("/api/v1/tenants/{APP_TENANT_A}/members"))
+                    .header(AUTHORIZATION, format!("Bearer {admin_token}"))
+                    .body(Body::empty())
+                    .expect("valid legacy member directory request"),
+            )
+            .await
+            .expect("legacy member directory response");
+        assert_eq!(legacy_response.status(), StatusCode::OK);
+        let legacy_body = to_bytes(legacy_response.into_body(), 64 * 1024)
+            .await
+            .expect("read legacy member directory body");
+        let legacy_json: serde_json::Value =
+            serde_json::from_slice(&legacy_body).expect("valid legacy member directory JSON");
+        assert_eq!(legacy_json["items"].as_array().map(Vec::len), Some(7));
+        assert!(legacy_json.get("nextCursor").is_none());
+        assert!(legacy_json["items"][0].get("user_id").is_some());
+        assert!(legacy_json["items"][0].get("userId").is_none());
+
         // Exercise the real PostgreSQL-backed keyset pagination path. Every page
         // is requested through the authenticated HTTP router, and the collected
         // membership IDs must be unique and cover all seven tenant-A rows.
@@ -1892,7 +1978,7 @@ Zpim6auiQJPHRNmd7KexQAE=
 
         let cross_tenant_app = build_router(AppState {
             db: runtime_db.clone(),
-            oidc,
+            oidc: oidc.clone(),
         });
         let cross_tenant_response = cross_tenant_app
             .oneshot(
@@ -1909,6 +1995,67 @@ Zpim6auiQJPHRNmd7KexQAE=
             StatusCode::NOT_FOUND,
             "a valid user from tenant A must not discover tenant B membership data"
         );
+
+        // Exercise partial updates through the portal's legacy route alias.
+        // Status-only and role-only PATCH operations must preserve the omitted field.
+        for (body, expected_role, expected_status) in [
+            (r#"{"status":"suspended"}"#, "client_viewer", "suspended"),
+            (r#"{"status":"active"}"#, "client_viewer", "active"),
+            (r#"{"role":"reviewer"}"#, "reviewer", "active"),
+            (r#"{"role":"client_viewer"}"#, "client_viewer", "active"),
+        ] {
+            let patch_app = build_router(AppState {
+                db: runtime_db.clone(),
+                oidc: oidc.clone(),
+            });
+            let patch_response = patch_app
+                .oneshot(
+                    Request::builder()
+                        .method(Method::PATCH)
+                        .uri(format!(
+                            "/api/v1/tenants/{APP_TENANT_A}/members/{MEMBER_MEMBERSHIP}"
+                        ))
+                        .header(AUTHORIZATION, format!("Bearer {admin_token}"))
+                        .header("content-type", "application/json")
+                        .body(Body::from(body))
+                        .expect("valid partial membership patch"),
+                )
+                .await
+                .expect("partial membership patch response");
+            assert_eq!(patch_response.status(), StatusCode::OK);
+            let patch_body = to_bytes(patch_response.into_body(), 64 * 1024)
+                .await
+                .expect("read partial membership patch body");
+            let patch_json: serde_json::Value =
+                serde_json::from_slice(&patch_body).expect("valid partial membership patch JSON");
+            assert_eq!(patch_json["item"]["role"], expected_role);
+            assert_eq!(patch_json["item"]["status"], expected_status);
+            assert!(patch_json["item"].get("user_id").is_some());
+            assert!(patch_json["item"].get("created_at").is_some());
+        }
+
+        // The database lifecycle function must receive a per-request correlation ID.
+        let audit_db = PgPoolOptions::new()
+            .max_connections(1)
+            .connect(&database_url)
+            .await
+            .expect("reconnect as database administrator for audit verification");
+        let has_request_id = sqlx::query_scalar::<_, bool>(
+            "SELECT EXISTS (
+                SELECT 1 FROM audit_events
+                 WHERE tenant_id = $1::uuid
+                   AND resource_id = $2::uuid
+                   AND action = 'tenant.membership.updated'
+                   AND request_id IS NOT NULL
+             )",
+        )
+        .bind(APP_TENANT_A)
+        .bind(MEMBER_MEMBERSHIP)
+        .fetch_one(&audit_db)
+        .await
+        .expect("query membership audit correlation");
+        assert!(has_request_id, "membership audit events must carry request IDs");
+        audit_db.close().await;
 
         assert_eq!(
             requests.load(std::sync::atomic::Ordering::SeqCst),

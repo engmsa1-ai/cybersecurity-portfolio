@@ -32,18 +32,18 @@ pub struct CreateMembershipRequest {
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct UpdateMembershipRequest {
-    pub role: String,
-    pub status: String,
+    pub role: Option<String>,
+    pub status: Option<String>,
 }
 
 #[derive(Debug, Serialize, FromRow)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct MembershipRecord {
     pub id: String,
-    pub tenant_id: String,
     pub user_id: String,
     pub role: String,
     pub status: String,
+    pub created_at: String,
 }
 
 #[derive(Debug, Serialize)]
@@ -58,6 +58,12 @@ fn valid_role(role: &str) -> bool {
 
 fn valid_status(status: &str) -> bool {
     MEMBERSHIP_STATUSES.contains(&status)
+}
+
+fn valid_update_request(request: &UpdateMembershipRequest) -> bool {
+    request.role.as_deref().is_none_or(valid_role)
+        && request.status.as_deref().is_none_or(valid_status)
+        && (request.role.is_some() || request.status.is_some())
 }
 
 fn map_database_error(error: sqlx::Error, operation: &'static str) -> StatusCode {
@@ -123,7 +129,11 @@ pub async fn create(
     .map_err(|error| map_database_error(error, "membership create"))?;
 
     let item = sqlx::query_as::<_, MembershipRecord>(
-        "SELECT id::text AS id, tenant_id::text AS tenant_id, user_id::text AS user_id, role, status
+        "SELECT id::text AS id,
+                user_id::text AS user_id,
+                role,
+                status,
+                to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.US\"Z\"') AS created_at
            FROM memberships
           WHERE tenant_id = $1::uuid AND id = $2::uuid",
     )
@@ -150,24 +160,53 @@ pub async fn update(
     payload: Result<Json<UpdateMembershipRequest>, JsonRejection>,
 ) -> Result<Json<MembershipItem>, StatusCode> {
     let Json(request) = payload.map_err(|_| StatusCode::BAD_REQUEST)?;
-    if !is_uuid(&membership_id) || !valid_role(&request.role) || !valid_status(&request.status) {
+    if !is_uuid(&membership_id) || !valid_update_request(&request) {
         return Err(StatusCode::BAD_REQUEST);
     }
 
     let mut scoped = begin_admin_tenant(&state, &principal, &tenant_id).await?;
+    // Take the same transaction-scoped lock as the database lifecycle function
+    // before reading fields that a partial PATCH must preserve. This prevents
+    // concurrent role/status updates from overwriting one another.
+    sqlx::query(
+        "SELECT pg_catalog.pg_advisory_xact_lock(         pg_catalog.hashtextextended('tenant-membership:' || $1::uuid::text, 0))",
+    )
+    .bind(&tenant_id)
+    .execute(&mut *scoped.tx)
+    .await
+    .map_err(|error| map_database_error(error, "membership update lock"))?;
+
+    let current = sqlx::query_as::<_, (String, String)>(
+        "SELECT role, status FROM memberships WHERE tenant_id = $1::uuid AND id = $2::uuid",
+    )
+    .bind(&tenant_id)
+    .bind(&membership_id)
+    .fetch_optional(&mut *scoped.tx)
+    .await
+    .map_err(|error| map_database_error(error, "membership update lookup"))?
+    .ok_or(StatusCode::NOT_FOUND)?;
+
+    // PATCH preserves omitted fields exactly as the TypeScript API did.
+    let next_role = request.role.as_deref().unwrap_or(&current.0);
+    let next_status = request.status.as_deref().unwrap_or(&current.1);
+
     let updated_id = sqlx::query_scalar::<_, String>(
         "SELECT membership_private.app_update_tenant_membership($1::uuid, $2::uuid, $3, $4)::text",
     )
     .bind(&tenant_id)
     .bind(&membership_id)
-    .bind(&request.role)
-    .bind(&request.status)
+    .bind(next_role)
+    .bind(next_status)
     .fetch_one(&mut *scoped.tx)
     .await
     .map_err(|error| map_database_error(error, "membership update"))?;
 
     let item = sqlx::query_as::<_, MembershipRecord>(
-        "SELECT id::text AS id, tenant_id::text AS tenant_id, user_id::text AS user_id, role, status
+        "SELECT id::text AS id,
+                user_id::text AS user_id,
+                role,
+                status,
+                to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.US\"Z\"') AS created_at
            FROM memberships
           WHERE tenant_id = $1::uuid AND id = $2::uuid",
     )
@@ -197,6 +236,52 @@ mod tests {
         assert!(!valid_role("platform_superuser"));
         assert!(!valid_role("Tenant_Administrator"));
         assert!(!valid_role(""));
+    }
+
+    #[test]
+    fn membership_item_matches_legacy_snake_case_response() {
+        let value = serde_json::to_value(MembershipItem {
+            item: MembershipRecord {
+                id: "11111111-2222-4333-8444-555555555555".to_owned(),
+                user_id: "22222222-3333-4444-8555-666666666666".to_owned(),
+                role: "assessor".to_owned(),
+                status: "active".to_owned(),
+                created_at: "2026-12-28T00:00:00.000000Z".to_owned(),
+            },
+        }).expect("membership item serializes");
+        let item = &value["item"];
+        assert!(item.get("user_id").is_some());
+        assert!(item.get("created_at").is_some());
+        assert!(item.get("userId").is_none());
+        assert!(item.get("tenant_id").is_none());
+    }
+
+    #[test]
+    fn membership_patch_accepts_role_or_status_independently() {
+        let role_only: UpdateMembershipRequest =
+            serde_json::from_str(r#"{"role":"assessor"}"#).expect("role-only patch");
+        assert_eq!(role_only.role.as_deref(), Some("assessor"));
+        assert!(role_only.status.is_none());
+        assert!(valid_update_request(&role_only));
+
+        let status_only: UpdateMembershipRequest =
+            serde_json::from_str(r#"{"status":"suspended"}"#).expect("status-only patch");
+        assert!(status_only.role.is_none());
+        assert_eq!(status_only.status.as_deref(), Some("suspended"));
+        assert!(valid_update_request(&status_only));
+
+        let empty: UpdateMembershipRequest =
+            serde_json::from_str("{}").expect("empty object deserializes");
+        assert!(!valid_update_request(&empty));
+
+        let invalid_role: UpdateMembershipRequest =
+            serde_json::from_str(r#"{"role":"platform_superuser"}"#).expect("role parses");
+        assert!(!valid_update_request(&invalid_role));
+
+        let unknown_field = serde_json::from_str::<UpdateMembershipRequest>(
+            r#"{"role":"assessor","isAdmin":true}"#,
+        );
+        assert!(unknown_field.is_err());
     }
 
     #[test]
