@@ -51,7 +51,8 @@ The first migration slice is the membership lifecycle because it is bounded, sec
 2. Keep identity resolution inside a transaction; set the transaction-local `app.user_id` before reading RLS-protected memberships.
 3. Match the existing Entra delegated-scope setting by validating `OIDC_REQUIRED_SCOPE` against the approved `access_as_user` scope, and require an exact whitespace-delimited scope token rather than a substring.
 4. Keep issuer and audience verification, tenant binding, v2 token version, approved SPA client (`azp`), RS256-only signatures, expiry validation, and bounded JWKS caching.
-5. Complete live Entra and PostgreSQL-backed HTTP tests before marking the module complete.
+5. Reject access tokens whose required `iat` claim is more than 60 seconds in the future, while retaining the JWT library's expiry validation. The bounded clock-skew rule has a regression test for the exact boundary and overflow input.
+6. Complete live Entra and PostgreSQL-backed HTTP tests before marking the module complete.
 
 ## Findings and remediation parity hardening
 
