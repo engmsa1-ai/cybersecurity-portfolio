@@ -1534,3 +1534,49 @@ END
 $membership_directory_keyset_b$;
 ROLLBACK;
 RESET ROLE;
+
+
+-- Reviewer report visibility is limited to explicitly assigned engagements.
+-- The reviewer is assigned to Tenant A's primary engagement only; a report
+-- in the same tenant's restricted engagement must remain invisible.
+INSERT INTO assessment_reports
+  (id,tenant_id,engagement_id,report_version,status,generated_by,generated_at)
+VALUES
+  ('abababab-3333-4333-8333-abababababab',
+   '11111111-1111-4111-8111-111111111111',
+   'dddddddd-4444-4444-8444-dddddddddddd',1,'approved',
+   'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',now());
+
+SET ROLE app_runtime;
+BEGIN;
+SELECT set_config('app.user_id','eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',true);
+SELECT set_config('app.tenant_id','11111111-1111-4111-8111-111111111111',true);
+DO $reviewer_report_engagement_boundary$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM assessment_reports
+     WHERE id='cccccccc-3333-4333-8333-cccccccccccc'
+       AND engagement_id='aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa'
+  ) THEN
+    RAISE EXCEPTION 'assigned reviewer cannot read the report in the assigned engagement';
+  END IF;
+
+  IF EXISTS (
+    SELECT 1 FROM assessment_reports
+     WHERE id='abababab-3333-4333-8333-abababababab'
+       AND engagement_id='dddddddd-4444-4444-8444-dddddddddddd'
+  ) THEN
+    RAISE EXCEPTION 'reviewer can read a report from an unassigned engagement in the same tenant';
+  END IF;
+
+  IF (SELECT count(*) FROM assessment_reports
+       WHERE id IN (
+         'cccccccc-3333-4333-8333-cccccccccccc',
+         'abababab-3333-4333-8333-abababababab'
+       )) <> 1 THEN
+    RAISE EXCEPTION 'reviewer report visibility boundary returned an unexpected result';
+  END IF;
+END
+$reviewer_report_engagement_boundary$;
+ROLLBACK;
+RESET ROLE;
