@@ -1068,6 +1068,35 @@ END $$;
 COMMIT;
 RESET ROLE;
 
+-- Scanner lifecycle changes must produce a durable, non-sensitive audit event.
+DO $
+BEGIN
+  IF (
+    SELECT count(*)
+      FROM audit_events
+     WHERE tenant_id = '11111111-1111-4111-8111-111111111111'
+       AND action = 'evidence.lifecycle_updated'
+       AND resource_type = 'evidence_reference'
+       AND outcome = 'success'
+       AND metadata->>'previous_upload_status' = 'pending'
+       AND metadata->>'upload_status' = 'available'
+       AND metadata->>'previous_scan_status' = 'pending'
+       AND metadata->>'scan_status' = 'clean'
+  ) <> 1 THEN
+    RAISE EXCEPTION 'evidence lifecycle transition was not recorded exactly once in the audit trail';
+  END IF;
+
+  IF EXISTS (
+    SELECT 1
+      FROM audit_events
+     WHERE tenant_id = '11111111-1111-4111-8111-111111111111'
+       AND action = 'evidence.lifecycle_updated'
+       AND (metadata ? 'storage_object_key' OR metadata ? 'download_url')
+  ) THEN
+    RAISE EXCEPTION 'evidence lifecycle audit event exposed private storage metadata';
+  END IF;
+END $;
+
 -- Transaction-local security context must not survive commit/rollback on a pooled session.
 DO $$
 BEGIN
