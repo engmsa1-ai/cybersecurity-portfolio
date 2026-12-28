@@ -502,8 +502,22 @@ th{{background:#edf2f7}}.notice{{border-left:4px solid #64748b;padding:10px 14px
     );
 
     let mut response = Html(html).into_response();
-    response.headers_mut().insert(CACHE_CONTROL, HeaderValue::from_static("no-store, private"));
+    apply_preview_security_headers(&mut response);
     Ok(response)
+}
+
+fn apply_preview_security_headers(response: &mut axum::response::Response) {
+    let headers = response.headers_mut();
+    headers.insert(CACHE_CONTROL, HeaderValue::from_static("no-store, private"));
+    headers.insert("x-content-type-options", HeaderValue::from_static("nosniff"));
+    headers.insert("x-frame-options", HeaderValue::from_static("DENY"));
+    headers.insert("referrer-policy", HeaderValue::from_static("no-referrer"));
+    headers.insert(
+        "content-security-policy",
+        HeaderValue::from_static(
+            "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; object-src 'none'",
+        ),
+    );
 }
 
 /// PDF export intentionally fails closed until deterministic Unicode rendering,
@@ -744,6 +758,22 @@ mod tests {
             assert!(can_preview(role, "draft"));
             assert!(can_preview(role, "in_review"));
         }
+    }
+
+    #[test]
+    fn report_preview_sets_private_and_browser_security_headers() {
+        let mut response = Html("<html><body>preview</body></html>").into_response();
+        apply_preview_security_headers(&mut response);
+        let headers = response.headers();
+
+        assert_eq!(headers.get(CACHE_CONTROL).unwrap(), "no-store, private");
+        assert_eq!(headers.get("x-content-type-options").unwrap(), "nosniff");
+        assert_eq!(headers.get("x-frame-options").unwrap(), "DENY");
+        assert_eq!(headers.get("referrer-policy").unwrap(), "no-referrer");
+        let csp = headers.get("content-security-policy").unwrap().to_str().unwrap();
+        assert!(csp.contains("default-src 'none'"));
+        assert!(csp.contains("frame-ancestors 'none'"));
+        assert!(csp.contains("object-src 'none'"));
     }
 
     #[test]
