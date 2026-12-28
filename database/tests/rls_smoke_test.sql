@@ -993,6 +993,16 @@ BEGIN
   END IF;
 END $$;
 
+-- A second-tenant evidence row makes scanner RLS isolation observable.
+INSERT INTO evidence_references
+  (tenant_id, engagement_id, evidence_type, storage_object_key, original_filename, media_type, byte_size)
+VALUES
+  ('22222222-2222-4222-8222-222222222222',
+   'bbbbbbbb-2222-4222-8222-bbbbbbbbbbbb',
+   'other',
+   'quarantine/22222222-2222-4222-8222-222222222222/ci-evidence-b',
+   'tenant-b.txt','text/plain',16);
+
 -- Only the dedicated scanner role may advance evidence lifecycle state.
 SET ROLE evidence_scanner;
 BEGIN;
@@ -1007,6 +1017,28 @@ BEGIN
          AND upload_status = 'available' AND scan_status = 'clean') <> 1 THEN
     RAISE EXCEPTION 'dedicated scanner role could not mark clean evidence available';
   END IF;
+
+  IF EXISTS (
+    SELECT 1 FROM evidence_references
+     WHERE tenant_id = '22222222-2222-4222-8222-222222222222'
+  ) THEN
+    RAISE EXCEPTION 'evidence scanner crossed the active tenant boundary';
+  END IF;
+
+  BEGIN
+    UPDATE evidence_references SET scan_status = 'malicious'
+     WHERE tenant_id = '11111111-1111-4111-8111-111111111111';
+    RAISE EXCEPTION 'scanner marked an available artifact malicious without quarantine';
+  EXCEPTION WHEN check_violation THEN NULL;
+  END;
+
+  BEGIN
+    UPDATE evidence_references
+       SET storage_object_key = 'quarantine/11111111-1111-4111-8111-111111111111/tampered'
+     WHERE tenant_id = '11111111-1111-4111-8111-111111111111';
+    RAISE EXCEPTION 'scanner unexpectedly received storage-key mutation privilege';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
 END $$;
 COMMIT;
 RESET ROLE;
