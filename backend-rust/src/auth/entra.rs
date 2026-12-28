@@ -190,6 +190,13 @@ fn should_refresh_unknown_kid(last_refresh: Option<Instant>, now: Instant) -> bo
     last_refresh.is_none_or(|last| now.duration_since(last) >= UNKNOWN_KID_REFRESH_INTERVAL)
 }
 
+const MAX_IAT_CLOCK_SKEW_SECS: u64 = 60;
+
+fn issued_at_is_valid(iat: usize, now_unix_seconds: u64) -> bool {
+    u64::try_from(iat)
+        .is_ok_and(|issued_at| issued_at <= now_unix_seconds.saturating_add(MAX_IAT_CLOCK_SKEW_SECS))
+}
+
 fn has_required_scope(scopes: Option<&str>, required_scope: &str) -> bool {
     scopes.is_some_and(|value| {
         value
@@ -429,8 +436,16 @@ impl OidcVerifier {
         let token_data =
             decode::<EntraClaims>(token, &key, &validation).map_err(|_| AuthError::InvalidToken)?;
         let claims = token_data.claims;
+        let now_unix_seconds = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_err(|_| AuthError::InvalidToken)?
+            .as_secs();
 
-        if claims.sub.trim().is_empty()
+        // The JWT library requires iat to be present but does not reject a
+        // timestamp materially in the future. Allow only a small clock-skew
+        // window so a token with a future issuance time fails closed.
+        if !issued_at_is_valid(claims.iat, now_unix_seconds)
+            || claims.sub.trim().is_empty()
             || claims.tid != self.config.tenant_id
             || claims.ver != "2.0"
             || claims.azp.as_deref() != Some(self.config.spa_client_id.as_str())
@@ -599,6 +614,21 @@ mod tests {
             fetched_at,
             fetched_at + JWKS_CACHE_TTL + Duration::from_nanos(1)
         ));
+    }
+
+    #[test]
+    fn rejects_tokens_with_issued_at_beyond_clock_skew() {
+        let now = 1_800_000_000_u64;
+        assert!(issued_at_is_valid(now as usize, now));
+        assert!(issued_at_is_valid(
+            (now + MAX_IAT_CLOCK_SKEW_SECS) as usize,
+            now
+        ));
+        assert!(!issued_at_is_valid(
+            (now + MAX_IAT_CLOCK_SKEW_SECS + 1) as usize,
+            now
+        ));
+        assert!(!issued_at_is_valid(usize::MAX, now));
     }
 
     #[test]
