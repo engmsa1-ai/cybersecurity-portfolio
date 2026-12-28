@@ -32,26 +32,37 @@ impl AuthConfig {
         let required_scope = std::env::var("OIDC_REQUIRED_SCOPE")
             .unwrap_or_else(|_| "access_as_user".to_owned());
 
-        if !is_uuid(&tenant_id)
-            || !is_uuid(&spa_client_id)
-            || !is_uuid(&audience)
-            || required_scope != "access_as_user"
+        let mut config = Self {
+            tenant_id,
+            spa_client_id,
+            audience,
+            issuer,
+            required_scope,
+        };
+        config.validate()?;
+        config.issuer = format!(
+            "https://login.microsoftonline.com/{}/v2.0",
+            config.tenant_id
+        );
+        Ok(config)
+    }
+
+    fn validate(&self) -> Result<(), AuthError> {
+        if !is_uuid(&self.tenant_id)
+            || !is_uuid(&self.spa_client_id)
+            || !is_uuid(&self.audience)
+            || self.required_scope != "access_as_user"
         {
             return Err(AuthError::InvalidConfiguration);
         }
 
-        let expected_issuer = format!("https://login.microsoftonline.com/{tenant_id}/v2.0");
-        if issuer.trim_end_matches('/') != expected_issuer {
+        let expected_issuer =
+            format!("https://login.microsoftonline.com/{}/v2.0", self.tenant_id);
+        if self.issuer.trim_end_matches('/') != expected_issuer {
             return Err(AuthError::InvalidConfiguration);
         }
 
-        Ok(Self {
-            tenant_id,
-            spa_client_id,
-            audience,
-            issuer: expected_issuer,
-            required_scope,
-        })
+        Ok(())
     }
 
     fn jwks_url(&self) -> String {
@@ -551,6 +562,25 @@ mod tests {
         );
         assert!(extract_bearer(&headers).is_err());
     }
+
+    #[test]
+    fn bearer_header_rejects_noncanonical_scheme_and_token_whitespace() {
+        for value in [
+            "bearer abc.def.ghi",
+            "BEARER abc.def.ghi",
+            "Bearer  abc.def.ghi",
+            "Bearer abc.def.ghi ",
+            "Bearer\\tabc.def.ghi",
+            "Bearer ",
+        ] {
+            let mut headers = axum::http::HeaderMap::new();
+            headers.insert(AUTHORIZATION, axum::http::HeaderValue::from_str(value).unwrap());
+            assert!(
+                extract_bearer(&headers).is_err(),
+                "non-canonical bearer value must be rejected: {value:?}"
+            );
+        }
+    }
     const TENANT: &str = "11111111-2222-4333-8444-555555555555";
     const SPA: &str = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee";
 
@@ -583,10 +613,39 @@ mod tests {
     fn rejects_common_authority_issuer() {
         let mut cfg = config();
         cfg.issuer = "https://login.microsoftonline.com/common/v2.0".into();
-        assert_ne!(
-            cfg.issuer.trim_end_matches('/'),
-            format!("https://login.microsoftonline.com/{}/v2.0", cfg.tenant_id)
+        assert!(matches!(cfg.validate(), Err(AuthError::InvalidConfiguration)));
+    }
+
+    #[test]
+    fn rejects_invalid_tenant_client_audience_and_scope_configuration() {
+        let mut cfg = config();
+        cfg.tenant_id = "common".into();
+        assert!(matches!(cfg.validate(), Err(AuthError::InvalidConfiguration)));
+
+        let mut cfg = config();
+        cfg.spa_client_id = "not-a-guid".into();
+        assert!(matches!(cfg.validate(), Err(AuthError::InvalidConfiguration)));
+
+        let mut cfg = config();
+        cfg.audience.clear();
+        assert!(matches!(cfg.validate(), Err(AuthError::InvalidConfiguration)));
+
+        let mut cfg = config();
+        cfg.required_scope = "openid".into();
+        assert!(matches!(cfg.validate(), Err(AuthError::InvalidConfiguration)));
+    }
+
+    #[test]
+    fn accepts_only_the_tenant_specific_issuer_with_optional_trailing_slash() {
+        let mut cfg = config();
+        cfg.issuer.push('/');
+        assert!(cfg.validate().is_ok());
+
+        cfg.issuer = format!(
+            "https://login.microsoftonline.com/{}/v2.0/extra",
+            cfg.tenant_id
         );
+        assert!(matches!(cfg.validate(), Err(AuthError::InvalidConfiguration)));
     }
 
     fn jwk(kid: &str, kty: &str, alg: Option<&str>, use_: Option<&str>) -> Jwk {
@@ -1400,6 +1459,28 @@ Zpim6auiQJPHRNmd7KexQAE=
         assert_eq!(principal.subject, "test-subject-123");
         assert_eq!(principal.tenant_id, TENANT);
         assert_eq!(principal.email.as_deref(), Some("assessor@example.test"));
+        server.abort();
+    }
+
+    #[tokio::test]
+    async fn accepts_a_token_after_its_not_before_time() {
+        let (url, _, server) = spawn_jwks_server(vec![test_jwks("test-key")]).await;
+        let verifier = OidcVerifier::with_jwks_url(config(), url)
+            .expect("test verifier");
+        let mut claims = valid_claims();
+        claims.nbf = Some(
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .expect("system clock after epoch")
+                .as_secs() as usize
+                - 60,
+        );
+
+        let principal = verifier
+            .verify(&signed_token("test-key", &claims))
+            .await
+            .expect("token whose not-before time has passed should be accepted");
+        assert_eq!(principal.subject, "test-subject-123");
         server.abort();
     }
 
