@@ -243,7 +243,7 @@ INSERT INTO assessment_reports
    approved_by,generated_at,approved_at,artifact_sha256,artifact_size,
    artifact_media_type,artifact_stored_at,published_at,published_by)
 VALUES
- ('cccccccc-3333-4333-8333-cccccccccccc','11111111-1111-4111-8111-111111111111',
+ ('dddddddd-3333-4333-8333-dddddddddddd','11111111-1111-4111-8111-111111111111',
   'aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa',2,'published',
   'reports/11111111-1111-4111-8111-111111111111/ci-published-report-v2.pdf',
   'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',
@@ -1150,12 +1150,12 @@ BEGIN
   IF (SELECT count(*) FROM assessment_reports) <> 1
      OR NOT EXISTS (
        SELECT 1 FROM assessment_reports
-        WHERE id='cccccccc-3333-4333-8333-cccccccccccc'
+        WHERE id='dddddddd-3333-4333-8333-dddddddddddd'
           AND status='published'
      )
      OR EXISTS (
        SELECT 1 FROM assessment_reports
-        WHERE id='cccccccc-3333-4333-8333-cccccccccccc'
+        WHERE id='dddddddd-3333-4333-8333-dddddddddddd'
           AND status <> 'published'
      ) THEN
     RAISE EXCEPTION 'client viewer must see only published reports';
