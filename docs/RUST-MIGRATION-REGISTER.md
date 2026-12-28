@@ -143,3 +143,10 @@ A module is considered migrated only when:
 - Publication is only eligible from the approved state; other states return 409 Conflict before the archive-not-configured response.
 - The route remains disabled with 503 Service Unavailable for approved reports until immutable snapshot generation, private archive storage and signed publication are implemented.
 - Added a focused state-precondition unit test and documented the 400, 404, 409 and 503 OpenAPI responses.
+
+## Evidence metadata security regression coverage
+
+- Added serialization tests that explicitly forbid private storage object keys, upload/download URLs and file bytes from the public evidence metadata DTO.
+- Added a regression test locking the upload-availability response to disabled with the storage-not-configured state until private storage is actually configured.
+- Expanded filename validation tests to cover Windows path separators and literal control characters, in addition to empty, traversal-style and oversized names.
+- These are metadata/API boundary tests only. They do not claim that object storage, upload transfer, malware scanning, quarantine processing or retention workers are implemented.
