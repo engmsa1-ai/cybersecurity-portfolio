@@ -1,29 +1,35 @@
-# Build from the repository root after: cargo generate-lockfile
-# docker build --file backend-rust/Dockerfile .
+# Build from the repository root after cargo generate-lockfile.
+# The final image is scratch-based and contains only the static Rust executable
+# and the CA trust bundle needed for outbound TLS (Microsoft Entra / PostgreSQL TLS).
 FROM rust:1-bookworm AS builder
 WORKDIR /workspace
+
+RUN apt-get update \
+    && apt-get install --yes --no-install-recommends build-essential musl-tools ca-certificates \
+    && rm -rf /var/lib/apt/lists/* \
+    && rustup target add x86_64-unknown-linux-musl
 
 COPY Cargo.toml Cargo.lock ./
 COPY backend-rust/Cargo.toml ./backend-rust/Cargo.toml
 COPY backend-rust/src ./backend-rust/src
 
-RUN cargo build --locked --release --package global-line-assessment-api
+ENV CARGO_TARGET_X86_64_UNKNOWN_LINUX_MUSL_LINKER=musl-gcc
 
-FROM debian:trixie-slim AS runtime
+RUN cargo build --locked --release --package global-line-assessment-api \
+      --target x86_64-unknown-linux-musl \
+    && test -s target/x86_64-unknown-linux-musl/release/global-line-assessment-api \
+    && ldd target/x86_64-unknown-linux-musl/release/global-line-assessment-api 2>&1 | grep -q "statically linked"
 
-RUN apt-get update \
-    && apt-get upgrade --yes --no-install-recommends \
-    && apt-get install --yes --no-install-recommends ca-certificates \
-    && rm -rf /var/lib/apt/lists/* \
-    && groupadd --system --gid 10001 app \
-    && useradd --system --uid 10001 --gid app --home-dir /nonexistent \
-       --shell /usr/sbin/nologin app
+FROM scratch AS runtime
+
+COPY --from=builder /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
+COPY --from=builder --chown=10001:10001 \
+    /workspace/target/x86_64-unknown-linux-musl/release/global-line-assessment-api \
+    /usr/local/bin/global-line-assessment-api
 
 ENV API_BIND_ADDRESS=0.0.0.0 \
-    API_PORT=8080
-
-WORKDIR /app
-COPY --from=builder --chown=10001:10001 /workspace/target/release/global-line-assessment-api /usr/local/bin/global-line-assessment-api
+    API_PORT=8080 \
+    SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt
 
 USER 10001:10001
 EXPOSE 8080
