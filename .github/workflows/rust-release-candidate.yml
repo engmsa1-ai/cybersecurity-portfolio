@@ -45,6 +45,12 @@ jobs:
       - name: Generate candidate dependency lockfile
         run: cargo generate-lockfile
 
+      - name: Audit Rust dependencies against RustSec
+        run: |
+          set -euo pipefail
+          cargo install cargo-audit --version 0.22.2 --locked
+          cargo audit --file Cargo.lock
+
       - name: Apply canonical Rust formatting
         run: cargo fmt --all
 
@@ -170,6 +176,12 @@ jobs:
           name: rust-build-inputs-${{ github.sha }}
           path: build-inputs
 
+      - name: Install stable Rust for dependency SBOM
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Install pinned CycloneDX Cargo generator
+        run: cargo install cargo-cyclonedx --version 0.5.10 --locked
+
       - name: Build non-root Rust API container image
         run: |
           set -euo pipefail
@@ -211,13 +223,22 @@ jobs:
             "${GITHUB_SHA}" "${GITHUB_RUN_ID}" "${GITHUB_REF}" \
             > release/provenance/source.json
 
-      - name: Generate CycloneDX SBOM with Syft
+      - name: Generate dependency-complete Rust CycloneDX SBOM
+        run: |
+          set -euo pipefail
+          cd backend-rust
+          cargo cyclonedx --format json --describe crate --all --spec-version 1.5
+          test -s bom.json
+          jq -e '.components | length > 0' bom.json
+          install -m 0644 bom.json ../release/sbom.cdx.json
+
+      - name: Generate container image CycloneDX SBOM with Syft
         run: |
           set -euo pipefail
           docker run --rm -v "$PWD:/work" -w /work anchore/syft:v1.18.1 \
             docker-archive:/work/release/rust-api-image.tar \
-            -o cyclonedx-json=/work/release/sbom.cdx.json
-          test -s release/sbom.cdx.json
+            -o cyclonedx-json=/work/release/container-sbom.cdx.json
+          test -s release/container-sbom.cdx.json
 
       - name: Scan the exact packaged container image with Trivy
         shell: bash
@@ -277,7 +298,9 @@ jobs:
             echo "- Source commit: ${GITHUB_SHA}"
             echo "- Rust quality gate: passed"
             echo "- PostgreSQL/RLS gate: passed"
-            echo "- CycloneDX SBOM generation: passed"
+            echo "- RustSec dependency audit: passed"
+            echo "- Cargo dependency CycloneDX SBOM: passed"
+            echo "- Container image CycloneDX SBOM: passed"
             echo "- Container vulnerability scan: passed (CRITICAL/HIGH threshold)"
             echo "- Bundle checksum verification: passed"
             echo "- Base image digest pinning: still pending"
