@@ -1,0 +1,14 @@
+title = "Global Line Gitleaks configuration"
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Synthetic RSA signing-key fixtures used only by auth unit tests in these exact historical commits."
+targetRules = ["private-key"]
+condition = "AND"
+commits = [
+  "882d9b41b7147dc21528ae8eadf9663217cef1fe",
+  "5a5de6706e8c78394b81f066fee487542b75325a"
+]
+paths = ['''^backend-rust/src/auth/entra\.rs$''']
