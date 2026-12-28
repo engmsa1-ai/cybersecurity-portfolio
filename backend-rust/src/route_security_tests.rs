@@ -115,6 +115,17 @@ async fn every_remaining_tenant_route_rejects_requests_without_authentication() 
             Method::PATCH,
             format!("{finding_path}/remediation-actions/{SECOND_RESOURCE}"),
         ),
+        (Method::GET, format!("{engagement_path}/evidence")),
+        (Method::POST, format!("{engagement_path}/evidence")),
+        (Method::GET, format!("{engagement_path}/evidence/{RESOURCE}")),
+        (Method::GET, format!("{engagement_path}/reports")),
+        (Method::POST, format!("{engagement_path}/reports")),
+        (Method::POST, format!("/api/v1/tenants/{TENANT}/reports/{RESOURCE}/submit")),
+        (Method::GET, format!("/api/v1/tenants/{TENANT}/reports/{RESOURCE}/preview")),
+        (Method::POST, format!("/api/v1/tenants/{TENANT}/reports/{RESOURCE}/approve")),
+        (Method::POST, format!("/api/v1/tenants/{TENANT}/reports/{RESOURCE}/reject")),
+        (Method::POST, format!("/api/v1/tenants/{TENANT}/reports/{RESOURCE}/publish")),
+        (Method::GET, format!("/api/v1/tenants/{TENANT}/reports/{RESOURCE}/pdf")),
     ];
 
     for (method, path) in routes {
