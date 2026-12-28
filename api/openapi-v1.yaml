@@ -1126,12 +1126,18 @@ paths:
       operationId: publishAssessmentReport
       description: Currently disabled until immutable snapshot generation and private archive storage are configured.
       responses:
-        '503':
-          description: REPORT_ARCHIVE_NOT_CONFIGURED
+        '400':
+          $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: Report is not approved for publication
+        '503':
+          description: REPORT_ARCHIVE_NOT_CONFIGURED
 
   /tenants/{tenantId}/engagements/{engagementId}/scope-items:
     parameters:
