@@ -688,6 +688,7 @@ mod tests {
             e: "AQAB".into(),
             alg: alg.map(str::to_owned),
             use_: use_.map(str::to_owned),
+            key_ops: None,
         }
     }
 
