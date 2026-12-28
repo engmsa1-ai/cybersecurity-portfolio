@@ -418,11 +418,20 @@ impl OidcVerifier {
                         return Err(error);
                     }
                 };
-                *self.cache.write().await = Some(CachedKeys {
-                    keys: refreshed.clone(),
-                    fetched_at: Instant::now(),
-                });
-                Self::decoding_key(&refreshed, kid)
+                // Do not let an unknown-kid response evict currently trusted
+                // signing keys. A valid JWKS response may be temporarily incomplete
+                // during propagation, and replacing the cache with it would let an
+                // unauthenticated caller cause avoidable authentication outages.
+                let refreshed_key = Self::decoding_key(&refreshed, kid);
+                if let Ok(key) = refreshed_key {
+                    *self.cache.write().await = Some(CachedKeys {
+                        keys: refreshed,
+                        fetched_at: Instant::now(),
+                    });
+                    Ok(key)
+                } else {
+                    Err(AuthError::InvalidToken)
+                }
             }
             Err(error) => Err(error),
         }
@@ -1768,6 +1777,42 @@ Zpim6auiQJPHRNmd7KexQAE=
             requests.load(std::sync::atomic::Ordering::SeqCst),
             2,
             "concurrent unknown-kid requests must make one initial fetch and one throttled refresh"
+        );
+        server.abort();
+    }
+
+    #[tokio::test]
+    async fn unknown_kid_refresh_does_not_evict_previously_trusted_signing_keys() {
+        let (url, requests, server) = spawn_jwks_server(vec![
+            test_jwks("trusted-key"),
+            r#"{"keys":[]}"#.to_owned(),
+        ])
+        .await;
+        let verifier = OidcVerifier::with_jwks_url(config(), url)
+            .expect("test verifier");
+        let trusted_token = signed_token("trusted-key", &valid_claims());
+        let unknown_token = signed_token("unpublished-key", &valid_claims());
+
+        let trusted = verifier
+            .verify(&trusted_token)
+            .await
+            .expect("initial trusted key should verify");
+        assert_eq!(trusted.subject, "test-subject-123");
+
+        assert!(matches!(
+            verifier.verify(&unknown_token).await,
+            Err(AuthError::InvalidToken)
+        ));
+
+        let trusted_after_refresh = verifier
+            .verify(&trusted_token)
+            .await
+            .expect("unknown-kid refresh must not evict the trusted cached key");
+        assert_eq!(trusted_after_refresh.subject, "test-subject-123");
+        assert_eq!(
+            requests.load(std::sync::atomic::Ordering::SeqCst),
+            2,
+            "unknown-kid refresh should be bounded and preserve the trusted cache"
         );
         server.abort();
     }
