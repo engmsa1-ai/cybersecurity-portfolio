@@ -150,3 +150,9 @@ A module is considered migrated only when:
 - Added a regression test locking the upload-availability response to disabled with the storage-not-configured state until private storage is actually configured.
 - Expanded filename validation tests to cover Windows path separators and literal control characters, in addition to empty, traversal-style and oversized names.
 - These are metadata/API boundary tests only. They do not claim that object storage, upload transfer, malware scanning, quarantine processing or retention workers are implemented.
+
+## Report workflow validation boundary regression coverage
+
+- Added explicit Unicode-aware rejection-reason boundary tests. The minimum and maximum are measured after trimming and in Unicode scalar values, matching the route validator and database constraint semantics.
+- Expanded publication-state regression coverage to reject uppercase, empty and unknown states as well as all known non-approved workflow states.
+- These tests verify input and state preconditions only. They do not enable publication or replace authenticated PostgreSQL workflow integration coverage.
