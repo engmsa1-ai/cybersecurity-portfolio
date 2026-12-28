@@ -1,8 +1,7 @@
-name: Build release candidate
+name: Build Rust release candidate
 
 on:
   pull_request:
-    branches: [main]
   workflow_dispatch:
   push:
     tags:
@@ -12,100 +11,96 @@ permissions:
   contents: read
 
 concurrency:
-  group: release-candidate-${{ github.ref }}
+  group: rust-release-candidate-package-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
   package:
-    name: Build and package release candidate
+    name: Build and package Rust API and web portal
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 35
     steps:
       - name: Check out source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
-      - name: Set up Node.js 22
+      - name: Install stable Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - name: Generate and validate Rust dependency lockfile
+        run: |
+          set -euo pipefail
+          cargo generate-lockfile
+          test -s Cargo.lock
+          cargo fmt --all -- --check
+          cargo clippy --workspace --all-targets --locked -- -D warnings
+          cargo test --workspace --all-targets --locked
+          cargo build -p global-line-assessment-api --release --locked
+          test -s target/release/global-line-assessment-api
+
+      - name: Set up Node.js for the static portal only
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: "22"
+          cache: npm
+          cache-dependency-path: portal/package-lock.json
 
-      - name: Verify exact direct dependency declarations
-        shell: bash
-        run: |
-          set -euo pipefail
-          node --input-type=module <<'NODE'
-          import fs from 'node:fs';
-          for (const file of ['backend/package.json', 'portal/package.json']) {
-            const pkg = JSON.parse(fs.readFileSync(file, 'utf8'));
-            for (const section of ['dependencies', 'devDependencies']) {
-              for (const [name, version] of Object.entries(pkg[section] ?? {})) {
-                if (!/^\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?$/.test(version)) {
-                  throw new Error(`${file}: ${name} must use an exact version, got ${version}`);
-                }
-              }
-            }
-          }
-          NODE
-
-      - name: Install and validate backend from committed lockfile
-        working-directory: backend
-        run: |
-          test -f package-lock.json
-          npm ci --ignore-scripts --no-audit --no-fund
-          npm audit --audit-level=high
-          npm run typecheck
-          npm test
-          npm run build
-          npm run preflight:production -- --self-test
-
-      - name: Install and validate portal from committed lockfile
+      - name: Build and audit static portal
         working-directory: portal
         run: |
+          set -euo pipefail
           test -f package-lock.json
-          npm ci --ignore-scripts --no-audit --no-fund
+          npm ci --ignore-scripts --no-fund
           npm audit --audit-level=high
           npm run validate:config
           npm run build
 
-      - name: Build runtime container
-        run: docker build --pull --tag global-line-assessment-api:${GITHUB_SHA} backend
+      - name: Build non-root Rust API container
+        run: |
+          set -euo pipefail
+          docker build --pull --file backend-rust/Dockerfile \
+            --tag global-line-assessment-api:${GITHUB_SHA} .
+          docker image inspect --format '{{.Id}}' \
+            global-line-assessment-api:${GITHUB_SHA} > container-image-id.txt
 
-      - name: Assemble release bundle
+      - name: Assemble Rust release candidate
         shell: bash
         run: |
           set -euo pipefail
-          mkdir -p release/backend release/portal
-          npm --prefix backend sbom --sbom-format=cyclonedx > release/backend-sbom.cdx.json
-          npm --prefix portal sbom --sbom-format=cyclonedx > release/portal-sbom.cdx.json
-          cp -R backend/dist release/backend/dist
-          cp backend/package.json backend/package-lock.json release/backend/
-          cp portal/package.json release/portal-package.json
-          cp portal/package-lock.json release/portal-package-lock.json
+          mkdir -p release/api release/portal release/provenance
+          install -m 0755 target/release/global-line-assessment-api \
+            release/api/global-line-assessment-api
+          install -m 0644 Cargo.lock release/Cargo.lock
+          install -m 0644 container-image-id.txt release/container-image-id.txt
+          docker save "global-line-assessment-api:${GITHUB_SHA}" -o release/rust-api-image.tar
           cp -R portal/dist/. release/portal/
-          docker save "global-line-assessment-api:${GITHUB_SHA}" -o release/backend-image.tar
           cat > release/RELEASE-METADATA.txt <<EOF
-          project=Global Line Enterprise Assessment Platform
+          product=Global Line Enterprise Assessment Platform
+          backend_implementation=Rust
+          frontend=static-portal
           source_commit=${GITHUB_SHA}
           source_ref=${GITHUB_REF}
           workflow_run=${GITHUB_RUN_ID}
           built_at_utc=$(date -u +%Y-%m-%dT%H:%M:%SZ)
-          backend_image=global-line-assessment-api:${GITHUB_SHA}
+          artifact_type=release-candidate-not-production
           deployment_status=not_deployed
-          dependency_lockfile_policy=committed_npm_lockfile_v3_reviewed_in_source
-          backend_dependency_installation=npm_ci_from_committed_package_lock
-          portal_dependency_installation=npm_ci_from_committed_package_lock
+          lockfile_scope=generated-and-validated-within-this-workflow-run
           EOF
-          tar -czf release/portal-dist.tar.gz -C release/portal .
-          rm -rf release/portal
+          printf '{"source_commit":"%s","workflow_run":"%s","ref":"%s"}\\n' \
+            "${GITHUB_SHA}" "${GITHUB_RUN_ID}" "${GITHUB_REF}" \
+            > release/provenance/source.json
           (
             cd release
-            find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS
+            find . -type f ! -name SHA256SUMS -print0 | sort -z | \
+              xargs -0 sha256sum > SHA256SUMS
+            sha256sum --check SHA256SUMS
           )
 
-      - name: Upload release candidate bundle
+      - name: Upload Rust release candidate
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: global-line-assessment-release-${{ github.sha }}
+          name: global-line-assessment-rust-release-${{ github.sha }}
           path: release/
           if-no-files-found: error
           retention-days: 14
