@@ -455,7 +455,7 @@ mod tests {
 
     #[test]
     fn rejects_control_characters_and_windows_path_separators_in_filenames() {
-        for filename in ["report\\\\private.txt", "line\\n-injected.txt", "tab\\tname.txt"] {
+        for filename in [r"report\\private.txt", "line\\u{000A}-injected.txt", "tab\\u{0009}name.txt"] {
             let mut invalid = valid_request();
             invalid.filename = filename.into();
             assert!(!valid_create(&invalid), "filename should be rejected: {filename:?}");
