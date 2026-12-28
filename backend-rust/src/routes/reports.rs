@@ -562,11 +562,7 @@ pub async fn publish_disabled(
     .ok_or(StatusCode::NOT_FOUND)?;
 
     if !can_publish_report(role, &status) {
-        return Err(if role == TenantRole::TenantAdministrator {
-            StatusCode::CONFLICT
-        } else {
-            StatusCode::FORBIDDEN
-        });
+        return Err(StatusCode::CONFLICT);
     }
 
     scoped.tx.commit().await.map_err(|e| map_error(e, "report publish guard commit"))?;
