@@ -1039,7 +1039,7 @@ BEGIN
     RAISE EXCEPTION 'scanner unexpectedly received storage-key mutation privilege';
   EXCEPTION WHEN insufficient_privilege THEN NULL;
   END;
-END $;
+END $$;
 COMMIT;
 RESET ROLE;
 
