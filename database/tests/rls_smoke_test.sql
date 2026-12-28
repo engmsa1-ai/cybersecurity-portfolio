@@ -1309,6 +1309,64 @@ SELECT set_config('app.user_id','eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',true);
 UPDATE assessment_reports
    SET status='approved',approved_by='eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',approved_at=now()
  WHERE id='88888888-8888-4888-8888-888888888888';
+-- Approved reports are immutable through the application runtime role.
+-- The tenant administrator may manage the workflow, but cannot rewrite the
+-- approved report identity, artifact provenance, or reopen its lifecycle.
+DO $approved_report_immutability$
+BEGIN
+  BEGIN
+    UPDATE assessment_reports
+       SET report_version=report_version + 1
+     WHERE id='88888888-8888-4888-8888-888888888888';
+    RAISE EXCEPTION 'approved report version was unexpectedly mutable';
+  EXCEPTION WHEN check_violation THEN
+    NULL;
+  END;
+
+  BEGIN
+    UPDATE assessment_reports
+       SET storage_object_key='reports/11111111-1111-4111-8111-111111111111/tampered.pdf'
+     WHERE id='88888888-8888-4888-8888-888888888888';
+    RAISE EXCEPTION 'approved report artifact key was unexpectedly mutable';
+  EXCEPTION WHEN check_violation THEN
+    NULL;
+  END;
+
+  BEGIN
+    UPDATE assessment_reports
+       SET status='draft'
+     WHERE id='88888888-8888-4888-8888-888888888888';
+    RAISE EXCEPTION 'approved report lifecycle was unexpectedly reversible';
+  EXCEPTION WHEN check_violation THEN
+    NULL;
+  END;
+END
+$approved_report_immutability$;
+
+-- A published report is also terminal: the runtime role cannot withdraw it
+-- or alter the archived artifact provenance after publication.
+DO $published_report_immutability$
+BEGIN
+  BEGIN
+    UPDATE assessment_reports
+       SET status='withdrawn'
+     WHERE id='dddddddd-3333-4333-8333-dddddddddddd';
+    RAISE EXCEPTION 'published report lifecycle was unexpectedly mutable';
+  EXCEPTION WHEN check_violation THEN
+    NULL;
+  END;
+
+  BEGIN
+    UPDATE assessment_reports
+       SET artifact_sha256=repeat('b',64)
+     WHERE id='dddddddd-3333-4333-8333-dddddddddddd';
+    RAISE EXCEPTION 'published report digest was unexpectedly mutable';
+  EXCEPTION WHEN check_violation THEN
+    NULL;
+  END;
+END
+$published_report_immutability$;
+
 SELECT set_config('app.user_id','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',true);
 INSERT INTO assessment_reports
   (id,tenant_id,engagement_id,report_version,status,generated_by,generated_at)
