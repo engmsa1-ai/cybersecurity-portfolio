@@ -356,12 +356,10 @@ impl OidcVerifier {
         if jwk.kty != "RSA"
             || jwk.alg.as_deref().unwrap_or("RS256") != "RS256"
             || jwk.use_.as_deref().unwrap_or("sig") != "sig"
-            || jwk.key_ops.as_ref().is_some_and(|operations| {
-                let unique_operations: std::collections::HashSet<&str> =
-                    operations.iter().map(String::as_str).collect();
-                unique_operations.len() != operations.len()
-                    || !operations.iter().any(|operation| operation == "verify")
-            })
+            || jwk
+                .key_ops
+                .as_ref()
+                .is_some_and(|operations| operations.as_slice() != ["verify"])
         {
             return Err(AuthError::InvalidToken);
         }
@@ -873,6 +871,22 @@ mod tests {
         duplicate_operations.key_ops = Some(vec!["verify".into(), "verify".into()]);
         assert!(matches!(
             OidcVerifier::decoding_key(&[duplicate_operations], "duplicate-operations"),
+            Err(AuthError::InvalidToken)
+        ));
+
+        let mut mixed_operations =
+            jwk("mixed-operations", "RSA", Some("RS256"), Some("sig"));
+        mixed_operations.key_ops = Some(vec!["verify".into(), "encrypt".into()]);
+        assert!(matches!(
+            OidcVerifier::decoding_key(&[mixed_operations], "mixed-operations"),
+            Err(AuthError::InvalidToken)
+        ));
+
+        let mut empty_operation =
+            jwk("empty-operation", "RSA", Some("RS256"), Some("sig"));
+        empty_operation.key_ops = Some(vec![String::new()]);
+        assert!(matches!(
+            OidcVerifier::decoding_key(&[empty_operation], "empty-operation"),
             Err(AuthError::InvalidToken)
         ));
     }
