@@ -175,7 +175,11 @@ pub async fn update(
     if !is_uuid(&tenant_id)||!is_uuid(&finding_id)||!is_uuid(&action_id)||!valid_update(&request){return Err(StatusCode::BAD_REQUEST);}
     let mut scoped=context(&state,&principal,&tenant_id,&finding_id).await?;
     if !scoped.tenant.checked_role().map_err(|_|StatusCode::FORBIDDEN)?.can_assess(){return Err(StatusCode::FORBIDDEN);}
-    if let Some(owner)=request.owner_user_id.as_deref(){if !validate_owner(&mut scoped,&finding_id,owner).await?{return Err(StatusCode::BAD_REQUEST);}}
+    if let Some(owner) = request.owner_user_id.as_deref()
+        && !validate_owner(&mut scoped, &finding_id, owner).await?
+    {
+        return Err(StatusCode::BAD_REQUEST);
+    }
     let item=sqlx::query_as::<_,RemediationAction>(
         r#"UPDATE remediation_actions SET description=COALESCE($4,description),
              due_date=COALESCE($5::date,due_date),status=COALESCE($6,status),
