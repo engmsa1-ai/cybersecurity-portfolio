@@ -202,8 +202,9 @@ fn rsa_modulus_bit_length(encoded: &str) -> Option<usize> {
     let first_nonzero = decoded.iter().position(|byte| *byte != 0)?;
     let first_byte = decoded[first_nonzero];
     let significant_bits = (u8::BITS - first_byte.leading_zeros()) as usize;
+    let modulus_bits = (decoded.len() - first_nonzero - 1) * 8 + significant_bits;
 
-    Some((decoded.len() - first_nonzero - 1) * 8 + significant_bits)
+    (modulus_bits <= 8192).then_some(modulus_bits)
 }
 
 fn should_refresh_unknown_kid(last_refresh: Option<Instant>, now: Instant) -> bool {
@@ -790,6 +791,16 @@ mod tests {
     fn measures_rsa_modulus_bit_length_from_decoded_base64url() {
         assert_eq!(rsa_modulus_bit_length("AQAB"), Some(17));
         assert_eq!(rsa_modulus_bit_length(TEST_RSA_N), Some(2048));
+        assert_eq!(
+            rsa_modulus_bit_length(&format!("D{}", "A".repeat(1365))),
+            Some(8192),
+            "the maximum supported 8192-bit modulus must remain accepted"
+        );
+        assert_eq!(
+            rsa_modulus_bit_length(&format!("P{}", "A".repeat(1365))),
+            None,
+            "a canonical base64url value representing more than 8192 bits must be rejected"
+        );
         assert_eq!(rsa_modulus_bit_length(""), None);
         assert_eq!(rsa_modulus_bit_length("A"), None);
         assert_eq!(
