@@ -1185,6 +1185,39 @@ Zpim6auiQJPHRNmd7KexQAE=
     }
 
     #[tokio::test]
+    async fn concurrent_cold_cache_verifications_share_one_jwks_fetch() {
+        let (url, requests, server) =
+            spawn_jwks_server(vec![test_jwks("test-key")]).await;
+        let verifier = OidcVerifier::with_jwks_url(config(), url)
+            .expect("test verifier");
+        let token = signed_token("test-key", &valid_claims());
+
+        let (a, b, c, d, e, f, g, h) = tokio::join!(
+            verifier.verify(&token),
+            verifier.verify(&token),
+            verifier.verify(&token),
+            verifier.verify(&token),
+            verifier.verify(&token),
+            verifier.verify(&token),
+            verifier.verify(&token),
+            verifier.verify(&token),
+        );
+
+        for result in [a, b, c, d, e, f, g, h] {
+            assert_eq!(
+                result.expect("all concurrent verifications should succeed").subject,
+                "test-subject-123"
+            );
+        }
+        assert_eq!(
+            requests.load(std::sync::atomic::Ordering::SeqCst),
+            1,
+            "concurrent cold-cache requests must share one JWKS fetch"
+        );
+        server.abort();
+    }
+
+    #[tokio::test]
     async fn retries_jwks_fetch_after_a_truncated_http_response_body() {
         let truncated = format!(
             "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: 128\r\nconnection: close\r\n\r\n{}",
