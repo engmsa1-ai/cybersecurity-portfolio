@@ -183,7 +183,7 @@ pub async fn create(
     scoped.tx.commit().await.map_err(|e| map_error(e, "report create commit"))?;
     Ok((StatusCode::CREATED, Json(ReportResponse {
         item,
-        note: "Report workflow record created. PDF rendering and evidence attachment are not yet configured.",
+        note: "Report workflow record created. On-demand PDF export is available; signed archival and evidence attachment are not configured.",
     })))
 }
 
