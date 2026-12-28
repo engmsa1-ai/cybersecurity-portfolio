@@ -143,6 +143,7 @@ struct Jwk {
     alg: Option<String>,
     #[serde(rename = "use")]
     use_: Option<String>,
+    key_ops: Option<Vec<String>>,
 }
 
 struct CachedKeys {
@@ -355,6 +356,10 @@ impl OidcVerifier {
         if jwk.kty != "RSA"
             || jwk.alg.as_deref().unwrap_or("RS256") != "RS256"
             || jwk.use_.as_deref().unwrap_or("sig") != "sig"
+            || jwk
+                .key_ops
+                .as_ref()
+                .is_some_and(|operations| !operations.iter().any(|operation| operation == "verify"))
         {
             return Err(AuthError::InvalidToken);
         }
@@ -683,6 +688,7 @@ mod tests {
             e: "AQAB".into(),
             alg: alg.map(str::to_owned),
             use_: use_.map(str::to_owned),
+            key_ops: None,
         }
     }
 
@@ -845,6 +851,20 @@ mod tests {
     fn permits_standard_jwk_defaults_when_alg_and_use_are_omitted() {
         let key = jwk("defaulted-key", "RSA", None, None);
         assert!(OidcVerifier::decoding_key(&[key], "defaulted-key").is_ok());
+    }
+
+    #[test]
+    fn rejects_jwk_key_operations_that_do_not_allow_signature_verification() {
+        let mut encryption_only = jwk("encryption-only", "RSA", Some("RS256"), Some("sig"));
+        encryption_only.key_ops = Some(vec!["encrypt".into()]);
+        assert!(matches!(
+            OidcVerifier::decoding_key(&[encryption_only], "encryption-only"),
+            Err(AuthError::InvalidToken)
+        ));
+
+        let mut verify_capable = jwk("verify-capable", "RSA", Some("RS256"), Some("sig"));
+        verify_capable.key_ops = Some(vec!["verify".into()]);
+        assert!(OidcVerifier::decoding_key(&[verify_capable], "verify-capable").is_ok());
     }
 
     const TEST_PRIVATE_KEY: &[u8] = br#"-----BEGIN PRIVATE KEY-----
