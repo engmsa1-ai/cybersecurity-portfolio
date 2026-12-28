@@ -570,7 +570,7 @@ mod tests {
             "BEARER abc.def.ghi",
             "Bearer  abc.def.ghi",
             "Bearer abc.def.ghi ",
-            "Bearer\\tabc.def.ghi",
+            "Bearer\tabc.def.ghi",
             "Bearer ",
         ] {
             let mut headers = axum::http::HeaderMap::new();
