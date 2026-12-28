@@ -153,6 +153,6 @@ A module is considered migrated only when:
 
 ## Report workflow validation boundary regression coverage
 
-- Added explicit Unicode-aware rejection-reason boundary tests. The minimum and maximum are measured after trimming and in Unicode scalar values, matching the route validator and database constraint semantics.
+- Added explicit Unicode-aware rejection-reason boundary tests. Minimum and maximum lengths are measured after trimming and in Unicode scalar values, including exact 2,000-character acceptance and 2,001-character rejection boundaries, matching the route validator and database constraint semantics.
 - Expanded publication-state regression coverage to reject uppercase, empty and unknown states as well as all known non-approved workflow states.
 - These tests verify input and state preconditions only. They do not enable publication or replace authenticated PostgreSQL workflow integration coverage.
