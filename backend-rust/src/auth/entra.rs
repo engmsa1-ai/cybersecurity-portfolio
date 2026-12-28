@@ -1500,6 +1500,72 @@ Zpim6auiQJPHRNmd7KexQAE=
     }
 
     #[tokio::test]
+    async fn rejects_jwks_documents_with_blank_key_identifiers() {
+        let invalid_document = serde_json::json!({
+            "keys": [{
+                "kid": "   ",
+                "kty": "RSA",
+                "n": TEST_RSA_N,
+                "e": "AQAB",
+                "alg": "RS256",
+                "use": "sig"
+            }]
+        })
+        .to_string();
+        let (url, requests, server) =
+            spawn_jwks_server(vec![invalid_document, test_jwks("test-key")]).await;
+        let verifier = OidcVerifier::with_jwks_url(config(), url)
+            .expect("test verifier");
+        let token = signed_token("test-key", &valid_claims());
+
+        assert!(matches!(
+            verifier.verify(&token).await,
+            Err(AuthError::KeyServiceUnavailable)
+        ));
+        let principal = verifier
+            .verify(&token)
+            .await
+            .expect("valid JWKS should be fetched after rejecting a blank kid");
+        assert_eq!(principal.subject, "test-subject-123");
+        assert_eq!(requests.load(std::sync::atomic::Ordering::SeqCst), 2);
+        server.abort();
+    }
+
+    #[tokio::test]
+    async fn rejects_jwks_documents_with_more_than_one_hundred_keys() {
+        let keys: Vec<_> = (0..=100)
+            .map(|index| {
+                serde_json::json!({
+                    "kid": format!("key-{index}"),
+                    "kty": "RSA",
+                    "n": TEST_RSA_N,
+                    "e": "AQAB",
+                    "alg": "RS256",
+                    "use": "sig"
+                })
+            })
+            .collect();
+        let oversized_key_set = serde_json::json!({ "keys": keys }).to_string();
+        let (url, requests, server) =
+            spawn_jwks_server(vec![oversized_key_set, test_jwks("test-key")]).await;
+        let verifier = OidcVerifier::with_jwks_url(config(), url)
+            .expect("test verifier");
+        let token = signed_token("test-key", &valid_claims());
+
+        assert!(matches!(
+            verifier.verify(&token).await,
+            Err(AuthError::KeyServiceUnavailable)
+        ));
+        let principal = verifier
+            .verify(&token)
+            .await
+            .expect("valid JWKS should be fetched after rejecting an oversized key set");
+        assert_eq!(principal.subject, "test-subject-123");
+        assert_eq!(requests.load(std::sync::atomic::Ordering::SeqCst), 2);
+        server.abort();
+    }
+
+    #[tokio::test]
     async fn rejects_jwks_documents_larger_than_the_configured_limit() {
         let oversized_document = format!(
             r#"{{"keys":[],"padding":"{}"}}"#,
