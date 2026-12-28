@@ -1443,6 +1443,31 @@ Zpim6auiQJPHRNmd7KexQAE=
         cases.push(claims);
 
         let mut claims = valid_claims();
+        claims.sub = "   ".into();
+        cases.push(claims);
+
+        let mut claims = valid_claims();
+        claims.ver = "1.0".into();
+        cases.push(claims);
+
+        let mut claims = valid_claims();
+        claims.azp = None;
+        cases.push(claims);
+
+        let mut claims = valid_claims();
+        claims.scp = None;
+        cases.push(claims);
+
+        let mut claims = valid_claims();
+        claims.iat = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .expect("system clock after epoch")
+            .as_secs() as usize
+            + MAX_IAT_CLOCK_SKEW_SECS as usize
+            + 1;
+        cases.push(claims);
+
+        let mut claims = valid_claims();
         claims.exp = 1;
         cases.push(claims);
 
