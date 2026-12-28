@@ -356,10 +356,12 @@ impl OidcVerifier {
         if jwk.kty != "RSA"
             || jwk.alg.as_deref().unwrap_or("RS256") != "RS256"
             || jwk.use_.as_deref().unwrap_or("sig") != "sig"
-            || jwk
-                .key_ops
-                .as_ref()
-                .is_some_and(|operations| !operations.iter().any(|operation| operation == "verify"))
+            || jwk.key_ops.as_ref().is_some_and(|operations| {
+                let unique_operations: std::collections::HashSet<&str> =
+                    operations.iter().map(String::as_str).collect();
+                unique_operations.len() != operations.len()
+                    || !operations.iter().any(|operation| operation == "verify")
+            })
         {
             return Err(AuthError::InvalidToken);
         }
@@ -865,6 +867,14 @@ mod tests {
         let mut verify_capable = jwk("verify-capable", "RSA", Some("RS256"), Some("sig"));
         verify_capable.key_ops = Some(vec!["verify".into()]);
         assert!(OidcVerifier::decoding_key(&[verify_capable], "verify-capable").is_ok());
+
+        let mut duplicate_operations =
+            jwk("duplicate-operations", "RSA", Some("RS256"), Some("sig"));
+        duplicate_operations.key_ops = Some(vec!["verify".into(), "verify".into()]);
+        assert!(matches!(
+            OidcVerifier::decoding_key(&[duplicate_operations], "duplicate-operations"),
+            Err(AuthError::InvalidToken)
+        ));
     }
 
     const TEST_PRIVATE_KEY: &[u8] = br#"-----BEGIN PRIVATE KEY-----
