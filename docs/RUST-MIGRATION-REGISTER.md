@@ -156,3 +156,11 @@ A module is considered migrated only when:
 - Added explicit Unicode-aware rejection-reason boundary tests. Minimum and maximum lengths are measured after trimming and in Unicode scalar values, including exact 2,000-character acceptance and 2,001-character rejection boundaries, matching the route validator and database constraint semantics.
 - Expanded publication-state regression coverage to reject uppercase, empty and unknown states as well as all known non-approved workflow states.
 - These tests verify input and state preconditions only. They do not enable publication or replace authenticated PostgreSQL workflow integration coverage.
+
+
+## Evidence metadata validation boundary regression coverage
+
+- Added explicit evidence byte-size boundary tests: 1 byte and the configured 25,000,000-byte maximum are accepted; zero, negative values and values above the maximum are rejected.
+- Added Unicode filename boundary coverage: the 255-scalar limit is measured after trimming and rejects 256 scalar values.
+- Added MIME allowlist regression coverage proving case-insensitive matching while rejecting MIME parameters and unapproved executable media types.
+- These tests validate metadata input only. They do not inspect file contents or establish that uploads, content-type sniffing, malware scanning, quarantine processing, or private object storage are operational.
