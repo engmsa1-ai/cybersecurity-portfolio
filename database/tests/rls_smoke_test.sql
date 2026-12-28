@@ -223,6 +223,11 @@ VALUES ('cccccccc-3333-4333-8333-cccccccccccc','11111111-1111-4111-8111-11111111
         'aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa',1,'approved',
         'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',now());
 
+INSERT INTO assessment_reports (id, tenant_id, engagement_id, report_version, status, generated_by, generated_at)
+VALUES ('bbbbbbbb-3333-4333-8333-bbbbbbbbbbbb','22222222-2222-4222-8222-222222222222',
+        'bbbbbbbb-2222-4222-8222-bbbbbbbbbbbb',1,'approved',
+        'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',now());
+
 -- Fail-closed tenant context and transaction-local pool isolation.
 -- A connection without a verified tenant context must see no tenant-owned rows.
 SET ROLE app_runtime;
@@ -1064,6 +1069,51 @@ BEGIN
   END;
 END
 $reviewer_finding_write$;
+ROLLBACK;
+RESET ROLE;
+
+-- Report isolation: each tenant administrator can read only its own report rows.
+SET ROLE app_runtime;
+BEGIN;
+SELECT set_config('app.user_id','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',true);
+SELECT set_config('app.tenant_id','11111111-1111-4111-8111-111111111111',true);
+DO $tenant_a_report_isolation$
+BEGIN
+  IF (SELECT count(*) FROM assessment_reports) <> 1
+     OR NOT EXISTS (
+       SELECT 1 FROM assessment_reports
+        WHERE id='cccccccc-3333-4333-8333-cccccccccccc'
+     )
+     OR EXISTS (
+       SELECT 1 FROM assessment_reports
+        WHERE id='bbbbbbbb-3333-4333-8333-bbbbbbbbbbbb'
+     ) THEN
+    RAISE EXCEPTION 'tenant A report visibility is not isolated to tenant A';
+  END IF;
+END
+$tenant_a_report_isolation$;
+COMMIT;
+RESET ROLE;
+
+SET ROLE app_runtime;
+BEGIN;
+SELECT set_config('app.user_id','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',true);
+SELECT set_config('app.tenant_id','22222222-2222-4222-8222-222222222222',true);
+DO $tenant_b_report_isolation$
+BEGIN
+  IF (SELECT count(*) FROM assessment_reports) <> 1
+     OR NOT EXISTS (
+       SELECT 1 FROM assessment_reports
+        WHERE id='bbbbbbbb-3333-4333-8333-bbbbbbbbbbbb'
+     )
+     OR EXISTS (
+       SELECT 1 FROM assessment_reports
+        WHERE id='cccccccc-3333-4333-8333-cccccccccccc'
+     ) THEN
+    RAISE EXCEPTION 'tenant B report visibility is not isolated to tenant B';
+  END IF;
+END
+$tenant_b_report_isolation$;
 ROLLBACK;
 RESET ROLE;
 
