@@ -15,6 +15,7 @@ on:
       - "database/deployment/**"
       - "database/tests/**"
       - ".github/workflows/rust-release-candidate.yml"
+      - ".github/workflows/release-candidate.yml"
   workflow_dispatch:
 
 permissions:
