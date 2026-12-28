@@ -1039,6 +1039,31 @@ BEGIN
     RAISE EXCEPTION 'scanner unexpectedly received storage-key mutation privilege';
   EXCEPTION WHEN insufficient_privilege THEN NULL;
   END;
+
+  BEGIN
+    UPDATE evidence_references
+       SET tenant_id = '22222222-2222-4222-8222-222222222222'
+     WHERE tenant_id = '11111111-1111-4111-8111-111111111111';
+    RAISE EXCEPTION 'scanner unexpectedly received tenant identity mutation privilege';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
+
+  BEGIN
+    UPDATE evidence_references
+       SET engagement_id = 'bbbbbbbb-1111-4111-8111-bbbbbbbbbbbb'
+     WHERE tenant_id = '11111111-1111-4111-8111-111111111111';
+    RAISE EXCEPTION 'scanner unexpectedly received engagement identity mutation privilege';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
+
+  BEGIN
+    UPDATE evidence_references
+       SET evidence_type = 'other', original_filename = 'tampered.txt',
+           media_type = 'application/octet-stream', byte_size = 17
+     WHERE tenant_id = '11111111-1111-4111-8111-111111111111';
+    RAISE EXCEPTION 'scanner unexpectedly received evidence provenance mutation privilege';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
 END $$;
 COMMIT;
 RESET ROLE;
