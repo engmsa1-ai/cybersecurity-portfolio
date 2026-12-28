@@ -673,13 +673,12 @@ impl PdfPageBuilder {
         self.operations.push(Op::SetTextCursor {
             pos: Point::new(Mm(17.0), Mm(self.y)),
         });
-        self.operations.push(Op::SetFontSizeBuiltinFont {
+        self.operations.push(Op::SetFont {
+            font: printpdf::PdfFontHandle::Builtin(font),
             size: Pt(size),
-            font,
         });
-        self.operations.push(Op::WriteTextBuiltinFont {
+        self.operations.push(Op::ShowText {
             items: vec![TextItem::Text(safe_text)],
-            font,
         });
         self.y -= (size * 0.48).max(4.5) + 2.0;
     }
