@@ -1,7 +1,7 @@
 import type { FastifyPluginAsync } from "fastify";
 import { z } from "zod";
 import { pool } from "../db.js";
-import { findingCreateSchema as createSchema } from "../schemas/requests.js";
+import { findingCreateSchema as createSchema, findingUpdateSchema } from "../schemas/requests.js";
 
 const paramsSchema = z.object({ tenantId: z.string().uuid(), engagementId: z.string().uuid() });
 async function resolveContext(client: import("pg").PoolClient, principal: { issuer: string; subject: string }, tenantId: string) {
@@ -129,6 +129,84 @@ export const findingRoutes: FastifyPluginAsync = async (app) => {
         );
         await client.query("COMMIT");
         return reply.code(201).send({ item: result.rows[0] });
+      } catch (error) {
+        await client.query("ROLLBACK").catch(() => undefined);
+        throw error;
+      } finally {
+        client.release();
+      }
+    }
+  );
+
+  app.patch<{ Params: { tenantId: string; engagementId: string; findingId: string } }>(
+    "/tenants/:tenantId/engagements/:engagementId/findings/:findingId",
+    async (request, reply) => {
+      const updateParams = z.object({
+        tenantId: z.string().uuid(),
+        engagementId: z.string().uuid(),
+        findingId: z.string().uuid()
+      }).safeParse(request.params);
+      const body = findingUpdateSchema.safeParse(request.body);
+      if (!updateParams.success) return reply.code(400).send({ error: { code: "INVALID_PARAMETERS", message: "Valid tenant, engagement, and finding identifiers are required." } });
+      if (!body.success) return reply.code(400).send({ error: { code: "INVALID_REQUEST", message: "Finding update details are invalid." } });
+      if (!request.principal) return reply.code(401).send({ error: { code: "UNAUTHORIZED", message: "Authentication required." } });
+
+      const client = await pool.connect();
+      try {
+        await client.query("BEGIN");
+        const context = await resolveContext(client, request.principal, updateParams.data.tenantId);
+        if (!context) {
+          await client.query("ROLLBACK");
+          return reply.code(404).send({ error: { code: "TENANT_NOT_FOUND", message: "Tenant or active membership not found." } });
+        }
+        if (!["tenant_administrator", "engagement_manager", "assessor"].includes(context.role)) {
+          await client.query("ROLLBACK");
+          return reply.code(403).send({ error: { code: "FORBIDDEN", message: "Your role cannot update findings." } });
+        }
+        const engagement = await client.query(
+          "SELECT id FROM engagements WHERE tenant_id = $1 AND id = $2",
+          [updateParams.data.tenantId, updateParams.data.engagementId]
+        );
+        if (engagement.rowCount !== 1) {
+          await client.query("ROLLBACK");
+          return reply.code(404).send({ error: { code: "ENGAGEMENT_NOT_FOUND", message: "Engagement not found." } });
+        }
+        if (body.data.ownerUserId) {
+          const assignment = await client.query(
+            `SELECT 1 FROM memberships m
+               JOIN engagement_assignments ea ON ea.tenant_id = m.tenant_id AND ea.membership_id = m.id
+              WHERE m.tenant_id = $1 AND m.user_id = $2 AND m.status = 'active'
+                AND ea.engagement_id = $3 AND ea.status = 'active'`,
+            [updateParams.data.tenantId, body.data.ownerUserId, updateParams.data.engagementId]
+          );
+          if (assignment.rowCount !== 1) {
+            await client.query("ROLLBACK");
+            return reply.code(400).send({ error: { code: "INVALID_FINDING_OWNER", message: "Finding owner must have an active assignment to this engagement." } });
+          }
+        }
+        const result = await client.query(
+          `UPDATE findings
+              SET title = COALESCE($4, title),
+                  description = COALESCE($5, description),
+                  severity = COALESCE($6, severity),
+                  status = COALESCE($7, status),
+                  likelihood = COALESCE($8, likelihood),
+                  impact = COALESCE($9, impact),
+                  owner_user_id = COALESCE($10, owner_user_id)
+            WHERE tenant_id = $1 AND engagement_id = $2 AND id = $3
+            RETURNING id, tenant_id, engagement_id, control_assessment_id, title, description,
+                      severity, status, likelihood, impact, owner_user_id, created_at`,
+          [updateParams.data.tenantId, updateParams.data.engagementId, updateParams.data.findingId,
+           body.data.title ?? null, body.data.description ?? null, body.data.severity ?? null,
+           body.data.status ?? null, body.data.likelihood ?? null, body.data.impact ?? null,
+           body.data.ownerUserId ?? null]
+        );
+        if (result.rowCount !== 1) {
+          await client.query("ROLLBACK");
+          return reply.code(404).send({ error: { code: "FINDING_NOT_FOUND", message: "Finding not found." } });
+        }
+        await client.query("COMMIT");
+        return { item: result.rows[0] };
       } catch (error) {
         await client.query("ROLLBACK").catch(() => undefined);
         throw error;
