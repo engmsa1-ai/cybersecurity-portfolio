@@ -93,7 +93,6 @@ export const reportRoutes: FastifyPluginAsync = async (app) => {
           [params.data.tenantId, params.data.engagementId, Number(version.rows[0].next_version), context.userId]
         );
         const item = result.rows[0] as { id: string };
-        await audit(client, params.data.tenantId, context.userId, "report.draft_created", item.id, request.id);
         await client.query("COMMIT");
         return reply.code(201).send({ item: result.rows[0], note: "Report workflow record created. PDF rendering and evidence attachment are not yet configured." });
       } catch (error) {
@@ -125,7 +124,6 @@ export const reportRoutes: FastifyPluginAsync = async (app) => {
           [params.data.tenantId, params.data.reportId]
         );
         if (result.rowCount !== 1) { await client.query("ROLLBACK"); return reply.code(409).send({ error: { code: "INVALID_REPORT_STATE", message: "Report is missing or is not a draft." } }); }
-        await audit(client, params.data.tenantId, context.userId, "report.submitted", params.data.reportId, request.id);
         await client.query("COMMIT");
         return { status: "in_review" };
       } catch (error) {
@@ -158,7 +156,6 @@ export const reportRoutes: FastifyPluginAsync = async (app) => {
           [params.data.tenantId, params.data.reportId, context.userId]
         );
         if (result.rowCount !== 1) { await client.query("ROLLBACK"); return reply.code(409).send({ error: { code: "SEPARATION_OF_DUTIES", message: "Report must be in review and cannot be approved by its generator." } }); }
-        await audit(client, params.data.tenantId, context.userId, "report.approved", params.data.reportId, request.id);
         await client.query("COMMIT");
         return { status: "approved" };
       } catch (error) {
