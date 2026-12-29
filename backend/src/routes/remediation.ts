@@ -6,7 +6,7 @@ const paramsSchema = z.object({ tenantId: z.string().uuid(), findingId: z.string
 const bodySchema = z.object({
   description: z.string().trim().min(5).max(5000),
   dueDate: z.string().date().optional()
-});
+}).strict();
 
 async function resolveContext(client: import("pg").PoolClient, principal: { issuer: string; subject: string }, tenantId: string) {
   const userResult = await client.query(
