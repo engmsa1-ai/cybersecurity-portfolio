@@ -400,7 +400,7 @@ pub async fn preview(
                 SELECT engagement_id FROM assessment_reports
                  WHERE tenant_id = $1::uuid AND id = $2::uuid
               )
-            ORDER BY created_at DESC
+            ORDER BY created_at DESC, id DESC
             LIMIT 500"#
     )
     .bind(&scoped.tenant.tenant_id)
@@ -419,7 +419,7 @@ pub async fn preview(
                 SELECT engagement_id FROM assessment_reports
                  WHERE tenant_id = $1::uuid AND id = $2::uuid
               )
-            ORDER BY cd.framework, cd.control_code
+            ORDER BY cd.framework, cd.framework_version, cd.control_code, ca.id
             LIMIT 500"#
     )
     .bind(&scoped.tenant.tenant_id)
@@ -578,7 +578,7 @@ pub async fn pdf(
                 SELECT engagement_id FROM assessment_reports
                  WHERE tenant_id = $1::uuid AND id = $2::uuid
               )
-            ORDER BY created_at DESC
+            ORDER BY created_at DESC, id DESC
             LIMIT 500"#
     )
     .bind(&scoped.tenant.tenant_id)
@@ -597,7 +597,7 @@ pub async fn pdf(
                 SELECT engagement_id FROM assessment_reports
                  WHERE tenant_id = $1::uuid AND id = $2::uuid
               )
-            ORDER BY cd.framework, cd.control_code
+            ORDER BY cd.framework, cd.framework_version, cd.control_code, ca.id
             LIMIT 500"#
     )
     .bind(&scoped.tenant.tenant_id)
