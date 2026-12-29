@@ -49,7 +49,7 @@ export const remediationRoutes: FastifyPluginAsync = async (app) => {
              FROM remediation_actions r
              JOIN findings f ON f.tenant_id = r.tenant_id AND f.id = r.finding_id
             WHERE r.tenant_id = $1 AND r.finding_id = $2
-            ORDER BY r.created_at DESC
+            ORDER BY r.created_at DESC, r.id DESC
             LIMIT 200`,
           [params.data.tenantId, params.data.findingId]
         );
