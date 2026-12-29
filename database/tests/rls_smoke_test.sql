@@ -1250,6 +1250,9 @@ VALUES ('66666666-6666-4666-8666-666666666666',
         'aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa',
         'Synthetic CI finding','A synthetic finding used to verify database access controls.',
         'high',3,4);
+UPDATE findings
+   SET severity='critical'
+ WHERE id='66666666-6666-4666-8666-666666666666';
 INSERT INTO remediation_actions (id,tenant_id,finding_id,description,due_date)
 VALUES ('77777777-7777-4777-8777-777777777777',
         '11111111-1111-4111-8111-111111111111',
@@ -1260,14 +1263,17 @@ UPDATE remediation_actions
  WHERE id='77777777-7777-4777-8777-777777777777';
 DO $finding_audit_check$
 BEGIN
-  IF NOT EXISTS (SELECT 1 FROM audit_events WHERE action='finding.created' AND resource_id='66666666-6666-4666-8666-666666666666') THEN
-    RAISE EXCEPTION 'finding creation audit event missing';
+  IF (SELECT count(*) FROM audit_events WHERE action='finding.created' AND resource_id='66666666-6666-4666-8666-666666666666') <> 1 THEN
+    RAISE EXCEPTION 'finding creation must produce exactly one audit event';
   END IF;
-  IF NOT EXISTS (SELECT 1 FROM audit_events WHERE action='remediation.created' AND resource_id='77777777-7777-4777-8777-777777777777') THEN
-    RAISE EXCEPTION 'remediation creation audit event missing';
+  IF (SELECT count(*) FROM audit_events WHERE action='finding.updated' AND resource_id='66666666-6666-4666-8666-666666666666') <> 1 THEN
+    RAISE EXCEPTION 'finding update must produce exactly one audit event';
   END IF;
-  IF NOT EXISTS (SELECT 1 FROM audit_events WHERE action='remediation.updated' AND resource_id='77777777-7777-4777-8777-777777777777') THEN
-    RAISE EXCEPTION 'remediation update audit event missing';
+  IF (SELECT count(*) FROM audit_events WHERE action='remediation.created' AND resource_id='77777777-7777-4777-8777-777777777777') <> 1 THEN
+    RAISE EXCEPTION 'remediation creation must produce exactly one audit event';
+  END IF;
+  IF (SELECT count(*) FROM audit_events WHERE action='remediation.updated' AND resource_id='77777777-7777-4777-8777-777777777777') <> 1 THEN
+    RAISE EXCEPTION 'remediation update must produce exactly one audit event';
   END IF;
 END
 $finding_audit_check$;
