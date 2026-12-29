@@ -374,24 +374,6 @@ pub async fn create(
     .await
     .map_err(|error| map_database_error(error, "control assessment create"))?;
 
-    sqlx::query(
-        r#"INSERT INTO audit_events
-             (tenant_id, actor_user_id, action, resource_type, resource_id, request_id, outcome)
-           VALUES (
-             $1::uuid, $2::uuid, 'control_assessment.created', 'control_assessment', $3::uuid,
-             nullif(current_setting('app.request_id', true), ''), 'success'
-           )"#,
-    )
-    .bind(&scoped.tenant.tenant_id)
-    .bind(&scoped.tenant.user_id)
-    .bind(&item.id)
-    .execute(&mut *scoped.tx)
-    .await
-    .map_err(|error| {
-        tracing::error!(%error, "control assessment create audit event insertion failed");
-        StatusCode::INTERNAL_SERVER_ERROR
-    })?;
-
     scoped.tx.commit().await.map_err(|error| {
         tracing::error!(%error, "control assessment create transaction commit failed");
         StatusCode::INTERNAL_SERVER_ERROR
