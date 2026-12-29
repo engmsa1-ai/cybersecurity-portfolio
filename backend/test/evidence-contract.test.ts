@@ -1,9 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {
-  createSchema as evidenceCreateSchema,
-  isAllowedEvidenceMediaType
-} from "../src/routes/evidence.js";
+import { evidenceCreateSchema, isAllowedEvidenceMediaType } from "../src/schemas/requests.js";
 
 const validEvidence = {
   evidenceType: "configuration",
