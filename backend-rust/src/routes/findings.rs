@@ -240,19 +240,72 @@ pub async fn update(
 #[cfg(test)]
 mod tests {
     use super::*;
-    #[test]
-    fn finding_payload_validation_is_strict() {
-        let good = CreateFindingRequest { title:"Weak access control".into(),
-            description:"A documented access-control gap exists.".into(), severity:"high".into(),
-            likelihood:Some(3), impact:Some(4), control_assessment_id:None, owner_user_id:None };
-        assert!(valid_create(&good));
-        let mut bad=good; bad.severity="urgent".into(); assert!(!valid_create(&bad));
+
+    fn valid_finding() -> CreateFindingRequest {
+        CreateFindingRequest {
+            title: "Weak access control".into(),
+            description: "A documented access-control gap exists.".into(),
+            severity: "high".into(),
+            likelihood: Some(3),
+            impact: Some(4),
+            control_assessment_id: None,
+            owner_user_id: None,
+        }
     }
+
+    #[test]
+    fn finding_payload_validation_accepts_supported_values_and_rejects_invalid_values() {
+        let good = valid_finding();
+        assert!(valid_create(&good));
+
+        let mut bad_severity = valid_finding();
+        bad_severity.severity = "urgent".into();
+        assert!(!valid_create(&bad_severity));
+
+        let mut bad_likelihood = valid_finding();
+        bad_likelihood.likelihood = Some(6);
+        assert!(!valid_create(&bad_likelihood));
+
+        let mut bad_impact = valid_finding();
+        bad_impact.impact = Some(0);
+        assert!(!valid_create(&bad_impact));
+    }
+
+    #[test]
+    fn finding_validation_counts_trimmed_unicode_characters() {
+        let mut finding = valid_finding();
+        finding.title = "  امنیت  ".into();
+        finding.description = "  توضیح مستند برای یک مشکل امنیتی  ".into();
+        assert!(valid_create(&finding));
+
+        finding.title = "  اب  ".into();
+        assert!(!valid_create(&finding));
+    }
+
     #[test]
     fn finding_patch_requires_a_valid_change() {
-        assert!(!valid_update(&UpdateFindingRequest { title:None, description:None, severity:None,
-            status:None, likelihood:None, impact:None, owner_user_id:None }));
-        assert!(valid_update(&UpdateFindingRequest { title:None, description:None, severity:None,
-            status:Some("resolved".into()), likelihood:None, impact:None, owner_user_id:None }));
+        assert!(!valid_update(&UpdateFindingRequest {
+            title: None, description: None, severity: None, status: None,
+            likelihood: None, impact: None, owner_user_id: None,
+        }));
+        assert!(valid_update(&UpdateFindingRequest {
+            title: None, description: None, severity: None, status: Some("resolved".into()),
+            likelihood: None, impact: None, owner_user_id: None,
+        }));
+        assert!(!valid_update(&UpdateFindingRequest {
+            title: None, description: None, severity: None, status: Some("unknown".into()),
+            likelihood: None, impact: None, owner_user_id: None,
+        }));
+    }
+
+    #[test]
+    fn finding_request_rejects_unrecognized_fields() {
+        let payload = r#"{
+            "title":"Weak access control",
+            "description":"A documented access-control gap exists.",
+            "severity":"high",
+            "unexpected_admin_override":true
+        }"#;
+        assert!(serde_json::from_str::<CreateFindingRequest>(payload).is_err());
     }
 }
