@@ -5,6 +5,7 @@ import { config } from "../config.js";
 
 const paramsSchema = z.object({ tenantId: z.string().uuid(), engagementId: z.string().uuid() });
 const reportParamsSchema = z.object({ tenantId: z.string().uuid(), reportId: z.string().uuid() });
+const rejectSchema = z.object({ reason: z.string().trim().min(5).max(2000) }).strict();
 
 async function resolveContext(client: import("pg").PoolClient, principal: { issuer: string; subject: string }, tenantId: string) {
   const userResult = await client.query(
@@ -187,7 +188,7 @@ export const reportRoutes: FastifyPluginAsync = async (app) => {
     "/tenants/:tenantId/reports/:reportId/reject",
     async (request, reply) => {
       const params = reportParamsSchema.safeParse(request.params);
-      const body = z.object({ reason: z.string().trim().min(5).max(2000) }).strict().safeParse(request.body);
+      const body = rejectSchema.safeParse(request.body);
       if (!params.success) return reply.code(400).send({ error: { code: "INVALID_PARAMETERS", message: "Valid identifiers are required." } });
       if (!body.success) return reply.code(400).send({ error: { code: "INVALID_REQUEST", message: "A rejection reason between 5 and 2000 characters is required." } });
       if (!request.principal) return reply.code(401).send({ error: { code: "UNAUTHORIZED", message: "Authentication required." } });
