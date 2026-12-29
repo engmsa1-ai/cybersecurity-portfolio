@@ -32,6 +32,10 @@ impl Config {
             return Err(ConfigError::InvalidLogLevel);
         }
 
+        if env::var("PDF_FONT_PATH").is_ok() {
+            return Err(ConfigError::PdfFontPathUnsupported);
+        }
+
         // Keep the Rust-native names while accepting the legacy Fastify HOST/PORT
         // variables during the migration window.
         let bind_host = env::var("API_BIND_ADDRESS")
@@ -142,6 +146,8 @@ pub enum ConfigError {
     InvalidNodeEnvironment,
     #[error("LOG_LEVEL must be a supported tracing level")]
     InvalidLogLevel,
+    #[error("PDF_FONT_PATH is not supported by the Rust PDF renderer; Unicode PDF output remains disabled")]
+    PdfFontPathUnsupported,
     #[error("API_BIND_ADDRESS or HOST must be a valid hostname or IP address")]
     InvalidBindAddress,
     #[error("API_PORT or PORT must be a valid non-zero TCP port")]
