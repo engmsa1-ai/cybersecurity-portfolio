@@ -65,7 +65,9 @@ impl Config {
         {
             return Err(ConfigError::InvalidCorsOrigin);
         }
-        let cors_origin = HeaderValue::from_str(&cors_origin)
+        // Normalize a trailing slash to the browser Origin form (scheme + host + port).
+        let normalized_origin = cors_url.origin().ascii_serialization();
+        let cors_origin = HeaderValue::from_str(&normalized_origin)
             .map_err(|_| ConfigError::InvalidCorsOrigin)?;
 
         if node_env == "production" {
@@ -101,7 +103,7 @@ fn is_placeholder(value: &str) -> bool {
         "00000000-0000-0000-0000-000000000000",
     ]
     .iter()
-    .any(|marker| value.contains(marker))
+    .any(|marker| value.contains(*marker))
 }
 
 fn validate_production_environment(
