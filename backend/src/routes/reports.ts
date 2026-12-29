@@ -148,6 +148,24 @@ export const reportRoutes: FastifyPluginAsync = async (app) => {
           await client.query("ROLLBACK");
           return reply.code(403).send({ error: { code: "FORBIDDEN", message: "Only an assigned reviewer or tenant administrator can approve reports." } });
         }
+        if (context.role === "reviewer") {
+          const assignment = await client.query(
+            `SELECT 1
+               FROM assessment_reports r
+               JOIN engagement_assignments ea
+                 ON ea.tenant_id = r.tenant_id AND ea.engagement_id = r.engagement_id
+               JOIN memberships m
+                 ON m.tenant_id = ea.tenant_id AND m.id = ea.membership_id
+              WHERE r.tenant_id = $1 AND r.id = $2
+                AND m.user_id = $3 AND m.role = 'reviewer' AND m.status = 'active'
+                AND ea.assignment_role = 'reviewer' AND ea.status = 'active'`,
+            [params.data.tenantId, params.data.reportId, context.userId]
+          );
+          if (assignment.rowCount !== 1) {
+            await client.query("ROLLBACK");
+            return reply.code(403).send({ error: { code: "FORBIDDEN", message: "Reviewer assignment is required to decide this report." } });
+          }
+        }
         const result = await client.query(
           `UPDATE assessment_reports
               SET status = 'approved', approved_by = $3, approved_at = now()
@@ -166,6 +184,66 @@ export const reportRoutes: FastifyPluginAsync = async (app) => {
   );
 
   app.post<{ Params: { tenantId: string; reportId: string } }>(
+    "/tenants/:tenantId/reports/:reportId/reject",
+    async (request, reply) => {
+      const params = reportParamsSchema.safeParse(request.params);
+      const body = z.object({ reason: z.string().trim().min(5).max(2000) }).strict().safeParse(request.body);
+      if (!params.success) return reply.code(400).send({ error: { code: "INVALID_PARAMETERS", message: "Valid identifiers are required." } });
+      if (!body.success) return reply.code(400).send({ error: { code: "INVALID_REQUEST", message: "A rejection reason between 5 and 2000 characters is required." } });
+      if (!request.principal) return reply.code(401).send({ error: { code: "UNAUTHORIZED", message: "Authentication required." } });
+      const client = await pool.connect();
+      try {
+        await client.query("BEGIN");
+        const context = await resolveContext(client, request.principal, params.data.tenantId);
+        if (!context) {
+          await client.query("ROLLBACK");
+          return reply.code(404).send({ error: { code: "TENANT_NOT_FOUND", message: "Tenant or active membership not found." } });
+        }
+        if (!["reviewer", "tenant_administrator"].includes(context.role)) {
+          await client.query("ROLLBACK");
+          return reply.code(403).send({ error: { code: "FORBIDDEN", message: "Your role cannot reject reports." } });
+        }
+        if (context.role === "reviewer") {
+          const assignment = await client.query(
+            `SELECT 1
+               FROM assessment_reports r
+               JOIN engagement_assignments ea
+                 ON ea.tenant_id = r.tenant_id AND ea.engagement_id = r.engagement_id
+               JOIN memberships m
+                 ON m.tenant_id = ea.tenant_id AND m.id = ea.membership_id
+              WHERE r.tenant_id = $1 AND r.id = $2
+                AND m.user_id = $3 AND m.role = 'reviewer' AND m.status = 'active'
+                AND ea.assignment_role = 'reviewer' AND ea.status = 'active'`,
+            [params.data.tenantId, params.data.reportId, context.userId]
+          );
+          if (assignment.rowCount !== 1) {
+            await client.query("ROLLBACK");
+            return reply.code(403).send({ error: { code: "FORBIDDEN", message: "Reviewer assignment is required to decide this report." } });
+          }
+        }
+        const result = await client.query(
+          `UPDATE assessment_reports
+              SET status = 'rejected', rejected_by = $3, rejected_at = now(), rejection_reason = $4
+            WHERE tenant_id = $1 AND id = $2 AND status = 'in_review' AND generated_by <> $3
+            RETURNING id`,
+          [params.data.tenantId, params.data.reportId, context.userId, body.data.reason]
+        );
+        if (result.rowCount !== 1) {
+          await client.query("ROLLBACK");
+          return reply.code(409).send({ error: { code: "SEPARATION_OF_DUTIES", message: "Report must be in review and cannot be rejected by its generator." } });
+        }
+        await client.query("COMMIT");
+        return { status: "rejected" };
+      } catch (error) {
+        await client.query("ROLLBACK").catch(() => undefined);
+        throw error;
+      } finally {
+        client.release();
+      }
+    }
+  );
+
+  app.post<{ Params: { tenantId: string; reportId: string } }>(
     "/tenants/:tenantId/reports/:reportId/publish",
     async (request, reply) => {
       const params = reportParamsSchema.safeParse(request.params);
@@ -179,6 +257,18 @@ export const reportRoutes: FastifyPluginAsync = async (app) => {
         if (context.role !== "tenant_administrator") {
           await client.query("ROLLBACK");
           return reply.code(403).send({ error: { code: "FORBIDDEN", message: "Only a tenant administrator can publish reports." } });
+        }
+        const reportState = await client.query(
+          "SELECT status FROM assessment_reports WHERE tenant_id = $1 AND id = $2",
+          [params.data.tenantId, params.data.reportId]
+        );
+        if (reportState.rowCount !== 1) {
+          await client.query("ROLLBACK");
+          return reply.code(404).send({ error: { code: "REPORT_NOT_FOUND", message: "Report not found." } });
+        }
+        if (String(reportState.rows[0].status) !== "approved") {
+          await client.query("ROLLBACK");
+          return reply.code(409).send({ error: { code: "INVALID_REPORT_STATE", message: "Only approved reports can be published." } });
         }
         // Fail closed: publication would imply a fixed report artifact, but private immutable
         // report storage and snapshot generation are not yet configured.
