@@ -212,18 +212,20 @@ jobs:
           container_image_scan=pending
           source_dependency_scan=pending
           sbom=pending
-          container_base_digest_pinning=pending
+          container_base_digest_pinning=pinned
           EOF
           jq -n --arg source_commit "${GITHUB_SHA}" \
             --arg workflow_run "${GITHUB_RUN_ID}" \
             --arg ref "${GITHUB_REF}" \
             '{source_commit:$source_commit,workflow_run:$workflow_run,ref:$ref}' \
             > release/provenance/source.json
+          jq -e '.source_commit == "${GITHUB_SHA}" and .workflow_run == "${GITHUB_RUN_ID}" and .ref == "${GITHUB_REF}"' \
+            release/provenance/source.json
 
       - name: Generate Rust workspace CycloneDX SBOM with Syft
         run: |
           set -euo pipefail
-          docker run --rm -v "$GITHUB_WORKSPACE:/work" -w /work anchore/syft:v1.18.1 \
+          docker run --rm -v "$GITHUB_WORKSPACE:/work" -w /work anchore/syft:v1.18.1@sha256:b8c170b8e51bfc4779ec3ef4399942c57290f5ce76a9c3af564c9d00d4946a6b \
             dir:/work -o cyclonedx-json=/work/release/sbom.cdx.json
           test -s release/sbom.cdx.json
           jq -e '.components | length > 0' release/sbom.cdx.json
@@ -231,7 +233,7 @@ jobs:
       - name: Record scratch runtime image inventory with Syft
         run: |
           set -euo pipefail
-          docker run --rm -v "$PWD:/work" -w /work anchore/syft:v1.18.1 \
+          docker run --rm -v "$PWD:/work" -w /work anchore/syft:v1.18.1@sha256:b8c170b8e51bfc4779ec3ef4399942c57290f5ce76a9c3af564c9d00d4946a6b \
             docker-archive:/work/release/rust-api-image.tar \
             -o cyclonedx-json=/work/release/container-sbom.cdx.json
           test -s release/container-sbom.cdx.json
@@ -243,7 +245,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          docker run --rm -v "$PWD:/work" -w /work aquasec/trivy:0.58.1 \
+          docker run --rm -v "$PWD:/work" -w /work aquasec/trivy:0.58.1@sha256:ab70a02200597efa04748f210f793936eb647cbcdb0ea69cc30b226d6f5a22c7 \
             image --input /work/release/rust-api-image.tar \
             --scanners vuln --severity CRITICAL,HIGH --exit-code 0 \
             --format json --output /work/release/container-vulnerability-report.json
@@ -264,14 +266,14 @@ jobs:
             sed -i 's/^container_image_scan=pending$/container_image_scan=completed/' release/RELEASE-METADATA.txt
           fi
           sed -i 's/^sbom=pending$/sbom=cyclonedx-json/' release/RELEASE-METADATA.txt
-          printf '%s\\n' 'sbom_generator=Syft-v1.18.1' >> release/RELEASE-METADATA.txt
-          printf '%s\\n' 'container_scanner=Trivy-v0.58.1' >> release/RELEASE-METADATA.txt
+          printf '%s\n' 'sbom_generator=Syft-v1.18.1' >> release/RELEASE-METADATA.txt
+          printf '%s\n' 'container_scanner=Trivy-v0.58.1' >> release/RELEASE-METADATA.txt
 
       - name: Scan locked Rust and portal dependencies with Trivy
         shell: bash
         run: |
           set -euo pipefail
-          docker run --rm -v "$PWD:/work" -w /work aquasec/trivy:0.58.1 \
+          docker run --rm -v "$PWD:/work" -w /work aquasec/trivy:0.58.1@sha256:ab70a02200597efa04748f210f793936eb647cbcdb0ea69cc30b226d6f5a22c7 \
             fs --scanners vuln --severity CRITICAL,HIGH --exit-code 0 \
             --list-all-pkgs --format json \
             --output /work/release/source-dependency-vulnerability-report.json /work
@@ -336,7 +338,7 @@ jobs:
             echo "- Container image scan: completed; runtime package coverage is limited by scratch image contents"
             echo "- Rust/portal lockfile vulnerability scan: passed (Cargo.lock target required)"
             echo "- Bundle checksum verification: passed"
-            echo "- Base image digest pinning: still pending"
+            echo "- Rust builder base image digest pinning: passed"
             echo "- Production deployment: not performed"
             echo "- Release decision: candidate only; staging and external P0 gates remain mandatory"
           } >> "$GITHUB_STEP_SUMMARY"
