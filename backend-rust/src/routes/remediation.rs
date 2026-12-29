@@ -65,13 +65,13 @@ fn valid_date(value: &str) -> bool {
     .is_ok()
 }
 fn valid_create(value: &CreateRemediationRequest) -> bool {
-    (5..=5000).contains(&value.description.trim().chars().count())
+    (5..=5000).contains(&value.description.trim().encode_utf16().count())
         && value.due_date.as_deref().is_none_or(valid_date)
         && value.owner_user_id.as_deref().is_none_or(is_uuid)
 }
 fn valid_update(value: &UpdateRemediationRequest) -> bool {
     (value.description.is_some() || value.due_date.is_some() || value.status.is_some() || value.owner_user_id.is_some())
-        && value.description.as_deref().is_none_or(|v| (5..=5000).contains(&v.trim().chars().count()))
+        && value.description.as_deref().is_none_or(|v| (5..=5000).contains(&v.trim().encode_utf16().count()))
         && value.due_date.as_deref().is_none_or(valid_date)
         && value.status.as_deref().is_none_or(valid_status)
         && value.owner_user_id.as_deref().is_none_or(is_uuid)
@@ -281,4 +281,22 @@ mod tests {
         }
     }
 
+
+
+    #[test]
+    fn remediation_description_lengths_match_zod_utf16_code_unit_semantics() {
+        let mut request = CreateRemediationRequest {
+            description: "😀😀😀".into(),
+            due_date: None,
+            owner_user_id: None,
+        };
+        assert!(valid_create(&request), "six UTF-16 units satisfy the minimum");
+        request.description = "😀😀".into();
+        assert!(!valid_create(&request), "four UTF-16 units are below the minimum");
+
+        request.description = "😀".repeat(2500);
+        assert!(valid_create(&request), "5000 UTF-16 units are accepted");
+        request.description = "😀".repeat(2501);
+        assert!(!valid_create(&request), "5002 UTF-16 units exceed the maximum");
+    }
 }
