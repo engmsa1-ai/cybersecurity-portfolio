@@ -29,7 +29,7 @@ fn test_app() -> axum::Router {
     })
     .expect("test OIDC verifier");
 
-    build_router(AppState { db, oidc })
+    build_router(AppState::new(db, oidc, axum::http::HeaderValue::from_static("http://localhost:5173")))
 }
 
 #[tokio::test]
