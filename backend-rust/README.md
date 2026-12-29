@@ -34,6 +34,8 @@ This directory contains the Rust implementation being validated as the canonical
 
 Requirements: Rust 1.89 or newer and a reachable PostgreSQL instance with the reviewed migrations applied.
 
+Copy the repository-root `.env.example` to `.env`, replace the development placeholders, or export the same variables in your shell.
+
 Set environment variables:
 
     export DATABASE_URL='postgresql://USER:PASSWORD@127.0.0.1:5432/DATABASE'
