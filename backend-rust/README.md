@@ -71,6 +71,7 @@ The preflight validates configuration shape only; it does not connect to Postgre
 - Non-administrator engagement visibility is additionally constrained by engagement-assignment RLS policies.
 - Do not route customer traffic to this service until PostgreSQL RLS integration tests and API contract parity pass.
 - Evidence upload and report publication remain disabled until their security dependencies are implemented.
+- `PDF_FONT_PATH` is rejected by the Rust runtime for now: the current built-in PDF renderer does not support the legacy custom-font setting or verified Persian/RTL shaping. The API fails closed for non-ASCII PDF content; this remains a migration blocker for Unicode PDF parity.
 
 ## Remaining gates
 
