@@ -1,7 +1,7 @@
 import type { FastifyPluginAsync } from "fastify";
 import { z } from "zod";
 import { pool } from "../db.js";
-import { remediationCreateSchema as bodySchema } from "../schemas/requests.js";
+import { remediationCreateSchema as bodySchema, remediationUpdateSchema } from "../schemas/requests.js";
 
 const paramsSchema = z.object({ tenantId: z.string().uuid(), findingId: z.string().uuid() });
 async function resolveContext(client: import("pg").PoolClient, principal: { issuer: string; subject: string }, tenantId: string) {
@@ -88,11 +88,26 @@ export const remediationRoutes: FastifyPluginAsync = async (app) => {
           await client.query("ROLLBACK");
           return reply.code(404).send({ error: { code: "FINDING_NOT_FOUND", message: "Finding not found." } });
         }
+        const requestedOwner = body.data.ownerUserId ?? context.userId;
+        const ownerAssignment = await client.query(
+          `SELECT 1 FROM memberships m
+             JOIN engagement_assignments ea ON ea.tenant_id=m.tenant_id AND ea.membership_id=m.id
+            JOIN findings f ON f.tenant_id=ea.tenant_id AND f.engagement_id=ea.engagement_id
+            WHERE m.tenant_id=$1 AND m.user_id=$2 AND m.status='active'
+              AND ea.engagement_id=(SELECT engagement_id FROM findings WHERE tenant_id=$1 AND id=$3)
+              AND ea.status='active' AND f.id=$3`,
+          [params.data.tenantId, requestedOwner, params.data.findingId]
+        );
+        if (body.data.ownerUserId && ownerAssignment.rowCount !== 1) {
+          await client.query("ROLLBACK");
+          return reply.code(400).send({ error: { code: "INVALID_REMEDIATION_OWNER", message: "Remediation owner must have an active assignment to this engagement." } });
+        }
+        const ownerUserId = ownerAssignment.rowCount === 1 ? requestedOwner : null;
         const result = await client.query(
           `INSERT INTO remediation_actions (tenant_id, finding_id, description, owner_user_id, due_date)
            VALUES ($1, $2, $3, $4, $5)
-           RETURNING id, description, due_date, status, created_at`,
-          [params.data.tenantId, params.data.findingId, body.data.description, context.userId, body.data.dueDate ?? null]
+           RETURNING id, tenant_id, finding_id, description, owner_user_id, due_date, status, completed_at, created_at`,
+          [params.data.tenantId, params.data.findingId, body.data.description, ownerUserId, body.data.dueDate ?? null]
         );
         const action = result.rows[0] as { id: string };
 
@@ -106,4 +121,80 @@ export const remediationRoutes: FastifyPluginAsync = async (app) => {
       }
     }
   );
+
+  app.patch<{ Params: { tenantId: string; findingId: string; actionId: string } }>(
+    "/tenants/:tenantId/findings/:findingId/remediation-actions/:actionId",
+    async (request, reply) => {
+      const params = z.object({
+        tenantId: z.string().uuid(),
+        findingId: z.string().uuid(),
+        actionId: z.string().uuid()
+      }).safeParse(request.params);
+      const body = remediationUpdateSchema.safeParse(request.body);
+      if (!params.success) return reply.code(400).send({ error: { code: "INVALID_PARAMETERS", message: "Valid tenant, finding, and remediation identifiers are required." } });
+      if (!body.success) return reply.code(400).send({ error: { code: "INVALID_REQUEST", message: "Remediation update details are invalid." } });
+      if (!request.principal) return reply.code(401).send({ error: { code: "UNAUTHORIZED", message: "Authentication required." } });
+      const client = await pool.connect();
+      try {
+        await client.query("BEGIN");
+        const context = await resolveContext(client, request.principal, params.data.tenantId);
+        if (!context) {
+          await client.query("ROLLBACK");
+          return reply.code(404).send({ error: { code: "TENANT_NOT_FOUND", message: "Tenant or active membership not found." } });
+        }
+        if (!["tenant_administrator", "engagement_manager", "assessor"].includes(context.role)) {
+          await client.query("ROLLBACK");
+          return reply.code(403).send({ error: { code: "FORBIDDEN", message: "Your role cannot update remediation actions." } });
+        }
+        const finding = await client.query(
+          "SELECT id, engagement_id FROM findings WHERE tenant_id=$1 AND id=$2",
+          [params.data.tenantId, params.data.findingId]
+        );
+        if (finding.rowCount !== 1) {
+          await client.query("ROLLBACK");
+          return reply.code(404).send({ error: { code: "FINDING_NOT_FOUND", message: "Finding not found." } });
+        }
+        if (body.data.ownerUserId) {
+          const assignment = await client.query(
+            `SELECT 1 FROM memberships m
+               JOIN engagement_assignments ea ON ea.tenant_id=m.tenant_id AND ea.membership_id=m.id
+              WHERE m.tenant_id=$1 AND m.user_id=$2 AND m.status='active'
+                AND ea.engagement_id=$3 AND ea.status='active'`,
+            [params.data.tenantId, body.data.ownerUserId, finding.rows[0].engagement_id]
+          );
+          if (assignment.rowCount !== 1) {
+            await client.query("ROLLBACK");
+            return reply.code(400).send({ error: { code: "INVALID_REMEDIATION_OWNER", message: "Remediation owner must have an active assignment to this engagement." } });
+          }
+        }
+        const result = await client.query(
+          `UPDATE remediation_actions
+              SET description=COALESCE($4,description),
+                  due_date=COALESCE($5::date,due_date),
+                  status=COALESCE($6,status),
+                  owner_user_id=COALESCE($7::uuid,owner_user_id),
+                  completed_at=CASE WHEN COALESCE($6,status)='completed' THEN COALESCE(completed_at,now())
+                                    WHEN $6 IS NOT NULL THEN NULL ELSE completed_at END
+            WHERE tenant_id=$1 AND finding_id=$2 AND id=$3
+            RETURNING id, tenant_id, finding_id, description, owner_user_id, due_date,
+                      status, completed_at, created_at`,
+          [params.data.tenantId, params.data.findingId, params.data.actionId,
+           body.data.description ?? null, body.data.dueDate ?? null,
+           body.data.status ?? null, body.data.ownerUserId ?? null]
+        );
+        if (result.rowCount !== 1) {
+          await client.query("ROLLBACK");
+          return reply.code(404).send({ error: { code: "REMEDIATION_NOT_FOUND", message: "Remediation action not found." } });
+        }
+        await client.query("COMMIT");
+        return { item: result.rows[0] };
+      } catch (error) {
+        await client.query("ROLLBACK").catch(() => undefined);
+        throw error;
+      } finally {
+        client.release();
+      }
+    }
+  );
+
 };
