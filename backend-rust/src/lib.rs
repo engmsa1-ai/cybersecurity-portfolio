@@ -56,6 +56,10 @@ async fn apply_security_headers(request: Request<Body>, next: Next) -> Response 
     headers.insert("x-permitted-cross-domain-policies", HeaderValue::from_static("none"));
     headers.insert("cross-origin-opener-policy", HeaderValue::from_static("same-origin"));
     headers.insert("cross-origin-resource-policy", HeaderValue::from_static("same-origin"));
+    headers.insert(
+        "content-security-policy",
+        HeaderValue::from_static("default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'"),
+    );
     response
 }
 
@@ -411,6 +415,10 @@ mod security_header_tests {
             assert_eq!(headers.get("x-frame-options").and_then(|v| v.to_str().ok()), Some("DENY"));
             assert_eq!(headers.get("x-xss-protection").and_then(|v| v.to_str().ok()), Some("0"));
             assert_eq!(headers.get("x-dns-prefetch-control").and_then(|v| v.to_str().ok()), Some("off"));
+            assert_eq!(
+                headers.get("content-security-policy").and_then(|v| v.to_str().ok()),
+                Some("default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'")
+            );
         }
     }
 
