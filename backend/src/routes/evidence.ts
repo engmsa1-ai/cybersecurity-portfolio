@@ -59,7 +59,7 @@ export const evidenceRoutes: FastifyPluginAsync = async (app) => {
                   verification_status, upload_status, scan_status, collected_at, uploaded_at, created_at
              FROM evidence_references
             WHERE tenant_id = $1 AND engagement_id = $2
-            ORDER BY created_at DESC LIMIT 200`,
+            ORDER BY created_at DESC, id DESC LIMIT 200`,
           [params.data.tenantId, params.data.engagementId]
         );
         await client.query("COMMIT");
