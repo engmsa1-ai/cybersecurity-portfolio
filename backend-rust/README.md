@@ -1,4 +1,4 @@
-# Rust API foundation
+# Rust API migration target
 
 This directory contains the additive Rust implementation of the Global Line assessment API.
 
@@ -7,7 +7,10 @@ This directory contains the additive Rust implementation of the Global Line asse
 - Axum/Tokio HTTP server with graceful shutdown.
 - PostgreSQL connection pool.
 - Liveness and database-readiness endpoints.
-- Structured HTTP tracing.
+- Structured HTTP tracing with authorization credentials excluded from request logging.
+- Runtime controls aligned with the legacy Fastify API: exact-origin CORS, 100 requests per client IP per minute, a 1 MB request-body limit, and a 15-second request timeout.
+- Security response headers and a structured JSON 404 response.
+- Runtime configuration accepts the Rust-native `API_BIND_ADDRESS` / `API_PORT` variables and the legacy `HOST` / `PORT` aliases; `CORS_ORIGIN` is mandatory and must be one explicit HTTP(S) origin.
 - Microsoft Entra v2 delegated-token verification:
   - tenant-specific issuer and JWKS endpoint derived from the configured tenant GUID;
   - RS256-only signature validation and key-id selection;
@@ -29,13 +32,15 @@ This directory contains the additive Rust implementation of the Global Line asse
 
 ## Local development
 
-Requirements: Rust 1.85 or newer and a reachable PostgreSQL instance with the reviewed migrations applied.
+Requirements: Rust 1.89 or newer and a reachable PostgreSQL instance with the reviewed migrations applied.
 
 Set environment variables:
 
     export DATABASE_URL='postgresql://USER:PASSWORD@127.0.0.1:5432/DATABASE'
     export API_BIND_ADDRESS='127.0.0.1'
     export API_PORT='8080'
+    export CORS_ORIGIN='http://localhost:5173'
+    export LOG_LEVEL='info'
     export ENTRA_TENANT_ID='00000000-0000-0000-0000-000000000000'
     export ENTRA_SPA_CLIENT_ID='00000000-0000-0000-0000-000000000000'
     export OIDC_AUDIENCE='00000000-0000-0000-0000-000000000000'
@@ -53,7 +58,7 @@ The default bind address is loopback-only. Do not commit real credentials or tok
 
 ## Security boundaries
 
-- The existing TypeScript backend remains authoritative until Rust parity and security tests pass.
+- The existing TypeScript backend remains authoritative until every route, authorization rule, response contract, error behavior, and operational control has passed parity and security tests.
 - The database runtime role must not own protected tables or have BYPASSRLS.
 - app.user_id and app.tenant_id are transaction-local; tenant context is installed only after active membership is verified.
 - Non-administrator engagement visibility is additionally constrained by engagement-assignment RLS policies.
@@ -62,7 +67,9 @@ The default bind address is loopback-only. Do not commit real credentials or tok
 
 ## Remaining gates
 
-1. Add Rust integration tests against a disposable PostgreSQL database for active/inactive membership, assigned/unassigned engagements, tenant isolation, and cross-tenant denial.
-2. Add deterministic signed-token tests for key rotation, unknown key IDs, issuer/audience, expiry, and malformed credentials.
-3. Add OpenAPI linting and contract tests to CI.
-4. Complete parity reviews for remaining business routes before exposing them.
+1. Complete differential request/response tests for every legacy Fastify route and every role/assignment combination.
+2. Add Rust integration tests against a disposable PostgreSQL database for active/inactive membership, assigned/unassigned engagements, tenant isolation, and cross-tenant denial.
+3. Add deterministic signed-token tests for key rotation, unknown key IDs, issuer/audience, expiry, and malformed credentials.
+4. Add OpenAPI linting and contract tests to CI.
+5. Verify report PDF font embedding, Persian shaping, right-to-left layout, pagination, and output integrity.
+6. Replace the TypeScript backend in deployment and CI only after the above gates pass; keep the static portal's TypeScript build.
