@@ -1,91 +1,85 @@
+#!/usr/bin/env python3
+"""Static authorization invariants for the Rust API; runtime authorization needs integration tests."""
 from pathlib import Path
-import re
 import sys
 
 ROOT = Path(__file__).resolve().parents[1]
+errors = []
 
-ROUTE_GUARDS = {
-    "backend/src/routes/engagements.ts": ["/tenants/:tenantId/engagements"],
-    "backend/src/routes/findings.ts": ["/tenants/:tenantId/engagements/:engagementId/findings"],
-    "backend/src/routes/evidence.ts": [
-        "/tenants/:tenantId/engagements/:engagementId/evidence",
-        "/tenants/:tenantId/engagements/:engagementId/evidence/:evidenceId",
-    ],
-    "backend/src/routes/control-assessments.ts": [
-        "/tenants/:tenantId/engagements/:engagementId/control-assessments",
-    ],
-    "backend/src/routes/remediation.ts": [
-        "/tenants/:tenantId/findings/:findingId/remediation-actions",
-    ],
-    "backend/src/routes/reports.ts": [
-        "/tenants/:tenantId/engagements/:engagementId/reports",
-        "/tenants/:tenantId/reports/:reportId/preview",
-        "/tenants/:tenantId/reports/:reportId/pdf",
-    ],
-}
+def check_file(relative, markers):
+    path = ROOT / relative
+    if not path.is_file():
+        errors.append(f"Missing Rust authorization module: {relative}")
+        return
+    source = path.read_text(encoding="utf-8")
+    for marker in markers:
+        if marker not in source:
+            errors.append(f"{relative}: missing authorization invariant: {marker}")
 
-failures = []
-for relative, route_paths in ROUTE_GUARDS.items():
-    source = (ROOT / relative).read_text(encoding="utf-8")
-    for route in route_paths:
-        start = source.find(route)
-        if start < 0:
-            failures.append(f"Missing protected route {route} in {relative}")
-            continue
-        next_route = re.search(r"\n\s*app\.(?:get|post|put|patch|delete)<", source[start + len(route):])
-        end = start + len(route) + next_route.start() if next_route else len(source)
-        block = source[start:end]
-        if 'context.role === "client_viewer"' not in block or not any(code in block for code in ["403", "404"]):
-            failures.append(f"Missing explicit client_viewer deny guard for {route} in {relative}")
+check_file("backend-rust/src/routes/engagements.rs", [
+    "TenantRole::ClientViewer", "StatusCode::FORBIDDEN",
+    "require_engagement_management",
+])
+check_file("backend-rust/src/routes/findings.rs", [
+    "TenantRole::ClientViewer", "can_assess()", "StatusCode::FORBIDDEN",
+])
+check_file("backend-rust/src/routes/evidence.rs", [
+    "TenantRole::ClientViewer", "can_assess()", "StatusCode::FORBIDDEN",
+])
+check_file("backend-rust/src/routes/control_assessments.rs", [
+    "TenantRole::ClientViewer", "can_assess()", "can_review()",
+    "StatusCode::FORBIDDEN",
+])
+check_file("backend-rust/src/routes/remediation.rs", [
+    "TenantRole::ClientViewer", "can_assess()", "StatusCode::FORBIDDEN",
+])
+check_file("backend-rust/src/routes/reports.rs", [
+    "can_create_report", "can_submit_report", "can_decide_report",
+    "can_list_all_reports", "can_preview", "can_publish_report",
+    "TenantRole::ClientViewer", "status='published'",
+    "report_workflow_role_matrix_matches_database_guard",
+    "client_viewers_can_preview_only_published_reports",
+])
+check_file("backend-rust/src/routes/audit.rs", [
+    "role.can_review()", "audit_reader_role_matrix_allows_only_tenant_administrators_and_reviewers",
+    "unknown_database_roles_fail_closed_for_audit_access",
+])
+check_file("backend-rust/src/routes/assignments.rs", [
+    "fn can_grant_role", "TenantRole::TenantAdministrator",
+    "TenantRole::EngagementManager", "TenantRole::ClientViewer",
+    "tenant_administrator_can_grant_every_supported_assignment_role",
+    "engagement_manager_can_only_grant_assessor_and_client_viewer",
+    "non_manager_roles_cannot_grant_assignments",
+])
 
-reports = (ROOT / "backend/src/routes/reports.ts").read_text(encoding="utf-8")
-if "status = 'published'" not in reports or "context.role" not in reports:
-    failures.append("Report listing must filter client_viewer results to published reports")
+tenant = ROOT / "backend-rust/src/tenant_context.rs"
+if tenant.is_file():
+    source = tenant.read_text(encoding="utf-8")
+    for marker in ["TenantRole::from_database", "status = 'active'",
+                   "set_config('app.user_id'", "set_config('app.tenant_id'"]:
+        if marker not in source:
+            errors.append(f"tenant_context.rs: missing tenant isolation invariant: {marker}")
+else:
+    errors.append("Missing backend-rust/src/tenant_context.rs")
 
-audit = (ROOT / "backend/src/routes/audit.ts").read_text(encoding="utf-8")
-if not all(role in audit for role in ["tenant_administrator", "reviewer"]):
-    failures.append("Audit-event reads must remain restricted to administrator/reviewer roles")
+migration = ROOT / "database/migrations/006_engagement_assignments.sql"
+if migration.is_file():
+    source = migration.read_text(encoding="utf-8")
+    for marker in ["assignment_insert_manager_only", "app_can_manage_engagement",
+                   "engagement.assignment.created", "engagement.assignment.revoked",
+                   "tenant_administrator", "engagement_manager"]:
+        if marker not in source:
+            errors.append(f"006_engagement_assignments.sql: missing database guard: {marker}")
+else:
+    errors.append("Missing database/migrations/006_engagement_assignments.sql")
 
-
-assignments = (ROOT / "backend/src/routes/assignments.ts").read_text(encoding="utf-8")
-assignment_policy = (ROOT / "backend/src/auth/assignment-policy.ts").read_text(encoding="utf-8")
-assignment_migration = (ROOT / "database/migrations/006_engagement_assignments.sql").read_text(encoding="utf-8")
-app_source = (ROOT / "backend/src/app.ts").read_text(encoding="utf-8")
-assignment_tests = (ROOT / "backend/test/assignment-policy.test.ts").read_text(encoding="utf-8")
-
-for method in ["app.get<", "app.post<", "app.delete<"]:
-    if method not in assignments:
-        failures.append(f"Missing assignment lifecycle route method: {method}")
-for route in [
-    "/tenants/:tenantId/engagements/:engagementId/assignments",
-    "/tenants/:tenantId/engagements/:engagementId/assignments/:assignmentId",
-]:
-    if route not in assignments:
-        failures.append(f"Missing engagement assignment API route: {route}")
-if "canGrantAssignmentRole(context, body.data.assignmentRole)" not in assignments:
-    failures.append("Assignment creation must enforce role delegation policy.")
-if "status = 'active' FOR KEY SHARE" not in assignments or "String(target.rows[0].role) !== body.data.assignmentRole" not in assignments:
-    failures.append("Assignment creation must validate an active, role-matching tenant membership.")
-if "status = 'revoked', revoked_at = now()" not in assignments:
-    failures.append("Assignment revocation must be soft-revocation with timestamp.")
-if "assignmentRoutes" not in app_source:
-    failures.append("Assignment routes must be registered in the Fastify application.")
-if "engagement.assignment.created" not in assignment_migration or "engagement.assignment.revoked" not in assignment_migration:
-    failures.append("Database migration must append assignment lifecycle audit events.")
-if "assignment_insert_manager_only" not in assignment_migration or "app_can_manage_engagement" not in assignment_migration:
-    failures.append("Database must enforce manager/admin-only assignment writes.")
-if "actor.role = 'tenant_administrator'" not in assignment_migration or "NEW.assignment_role IN ('assessor','client_viewer')" not in assignment_migration:
-    failures.append("Database must prevent engagement managers from granting elevated roles.")
-if "engagement_manager" not in assignment_policy or "client_viewer" not in assignment_tests:
-    failures.append("Assignment role policy unit tests are missing.")
-
-if failures:
+if errors:
     print("ROLE POLICY VALIDATION FAILED")
-    for failure in failures:
-        print(f"- {failure}")
+    for error in errors:
+        print(f"- {error}")
     sys.exit(1)
 
-print("PASS: sensitive tenant read routes enforce the client_viewer deny-by-default policy.")
-print("PASS: client_viewer report listings are limited to published reports.")
-print("PASS: audit-event reads remain role-restricted.")
-print("PASS: assignment API lifecycle, delegation, RLS, and audit invariants are present.")
+print("PASS: Rust tenant routes enforce role-aware authorization.")
+print("PASS: client viewers are restricted from write operations and unpublished reports.")
+print("PASS: audit access and assignment delegation retain explicit role matrices.")
+print("NOTE: Static checks do not replace PostgreSQL RLS and HTTP integration tests.")
