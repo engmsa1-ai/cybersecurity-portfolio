@@ -135,7 +135,8 @@ export const evidenceRoutes: FastifyPluginAsync = async (app) => {
         }
         const result = await client.query(
           `SELECT id, evidence_type, original_filename, media_type, byte_size, sensitivity,
-                  verification_status, upload_status, scan_status, collected_at, uploaded_at, retention_until, created_at
+                  verification_status, upload_status, scan_status, control_assessment_id,
+                  collected_at, uploaded_at, retention_until, created_at
              FROM evidence_references WHERE tenant_id = $1 AND engagement_id = $2 AND id = $3`,
           [params.data.tenantId, params.data.engagementId, params.data.evidenceId]
         );
