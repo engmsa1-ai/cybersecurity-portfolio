@@ -13,10 +13,18 @@ use tracing_subscriber::EnvFilter;
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let _ = dotenvy::dotenv();
+
+    let log_filter = EnvFilter::try_from_default_env().unwrap_or_else(|_| {
+        let level = std::env::var("LOG_LEVEL").unwrap_or_else(|_| "info".to_owned());
+        let level = match level.as_str() {
+            "fatal" => "error",
+            "silent" => "off",
+            value => value,
+        };
+        EnvFilter::try_new(level).unwrap_or_else(|_| EnvFilter::new("info"))
+    });
     tracing_subscriber::fmt()
-        .with_env_filter(
-            EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info")),
-        )
+        .with_env_filter(log_filter)
         .with_target(false)
         .init();
 
@@ -24,13 +32,13 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let auth_config = AuthConfig::from_env()?;
     let oidc = OidcVerifier::new(auth_config)?;
     let pool = db::connect(&config.database_url).await?;
-    let state = AppState { db: pool, oidc };
+    let state = AppState::new(pool, oidc, config.cors_origin.clone());
     let app = build_router(state);
 
     let address = SocketAddr::new(config.bind_address, config.port);
     let listener = TcpListener::bind(address).await?;
     tracing::info!(%address, "Rust API listening");
-    axum::serve(listener, app)
+    axum::serve(listener, app.into_make_service_with_connect_info::<SocketAddr>())
         .with_graceful_shutdown(shutdown_signal())
         .await?;
     Ok(())
