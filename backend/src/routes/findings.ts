@@ -42,7 +42,8 @@ export const findingRoutes: FastifyPluginAsync = async (app) => {
           return reply.code(403).send({ error: { code: "FORBIDDEN", message: "Client viewers do not have direct finding access." } });
         }
         const result = await client.query(
-          `SELECT id, title, description, severity, status, likelihood, impact, created_at
+          `SELECT id, tenant_id, engagement_id, control_assessment_id, title, description,
+                  severity, status, likelihood, impact, owner_user_id, created_at
              FROM findings
             WHERE tenant_id = $1 AND engagement_id = $2
             ORDER BY created_at DESC, id DESC
@@ -91,12 +92,40 @@ export const findingRoutes: FastifyPluginAsync = async (app) => {
           return reply.code(404).send({ error: { code: "ENGAGEMENT_NOT_FOUND", message: "An active engagement was not found." } });
         }
 
+        if (body.data.controlAssessmentId) {
+          const control = await client.query(
+            "SELECT id FROM control_assessments WHERE tenant_id = $1 AND engagement_id = $2 AND id = $3",
+            [params.data.tenantId, params.data.engagementId, body.data.controlAssessmentId]
+          );
+          if (control.rowCount !== 1) {
+            await client.query("ROLLBACK");
+            return reply.code(400).send({ error: { code: "INVALID_CONTROL_ASSESSMENT", message: "Control assessment does not belong to this engagement." } });
+          }
+        }
+
+        let ownerUserId: string | null = null;
+        const requestedOwner = body.data.ownerUserId ?? context.userId;
+        const ownerAssignment = await client.query(
+          `SELECT 1 FROM memberships m
+             JOIN engagement_assignments ea ON ea.tenant_id = m.tenant_id AND ea.membership_id = m.id
+            WHERE m.tenant_id = $1 AND m.user_id = $2
+              AND m.status = 'active' AND ea.engagement_id = $3 AND ea.status = 'active'`,
+          [params.data.tenantId, requestedOwner, params.data.engagementId]
+        );
+        if (body.data.ownerUserId && ownerAssignment.rowCount !== 1) {
+          await client.query("ROLLBACK");
+          return reply.code(400).send({ error: { code: "INVALID_FINDING_OWNER", message: "Finding owner must have an active assignment to this engagement." } });
+        }
+        if (ownerAssignment.rowCount === 1) ownerUserId = requestedOwner;
+
         const result = await client.query(
-          `INSERT INTO findings (tenant_id, engagement_id, title, description, severity, likelihood, impact, owner_user_id)
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-           RETURNING id, title, description, severity, status, likelihood, impact, created_at`,
-          [params.data.tenantId, params.data.engagementId, body.data.title, body.data.description, body.data.severity,
-           body.data.likelihood ?? null, body.data.impact ?? null, context.userId]
+          `INSERT INTO findings (tenant_id, engagement_id, control_assessment_id, title, description, severity, likelihood, impact, owner_user_id)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+           RETURNING id, tenant_id, engagement_id, control_assessment_id, title, description,
+                     severity, status, likelihood, impact, owner_user_id, created_at`,
+          [params.data.tenantId, params.data.engagementId, body.data.controlAssessmentId ?? null,
+           body.data.title, body.data.description, body.data.severity,
+           body.data.likelihood ?? null, body.data.impact ?? null, ownerUserId]
         );
         await client.query("COMMIT");
         return reply.code(201).send({ item: result.rows[0] });
