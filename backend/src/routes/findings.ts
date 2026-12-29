@@ -1,16 +1,9 @@
 import type { FastifyPluginAsync } from "fastify";
 import { z } from "zod";
 import { pool } from "../db.js";
+import { findingCreateSchema as createSchema } from "../schemas/requests.js";
 
 const paramsSchema = z.object({ tenantId: z.string().uuid(), engagementId: z.string().uuid() });
-export const createSchema = z.object({
-  title: z.string().trim().min(3).max(200),
-  description: z.string().trim().min(10).max(10_000),
-  severity: z.enum(["informational", "low", "moderate", "high", "critical"]),
-  likelihood: z.number().int().min(1).max(5).optional(),
-  impact: z.number().int().min(1).max(5).optional()
-}).strict();
-
 async function resolveContext(client: import("pg").PoolClient, principal: { issuer: string; subject: string }, tenantId: string) {
   const userResult = await client.query(
     "SELECT id FROM app_users WHERE oidc_issuer = $1 AND oidc_subject = $2 AND status = 'active'",
