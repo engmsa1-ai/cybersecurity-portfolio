@@ -2036,7 +2036,7 @@ Zpim6auiQJPHRNmd7KexQAE=
             .max_connections(1)
             .connect_lazy("postgres://test:test@127.0.0.1:1/test")
             .expect("lazy test database pool");
-        let app = build_router(AppState { db, oidc });
+        let app = build_router(AppState::new(db, oidc, axum::http::HeaderValue::from_static("http://localhost:5173")));
         let token = signed_token("test-key", &valid_claims());
 
         let response = app
@@ -2234,10 +2234,11 @@ Zpim6auiQJPHRNmd7KexQAE=
                 uri.push_str("&cursor=");
                 uri.push_str(&value.replace('+', "%2B"));
             }
-            let page_app = build_router(AppState {
-                db: runtime_db.clone(),
-                oidc: oidc.clone(),
-            });
+            let page_app = build_router(AppState::new(
+                runtime_db.clone(),
+                oidc.clone(),
+                axum::http::HeaderValue::from_static("http://localhost:5173"),
+            ));
             let page_response = page_app
                 .oneshot(
                     Request::builder()
@@ -2349,10 +2350,11 @@ Zpim6auiQJPHRNmd7KexQAE=
             (r#"{"role":"reviewer"}"#, "reviewer", "active"),
             (r#"{"role":"client_viewer"}"#, "client_viewer", "active"),
         ] {
-            let patch_app = build_router(AppState {
-                db: runtime_db.clone(),
-                oidc: oidc.clone(),
-            });
+            let patch_app = build_router(AppState::new(
+                runtime_db.clone(),
+                oidc.clone(),
+                axum::http::HeaderValue::from_static("http://localhost:5173"),
+            ));
             let patch_response = patch_app
                 .oneshot(
                     Request::builder()
