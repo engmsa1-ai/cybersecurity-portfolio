@@ -41,7 +41,10 @@ export const remediationRoutes: FastifyPluginAsync = async (app) => {
           return reply.code(403).send({ error: { code: "FORBIDDEN", message: "Client viewers require an explicit remediation assignment before viewing remediation details." } });
         }
         const result = await client.query(
-          `SELECT r.id, r.description, r.due_date, r.status, r.completed_at, r.created_at
+          `SELECT r.id, r.tenant_id, r.finding_id, r.description, r.owner_user_id,
+                  r.due_date::text AS due_date, r.status,
+                  to_char(r.completed_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS completed_at,
+                  to_char(r.created_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS created_at
              FROM remediation_actions r
              JOIN findings f ON f.tenant_id = r.tenant_id AND f.id = r.finding_id
             WHERE r.tenant_id = $1 AND r.finding_id = $2
@@ -105,7 +108,9 @@ export const remediationRoutes: FastifyPluginAsync = async (app) => {
         const result = await client.query(
           `INSERT INTO remediation_actions (tenant_id, finding_id, description, owner_user_id, due_date)
            VALUES ($1, $2, $3, $4, $5)
-           RETURNING id, tenant_id, finding_id, description, owner_user_id, due_date, status, completed_at, created_at`,
+           RETURNING id, tenant_id, finding_id, description, owner_user_id, due_date::text AS due_date, status,
+                     to_char(completed_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS completed_at,
+                     to_char(created_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS created_at`,
           [params.data.tenantId, params.data.findingId, body.data.description, ownerUserId, body.data.dueDate ?? null]
         );
         const action = result.rows[0] as { id: string };
@@ -176,8 +181,10 @@ export const remediationRoutes: FastifyPluginAsync = async (app) => {
                   completed_at=CASE WHEN COALESCE($6,status)='completed' THEN COALESCE(completed_at,now())
                                     WHEN $6 IS NOT NULL THEN NULL ELSE completed_at END
             WHERE tenant_id=$1 AND finding_id=$2 AND id=$3
-            RETURNING id, tenant_id, finding_id, description, owner_user_id, due_date,
-                      status, completed_at, created_at`,
+            RETURNING id, tenant_id, finding_id, description, owner_user_id, due_date::text AS due_date,
+                      status,
+                      to_char(completed_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS completed_at,
+                      to_char(created_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS created_at`,
           [params.data.tenantId, params.data.findingId, params.data.actionId,
            body.data.description ?? null, body.data.dueDate ?? null,
            body.data.status ?? null, body.data.ownerUserId ?? null]
