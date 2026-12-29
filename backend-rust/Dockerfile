@@ -1,7 +1,7 @@
 # Build from the repository root after cargo generate-lockfile.
 # The final image is scratch-based and contains only the static Rust executable
 # and the CA trust bundle needed for outbound TLS (Microsoft Entra / PostgreSQL TLS).
-FROM rust:1-bookworm@sha256:2c873f08f668851095c2df73442a1a3097ba696d5a3ad46b05b52b69cf6b2e19 AS builder
+FROM rust:1.94.1-bookworm@sha256:4ec71e955e6c08aeb238885083222ddff79d82eb87654a96c76e38e94da1a53b AS builder
 WORKDIR /workspace
 
 RUN apt-get update \

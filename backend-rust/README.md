@@ -23,7 +23,7 @@ This directory contains the sole backend implementation for the Global Line asse
 
 ## Local development
 
-Requirements: Rust 1.89 or newer and a reachable PostgreSQL instance with reviewed migrations applied.
+Requirements: Rust 1.94 or newer and a reachable PostgreSQL instance with reviewed migrations applied.
 
 Copy the repository-root `.env.example` to `.env`, replace development placeholders, or export the same variables in your shell.
 
