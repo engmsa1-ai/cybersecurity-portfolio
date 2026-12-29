@@ -210,11 +210,14 @@ jobs:
           lockfile_scope=generated-and-used-within-this-workflow-run
           container_image=global-line-assessment-api:${GITHUB_SHA}
           container_image_scan=pending
+          source_dependency_scan=pending
           sbom=pending
           container_base_digest_pinning=pending
           EOF
-          printf '{"source_commit":"%s","workflow_run":"%s","ref":"%s"}\\n' \
-            "${GITHUB_SHA}" "${GITHUB_RUN_ID}" "${GITHUB_REF}" \
+          jq -n --arg source_commit "${GITHUB_SHA}" \
+            --arg workflow_run "${GITHUB_RUN_ID}" \
+            --arg ref "${GITHUB_REF}" \
+            '{source_commit:$source_commit,workflow_run:$workflow_run,ref:$ref}' \
             > release/provenance/source.json
 
       - name: Generate Rust workspace CycloneDX SBOM with Syft
@@ -225,13 +228,16 @@ jobs:
           test -s release/sbom.cdx.json
           jq -e '.components | length > 0' release/sbom.cdx.json
 
-      - name: Generate container image CycloneDX SBOM with Syft
+      - name: Record scratch runtime image inventory with Syft
         run: |
           set -euo pipefail
           docker run --rm -v "$PWD:/work" -w /work anchore/syft:v1.18.1 \
             docker-archive:/work/release/rust-api-image.tar \
             -o cyclonedx-json=/work/release/container-sbom.cdx.json
           test -s release/container-sbom.cdx.json
+          jq -e '.bomFormat == "CycloneDX" and .specVersion == "1.6"' \
+            release/container-sbom.cdx.json
+          echo "Scratch runtime inventory recorded; Rust dependency coverage is provided by the workspace SBOM and lockfile scan."
 
       - name: Scan the exact packaged container image with Trivy
         shell: bash
@@ -251,17 +257,49 @@ jobs:
             echo "::error::Container image has HIGH or CRITICAL vulnerabilities. Release candidate blocked."
             exit 1
           fi
-          sed -i 's/^container_image_scan=pending$/container_image_scan=passed/' release/RELEASE-METADATA.txt
+          image_result_count=$(jq '[.Results[]?] | length' release/container-vulnerability-report.json)
+          if [ "$image_result_count" -eq 0 ]; then
+            sed -i 's/^container_image_scan=pending$/container_image_scan=completed_no_package_targets/' release/RELEASE-METADATA.txt
+          else
+            sed -i 's/^container_image_scan=pending$/container_image_scan=completed/' release/RELEASE-METADATA.txt
+          fi
           sed -i 's/^sbom=pending$/sbom=cyclonedx-json/' release/RELEASE-METADATA.txt
           printf '%s\\n' 'sbom_generator=Syft-v1.18.1' >> release/RELEASE-METADATA.txt
           printf '%s\\n' 'container_scanner=Trivy-v0.58.1' >> release/RELEASE-METADATA.txt
+
+      - name: Scan locked Rust and portal dependencies with Trivy
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker run --rm -v "$PWD:/work" -w /work aquasec/trivy:0.58.1 \
+            fs --scanners vuln --severity CRITICAL,HIGH --exit-code 0 \
+            --list-all-pkgs --format json \
+            --output /work/release/source-dependency-vulnerability-report.json /work
+          test -s release/source-dependency-vulnerability-report.json
+          jq -e '(.Results // []) | type == "array"' release/source-dependency-vulnerability-report.json
+          cargo_lock_targets=$(jq '[.Results[]? | select(.Target | endswith("Cargo.lock"))] | length' release/source-dependency-vulnerability-report.json)
+          if [ "$cargo_lock_targets" -lt 1 ]; then
+            echo "::error::Trivy did not report the generated Cargo.lock target; Rust dependency scan coverage is unverified."
+            exit 1
+          fi
+          critical_count=$(jq '[.Results[]?.Vulnerabilities[]? | select(.Severity == "CRITICAL")] | length' release/source-dependency-vulnerability-report.json)
+          high_count=$(jq '[.Results[]?.Vulnerabilities[]? | select(.Severity == "HIGH")] | length' release/source-dependency-vulnerability-report.json)
+          echo "Source dependency CRITICAL findings: $critical_count"
+          echo "Source dependency HIGH findings: $high_count"
+          if [ "$critical_count" -gt 0 ] || [ "$high_count" -gt 0 ]; then
+            echo "::error::Locked source dependencies contain HIGH or CRITICAL vulnerabilities."
+            exit 1
+          fi
+          sed -i 's/^source_dependency_scan=pending$/source_dependency_scan=passed/' release/RELEASE-METADATA.txt
 
       - name: Upload container scan diagnostic report
         if: always() && hashFiles('release/container-vulnerability-report.json') != ''
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: container-scan-diagnostic-${{ github.sha }}
-          path: release/container-vulnerability-report.json
+          path: |
+            release/container-vulnerability-report.json
+            release/source-dependency-vulnerability-report.json
           if-no-files-found: error
           retention-days: 14
 
@@ -293,8 +331,10 @@ jobs:
             echo "- PostgreSQL/RLS gate: passed"
             echo "- RustSec dependency audit: passed"
             echo "- Cargo dependency CycloneDX SBOM: passed"
-            echo "- Container image CycloneDX SBOM: passed"
-            echo "- Container vulnerability scan: passed (CRITICAL/HIGH threshold)"
+            echo "- Rust workspace CycloneDX SBOM: passed"
+            echo "- Scratch runtime image inventory: recorded"
+            echo "- Container image scan: completed; runtime package coverage is limited by scratch image contents"
+            echo "- Rust/portal lockfile vulnerability scan: passed (Cargo.lock target required)"
             echo "- Bundle checksum verification: passed"
             echo "- Base image digest pinning: still pending"
             echo "- Production deployment: not performed"
