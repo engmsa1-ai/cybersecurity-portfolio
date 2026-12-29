@@ -60,7 +60,6 @@ fn render_page(active: &str) -> String {
 <section class="panel"><h2>وضعیت مهاجرت</h2><p>{}</p><ul><li>رندر صفحات در سمت سرور با Rust و Axum</li><li>بدون Node.js، npm، Vite یا JavaScript در مرورگر</li><li>احراز هویت Entra ID و نشست امن هنوز باید پیاده‌سازی و اعتبارسنجی شود</li><li>تا تأیید برابری قابلیت‌ها، نسخهٔ فعلی حذف یا جایگزین نمی‌شود</li></ul></section><footer>© 2026 Global Line LTD · Enterprise Security Assessment Platform</footer></main></div></body></html>"##,
         escape_html(current.1), escape_html(current.1), escape_html(current.2), escape_html(current.2), escape_html(notice))
 }
-#[tokio::main]
 fn build_app() -> Router {
     Router::new()
         .route("/", get(home))
@@ -71,6 +70,7 @@ fn build_app() -> Router {
         .layer(middleware::from_fn(security_headers))
 }
 
+#[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let filter = EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info"));
     tracing_subscriber::fmt().with_env_filter(filter).with_target(false).init();
