@@ -2,7 +2,7 @@
 
 ## Current delivery state
 
-The repository contains a TypeScript/Fastify API, PostgreSQL schema migrations, tenant row-level-security checks, static assessment dashboards, and a non-root container build. CI compiles the API and builds the container image. This is a deployable foundation, not a production service: no hosting account, database instance, OIDC tenant, private evidence bucket, malware scanner, domain, TLS endpoint, or production secrets are configured here.
+The repository contains a Rust/Axum API migration target, PostgreSQL schema migrations, tenant row-level-security checks, a static TypeScript portal, and a non-root Rust container build. CI compiles and tests the Rust API, validates PostgreSQL migrations/RLS, and builds the Rust API and portal preview. The legacy TypeScript/Fastify backend remains a temporary parity reference. This is a deployable foundation, not a production service: no hosting account, database instance, OIDC tenant, private evidence bucket, malware scanner, domain, TLS endpoint, or production secrets are configured here.
 
 ## Automated production environment preflight
 
@@ -37,7 +37,7 @@ This is a configuration-shape gate only. It does not connect to PostgreSQL, veri
 ## Release procedure
 
 1. Review all pending changes and migration diffs.
-2. Run all repository CI jobs, including TypeScript typecheck/build, container build, PostgreSQL migrations and RLS tests.
+2. Run all repository CI jobs, including Rust formatting, Clippy, unit/integration tests, portal typecheck/build, Rust container build, PostgreSQL migrations and RLS tests. Retain the legacy TypeScript contract suite until the Rust differential parity gate is accepted.
 3. Deploy to a separate staging environment with synthetic data.
 4. Run authenticated API tests for every role and cross-tenant denial scenarios.
 5. Validate evidence quarantine and malware scanning before enabling any upload capability.
