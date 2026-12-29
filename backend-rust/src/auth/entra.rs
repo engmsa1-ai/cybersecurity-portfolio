@@ -41,8 +41,7 @@ impl AuthConfig {
         }
         if std::env::var("NODE_ENV").is_ok_and(|value| value == "production")
             && [tenant_id.as_str(), spa_client_id.as_str(), audience.as_str()]
-                .iter()
-                .any(|value| *value == "00000000-0000-0000-0000-000000000000")
+                .contains(&"00000000-0000-0000-0000-000000000000")
         {
             return Err(AuthError::InvalidConfiguration);
         }
