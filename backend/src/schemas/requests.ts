@@ -23,8 +23,16 @@ export const findingUpdateSchema = z.object({
 
 export const remediationCreateSchema = z.object({
   description: z.string().trim().min(5).max(5000),
-  dueDate: z.string().date().optional()
+  dueDate: z.string().date().optional(),
+  ownerUserId: z.string().uuid().optional()
 }).strict();
+
+export const remediationUpdateSchema = z.object({
+  description: z.string().trim().min(5).max(5000).optional(),
+  dueDate: z.string().date().optional(),
+  status: z.enum(["planned", "in_progress", "blocked", "completed", "cancelled"]).optional(),
+  ownerUserId: z.string().uuid().optional()
+}).strict().refine(value => Object.keys(value).length > 0, "At least one remediation field must be provided.");
 
 export const evidenceCreateSchema = z.object({
   evidenceType: z.enum(["configuration", "screenshot", "log_export", "policy_document", "interview_note", "other"]),
