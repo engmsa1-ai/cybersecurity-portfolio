@@ -35,21 +35,32 @@ pub struct CreateFindingRequest {
     pub title: String,
     pub description: String,
     pub severity: String,
+    #[serde(default, deserialize_with = "crate::request_deserialization::deserialize_non_null_optional")]
     pub likelihood: Option<i16>,
+    #[serde(default, deserialize_with = "crate::request_deserialization::deserialize_non_null_optional")]
     pub impact: Option<i16>,
+    #[serde(default, deserialize_with = "crate::request_deserialization::deserialize_non_null_optional")]
     pub control_assessment_id: Option<String>,
+    #[serde(default, deserialize_with = "crate::request_deserialization::deserialize_non_null_optional")]
     pub owner_user_id: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct UpdateFindingRequest {
+    #[serde(default, deserialize_with = "crate::request_deserialization::deserialize_non_null_optional")]
     pub title: Option<String>,
+    #[serde(default, deserialize_with = "crate::request_deserialization::deserialize_non_null_optional")]
     pub description: Option<String>,
+    #[serde(default, deserialize_with = "crate::request_deserialization::deserialize_non_null_optional")]
     pub severity: Option<String>,
+    #[serde(default, deserialize_with = "crate::request_deserialization::deserialize_non_null_optional")]
     pub status: Option<String>,
+    #[serde(default, deserialize_with = "crate::request_deserialization::deserialize_non_null_optional")]
     pub likelihood: Option<i16>,
+    #[serde(default, deserialize_with = "crate::request_deserialization::deserialize_non_null_optional")]
     pub impact: Option<i16>,
+    #[serde(default, deserialize_with = "crate::request_deserialization::deserialize_non_null_optional")]
     pub owner_user_id: Option<String>,
 }
 
@@ -324,4 +335,34 @@ mod tests {
         }"#;
         assert!(serde_json::from_str::<CreateFindingRequest>(payload).is_err());
     }
+
+    #[test]
+    fn optional_finding_fields_reject_explicit_null_but_allow_omission() {
+        let base = serde_json::json!({
+            "title": "Weak access control",
+            "description": "A documented access-control gap exists.",
+            "severity": "high"
+        });
+        assert!(serde_json::from_value::<CreateFindingRequest>(base.clone()).is_ok());
+        for field in ["likelihood", "impact", "controlAssessmentId", "ownerUserId"] {
+            let mut payload = base.clone();
+            payload[field] = serde_json::Value::Null;
+            assert!(
+                serde_json::from_value::<CreateFindingRequest>(payload).is_err(),
+                "explicit null must be rejected for {field}"
+            );
+        }
+
+        let empty_patch = serde_json::json!({"status": "resolved"});
+        assert!(serde_json::from_value::<UpdateFindingRequest>(empty_patch).is_ok());
+        for field in ["title", "description", "severity", "status", "likelihood", "impact", "ownerUserId"] {
+            let mut payload = serde_json::json!({"status": "resolved"});
+            payload[field] = serde_json::Value::Null;
+            assert!(
+                serde_json::from_value::<UpdateFindingRequest>(payload).is_err(),
+                "explicit null must be rejected for PATCH field {field}"
+            );
+        }
+    }
+
 }

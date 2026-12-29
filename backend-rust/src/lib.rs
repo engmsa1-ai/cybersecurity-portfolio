@@ -4,6 +4,7 @@ pub mod db;
 pub mod error;
 pub mod identity;
 pub mod routes;
+pub mod request_deserialization;
 pub mod state;
 pub mod tenant_context;
 

@@ -29,19 +29,21 @@ pub struct RemediationResponse { pub item: RemediationAction }
 #[serde(deny_unknown_fields)]
 pub struct CreateRemediationRequest {
     pub description: String,
-    #[serde(rename = "dueDate", alias = "due_date")]
+    #[serde(rename = "dueDate", alias = "due_date", default, deserialize_with = "crate::request_deserialization::deserialize_non_null_optional")]
     pub due_date: Option<String>,
-    #[serde(rename = "ownerUserId", alias = "owner_user_id")]
+    #[serde(rename = "ownerUserId", alias = "owner_user_id", default, deserialize_with = "crate::request_deserialization::deserialize_non_null_optional")]
     pub owner_user_id: Option<String>,
 }
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct UpdateRemediationRequest {
+    #[serde(default, deserialize_with = "crate::request_deserialization::deserialize_non_null_optional")]
     pub description: Option<String>,
-    #[serde(rename = "dueDate", alias = "due_date")]
+    #[serde(rename = "dueDate", alias = "due_date", default, deserialize_with = "crate::request_deserialization::deserialize_non_null_optional")]
     pub due_date: Option<String>,
+    #[serde(default, deserialize_with = "crate::request_deserialization::deserialize_non_null_optional")]
     pub status: Option<String>,
-    #[serde(rename = "ownerUserId", alias = "owner_user_id")]
+    #[serde(rename = "ownerUserId", alias = "owner_user_id", default, deserialize_with = "crate::request_deserialization::deserialize_non_null_optional")]
     pub owner_user_id: Option<String>,
 }
 
@@ -253,4 +255,30 @@ mod tests {
             status: None, owner_user_id: None
         }));
     }
+
+    #[test]
+    fn optional_remediation_fields_reject_explicit_null_but_allow_omission() {
+        let create = serde_json::json!({"description": "Rotate exposed credentials"});
+        assert!(serde_json::from_value::<CreateRemediationRequest>(create.clone()).is_ok());
+        for field in ["dueDate", "ownerUserId"] {
+            let mut payload = create.clone();
+            payload[field] = serde_json::Value::Null;
+            assert!(
+                serde_json::from_value::<CreateRemediationRequest>(payload).is_err(),
+                "explicit null must be rejected for {field}"
+            );
+        }
+
+        let patch = serde_json::json!({"status": "in_progress"});
+        assert!(serde_json::from_value::<UpdateRemediationRequest>(patch.clone()).is_ok());
+        for field in ["description", "dueDate", "status", "ownerUserId"] {
+            let mut payload = patch.clone();
+            payload[field] = serde_json::Value::Null;
+            assert!(
+                serde_json::from_value::<UpdateRemediationRequest>(payload).is_err(),
+                "explicit null must be rejected for PATCH field {field}"
+            );
+        }
+    }
+
 }

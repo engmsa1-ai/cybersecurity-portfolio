@@ -60,10 +60,11 @@ pub struct CreateEvidenceRequest {
     pub media_type: String,
     #[serde(rename = "byteSize", alias = "byte_size")]
     pub byte_size: i64,
-    #[serde(rename = "controlAssessmentId", alias = "control_assessment_id")]
+    #[serde(rename = "controlAssessmentId", alias = "control_assessment_id", default, deserialize_with = "crate::request_deserialization::deserialize_non_null_optional")]
     pub control_assessment_id: Option<String>,
+    #[serde(default, deserialize_with = "crate::request_deserialization::deserialize_non_null_optional")]
     pub sensitivity: Option<String>,
-    #[serde(rename = "retentionUntil", alias = "retention_until")]
+    #[serde(rename = "retentionUntil", alias = "retention_until", default, deserialize_with = "crate::request_deserialization::deserialize_non_null_optional")]
     pub retention_until: Option<String>,
 }
 
@@ -595,6 +596,26 @@ mod tests {
         for sensitivity in ["", "public", "secret", "Restricted"] {
             request.sensitivity = Some(sensitivity.to_owned());
             assert!(!valid_create(&request), "undeclared sensitivity: {sensitivity}");
+        }
+    }
+
+
+    #[test]
+    fn optional_evidence_fields_reject_explicit_null_but_allow_omission() {
+        let base = serde_json::json!({
+            "evidenceType": "configuration",
+            "filename": "network-config.txt",
+            "mediaType": "text/plain",
+            "byteSize": 1024
+        });
+        assert!(serde_json::from_value::<CreateEvidenceRequest>(base.clone()).is_ok());
+        for field in ["controlAssessmentId", "sensitivity", "retentionUntil"] {
+            let mut payload = base.clone();
+            payload[field] = serde_json::Value::Null;
+            assert!(
+                serde_json::from_value::<CreateEvidenceRequest>(payload).is_err(),
+                "explicit null must be rejected for {field}"
+            );
         }
     }
 
