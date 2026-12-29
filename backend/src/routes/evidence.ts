@@ -2,23 +2,10 @@ import { randomUUID } from "node:crypto";
 import type { FastifyPluginAsync } from "fastify";
 import { z } from "zod";
 import { pool } from "../db.js";
-import { isSafeEvidenceFilename } from "../security/evidence-filename.js";
+import { evidenceCreateSchema as createSchema, isAllowedEvidenceMediaType } from "../schemas/requests.js";
 
 const paramsSchema = z.object({ tenantId: z.string().uuid(), engagementId: z.string().uuid() });
 const evidenceParams = paramsSchema.extend({ evidenceId: z.string().uuid() });
-export const createSchema = z.object({
-  evidenceType: z.enum(["configuration", "screenshot", "log_export", "policy_document", "interview_note", "other"]),
-  filename: z.string().trim().min(1).refine(
-    isSafeEvidenceFilename,
-    "Filename must be at most 255 characters and contain no path separators or control characters."
-  ),
-  mediaType: z.string().trim().min(3).max(120),
-  byteSize: z.number().int().min(1).max(25_000_000),
-  controlAssessmentId: z.string().uuid().optional(),
-  sensitivity: z.enum(["internal", "confidential", "restricted"]).default("confidential"),
-  retentionUntil: z.string().datetime({ offset: true }).optional()
-}).strict();
-
 async function resolveContext(client: import("pg").PoolClient, principal: { issuer: string; subject: string }, tenantId: string) {
   const user = await client.query(
     "SELECT id FROM app_users WHERE oidc_issuer = $1 AND oidc_subject = $2 AND status = 'active'",
@@ -34,12 +21,6 @@ async function resolveContext(client: import("pg").PoolClient, principal: { issu
   if (membership.rowCount !== 1) return null;
   await client.query("SELECT set_config('app.tenant_id', $1, true)", [tenantId]);
   return { userId, role: String(membership.rows[0].role) };
-}
-
-const allowedTypes = new Set(["application/pdf", "text/plain", "text/csv", "application/json", "image/png", "image/jpeg", "image/webp", "application/zip"]);
-
-export function isAllowedEvidenceMediaType(value: string): boolean {
-  return allowedTypes.has(value.trim().toLowerCase());
 }
 
 export const evidenceRoutes: FastifyPluginAsync = async (app) => {
