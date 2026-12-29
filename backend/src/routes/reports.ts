@@ -223,7 +223,7 @@ export const reportRoutes: FastifyPluginAsync = async (app) => {
         const findings = await client.query(
           `SELECT title, description, severity, status, likelihood, impact
              FROM findings WHERE tenant_id = $1 AND engagement_id = $2
-            ORDER BY created_at DESC LIMIT 500`,
+            ORDER BY created_at DESC, id DESC LIMIT 500`,
           [params.data.tenantId, id]
         );
         const controls = await client.query(
