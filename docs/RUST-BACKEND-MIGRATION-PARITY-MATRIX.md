@@ -1,89 +1,41 @@
-# Rust Backend Migration: Contract Parity Matrix
+# Rust API Contract and Security Verification Matrix
 
-**Status:** In progress. This document is a verification ledger, not a claim of complete parity.
+## Scope
 
-The TypeScript backend remains the reference implementation until every contract below has
-an equivalent Rust test and the differential/API, database-isolation, and release gates pass.
-The TypeScript frontend is not in scope for removal.
+Rust/Axum is the sole backend implementation. This matrix records the API behavior and security properties that must be verified before a production release. Route presence is not proof of correct behavior.
 
-## Repository snapshot
+## Required contract coverage
 
-Snapshot verified against the head of PR #58, commit
-`ce93c2d719aa892f8f9745423dda4c34ae3bf2c3`:
+| Capability | Rust implementation | Required verification |
+|---|---|---|
+| Identity and memberships | `routes/identity.rs`, `routes/membership_directory.rs`, `routes/memberships.rs` | Nullable fields, omitted fields, role/status patch semantics, last-admin protection |
+| Engagements and assignments | `routes/engagements.rs`, `routes/assignments.rs` | Tenant membership, role delegation, create/list/revoke response contracts |
+| Findings and remediation | `routes/findings.rs`, `routes/remediation.rs` | Strict request schemas, date validation, null/omitted behavior, transition rules |
+| Control assessments | `routes/control_assessments.rs` | Engagement scope, separation of duties, review transitions |
+| Evidence | `routes/evidence.rs` | Metadata schema, media-type allowlist, filename validation, upload/download fail-closed behavior |
+| Reports | `routes/reports.rs` | Draft, submit, approve, publish authorization; viewer visibility; safe PDF failure behavior |
+| Audit | `routes/audit.rs` | Append-only guarantees, pagination, retention, request correlation |
+| Tenant and scope | `routes/tenants.rs`, `routes/scope_items.rs` | Cross-tenant denial and engagement-scope enforcement |
 
-- 21 TypeScript backend source files remain under `backend/src/`.
-- 7 TypeScript backend test files remain under `backend/test/`.
-- 28 Rust source files remain under `backend-rust/`.
-- The Rust router currently exposes health, identity, tenant, membership, engagement,
-  assignment, scope-item, evidence, finding, remediation, report, audit, and control-assessment
-  route families.
-- PR #58 is still a draft stacked on `fix/rust-null-request-parity`; it is not merged to
-  `main`. Its three latest workflow runs were pending or in progress at the time of this
-  snapshot. Their successful completion has not yet been established.
+## Security verification
 
-This inventory is a baseline for the remaining migration work. File counts do not establish
-behavioral parity, and a Rust route existing does not by itself prove that its authorization,
-database behavior, or response contract matches TypeScript.
+1. Test every route with each supported role and with no membership, inactive membership, and unknown role.
+2. Verify PostgreSQL RLS using the exact least-privilege runtime role, including pooled-connection context reset.
+3. Validate signed identity tokens for malformed credentials, signature failure, issuer, audience, expiry, not-before, tenant, delegated scope, and signing-key rotation.
+4. Test object identifiers from another tenant against every read and write route.
+5. Verify evidence remains unavailable until private storage, malware scanning, checksum, and retention controls are configured.
+6. Verify report publication remains disabled until immutable archive and integrity controls are configured.
+7. Test audit completeness for successful and denied sensitive operations.
 
-## Contract inventory
+## Release exit criteria
 
-| Legacy TypeScript suite | Contract that must be preserved | Rust implementation area | Required Rust verification |
-|---|---|---|---|
-| `backend/test/assignment-policy.test.ts` | Tenant-admin and engagement-manager delegation boundaries; deny all other roles | `backend-rust/src/routes/assignments.rs`, tenant-role policy | Table-driven role matrix, including unknown roles and every target role |
-| `backend/test/entra-claims.test.ts` | Entra v2 tenant, SPA client, delegated scope, and required claims | `backend-rust/src/auth/entra.rs` | Valid token plus wrong tenant/version/client, app-only token, missing scope/claims |
-| `backend/test/evidence-contract.test.ts` | Strict metadata schema, media-type allowlist, size bounds, defaults, offset-aware retention | `backend-rust/src/routes/evidence.rs` | Valid/invalid metadata, unknown fields, null-vs-omitted, media-type case handling |
-| `backend/test/evidence-filename.test.ts` | Unicode filenames, no path/control characters, 255 Unicode code-point limit | `backend-rust/src/routes/evidence.rs` and evidence filename validation | Unicode boundary cases, separators, control characters, whitespace-only names |
-| `backend/test/membership-policy.test.ts` | Never remove the final active tenant administrator | `backend-rust/src/routes/memberships.rs`, membership policy | Demotion, suspension, revocation, remaining-admin and already-inactive cases |
-| `backend/test/report-rejection-contract.test.ts` | Rejection reason trimming, length bounds, strict fields | `backend-rust/src/routes/reports.rs` | Minimum/maximum boundaries, whitespace, unknown fields, null handling |
-| `backend/test/request-contracts.test.ts` | Finding/remediation create and patch validation; strict fields; date-only values; reject explicit null | `backend-rust/src/routes/findings.rs`, `backend-rust/src/routes/remediation.rs` | Create/PATCH parity, date calendar validation, enum/range/UUID and null cases |
+- [ ] Every OpenAPI route and method has positive and negative contract tests.
+- [ ] Status codes, response fields, validation, pagination, and error envelopes are asserted.
+- [ ] Tenant isolation and role boundaries are proven with PostgreSQL integration tests.
+- [ ] Identity-provider integration is tested in isolated staging.
+- [ ] Evidence and report workflows fail closed when external controls are absent.
+- [ ] Persian/RTL PDF output is visually validated with licensed fonts.
+- [ ] All required CI workflows pass for the exact candidate commit.
+- [ ] Staging acceptance, backup/restore, observability, and rollback evidence are reviewed.
 
-## Required route and runtime parity
-
-The route families in the Rust router must be checked against the TypeScript registration and
-handler behavior, not just matched by URL. For every method/path, verify:
-
-- Authentication and Entra claim requirements.
-- Tenant and membership lookup semantics, including inactive users and memberships.
-- Role and engagement-assignment authorization.
-- PostgreSQL transaction boundaries, row-level security context, and cross-tenant isolation.
-- Request schema behavior, including unknown fields, explicit null, omitted fields, dates, UUIDs,
-  and Unicode.
-- HTTP status, response JSON shape, headers, and error codes.
-- Audit event creation and failure behavior.
-- Pagination, ordering, limits, and concurrency behavior.
-
-## Release gates
-
-- [ ] Every legacy suite above has a Rust equivalent with equivalent assertions.
-- [ ] Every TypeScript backend route/method is mapped to a Rust route/method or explicitly
-  documented as intentionally retired, with evidence for that decision.
-- [ ] Differential tests compare TypeScript and Rust status codes, response shapes, validation
-  behavior, and error behavior for the same fixtures.
-- [ ] Tenant isolation and database row-level security are tested against PostgreSQL, including
-  cross-tenant IDs and role escalation attempts.
-- [ ] Entra token verification is tested with signed fixtures and key-rotation/failure cases.
-- [ ] Evidence upload/download authorization, filename rules, media types, size limits, and
-  retention behavior are verified end-to-end.
-- [ ] Report generation and rejection behavior are verified, including Persian/Dari Unicode and
-  right-to-left PDF rendering.
-- [ ] The current Rust branch passes formatting, Clippy with warnings denied, unit/integration
-  tests, dependency/security scans, and release-candidate workflow.
-- [ ] Frontend integration is verified against the Rust API, including Entra sign-in and all
-  user-facing workflows.
-- [ ] TypeScript backend entrypoints, dependencies, scripts, and runtime references are removed
-  only after the above gates pass.
-- [ ] Frontend TypeScript remains supported; backend removal must not delete frontend code.
-
-## Current known blockers
-
-- PR #58 contains one HTTP runtime-parity slice, not the complete backend migration.
-- The latest PR #58 Rust API quality run is still in progress; the release-candidate and portal
-  build workflows were pending at the snapshot time. No green result is asserted here.
-- Persian/Dari shaping and right-to-left PDF output have not yet been proven equivalent.
-- Database-backed cross-tenant isolation and full differential API parity remain release gates.
-- The TypeScript backend remains in the repository and must not be removed until all gates pass.
-
-## Change control
-
-Keep migration PRs draft/stacked until evidence is attached for the relevant gates. Do not merge
-to `main` or deploy to production as part of this migration without explicit approval.
+Do not merge or deploy a production release solely because the application compiles or route handlers exist.
