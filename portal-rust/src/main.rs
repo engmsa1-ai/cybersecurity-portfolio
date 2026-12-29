@@ -134,6 +134,9 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(invalid.status(), StatusCode::NOT_FOUND);
+        assert_eq!(invalid.headers().get(CACHE_CONTROL).unwrap(), "no-store");
+        assert_eq!(invalid.headers().get("x-frame-options").unwrap(), "DENY");
+        assert_eq!(invalid.headers().get("permissions-policy").unwrap(), "camera=(), microphone=(), geolocation=(), payment=(), usb=()");
     }
 
     #[tokio::test]
