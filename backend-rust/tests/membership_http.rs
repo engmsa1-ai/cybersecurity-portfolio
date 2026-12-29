@@ -27,7 +27,7 @@ async fn app() -> axum::Router {
         .max_connections(1)
         .connect_lazy("postgres://test:test@127.0.0.1:1/test")
         .expect("lazy test database pool");
-    build_router(AppState { db, oidc })
+    build_router(AppState::new(db, oidc, axum::http::HeaderValue::from_static("http://localhost:5173")))
 }
 
 #[tokio::test]
