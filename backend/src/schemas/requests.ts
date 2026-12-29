@@ -11,6 +11,16 @@ export const findingCreateSchema = z.object({
   ownerUserId: z.string().uuid().optional()
 }).strict();
 
+export const findingUpdateSchema = z.object({
+  title: z.string().trim().min(3).max(200).optional(),
+  description: z.string().trim().min(10).max(10_000).optional(),
+  severity: z.enum(["informational", "low", "moderate", "high", "critical"]).optional(),
+  status: z.enum(["open", "accepted", "in_remediation", "resolved", "closed"]).optional(),
+  likelihood: z.number().int().min(1).max(5).optional(),
+  impact: z.number().int().min(1).max(5).optional(),
+  ownerUserId: z.string().uuid().optional()
+}).strict().refine(value => Object.keys(value).length > 0, "At least one finding field must be provided.");
+
 export const remediationCreateSchema = z.object({
   description: z.string().trim().min(5).max(5000),
   dueDate: z.string().date().optional()
