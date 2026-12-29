@@ -45,7 +45,8 @@ fn render_page(active: &str) -> String {
     let current = SECTIONS.iter().find(|(key, _, _)| *key == active).unwrap_or(&SECTIONS[0]);
     let navigation = SECTIONS.iter().map(|(key, label, _)| {
         let class = if *key == active { "nav active" } else { "nav" };
-        format!("<a class=\"{class}\" href=\"/portal/{key}\">{}</a>", escape_html(label))
+        let current = if *key == active { " aria-current=\"page\"" } else { "" };
+        format!("<a class=\"{class}\" href=\"/portal/{key}\"{current}>{}</a>", escape_html(label))
     }).collect::<Vec<_>>().join("\n");
     let notice = if active == "overview" {
         "پوستهٔ Rust آماده است؛ اتصال امن به هویت سازمانی و API هنوز در دست پیاده‌سازی است. این نسخه دادهٔ عملیاتی یا ورود کاربر را شبیه‌سازی نمی‌کند."
@@ -121,7 +122,10 @@ mod tests {
             .unwrap();
         assert_eq!(valid.status(), StatusCode::OK);
         let valid_body = to_bytes(valid.into_body(), 64 * 1024).await.unwrap();
-        assert!(String::from_utf8(valid_body.to_vec()).unwrap().contains("یافته‌های امنیتی"));
+        let valid_html = String::from_utf8(valid_body.to_vec()).unwrap();
+        assert!(valid_html.contains("یافته‌های امنیتی"));
+        assert!(valid_html.contains("href=\"/portal/findings\" aria-current=\"page\""));
+        assert!(!valid_html.contains("href=\"/portal/overview\" aria-current=\"page\""));
 
         let invalid = build_app()
             .oneshot(Request::builder().uri("/portal/not-a-section").body(axum::body::Body::empty()).unwrap())
