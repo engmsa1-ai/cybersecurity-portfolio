@@ -3,7 +3,7 @@ import { z } from "zod";
 import { pool } from "../db.js";
 
 const paramsSchema = z.object({ tenantId: z.string().uuid(), findingId: z.string().uuid() });
-const bodySchema = z.object({
+export const bodySchema = z.object({
   description: z.string().trim().min(5).max(5000),
   dueDate: z.string().date().optional()
 }).strict();
