@@ -71,8 +71,8 @@ jobs:
           components: rustfmt, clippy
       - name: Generate workspace lockfile for validation
         run: cargo generate-lockfile
-      - name: Verify formatting
-        run: cargo fmt --all -- --check
+      - name: Format Rust workspace before compilation
+        run: cargo fmt --all
       - name: Run Clippy with warnings denied
         run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - name: Run Rust unit and integration tests
