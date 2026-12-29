@@ -52,7 +52,7 @@ export const findingRoutes: FastifyPluginAsync = async (app) => {
           `SELECT id, title, description, severity, status, likelihood, impact, created_at
              FROM findings
             WHERE tenant_id = $1 AND engagement_id = $2
-            ORDER BY created_at DESC
+            ORDER BY created_at DESC, id DESC
             LIMIT 200`,
           [params.data.tenantId, params.data.engagementId]
         );
