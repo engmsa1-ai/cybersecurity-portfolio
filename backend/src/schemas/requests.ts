@@ -6,7 +6,9 @@ export const findingCreateSchema = z.object({
   description: z.string().trim().min(10).max(10_000),
   severity: z.enum(["informational", "low", "moderate", "high", "critical"]),
   likelihood: z.number().int().min(1).max(5).optional(),
-  impact: z.number().int().min(1).max(5).optional()
+  impact: z.number().int().min(1).max(5).optional(),
+  controlAssessmentId: z.string().uuid().optional(),
+  ownerUserId: z.string().uuid().optional()
 }).strict();
 
 export const remediationCreateSchema = z.object({
