@@ -1,6 +1,6 @@
 ## Release candidate packaging
 
-The `.github/workflows/release-candidate.yml` workflow builds the Rust/Axum API and static portal, validates the portal's required public OIDC configuration schema, audits portal dependencies, packages the Rust container image, Cargo lockfile, CycloneDX SBOMs, and checksums into a release-candidate bundle on pull requests, manual dispatch, or a `v*` tag. It does not deploy or publish the image. The legacy TypeScript/Fastify backend remains only as a temporary parity reference until all migration gates pass. The OIDC values remain placeholders until deployment administrators configure the identity provider. Follow [deployment readiness gates](docs/DEPLOYMENT-READINESS-GATES.md) and verify the artifact in staging before production promotion.
+The `.github/workflows/release-candidate.yml` workflow builds the Rust/Axum API and static portal, validates the portal's required public OIDC configuration schema, audits portal dependencies, packages the Rust container image, Cargo lockfile, CycloneDX SBOMs, and checksums into a release-candidate bundle on pull requests, manual dispatch, or a `v*` tag. It does not deploy or publish the image. The legacy TypeScript/Fastify backend has been removed. Rust/Axum is the only backend implementation; remaining release gates are tracked in the Rust API documentation. The OIDC values remain placeholders until deployment administrators configure the identity provider. Follow [deployment readiness gates](docs/DEPLOYMENT-READINESS-GATES.md) and verify the artifact in staging before production promotion.
 
 ### Report export and publication safety
 
@@ -48,7 +48,7 @@ The Rust workspace is compiled, linted, and tested in CI, and PostgreSQL migrati
 
 ## Backend API foundation — initial scaffold
 
-The [Rust API](backend-rust/README.md) is the migration target for OIDC JWT verification, PostgreSQL connection pooling, health endpoints, tenant-scoped routes, and report/evidence workflows. The TypeScript/Fastify implementation is retained temporarily for differential contract checks; it must not be deleted until route, authorization, response, PDF, and runtime parity gates are accepted. The Rust candidate is not deployed.
+The [Rust API](backend-rust/README.md) is the migration target for OIDC JWT verification, PostgreSQL connection pooling, health endpoints, tenant-scoped routes, and report/evidence workflows. The TypeScript/Fastify implementation has been deleted and is no longer part of the repository. Rust/Axum is the canonical backend. Differential API and authorization tests, Persian/RTL PDF validation, and staging checks remain release gates. The Rust candidate is not deployed.
 
 ## API contract and authorization baseline — draft
 
