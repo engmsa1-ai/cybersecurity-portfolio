@@ -1251,7 +1251,11 @@ mod tests {
             );
         }
 
-        let control_with = |framework: &str, control_code: &str, title: &str, status: &str, review_status: &str| {
+        let control_with = |framework: &str,
+                            control_code: &str,
+                            title: &str,
+                            status: &str,
+                            review_status: &str| {
             PreviewControl {
                 framework: framework.into(),
                 control_code: control_code.into(),
@@ -1262,11 +1266,46 @@ mod tests {
             }
         };
         let control_cases = [
-            ("framework", "استاندارد", "A.5", "Access control", "implemented", "reviewed"),
-            ("control_code", "ISO", "کنترل-۵", "Access control", "implemented", "reviewed"),
-            ("title", "ISO", "A.5", "کنترل دسترسی", "implemented", "reviewed"),
-            ("status", "ISO", "A.5", "Access control", "تکمیل‌شده", "reviewed"),
-            ("review_status", "ISO", "A.5", "Access control", "implemented", "بازبینی‌شده"),
+            (
+                "framework",
+                "استاندارد",
+                "A.5",
+                "Access control",
+                "implemented",
+                "reviewed",
+            ),
+            (
+                "control_code",
+                "ISO",
+                "کنترل-۵",
+                "Access control",
+                "implemented",
+                "reviewed",
+            ),
+            (
+                "title",
+                "ISO",
+                "A.5",
+                "کنترل دسترسی",
+                "implemented",
+                "reviewed",
+            ),
+            (
+                "status",
+                "ISO",
+                "A.5",
+                "Access control",
+                "تکمیل‌شده",
+                "reviewed",
+            ),
+            (
+                "review_status",
+                "ISO",
+                "A.5",
+                "Access control",
+                "implemented",
+                "بازبینی‌شده",
+            ),
         ];
 
         for (field, framework, control_code, title, status, review_status) in control_cases {
