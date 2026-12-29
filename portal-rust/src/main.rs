@@ -61,13 +61,23 @@ fn render_page(active: &str) -> String {
         escape_html(current.1), escape_html(current.1), escape_html(current.2), escape_html(current.2), escape_html(notice))
 }
 #[tokio::main]
+fn build_app() -> Router {
+    Router::new()
+        .route("/", get(home))
+        .route("/portal/{section}", get(section))
+        .route("/assets/app.css", get(stylesheet))
+        .route("/health/live", get(live))
+        .layer(TraceLayer::new_for_http())
+        .layer(middleware::from_fn(security_headers))
+}
+
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let filter = EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info"));
     tracing_subscriber::fmt().with_env_filter(filter).with_target(false).init();
     let host = std::env::var("PORTAL_BIND_ADDRESS").unwrap_or_else(|_| "127.0.0.1".to_owned());
     let port: u16 = std::env::var("PORTAL_PORT").unwrap_or_else(|_| "8080".to_owned()).parse()?;
     let listener = TcpListener::bind((host.as_str(), port)).await?;
-    let app = Router::new().route("/", get(home)).route("/portal/{section}", get(section)).route("/assets/app.css", get(stylesheet)).route("/health/live", get(live)).layer(TraceLayer::new_for_http()).layer(middleware::from_fn(security_headers));
+    let app = build_app();
     tracing::info!(%host, port, "Rust portal listening");
     axum::serve(listener, app).with_graceful_shutdown(async { let _ = tokio::signal::ctrl_c().await; }).await?;
     Ok(())
@@ -76,5 +86,62 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 mod tests {
     use super::*;
     #[test] fn output_is_rtl_and_has_no_script() { let html=render_page("overview"); assert!(html.contains("lang=\"fa\" dir=\"rtl\"")); assert!(!html.contains("<script")); assert!(html.contains("RUST / AXUM")); }
+
+    #[tokio::test]
+    async fn root_returns_rtl_portal_and_security_headers() {
+        use axum::{body::to_bytes, http::Request};
+        use tower::ServiceExt;
+
+        let response = build_app()
+            .oneshot(Request::builder().uri("/").body(axum::body::Body::empty()).unwrap())
+            .await
+            .unwrap();
+
+        assert_eq!(response.status(), StatusCode::OK);
+        assert_eq!(response.headers().get(CACHE_CONTROL).unwrap(), "no-store");
+        assert_eq!(response.headers().get(REFERRER_POLICY).unwrap(), "no-referrer");
+        assert_eq!(response.headers().get(X_CONTENT_TYPE_OPTIONS).unwrap(), "nosniff");
+        assert_eq!(response.headers().get("x-frame-options").unwrap(), "DENY");
+        assert!(response.headers().get(CONTENT_SECURITY_POLICY).unwrap().to_str().unwrap().contains("default-src 'none'"));
+
+        let body = to_bytes(response.into_body(), 64 * 1024).await.unwrap();
+        let html = String::from_utf8(body.to_vec()).unwrap();
+        assert!(html.contains("lang=\"fa\" dir=\"rtl\""));
+        assert!(!html.contains("<script"));
+    }
+
+    #[tokio::test]
+    async fn known_sections_render_and_unknown_sections_return_404() {
+        use axum::{body::to_bytes, http::Request};
+        use tower::ServiceExt;
+
+        let valid = build_app()
+            .oneshot(Request::builder().uri("/portal/findings").body(axum::body::Body::empty()).unwrap())
+            .await
+            .unwrap();
+        assert_eq!(valid.status(), StatusCode::OK);
+        let valid_body = to_bytes(valid.into_body(), 64 * 1024).await.unwrap();
+        assert!(String::from_utf8(valid_body.to_vec()).unwrap().contains("یافته‌های امنیتی"));
+
+        let invalid = build_app()
+            .oneshot(Request::builder().uri("/portal/not-a-section").body(axum::body::Body::empty()).unwrap())
+            .await
+            .unwrap();
+        assert_eq!(invalid.status(), StatusCode::NOT_FOUND);
+    }
+
+    #[tokio::test]
+    async fn liveness_endpoint_is_available_and_nocache() {
+        use axum::http::Request;
+        use tower::ServiceExt;
+
+        let response = build_app()
+            .oneshot(Request::builder().uri("/health/live").body(axum::body::Body::empty()).unwrap())
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        assert_eq!(response.headers().get(CACHE_CONTROL).unwrap(), "no-store");
+    }
+
     #[test] fn escaping_encodes_markup() { assert_eq!(escape_html("<script>&"), "&lt;script&gt;&amp;"); }
 }
