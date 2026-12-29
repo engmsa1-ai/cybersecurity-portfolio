@@ -29,12 +29,7 @@ jobs:
           from pathlib import Path
           import sys
           import xml.etree.ElementTree as ET
-
           files = sorted(Path(".").rglob("*.xml"))
-          if not files:
-              print("No XML files found; nothing to validate.")
-              sys.exit(0)
-
           failed = False
           for path in files:
               try:
@@ -43,7 +38,6 @@ jobs:
               except ET.ParseError as exc:
                   failed = True
                   print(f"FAIL: {path}: {exc}")
-
           sys.exit(1 if failed else 0)
           PY
       - name: Run static defensive portfolio checks
@@ -56,36 +50,33 @@ jobs:
         run: python tools/validate_assessment_evidence_register.py
       - name: Validate control assessment matrix
         run: python tools/validate_control_assessment_matrix.py
-      - name: Validate backend scaffold static invariants
+      - name: Validate Rust backend migration invariants
         run: python tools/validate_backend_scaffold.py
       - name: Validate backend role authorization invariants
         run: python tools/validate_role_policy.py
       - name: Validate portal security invariants
         run: python tools/validate_portal.py
 
-  backend:
-    name: Backend TypeScript build validation
+  rust:
+    name: Rust workspace build, lint, and tests
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: backend
+    timeout-minutes: 30
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - name: Set up Node.js
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@master
         with:
-          node-version: "22"
-      - name: Install exact backend dependencies from committed lockfile
-        run: npm ci --ignore-scripts --no-audit --no-fund
-      - name: Run backend authorization unit tests
-        run: npm test
-      - name: Type-check backend
-        run: npm run typecheck
-      - name: Build backend
-        run: npm run build
-      - name: Build backend container image
-        run: docker build -t global-line-assessment-api:ci .
+          toolchain: 1.89.0
+          components: rustfmt, clippy
+      - name: Generate workspace lockfile for validation
+        run: cargo generate-lockfile
+      - name: Verify formatting
+        run: cargo fmt --all -- --check
+      - name: Run Clippy with warnings denied
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - name: Run Rust unit and integration tests
+        run: cargo test --workspace --locked
 
   postgres-rls:
     name: PostgreSQL migration and tenant RLS integration
@@ -124,7 +115,7 @@ jobs:
         run: psql -h localhost -U postgres -d assessment_test -v ON_ERROR_STOP=1 -f database/tests/rls_smoke_test.sql
 
   portal:
-    name: Portal frontend build validation
+    name: Existing portal frontend build validation
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -132,7 +123,7 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - name: Set up Node.js
+      - name: Set up Node.js 22
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: "22"

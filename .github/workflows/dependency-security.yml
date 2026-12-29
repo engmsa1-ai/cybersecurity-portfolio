@@ -4,18 +4,20 @@ on:
   push:
     branches: [main]
     paths:
-      - "backend/package.json"
-      - "backend/package-lock.json"
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - "backend-rust/**"
+      - "portal-rust/**"
       - "portal/package.json"
       - "portal/package-lock.json"
-      - "portal/config.js"
-      - "portal/scripts/**"
       - ".github/workflows/dependency-security.yml"
   pull_request:
     branches: [main]
     paths:
-      - "backend/package.json"
-      - "backend/package-lock.json"
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - "backend-rust/**"
+      - "portal-rust/**"
       - "portal/package.json"
       - "portal/package-lock.json"
       - ".github/workflows/dependency-security.yml"
@@ -27,16 +29,30 @@ permissions:
   contents: read
 
 jobs:
-  audit:
-    name: Audit dependency trees
+  rust-audit:
+    name: Audit Rust dependency graph
     runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        component: [backend, portal]
+    timeout-minutes: 20
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.89.0
+      - name: Generate workspace lockfile
+        run: cargo generate-lockfile
+      - name: Install cargo-audit
+        run: cargo install cargo-audit --locked --version 0.21.2
+      - name: Audit Rust dependencies
+        run: cargo audit --deny warnings
+
+  portal-audit:
+    name: Audit existing portal npm dependencies
+    runs-on: ubuntu-latest
     defaults:
       run:
-        working-directory: ${{ matrix.component }}
+        working-directory: portal
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -47,7 +63,6 @@ jobs:
       - name: Install exact dependencies from committed lockfile
         run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Validate portal public configuration
-        if: matrix.component == 'portal'
         run: npm run validate:config
       - name: Audit installed dependency tree
         run: npm audit --audit-level=high
