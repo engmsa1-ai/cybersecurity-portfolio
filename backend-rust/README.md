@@ -1,6 +1,6 @@
 # Canonical Rust API
 
-This directory contains the canonical backend implementation for the Global Line assessment platform. The retired TypeScript backend under `/backend/src` is retained only as a temporary historical reference; it is not a runtime, build, test, or deployment dependency. The static portal remains a separate frontend.
+This directory contains the sole backend implementation for the Global Line assessment platform. All legacy TypeScript backend source under `/backend/src` has been removed; Rust/Axum is the only supported backend runtime. The static portal remains a separate frontend.
 
 ## Implemented
 
@@ -10,7 +10,7 @@ This directory contains the canonical backend implementation for the Global Line
 - Structured HTTP tracing with authorization credentials excluded from request logging.
 - Runtime controls aligned with the legacy Fastify API: exact-origin CORS, 100 requests per client IP per minute, a 1 MB request-body limit, and a 15-second request timeout.
 - Security response headers and a structured JSON 404 response.
-- Runtime configuration accepts Rust-native `API_BIND_ADDRESS` / `API_PORT` variables and legacy `HOST` / `PORT` aliases; `CORS_ORIGIN` is mandatory and must be one explicit HTTP(S) origin.
+- Runtime configuration accepts `API_BIND_ADDRESS` / `API_PORT`; `CORS_ORIGIN` is mandatory and must be one explicit HTTP(S) origin.
 - Microsoft Entra v2 delegated-token verification:
   - tenant-specific issuer and JWKS endpoint derived from the configured tenant GUID;
   - RS256-only signature validation and key-id selection;
@@ -50,7 +50,7 @@ Then run:
 
 The default bind address is loopback-only. Do not commit real credentials or tokens.
 
-For a production environment-shape check, inject real values through an approved secret manager, set `NODE_ENV=production`, `HOST=0.0.0.0`, and a verified-TLS PostgreSQL URL, then run:
+For a production environment-shape check, inject real values through an approved secret manager, set `NODE_ENV=production`, `API_BIND_ADDRESS=0.0.0.0`, and a verified-TLS PostgreSQL URL, then run:
 
     cargo run -p global-line-assessment-api -- --preflight
 
@@ -58,7 +58,7 @@ The preflight validates configuration shape only; it does not connect to Postgre
 
 ## Security boundaries and remaining release gates
 
-Rust is the only supported backend runtime. The old TypeScript backend manifests, lockfile, compiler configuration, and tests have been removed. Do not restore Node/Fastify as backend dependencies.
+Rust is the only backend runtime. All 21 legacy TypeScript backend source files, backend npm manifests and lockfile, TypeScript compiler configuration, Node backend container files, and backend TypeScript tests have been removed. Do not restore Node/Fastify or TypeScript as backend dependencies.
 
 The migration is not yet certified for production. Evidence upload/download authorization, report publication, and Persian/Dari PDF shaping require further verification or implementation. The current PDF renderer does not establish verified Persian/RTL shaping; non-ASCII PDF output remains fail-closed.
 
@@ -71,4 +71,4 @@ Before production use, require:
 5. Verified report PDF font embedding, Persian shaping, right-to-left layout, pagination, and output integrity.
 6. End-to-end frontend integration and staging validation.
 
-The portal's Node/TypeScript toolchain is intentionally retained because it builds the browser UI; it is not part of the backend runtime.
+The portal's JavaScript/Node build toolchain is intentionally retained because it builds the browser UI. No TypeScript source files or TypeScript compiler configuration remain in the portal; the frontend toolchain is not part of the backend runtime.
