@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { findingCreateSchema, remediationCreateSchema } from "../src/schemas/requests.js";
+import { findingCreateSchema, findingUpdateSchema, remediationCreateSchema } from "../src/schemas/requests.js";
 
 test("finding create contract rejects unknown properties", () => {
   const valid = {
@@ -81,4 +81,12 @@ test("remediation create contract accepts date-only values and rejects malformed
     }).success,
     false
   );
+});
+
+test("finding update contract requires at least one recognized field", () => {
+  assert.equal(findingUpdateSchema.safeParse({ status: "resolved" }).success, true);
+  assert.equal(findingUpdateSchema.safeParse({}).success, false);
+  assert.equal(findingUpdateSchema.safeParse({ status: "unknown" }).success, false);
+  assert.equal(findingUpdateSchema.safeParse({ ownerUserId: "not-a-uuid" }).success, false);
+  assert.equal(findingUpdateSchema.safeParse({ status: "resolved", unexpected: true }).success, false);
 });
