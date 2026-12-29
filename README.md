@@ -1,6 +1,6 @@
 ## Release candidate packaging
 
-The `.github/workflows/release-candidate.yml` workflow builds the Rust/Axum API and static portal, validates the portal's required public OIDC configuration schema, audits portal dependencies, packages the Rust container image, Cargo lockfile, CycloneDX SBOMs, and checksums into a release-candidate bundle on pull requests, manual dispatch, or a `v*`` tag. It does not deploy or publish the image. The legacy TypeScript/Fastify backend remains only as a temporary parity reference until all migration gates pass. The OIDC values remain placeholders until deployment administrators configure the identity provider. Follow [deployment readiness gates](docs/DEPLOYMENT-READINESS-GATES.md) and verify the artifact in staging before production promotion.
+The `.github/workflows/release-candidate.yml` workflow builds the Rust/Axum API and static portal, validates the portal's required public OIDC configuration schema, audits portal dependencies, packages the Rust container image, Cargo lockfile, CycloneDX SBOMs, and checksums into a release-candidate bundle on pull requests, manual dispatch, or a `v*` tag. It does not deploy or publish the image. The legacy TypeScript/Fastify backend remains only as a temporary parity reference until all migration gates pass. The OIDC values remain placeholders until deployment administrators configure the identity provider. Follow [deployment readiness gates](docs/DEPLOYMENT-READINESS-GATES.md) and verify the artifact in staging before production promotion.
 
 ### Report export and publication safety
 
