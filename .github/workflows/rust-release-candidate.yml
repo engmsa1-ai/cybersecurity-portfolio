@@ -51,9 +51,6 @@ jobs:
           cargo install cargo-audit --version 0.22.2 --locked
           cargo audit --file Cargo.lock
 
-      - name: Apply canonical Rust formatting
-        run: cargo fmt --all
-
       - name: Validate Rust formatting
         run: cargo fmt --all -- --check
 
