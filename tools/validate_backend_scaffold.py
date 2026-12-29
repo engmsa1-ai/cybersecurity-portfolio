@@ -39,11 +39,7 @@ require("set_config('app.user_id'" in tenant_context, "transaction-local user RL
 require("set_config('app.tenant_id'" in tenant_context, "transaction-local tenant RLS context is missing")
 require("FORCE ROW LEVEL SECURITY" in read("database/migrations/001_initial_schema.sql"), "database FORCE RLS policy is missing")
 require("USER" in dockerfile and "global-line-assessment-api" in dockerfile, "Rust container must define the API binary and non-root runtime user")
-require(not (ROOT / "backend/package.json").exists(), "retired backend npm manifest must not return")
-require(not (ROOT / "backend/package-lock.json").exists(), "retired backend npm lockfile must not return")
-require(not (ROOT / "backend/tsconfig.json").exists(), "retired backend TypeScript compiler config must not return")
-require(not (ROOT / "backend/test").exists(), "retired backend TypeScript tests must not return")
-require(not (ROOT / "backend/src").exists(), "legacy TypeScript backend source directory must not return")
+require(not (ROOT / "backend").exists(), "retired backend directory must not return")
 
 required_routes = [
     "assignments", "audit", "control_assessments", "engagements", "evidence",
