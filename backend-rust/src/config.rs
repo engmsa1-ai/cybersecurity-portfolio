@@ -1,11 +1,11 @@
-use std::{env, net::IpAddr, str::FromStr};
+use std::{env, str::FromStr};
 
 use axum::http::HeaderValue;
 
 #[derive(Clone, Debug)]
 pub struct Config {
     pub database_url: String,
-    pub bind_address: IpAddr,
+    pub bind_host: String,
     pub port: u16,
     pub cors_origin: HeaderValue,
 }
@@ -20,11 +20,12 @@ impl Config {
 
         // Keep the Rust-native names while accepting the legacy Fastify HOST/PORT
         // variables during the migration window.
-        let bind_value = env::var("API_BIND_ADDRESS")
+        let bind_host = env::var("API_BIND_ADDRESS")
             .or_else(|_| env::var("HOST"))
             .unwrap_or_else(|_| "127.0.0.1".to_owned());
-        let bind_address = IpAddr::from_str(&bind_value)
-            .map_err(|_| ConfigError::InvalidBindAddress)?;
+        if bind_host.trim().is_empty() || bind_host.chars().any(char::is_whitespace) {
+            return Err(ConfigError::InvalidBindAddress);
+        }
 
         let port_value = env::var("API_PORT")
             .or_else(|_| env::var("PORT"))
@@ -47,7 +48,7 @@ impl Config {
 
         Ok(Self {
             database_url,
-            bind_address,
+            bind_host,
             port,
             cors_origin,
         })
@@ -60,7 +61,7 @@ pub enum ConfigError {
     MissingDatabaseUrl,
     #[error("DATABASE_URL must not be empty")]
     EmptyDatabaseUrl,
-    #[error("API_BIND_ADDRESS or HOST must be a valid IP address")]
+    #[error("API_BIND_ADDRESS or HOST must be a valid hostname or IP address")]
     InvalidBindAddress,
     #[error("API_PORT or PORT must be a valid non-zero TCP port")]
     InvalidPort,
