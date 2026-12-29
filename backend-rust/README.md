@@ -1,6 +1,6 @@
 # Canonical Rust API
 
-This directory contains the sole backend implementation for the Global Line assessment platform. All legacy TypeScript backend source under `/backend/src` has been removed; Rust/Axum is the only supported backend runtime. The static portal remains a separate frontend.
+This directory contains the sole backend implementation for the Global Line assessment platform. Rust/Axum is the only supported backend runtime. The static browser portal remains a separate frontend.
 
 ## Implemented
 
@@ -8,7 +8,7 @@ This directory contains the sole backend implementation for the Global Line asse
 - PostgreSQL connection pool.
 - Liveness and database-readiness endpoints.
 - Structured HTTP tracing with authorization credentials excluded from request logging.
-- Runtime controls aligned with the legacy Fastify API: exact-origin CORS, 100 requests per client IP per minute, a 1 MB request-body limit, and a 15-second request timeout.
+- Runtime controls: exact-origin CORS, 100 requests per client IP per minute, a 1 MB request-body limit, and a 15-second request timeout.
 - Security response headers and a structured JSON 404 response.
 - Runtime configuration accepts `API_BIND_ADDRESS` / `API_PORT`; `CORS_ORIGIN` is mandatory and must be one explicit HTTP(S) origin.
 - Microsoft Entra v2 delegated-token verification:
@@ -44,31 +44,14 @@ Then run:
 
     cargo fmt --all -- --check
     cargo clippy --workspace --all-targets -- -D warnings
-    cargo test --workspace --all-targets
-    cargo check --workspace --all-targets
-    cargo run -p global-line-assessment-api
+    cargo test --workspace
 
-The default bind address is loopback-only. Do not commit real credentials or tokens.
+The PostgreSQL integration tests require a disposable database with the reviewed migrations applied. Never point tests at production data.
 
-For a production environment-shape check, inject real values through an approved secret manager, set `NODE_ENV=production`, `API_BIND_ADDRESS=0.0.0.0`, and a verified-TLS PostgreSQL URL, then run:
+## Configuration
 
-    cargo run -p global-line-assessment-api -- --preflight
+See the root `.env.example` and the deployment readiness document. Do not commit real credentials or private keys.
 
-The preflight validates configuration shape only; it does not connect to PostgreSQL or prove staging/production readiness.
+## Security and release status
 
-## Security boundaries and remaining release gates
-
-Rust is the only backend runtime. All 21 legacy TypeScript backend source files, backend npm manifests and lockfile, TypeScript compiler configuration, Node backend container files, and backend TypeScript tests have been removed. Do not restore Node/Fastify or TypeScript as backend dependencies.
-
-The migration is not yet certified for production. Evidence upload/download authorization, report publication, and Persian/Dari PDF shaping require further verification or implementation. The current PDF renderer does not establish verified Persian/RTL shaping; non-ASCII PDF output remains fail-closed.
-
-Before production use, require:
-
-1. Differential request/response tests for every route and every role/assignment combination against the documented API contract.
-2. Rust integration tests against a disposable PostgreSQL database for active/inactive membership, assigned/unassigned engagements, tenant isolation, and cross-tenant denial.
-3. Deterministic signed-token tests for key rotation, unknown key IDs, issuer/audience, expiry, and malformed credentials.
-4. OpenAPI linting and contract tests in CI.
-5. Verified report PDF font embedding, Persian shaping, right-to-left layout, pagination, and output integrity.
-6. End-to-end frontend integration and staging validation.
-
-The portal's JavaScript/Node build toolchain is intentionally retained because it builds the browser UI. No TypeScript source files or TypeScript compiler configuration remain in the portal; the frontend toolchain is not part of the backend runtime.
+The Rust API is the only backend implementation. A successful compile or unit-test run does not certify production readiness. Tenant isolation, signed-token validation, evidence storage and scanning, report archiving, Persian/RTL PDF rendering, staging integration, backups, monitoring, and rollback evidence remain release gates. Production deployment is not authorized by this document.
