@@ -2064,10 +2064,11 @@ Zpim6auiQJPHRNmd7KexQAE=
             .await
             .expect("router response");
 
-        // The deliberately unreachable database makes the tenant handler return
-        // 500 only after the signed token has passed OIDC verification. A 401
+        // The deliberately unreachable database makes the tenant handler fail
+        // after the signed token has passed OIDC verification. The HTTP runtime's
+        // request-timeout middleware maps that dependency failure to 408. A 401
         // would mean the HTTP authentication path rejected the valid test token.
-        assert_eq!(response.status(), StatusCode::INTERNAL_SERVER_ERROR);
+        assert_eq!(response.status(), StatusCode::REQUEST_TIMEOUT);
         assert_eq!(
             requests.load(std::sync::atomic::Ordering::SeqCst),
             1,
