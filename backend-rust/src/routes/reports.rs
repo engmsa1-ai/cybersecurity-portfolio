@@ -726,6 +726,8 @@ fn pdf_content_supported(
     controls: &[PreviewControl],
 ) -> bool {
     let mut values = vec![
+        report.status.as_str(),
+        report.generated_at.as_deref().unwrap_or(""),
         report.engagement_name.as_str(),
         report.start_date.as_deref().unwrap_or(""),
         report.end_date.as_deref().unwrap_or(""),
@@ -1151,6 +1153,38 @@ mod tests {
             ..report
         };
         assert!(pdf_content_supported(&ascii_report, &[], &[]));
+    }
+
+    #[test]
+    fn pdf_export_checks_every_report_metadata_field_for_unicode() {
+        let base = ReportPreviewMetadata {
+            report_version: 1,
+            status: "approved".into(),
+            generated_at: Some("2026-12-28T00:00:00Z".into()),
+            engagement_name: "Security assessment".into(),
+            start_date: Some("2026-01-01".into()),
+            end_date: Some("2026-12-31".into()),
+        };
+        assert!(pdf_content_supported(&base, &[], &[]));
+
+        let non_ascii_status = ReportPreviewMetadata {
+            status: "موافق".into(),
+            ..base
+        };
+        assert!(!pdf_content_supported(&non_ascii_status, &[], &[]));
+
+        let non_ascii_timestamp = ReportPreviewMetadata {
+            generated_at: Some("زمان ثبت".into()),
+            ..ReportPreviewMetadata {
+                report_version: 1,
+                status: "approved".into(),
+                generated_at: None,
+                engagement_name: "Security assessment".into(),
+                start_date: Some("2026-01-01".into()),
+                end_date: Some("2026-12-31".into()),
+            }
+        };
+        assert!(!pdf_content_supported(&non_ascii_timestamp, &[], &[]));
     }
 
     #[test]
