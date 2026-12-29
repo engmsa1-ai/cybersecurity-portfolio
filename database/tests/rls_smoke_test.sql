@@ -1280,6 +1280,63 @@ $finding_audit_check$;
 COMMIT;
 RESET ROLE;
 
+-- Audit-trigger failure must abort the originating finding write.
+CREATE OR REPLACE FUNCTION public.ci_reject_selected_audit_event()
+RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = pg_catalog, public
+AS $ci$
+BEGIN
+  IF NEW.resource_id = '88888888-8888-4888-8888-888888888888'::uuid THEN
+    RAISE EXCEPTION 'synthetic audit sink failure for rollback test';
+  END IF;
+  RETURN NEW;
+END
+$ci$;
+CREATE TRIGGER ci_reject_selected_audit_event
+  BEFORE INSERT ON audit_events
+  FOR EACH ROW EXECUTE FUNCTION public.ci_reject_selected_audit_event();
+
+SET ROLE app_runtime;
+BEGIN;
+SELECT set_config('app.user_id','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',true);
+SELECT set_config('app.tenant_id','11111111-1111-4111-8111-111111111111',true);
+DO $audit_failure_rollback$
+BEGIN
+  BEGIN
+    INSERT INTO findings (id,tenant_id,engagement_id,title,description,severity,likelihood,impact)
+    VALUES ('88888888-8888-4888-8888-888888888888',
+            '11111111-1111-4111-8111-111111111111',
+            'aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa',
+            'Audit rollback test','Synthetic row must roll back when audit persistence fails.',
+            'high',2,2);
+    RAISE EXCEPTION 'finding write unexpectedly succeeded despite audit failure';
+  EXCEPTION WHEN raise_exception THEN
+    IF SQLERRM = 'finding write unexpectedly succeeded despite audit failure' THEN
+      RAISE;
+    END IF;
+    IF SQLERRM <> 'synthetic audit sink failure for rollback test' THEN
+      RAISE;
+    END IF;
+  END;
+END
+$audit_failure_rollback$;
+COMMIT;
+RESET ROLE;
+DROP TRIGGER ci_reject_selected_audit_event ON audit_events;
+DROP FUNCTION public.ci_reject_selected_audit_event();
+
+DO $audit_failure_row_absent$
+BEGIN
+  IF EXISTS (SELECT 1 FROM findings WHERE id='88888888-8888-4888-8888-888888888888') THEN
+    RAISE EXCEPTION 'finding row survived failed audit persistence';
+  END IF;
+  IF EXISTS (SELECT 1 FROM audit_events WHERE resource_id='88888888-8888-4888-8888-888888888888') THEN
+    RAISE EXCEPTION 'audit event unexpectedly persisted after failed write';
+  END IF;
+END
+$audit_failure_row_absent$;
+
 -- A separately assigned reviewer can read but cannot mutate findings or remediation.
 SET ROLE app_runtime;
 BEGIN;
