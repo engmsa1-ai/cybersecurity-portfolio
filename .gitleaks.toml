@@ -1,0 +1,12 @@
+# Only the reviewed synthetic RSA fixtures inside the Entra unit-test module
+# are allowlisted. The exact commit and file path must both match; production
+# authentication code and all other history remain subject to scanning.
+[[allowlists]]
+description = "Reviewed non-production RSA fixtures in Entra auth unit tests"
+commits = [
+  "882d9b41b7147dc21528ae8eadf9663217cef1fe",
+  "3c19a17b8168c98fd3f77f2d219a3109157789ae",
+  "5a5de6706e8c78394b81f066fee487542b75325a"
+]
+paths = ['''^backend-rust/src/auth/entra\.rs$''']
+condition = "AND"

@@ -30,7 +30,7 @@ async fn stylesheet() -> impl IntoResponse {
     ([(axum::http::header::CONTENT_TYPE, "text/css; charset=utf-8")], STYLE)
 }
 async fn live() -> impl IntoResponse { (StatusCode::OK, "live") }
-async fn home() -> Html<String> { render_page("overview") }
+async fn home() -> Html<String> { Html(render_page("overview")) }
 async fn section(Path(section): Path<String>) -> impl IntoResponse {
     if SECTIONS.iter().any(|(key, _, _)| *key == section) {
         Html(render_page(&section)).into_response()
