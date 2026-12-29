@@ -33,7 +33,7 @@ for dependency in ['axum', 'jsonwebtoken', 'sqlx', 'serde', 'tokio', 'tower-http
     require(dependency in rust_manifest, f"Rust runtime dependency missing: {dependency}")
 require("pub fn build_router" in library, "Axum router factory is missing")
 require("axum::serve" in entrypoint, "Rust API server entrypoint is missing")
-require("AuthenticatedPrincipal" in library, "authenticated principal extractor must be wired into API routes")
+require("pub mod auth;" in library and "AuthenticatedPrincipal" in auth, "authenticated principal extractor must be exposed by the Rust auth module")
 require("RS256" in auth and "https_only(true)" in auth, "Entra RS256 / HTTPS-only key retrieval guard is missing")
 require("set_config('app.user_id'" in tenant_context, "transaction-local user RLS context is missing")
 require("set_config('app.tenant_id'" in tenant_context, "transaction-local tenant RLS context is missing")
