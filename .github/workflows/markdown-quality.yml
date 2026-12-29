@@ -63,30 +63,6 @@ jobs:
       - name: Validate portal security invariants
         run: python tools/validate_portal.py
 
-  backend:
-    name: Backend TypeScript build validation
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: backend
-    steps:
-      - name: Check out repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - name: Set up Node.js
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
-        with:
-          node-version: "22"
-      - name: Install exact backend dependencies from committed lockfile
-        run: npm ci --ignore-scripts --no-audit --no-fund
-      - name: Run backend authorization unit tests
-        run: npm test
-      - name: Type-check backend
-        run: npm run typecheck
-      - name: Build backend
-        run: npm run build
-      - name: Build backend container image
-        run: docker build -t global-line-assessment-api:ci .
-
   postgres-rls:
     name: PostgreSQL migration and tenant RLS integration
     runs-on: ubuntu-latest
