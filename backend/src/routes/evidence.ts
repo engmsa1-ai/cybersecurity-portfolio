@@ -2,19 +2,10 @@ import { randomUUID } from "node:crypto";
 import type { FastifyPluginAsync } from "fastify";
 import { z } from "zod";
 import { pool } from "../db.js";
+import { evidenceCreateSchema as createSchema, isAllowedEvidenceMediaType } from "../schemas/requests.js";
 
 const paramsSchema = z.object({ tenantId: z.string().uuid(), engagementId: z.string().uuid() });
 const evidenceParams = paramsSchema.extend({ evidenceId: z.string().uuid() });
-const createSchema = z.object({
-  evidenceType: z.enum(["configuration", "screenshot", "log_export", "policy_document", "interview_note", "other"]),
-  filename: z.string().trim().min(1).max(255),
-  mediaType: z.string().trim().min(3).max(120),
-  byteSize: z.number().int().min(1).max(25_000_000),
-  controlAssessmentId: z.string().uuid().optional(),
-  sensitivity: z.enum(["internal", "confidential", "restricted"]).default("confidential"),
-  retentionUntil: z.string().datetime({ offset: true }).optional()
-}).strict();
-
 async function resolveContext(client: import("pg").PoolClient, principal: { issuer: string; subject: string }, tenantId: string) {
   const user = await client.query(
     "SELECT id FROM app_users WHERE oidc_issuer = $1 AND oidc_subject = $2 AND status = 'active'",
@@ -31,8 +22,6 @@ async function resolveContext(client: import("pg").PoolClient, principal: { issu
   await client.query("SELECT set_config('app.tenant_id', $1, true)", [tenantId]);
   return { userId, role: String(membership.rows[0].role) };
 }
-
-const allowedTypes = new Set(["application/pdf", "text/plain", "text/csv", "application/json", "image/png", "image/jpeg", "image/webp", "application/zip"]);
 
 export const evidenceRoutes: FastifyPluginAsync = async (app) => {
   app.get<{ Params: { tenantId: string; engagementId: string } }>(
@@ -52,10 +41,10 @@ export const evidenceRoutes: FastifyPluginAsync = async (app) => {
         }
         const result = await client.query(
           `SELECT id, evidence_type, original_filename, media_type, byte_size, sensitivity,
-                  verification_status, upload_status, scan_status, collected_at, uploaded_at, created_at
+                  verification_status, upload_status, scan_status, control_assessment_id, collected_at, uploaded_at, retention_until, created_at
              FROM evidence_references
             WHERE tenant_id = $1 AND engagement_id = $2
-            ORDER BY created_at DESC LIMIT 200`,
+            ORDER BY created_at DESC, id DESC LIMIT 200`,
           [params.data.tenantId, params.data.engagementId]
         );
         await client.query("COMMIT");
@@ -73,7 +62,7 @@ export const evidenceRoutes: FastifyPluginAsync = async (app) => {
       const params = paramsSchema.safeParse(request.params);
       const body = createSchema.safeParse(request.body);
       if (!params.success) return reply.code(400).send({ error: { code: "INVALID_PARAMETERS", message: "Valid identifiers are required." } });
-      if (!body.success || !allowedTypes.has(body.data.mediaType.toLowerCase())) {
+      if (!body.success || !isAllowedEvidenceMediaType(body.data.mediaType)) {
         return reply.code(400).send({ error: { code: "UNSUPPORTED_EVIDENCE", message: "Evidence metadata or media type is not permitted." } });
       }
       if (!request.principal) return reply.code(401).send({ error: { code: "UNAUTHORIZED", message: "Authentication required." } });
@@ -105,7 +94,7 @@ export const evidenceRoutes: FastifyPluginAsync = async (app) => {
               original_filename, media_type, byte_size, sensitivity, retention_until, upload_status, scan_status)
            VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,'pending','pending')
            RETURNING id, evidence_type, original_filename, media_type, byte_size, sensitivity,
-                     verification_status, upload_status, scan_status, retention_until, created_at`,
+                     verification_status, upload_status, scan_status, control_assessment_id, collected_at, uploaded_at, retention_until, created_at`,
           [params.data.tenantId, params.data.engagementId, body.data.controlAssessmentId ?? null,
            body.data.evidenceType, objectKey, body.data.filename, body.data.mediaType.toLowerCase(),
            body.data.byteSize, body.data.sensitivity, body.data.retentionUntil ?? null]
@@ -146,7 +135,8 @@ export const evidenceRoutes: FastifyPluginAsync = async (app) => {
         }
         const result = await client.query(
           `SELECT id, evidence_type, original_filename, media_type, byte_size, sensitivity,
-                  verification_status, upload_status, scan_status, collected_at, uploaded_at, retention_until, created_at
+                  verification_status, upload_status, scan_status, control_assessment_id,
+                  collected_at, uploaded_at, retention_until, created_at
              FROM evidence_references WHERE tenant_id = $1 AND engagement_id = $2 AND id = $3`,
           [params.data.tenantId, params.data.engagementId, params.data.evidenceId]
         );

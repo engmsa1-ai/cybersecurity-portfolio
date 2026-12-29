@@ -30,7 +30,7 @@ pub struct FindingList { pub items: Vec<Finding> }
 pub struct FindingResponse { pub item: Finding }
 
 #[derive(Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct CreateFindingRequest {
     pub title: String,
     pub description: String,
@@ -42,7 +42,7 @@ pub struct CreateFindingRequest {
 }
 
 #[derive(Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct UpdateFindingRequest {
     pub title: Option<String>,
     pub description: Option<String>,
@@ -195,6 +195,7 @@ pub async fn create(
         .bind(request.description.trim()).bind(&request.severity).bind(request.likelihood)
         .bind(request.impact).bind(owner.as_deref())
         .fetch_one(&mut *scoped.tx).await.map_err(|e| map_error(e, "finding create"))?;
+
     scoped.tx.commit().await.map_err(|e| map_error(e, "finding create commit"))?;
     Ok((StatusCode::CREATED, Json(FindingResponse { item })))
 }
@@ -212,8 +213,10 @@ pub async fn update(
     if !scoped.tenant.checked_role().map_err(|_| StatusCode::FORBIDDEN)?.can_assess() {
         return Err(StatusCode::FORBIDDEN);
     }
-    if let Some(owner) = request.owner_user_id.as_deref() {
-        if !validate_owner(&mut scoped, &engagement_id, owner).await? { return Err(StatusCode::BAD_REQUEST); }
+    if let Some(owner) = request.owner_user_id.as_deref()
+        && !validate_owner(&mut scoped, &engagement_id, owner).await?
+    {
+        return Err(StatusCode::BAD_REQUEST);
     }
     let item = sqlx::query_as::<_, Finding>(
         r#"UPDATE findings SET title=COALESCE($4,title), description=COALESCE($5,description),
@@ -231,6 +234,7 @@ pub async fn update(
         .bind(request.likelihood).bind(request.impact).bind(request.owner_user_id.as_deref())
         .fetch_optional(&mut *scoped.tx).await.map_err(|e| map_error(e, "finding update"))?
         .ok_or(StatusCode::NOT_FOUND)?;
+
     scoped.tx.commit().await.map_err(|e| map_error(e, "finding update commit"))?;
     Ok(Json(FindingResponse { item }))
 }
@@ -238,19 +242,86 @@ pub async fn update(
 #[cfg(test)]
 mod tests {
     use super::*;
-    #[test]
-    fn finding_payload_validation_is_strict() {
-        let good = CreateFindingRequest { title:"Weak access control".into(),
-            description:"A documented access-control gap exists.".into(), severity:"high".into(),
-            likelihood:Some(3), impact:Some(4), control_assessment_id:None, owner_user_id:None };
-        assert!(valid_create(&good));
-        let mut bad=good; bad.severity="urgent".into(); assert!(!valid_create(&bad));
+
+    fn valid_finding() -> CreateFindingRequest {
+        CreateFindingRequest {
+            title: "Weak access control".into(),
+            description: "A documented access-control gap exists.".into(),
+            severity: "high".into(),
+            likelihood: Some(3),
+            impact: Some(4),
+            control_assessment_id: None,
+            owner_user_id: None,
+        }
     }
+
+    #[test]
+    fn finding_payload_validation_accepts_supported_values_and_rejects_invalid_values() {
+        let good = valid_finding();
+        assert!(valid_create(&good));
+
+        let mut bad_severity = valid_finding();
+        bad_severity.severity = "urgent".into();
+        assert!(!valid_create(&bad_severity));
+
+        let mut bad_likelihood = valid_finding();
+        bad_likelihood.likelihood = Some(6);
+        assert!(!valid_create(&bad_likelihood));
+
+        let mut bad_impact = valid_finding();
+        bad_impact.impact = Some(0);
+        assert!(!valid_create(&bad_impact));
+    }
+
+    #[test]
+    fn finding_validation_counts_trimmed_unicode_characters() {
+        let mut finding = valid_finding();
+        finding.title = "  امنیت  ".into();
+        finding.description = "  توضیح مستند برای یک مشکل امنیتی  ".into();
+        assert!(valid_create(&finding));
+
+        finding.title = "  اب  ".into();
+        assert!(!valid_create(&finding));
+    }
+
     #[test]
     fn finding_patch_requires_a_valid_change() {
-        assert!(!valid_update(&UpdateFindingRequest { title:None, description:None, severity:None,
-            status:None, likelihood:None, impact:None, owner_user_id:None }));
-        assert!(valid_update(&UpdateFindingRequest { title:None, description:None, severity:None,
-            status:Some("resolved".into()), likelihood:None, impact:None, owner_user_id:None }));
+        assert!(!valid_update(&UpdateFindingRequest {
+            title: None, description: None, severity: None, status: None,
+            likelihood: None, impact: None, owner_user_id: None,
+        }));
+        assert!(valid_update(&UpdateFindingRequest {
+            title: None, description: None, severity: None, status: Some("resolved".into()),
+            likelihood: None, impact: None, owner_user_id: None,
+        }));
+        assert!(!valid_update(&UpdateFindingRequest {
+            title: None, description: None, severity: None, status: Some("unknown".into()),
+            likelihood: None, impact: None, owner_user_id: None,
+        }));
+    }
+
+    #[test]
+    fn finding_request_accepts_portal_camel_case_fields() {
+        let payload = r#"{
+            "title":"Weak access control",
+            "description":"A documented access-control gap exists.",
+            "severity":"high",
+            "controlAssessmentId":"11111111-1111-4111-8111-111111111111",
+            "ownerUserId":"22222222-2222-4222-8222-222222222222"
+        }"#;
+        let request = serde_json::from_str::<CreateFindingRequest>(payload).expect("portal payload");
+        assert_eq!(request.control_assessment_id.as_deref(), Some("11111111-1111-4111-8111-111111111111"));
+        assert_eq!(request.owner_user_id.as_deref(), Some("22222222-2222-4222-8222-222222222222"));
+    }
+
+    #[test]
+    fn finding_request_rejects_unrecognized_fields() {
+        let payload = r#"{
+            "title":"Weak access control",
+            "description":"A documented access-control gap exists.",
+            "severity":"high",
+            "unexpectedAdminOverride":true
+        }"#;
+        assert!(serde_json::from_str::<CreateFindingRequest>(payload).is_err());
     }
 }

@@ -111,6 +111,7 @@ async fn validate_owner(scoped: &mut TenantScopedTransaction, finding_id: &str, 
         r#"SELECT EXISTS (
              SELECT 1 FROM findings f
              JOIN memberships m ON m.tenant_id=f.tenant_id AND m.user_id=$3::uuid AND m.status='active'
+             JOIN app_users u ON u.id=m.user_id AND u.status='active'
              JOIN engagement_assignments ea ON ea.tenant_id=m.tenant_id AND ea.membership_id=m.id
                AND ea.engagement_id=f.engagement_id AND ea.status='active'
             WHERE f.tenant_id=$1::uuid AND f.id=$2::uuid
@@ -163,6 +164,7 @@ pub async fn create(
     ).bind(&scoped.tenant.tenant_id).bind(&finding_id).bind(request.description.trim())
       .bind(owner.as_deref()).bind(request.due_date.as_deref())
       .fetch_one(&mut *scoped.tx).await.map_err(|e|map_error(e,"remediation create"))?;
+
     scoped.tx.commit().await.map_err(|e|map_error(e,"remediation create commit"))?;
     Ok((StatusCode::CREATED,Json(RemediationResponse{item})))
 }
@@ -175,7 +177,11 @@ pub async fn update(
     if !is_uuid(&tenant_id)||!is_uuid(&finding_id)||!is_uuid(&action_id)||!valid_update(&request){return Err(StatusCode::BAD_REQUEST);}
     let mut scoped=context(&state,&principal,&tenant_id,&finding_id).await?;
     if !scoped.tenant.checked_role().map_err(|_|StatusCode::FORBIDDEN)?.can_assess(){return Err(StatusCode::FORBIDDEN);}
-    if let Some(owner)=request.owner_user_id.as_deref(){if !validate_owner(&mut scoped,&finding_id,owner).await?{return Err(StatusCode::BAD_REQUEST);}}
+    if let Some(owner) = request.owner_user_id.as_deref()
+        && !validate_owner(&mut scoped, &finding_id, owner).await?
+    {
+        return Err(StatusCode::BAD_REQUEST);
+    }
     let item=sqlx::query_as::<_,RemediationAction>(
         r#"UPDATE remediation_actions SET description=COALESCE($4,description),
              due_date=COALESCE($5::date,due_date),status=COALESCE($6,status),
@@ -192,6 +198,7 @@ pub async fn update(
       .bind(request.status.as_deref()).bind(request.owner_user_id.as_deref())
       .fetch_optional(&mut *scoped.tx).await.map_err(|e|map_error(e,"remediation update"))?
       .ok_or(StatusCode::NOT_FOUND)?;
+
     scoped.tx.commit().await.map_err(|e|map_error(e,"remediation update commit"))?;
     Ok(Json(RemediationResponse{item}))
 }

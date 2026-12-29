@@ -1925,23 +1925,17 @@ components:
           type: integer
           minimum: 1
           maximum: 5
-        control_assessment_id:
+        controlAssessmentId:
           type: string
           format: uuid
-        owner_user_id:
-          type: string
-          format: uuid
-        control_assessment_id:
-          type: string
-          format: uuid
-        owner_user_id:
+        ownerUserId:
           type: string
           format: uuid
     Finding:
       allOf:
         - $ref: '#/components/schemas/FindingCreate'
         - type: object
-          required: [id, status, createdAt]
+          required: [id, status, created_at]
           properties:
             id:
               type: string
@@ -1949,7 +1943,7 @@ components:
             status:
               type: string
               enum: [open, accepted, in_remediation, resolved, closed]
-            createdAt:
+            created_at:
               type: string
               format: date-time
     FindingUpdate:
@@ -1979,7 +1973,7 @@ components:
           type: integer
           minimum: 1
           maximum: 5
-        owner_user_id:
+        ownerUserId:
           type: string
           format: uuid
     FindingRecord:
@@ -2027,10 +2021,10 @@ components:
           type: string
           minLength: 5
           maxLength: 5000
-        due_date:
+        dueDate:
           type: string
           format: date
-        owner_user_id:
+        ownerUserId:
           type: string
           format: uuid
     RemediationUpdate:
@@ -2042,13 +2036,13 @@ components:
           type: string
           minLength: 5
           maxLength: 5000
-        due_date:
+        dueDate:
           type: string
           format: date
         status:
           type: string
           enum: [planned, in_progress, blocked, completed, cancelled]
-        owner_user_id:
+        ownerUserId:
           type: string
           format: uuid
     RemediationAction:

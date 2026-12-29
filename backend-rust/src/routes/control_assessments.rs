@@ -230,8 +230,33 @@ pub async fn list(
     if scoped.tenant.checked_role().map_err(|_| StatusCode::FORBIDDEN)? == TenantRole::ClientViewer {
         return Err(StatusCode::FORBIDDEN);
     }
-    let query = format!("{} WHERE ca.tenant_id = $1::uuid AND ca.engagement_id = $2::uuid ORDER BY cd.framework, cd.control_code LIMIT 500", assessment_select());
-    let items = sqlx::query_as::<_, ControlAssessment>(&query)
+    let items = sqlx::query_as::<_, ControlAssessment>(
+        r#"SELECT ca.id::text AS id,
+                  ca.tenant_id::text AS tenant_id,
+                  ca.engagement_id::text AS engagement_id,
+                  ca.scope_item_id::text AS scope_item_id,
+                  ca.control_definition_id::text AS control_definition_id,
+                  cd.framework,
+                  cd.framework_version,
+                  cd.control_code,
+                  cd.title,
+                  ca.maturity_level,
+                  ca.status,
+                  ca.assessor_user_id::text AS assessor_user_id,
+                  ca.assigned_reviewer_user_id::text AS assigned_reviewer_user_id,
+                  ca.reviewer_user_id::text AS reviewer_user_id,
+                  to_char(ca.assessed_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS assessed_at,
+                  ca.review_status,
+                  ca.notes,
+                  ca.review_notes,
+                  to_char(ca.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS created_at
+             FROM control_assessments ca
+             JOIN control_definitions cd ON cd.id = ca.control_definition_id
+            WHERE ca.tenant_id = $1::uuid
+              AND ca.engagement_id = $2::uuid
+            ORDER BY cd.framework, cd.control_code
+            LIMIT 500"#
+    )
         .bind(&scoped.tenant.tenant_id)
         .bind(&engagement_id)
         .fetch_all(&mut *scoped.tx)
@@ -404,6 +429,7 @@ pub async fn update(
     .await
     .map_err(|error| map_database_error(error, "control assessment update"))?
     .ok_or(StatusCode::NOT_FOUND)?;
+
     scoped.tx.commit().await.map_err(|error| {
         tracing::error!(%error, "control assessment update transaction commit failed");
         StatusCode::INTERNAL_SERVER_ERROR
@@ -461,6 +487,7 @@ pub async fn review(
     .await
     .map_err(|error| map_database_error(error, "control assessment review"))?
     .ok_or(StatusCode::CONFLICT)?;
+
     scoped.tx.commit().await.map_err(|error| {
         tracing::error!(%error, "control assessment review transaction commit failed");
         StatusCode::INTERNAL_SERVER_ERROR

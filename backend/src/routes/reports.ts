@@ -1,7 +1,7 @@
 import type { FastifyPluginAsync } from "fastify";
 import { z } from "zod";
 import { pool } from "../db.js";
-import { config } from "../config.js";
+import { reportRejectSchema as rejectSchema } from "../schemas/requests.js";
 
 const paramsSchema = z.object({ tenantId: z.string().uuid(), engagementId: z.string().uuid() });
 const reportParamsSchema = z.object({ tenantId: z.string().uuid(), reportId: z.string().uuid() });
@@ -48,7 +48,7 @@ export const reportRoutes: FastifyPluginAsync = async (app) => {
              FROM assessment_reports
             WHERE tenant_id = $1 AND engagement_id = $2
               AND ($3::text <> 'client_viewer' OR status = 'published')
-            ORDER BY report_version DESC LIMIT 100`,
+            ORDER BY report_version DESC, id DESC LIMIT 100`,
           [params.data.tenantId, params.data.engagementId, context.role]
         );
         await client.query("COMMIT");
@@ -93,7 +93,6 @@ export const reportRoutes: FastifyPluginAsync = async (app) => {
           [params.data.tenantId, params.data.engagementId, Number(version.rows[0].next_version), context.userId]
         );
         const item = result.rows[0] as { id: string };
-        await audit(client, params.data.tenantId, context.userId, "report.draft_created", item.id, request.id);
         await client.query("COMMIT");
         return reply.code(201).send({ item: result.rows[0], note: "Report workflow record created. PDF rendering and evidence attachment are not yet configured." });
       } catch (error) {
@@ -125,7 +124,6 @@ export const reportRoutes: FastifyPluginAsync = async (app) => {
           [params.data.tenantId, params.data.reportId]
         );
         if (result.rowCount !== 1) { await client.query("ROLLBACK"); return reply.code(409).send({ error: { code: "INVALID_REPORT_STATE", message: "Report is missing or is not a draft." } }); }
-        await audit(client, params.data.tenantId, context.userId, "report.submitted", params.data.reportId, request.id);
         await client.query("COMMIT");
         return { status: "in_review" };
       } catch (error) {
@@ -150,6 +148,24 @@ export const reportRoutes: FastifyPluginAsync = async (app) => {
           await client.query("ROLLBACK");
           return reply.code(403).send({ error: { code: "FORBIDDEN", message: "Only an assigned reviewer or tenant administrator can approve reports." } });
         }
+        if (context.role === "reviewer") {
+          const assignment = await client.query(
+            `SELECT 1
+               FROM assessment_reports r
+               JOIN engagement_assignments ea
+                 ON ea.tenant_id = r.tenant_id AND ea.engagement_id = r.engagement_id
+               JOIN memberships m
+                 ON m.tenant_id = ea.tenant_id AND m.id = ea.membership_id
+              WHERE r.tenant_id = $1 AND r.id = $2
+                AND m.user_id = $3 AND m.role = 'reviewer' AND m.status = 'active'
+                AND ea.assignment_role = 'reviewer' AND ea.status = 'active'`,
+            [params.data.tenantId, params.data.reportId, context.userId]
+          );
+          if (assignment.rowCount !== 1) {
+            await client.query("ROLLBACK");
+            return reply.code(403).send({ error: { code: "FORBIDDEN", message: "Reviewer assignment is required to decide this report." } });
+          }
+        }
         const result = await client.query(
           `UPDATE assessment_reports
               SET status = 'approved', approved_by = $3, approved_at = now()
@@ -158,13 +174,72 @@ export const reportRoutes: FastifyPluginAsync = async (app) => {
           [params.data.tenantId, params.data.reportId, context.userId]
         );
         if (result.rowCount !== 1) { await client.query("ROLLBACK"); return reply.code(409).send({ error: { code: "SEPARATION_OF_DUTIES", message: "Report must be in review and cannot be approved by its generator." } }); }
-        await audit(client, params.data.tenantId, context.userId, "report.approved", params.data.reportId, request.id);
         await client.query("COMMIT");
         return { status: "approved" };
       } catch (error) {
         await client.query("ROLLBACK").catch(() => undefined);
         throw error;
       } finally { client.release(); }
+    }
+  );
+
+  app.post<{ Params: { tenantId: string; reportId: string } }>(
+    "/tenants/:tenantId/reports/:reportId/reject",
+    async (request, reply) => {
+      const params = reportParamsSchema.safeParse(request.params);
+      const body = rejectSchema.safeParse(request.body);
+      if (!params.success) return reply.code(400).send({ error: { code: "INVALID_PARAMETERS", message: "Valid identifiers are required." } });
+      if (!body.success) return reply.code(400).send({ error: { code: "INVALID_REQUEST", message: "A rejection reason between 5 and 2000 characters is required." } });
+      if (!request.principal) return reply.code(401).send({ error: { code: "UNAUTHORIZED", message: "Authentication required." } });
+      const client = await pool.connect();
+      try {
+        await client.query("BEGIN");
+        const context = await resolveContext(client, request.principal, params.data.tenantId);
+        if (!context) {
+          await client.query("ROLLBACK");
+          return reply.code(404).send({ error: { code: "TENANT_NOT_FOUND", message: "Tenant or active membership not found." } });
+        }
+        if (!["reviewer", "tenant_administrator"].includes(context.role)) {
+          await client.query("ROLLBACK");
+          return reply.code(403).send({ error: { code: "FORBIDDEN", message: "Your role cannot reject reports." } });
+        }
+        if (context.role === "reviewer") {
+          const assignment = await client.query(
+            `SELECT 1
+               FROM assessment_reports r
+               JOIN engagement_assignments ea
+                 ON ea.tenant_id = r.tenant_id AND ea.engagement_id = r.engagement_id
+               JOIN memberships m
+                 ON m.tenant_id = ea.tenant_id AND m.id = ea.membership_id
+              WHERE r.tenant_id = $1 AND r.id = $2
+                AND m.user_id = $3 AND m.role = 'reviewer' AND m.status = 'active'
+                AND ea.assignment_role = 'reviewer' AND ea.status = 'active'`,
+            [params.data.tenantId, params.data.reportId, context.userId]
+          );
+          if (assignment.rowCount !== 1) {
+            await client.query("ROLLBACK");
+            return reply.code(403).send({ error: { code: "FORBIDDEN", message: "Reviewer assignment is required to decide this report." } });
+          }
+        }
+        const result = await client.query(
+          `UPDATE assessment_reports
+              SET status = 'rejected', rejected_by = $3, rejected_at = now(), rejection_reason = $4
+            WHERE tenant_id = $1 AND id = $2 AND status = 'in_review' AND generated_by <> $3
+            RETURNING id`,
+          [params.data.tenantId, params.data.reportId, context.userId, body.data.reason]
+        );
+        if (result.rowCount !== 1) {
+          await client.query("ROLLBACK");
+          return reply.code(409).send({ error: { code: "SEPARATION_OF_DUTIES", message: "Report must be in review and cannot be rejected by its generator." } });
+        }
+        await client.query("COMMIT");
+        return { status: "rejected" };
+      } catch (error) {
+        await client.query("ROLLBACK").catch(() => undefined);
+        throw error;
+      } finally {
+        client.release();
+      }
     }
   );
 
@@ -182,6 +257,18 @@ export const reportRoutes: FastifyPluginAsync = async (app) => {
         if (context.role !== "tenant_administrator") {
           await client.query("ROLLBACK");
           return reply.code(403).send({ error: { code: "FORBIDDEN", message: "Only a tenant administrator can publish reports." } });
+        }
+        const reportState = await client.query(
+          "SELECT status FROM assessment_reports WHERE tenant_id = $1 AND id = $2",
+          [params.data.tenantId, params.data.reportId]
+        );
+        if (reportState.rowCount !== 1) {
+          await client.query("ROLLBACK");
+          return reply.code(404).send({ error: { code: "REPORT_NOT_FOUND", message: "Report not found." } });
+        }
+        if (String(reportState.rows[0].status) !== "approved") {
+          await client.query("ROLLBACK");
+          return reply.code(409).send({ error: { code: "INVALID_REPORT_STATE", message: "Only approved reports can be published." } });
         }
         // Fail closed: publication would imply a fixed report artifact, but private immutable
         // report storage and snapshot generation are not yet configured.
@@ -226,7 +313,7 @@ export const reportRoutes: FastifyPluginAsync = async (app) => {
         const findings = await client.query(
           `SELECT title, description, severity, status, likelihood, impact
              FROM findings WHERE tenant_id = $1 AND engagement_id = $2
-            ORDER BY created_at DESC LIMIT 500`,
+            ORDER BY created_at DESC, id DESC LIMIT 500`,
           [params.data.tenantId, id]
         );
         const controls = await client.query(
@@ -290,7 +377,7 @@ export const reportRoutes: FastifyPluginAsync = async (app) => {
         const findings = await client.query(
           `SELECT title, description, severity, status, likelihood, impact
              FROM findings WHERE tenant_id = $1 AND engagement_id = $2
-            ORDER BY created_at DESC LIMIT 500`,
+            ORDER BY created_at DESC, id DESC LIMIT 500`,
           [params.data.tenantId, engagementId]
         );
         const controls = await client.query(
@@ -301,12 +388,25 @@ export const reportRoutes: FastifyPluginAsync = async (app) => {
             ORDER BY cd.framework, cd.control_code LIMIT 500`,
           [params.data.tenantId, engagementId]
         );
-        await audit(client, params.data.tenantId, context.userId, "report.pdf_generated", params.data.reportId, request.id);
-        await client.query("COMMIT");
-
-        // A deployment may provide a licensed Unicode TTF/OTF font. Without one,
-        // the built-in Helvetica font is used and non-ASCII data is safely replaced.
-        const printable = (value: unknown) => config.PDF_FONT_PATH ? String(value ?? "") : String(value ?? "").replace(/[^\x20-\x7E\n\r\t]/g, "?");
+        const renderedValues = [
+          item.status,
+          item.generated_at?.toISOString() ?? "",
+          item.engagement_name,
+          item.start_date ?? "",
+          item.end_date ?? "",
+          ...findings.rows.flatMap(row => [row.title, row.description, row.severity, row.status]),
+          ...controls.rows.flatMap(row => [row.framework, row.control_code, row.title, row.status, row.review_status])
+        ];
+        if (renderedValues.some(value => !/^[\x00-\x7F]*$/.test(String(value ?? "")))) {
+          await client.query("ROLLBACK");
+          return reply.code(503).send({
+            error: {
+              code: "PDF_UNICODE_RENDERING_UNAVAILABLE",
+              message: "PDF export is unavailable for non-ASCII content until a Unicode and right-to-left capable renderer is configured."
+            }
+          });
+        }
+        const printable = (value: unknown) => String(value ?? "");
         const PDFDocument = (await import("pdfkit")).default;
         const pdf = new PDFDocument({ size: "A4", margin: 48, bufferPages: false, info: {
           Title: `Global Line Assessment Report v${item.report_version}`,
@@ -315,45 +415,56 @@ export const reportRoutes: FastifyPluginAsync = async (app) => {
         } });
         pdf.font("Helvetica-Bold").fontSize(20).text("GLOBAL LINE LTD", { align: "left" });
         pdf.moveDown(0.4).fontSize(15).text("SECURITY ASSESSMENT REPORT");
-        pdf.moveDown(0.5).font(config.PDF_FONT_PATH ?? "Helvetica").fontSize(9).fillColor("#334155")
+        pdf.moveDown(0.5).font("Helvetica").fontSize(9).fillColor("#334155")
           .text(`Report ID: ${item.id}`)
           .text(`Version: ${item.report_version} | Status: ${item.status}`)
           .text(`Generated: ${item.generated_at?.toISOString() ?? "Not recorded"}`);
         pdf.moveDown().font("Helvetica-Bold").fontSize(13).fillColor("#17345b").text("Engagement");
-        pdf.font(config.PDF_FONT_PATH ?? "Helvetica").fontSize(10).fillColor("#172033")
+        pdf.font("Helvetica").fontSize(10).fillColor("#172033")
           .text(printable(item.engagement_name))
           .text(`Start: ${item.start_date ?? "Not set"} | End: ${item.end_date ?? "Not set"}`);
         pdf.moveDown().font("Helvetica-Bold").fontSize(13).fillColor("#17345b").text("Executive Summary");
-        pdf.font(config.PDF_FONT_PATH ?? "Helvetica").fontSize(10).fillColor("#172033")
+        pdf.font("Helvetica").fontSize(10).fillColor("#172033")
           .text(`Recorded findings: ${findings.rowCount ?? 0}`)
           .text(`Control assessments: ${controls.rowCount ?? 0}`);
         pdf.moveDown().font("Helvetica-Bold").fontSize(13).fillColor("#17345b").text("Findings");
-        if (!findings.rows.length) pdf.font(config.PDF_FONT_PATH ?? "Helvetica").fontSize(9).text("No findings recorded.");
+        if (!findings.rows.length) pdf.font("Helvetica").fontSize(9).text("No findings recorded.");
         for (const [index, finding] of findings.rows.entries()) {
-          pdf.moveDown(0.35).font(config.PDF_FONT_PATH ?? "Helvetica-Bold").fontSize(10).fillColor("#172033")
+          pdf.moveDown(0.35).font("Helvetica-Bold").fontSize(10).fillColor("#172033")
             .text(`${index + 1}. [${printable(finding.severity)}] ${printable(finding.title)}`);
-          pdf.font(config.PDF_FONT_PATH ?? "Helvetica").fontSize(9).fillColor("#334155")
+          pdf.font("Helvetica").fontSize(9).fillColor("#334155")
             .text(printable(finding.description), { paragraphGap: 2 })
             .text(`Status: ${printable(finding.status)} | Likelihood: ${finding.likelihood ?? "N/A"} | Impact: ${finding.impact ?? "N/A"}`);
         }
         pdf.addPage().font("Helvetica-Bold").fontSize(13).fillColor("#17345b").text("Control Assessments");
-        if (!controls.rows.length) pdf.font(config.PDF_FONT_PATH ?? "Helvetica").fontSize(9).text("No control assessments recorded.");
+        if (!controls.rows.length) pdf.font("Helvetica").fontSize(9).text("No control assessments recorded.");
         for (const [index, control] of controls.rows.entries()) {
           pdf.moveDown(0.35).font("Helvetica-Bold").fontSize(10).fillColor("#172033")
             .text(`${index + 1}. ${printable(control.framework)} / ${printable(control.control_code)}`);
-          pdf.font(config.PDF_FONT_PATH ?? "Helvetica").fontSize(9).fillColor("#334155")
+          pdf.font("Helvetica").fontSize(9).fillColor("#334155")
             .text(printable(control.title))
             .text(`Status: ${printable(control.status)} | Maturity: ${control.maturity_level ?? "N/A"} | Review: ${printable(control.review_status)}`);
         }
         pdf.moveDown().font("Helvetica-Bold").fontSize(9).fillColor("#9a3412")
           .text("NOTICE: On-demand PDF export. This file is not digitally signed or stored as an immutable archive.");
-        pdf.end();
+        const pdfBytes = await new Promise<Buffer>((resolve, reject) => {
+          const chunks: Buffer[] = [];
+          pdf.on("data", (chunk: Buffer | Uint8Array) => chunks.push(Buffer.from(chunk)));
+          pdf.once("end", () => resolve(Buffer.concat(chunks)));
+          pdf.once("error", reject);
+          pdf.end();
+        });
+        if (!pdfBytes.subarray(0, 5).equals(Buffer.from("%PDF-"))) {
+          throw new Error("PDF renderer returned an invalid document.");
+        }
+        await audit(client, params.data.tenantId, context.userId, "report.pdf_generated", params.data.reportId, request.id);
+        await client.query("COMMIT");
         return reply
           .type("application/pdf")
           .header("Cache-Control", "no-store, private")
           .header("X-Content-Type-Options", "nosniff")
           .header("Content-Disposition", `attachment; filename="global-line-assessment-${item.id}.pdf"`)
-          .send(pdf);
+          .send(pdfBytes);
       } catch (error) {
         await client.query("ROLLBACK").catch(() => undefined);
         throw error;
