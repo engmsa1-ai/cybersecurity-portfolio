@@ -100,3 +100,18 @@ test("remediation update contract matches supported Rust status and partial-upda
   assert.equal(remediationUpdateSchema.safeParse({ ownerUserId: "not-a-uuid" }).success, false);
   assert.equal(remediationUpdateSchema.safeParse({ status: "completed", extra: true }).success, false);
 });
+
+test("optional finding and remediation fields reject explicit null", () => {
+  const finding = {
+    title: "Unpatched service",
+    description: "The service is missing a required security update.",
+    severity: "high"
+  };
+  assert.equal(findingCreateSchema.safeParse({ ...finding, likelihood: null }).success, false);
+  assert.equal(findingCreateSchema.safeParse({ ...finding, ownerUserId: null }).success, false);
+  assert.equal(findingUpdateSchema.safeParse({ status: "resolved", ownerUserId: null }).success, false);
+
+  const remediation = { description: "Rotate the affected credentials." };
+  assert.equal(remediationCreateSchema.safeParse({ ...remediation, dueDate: null }).success, false);
+  assert.equal(remediationUpdateSchema.safeParse({ status: "in_progress", ownerUserId: null }).success, false);
+});
