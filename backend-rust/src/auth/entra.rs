@@ -2170,10 +2170,7 @@ Zpim6auiQJPHRNmd7KexQAE=
         let mut admin_claims = valid_claims();
         admin_claims.sub = "rust-http-admin-subject".into();
         let admin_token = signed_token("integration-key", &admin_claims);
-        let admin_app = build_router(AppState {
-            db: runtime_db.clone(),
-            oidc: oidc.clone(),
-        });
+        let admin_app = build_router(AppState::new(runtime_db.clone(), oidc.clone(), axum::http::HeaderValue::from_static("http://localhost:5173")));
         let admin_response = admin_app
             .oneshot(
                 Request::builder()
@@ -2198,10 +2195,7 @@ Zpim6auiQJPHRNmd7KexQAE=
 
         // The legacy portal endpoint must retain its original response shape,
         // ordering contract and 500-row cap instead of exposing the paginated API.
-        let legacy_app = build_router(AppState {
-            db: runtime_db.clone(),
-            oidc: oidc.clone(),
-        });
+        let legacy_app = build_router(AppState::new(runtime_db.clone(), oidc.clone(), axum::http::HeaderValue::from_static("http://localhost:5173")));
         let legacy_response = legacy_app
             .oneshot(
                 Request::builder()
@@ -2273,10 +2267,7 @@ Zpim6auiQJPHRNmd7KexQAE=
         assert_eq!(unique_ids.len(), 7, "pagination must not duplicate rows");
 
         // Role and status filters must be applied by PostgreSQL, not in-memory.
-        let filtered_app = build_router(AppState {
-            db: runtime_db.clone(),
-            oidc: oidc.clone(),
-        });
+        let filtered_app = build_router(AppState::new(runtime_db.clone(), oidc.clone(), axum::http::HeaderValue::from_static("http://localhost:5173")));
         let filtered_response = filtered_app
             .oneshot(
                 Request::builder()
@@ -2302,10 +2293,7 @@ Zpim6auiQJPHRNmd7KexQAE=
         let mut assessor_claims = valid_claims();
         assessor_claims.sub = "rust-http-assessor-subject".into();
         let assessor_token = signed_token("integration-key", &assessor_claims);
-        let assessor_app = build_router(AppState {
-            db: runtime_db.clone(),
-            oidc: oidc.clone(),
-        });
+        let assessor_app = build_router(AppState::new(runtime_db.clone(), oidc.clone(), axum::http::HeaderValue::from_static("http://localhost:5173")));
         let assessor_response = assessor_app
             .oneshot(
                 Request::builder()
@@ -2322,10 +2310,7 @@ Zpim6auiQJPHRNmd7KexQAE=
             "assessor must not access the administrator-only membership directory"
         );
 
-        let cross_tenant_app = build_router(AppState {
-            db: runtime_db.clone(),
-            oidc: oidc.clone(),
-        });
+        let cross_tenant_app = build_router(AppState::new(runtime_db.clone(), oidc.clone(), axum::http::HeaderValue::from_static("http://localhost:5173")));
         let cross_tenant_response = cross_tenant_app
             .oneshot(
                 Request::builder()
