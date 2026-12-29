@@ -39,7 +39,7 @@ impl AuthConfig {
         if jwks_url != expected_jwks_url {
             return Err(AuthError::InvalidConfiguration);
         }
-        if std::env::var("NODE_ENV").as_deref() == Ok("production")
+        if std::env::var("NODE_ENV").is_ok_and(|value| value == "production")
             && [tenant_id.as_str(), spa_client_id.as_str(), audience.as_str()]
                 .iter()
                 .any(|value| *value == "00000000-0000-0000-0000-000000000000")
