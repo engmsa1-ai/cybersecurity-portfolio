@@ -24,10 +24,9 @@ jobs:
       - name: Check out source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - name: Install Rust toolchain
-        uses: dtolnay/rust-toolchain@master
-        with:
-          toolchain: 1.89.0
-          components: rustfmt, clippy
+        run: |
+          rustup toolchain install 1.89.0 --profile minimal --component rustfmt --component clippy
+          rustup default 1.89.0
       - name: Set up Node.js for the transitional portal only
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
@@ -43,7 +42,7 @@ jobs:
           const pkg = JSON.parse(fs.readFileSync(file, 'utf8'));
           for (const section of ['dependencies', 'devDependencies']) {
             for (const [name, version] of Object.entries(pkg[section] ?? {})) {
-              if (!/^\d+\\.\d+\\.\d+(?:[-+][0-9A-Za-z.-]+)?$/.test(version)) {
+              if (!/^[0-9]+[.][0-9]+[.][0-9]+(?:[-+][0-9A-Za-z.-]+)?$/.test(version)) {
                 throw new Error(`${file}: ${name} must use an exact version, got ${version}`);
               }
             }
