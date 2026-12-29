@@ -91,6 +91,7 @@ export const remediationRoutes: FastifyPluginAsync = async (app) => {
         const requestedOwner = body.data.ownerUserId ?? context.userId;
         const ownerAssignment = await client.query(
           `SELECT 1 FROM memberships m
+             JOIN app_users u ON u.id=m.user_id AND u.status='active'
              JOIN engagement_assignments ea ON ea.tenant_id=m.tenant_id AND ea.membership_id=m.id
             JOIN findings f ON f.tenant_id=ea.tenant_id AND f.engagement_id=ea.engagement_id
             WHERE m.tenant_id=$1 AND m.user_id=$2 AND m.status='active'
@@ -157,6 +158,7 @@ export const remediationRoutes: FastifyPluginAsync = async (app) => {
         if (body.data.ownerUserId) {
           const assignment = await client.query(
             `SELECT 1 FROM memberships m
+               JOIN app_users u ON u.id=m.user_id AND u.status='active'
                JOIN engagement_assignments ea ON ea.tenant_id=m.tenant_id AND ea.membership_id=m.id
               WHERE m.tenant_id=$1 AND m.user_id=$2 AND m.status='active'
                 AND ea.engagement_id=$3 AND ea.status='active'`,
