@@ -256,7 +256,7 @@ mod security_header_tests {
             required_scope: "access_as_user".into(),
         })
         .expect("test OIDC verifier");
-        build_router(AppState::new(db, oidc, HeaderValue::from_static("http://localhost:5173")))
+        build_router(AppState::new(db, oidc, axum::http::HeaderValue::from_static("http://localhost:5173")))
     }
 
     #[tokio::test]
@@ -394,6 +394,61 @@ mod security_header_tests {
             assert_eq!(headers.get("pragma").and_then(|v| v.to_str().ok()), Some("no-cache"));
             assert_eq!(headers.get("x-content-type-options").and_then(|v| v.to_str().ok()), Some("nosniff"));
             assert_eq!(headers.get("referrer-policy").and_then(|v| v.to_str().ok()), Some("no-referrer"));
+            assert_eq!(headers.get("x-frame-options").and_then(|v| v.to_str().ok()), Some("DENY"));
+            assert_eq!(headers.get("x-xss-protection").and_then(|v| v.to_str().ok()), Some("0"));
+            assert_eq!(headers.get("x-dns-prefetch-control").and_then(|v| v.to_str().ok()), Some("off"));
+        }
+    }
+
+    #[tokio::test]
+    async fn cors_preflight_allows_only_the_configured_origin_and_methods() {
+        use axum::http::header::{ACCESS_CONTROL_ALLOW_ORIGIN, ACCESS_CONTROL_REQUEST_METHOD, ORIGIN};
+
+        let response = test_app()
+            .oneshot(
+                Request::builder()
+                    .method(Method::OPTIONS)
+                    .uri("/api/v1/me")
+                    .header(ORIGIN, "http://localhost:5173")
+                    .header(ACCESS_CONTROL_REQUEST_METHOD, "POST")
+                    .body(Body::empty())
+                    .expect("valid preflight request"),
+            )
+            .await
+            .expect("preflight response");
+
+        assert_eq!(response.status(), StatusCode::OK);
+        assert_eq!(
+            response.headers().get(ACCESS_CONTROL_ALLOW_ORIGIN).and_then(|v| v.to_str().ok()),
+            Some("http://localhost:5173")
+        );
+    }
+
+    #[tokio::test]
+    async fn rate_limit_rejects_the_101st_request_in_a_minute() {
+        let app = test_app();
+        for index in 0..101 {
+            let response = app
+                .clone()
+                .oneshot(
+                    Request::builder()
+                        .method(Method::GET)
+                        .uri("/health/live")
+                        .body(Body::empty())
+                        .expect("valid health request"),
+                )
+                .await
+                .expect("health response");
+
+            if index < 100 {
+                assert_eq!(response.status(), StatusCode::OK, "request {index}");
+            } else {
+                assert_eq!(response.status(), StatusCode::TOO_MANY_REQUESTS);
+                assert_eq!(
+                    response.headers().get("retry-after").and_then(|v| v.to_str().ok()),
+                    Some("60")
+                );
+            }
         }
     }
 }
