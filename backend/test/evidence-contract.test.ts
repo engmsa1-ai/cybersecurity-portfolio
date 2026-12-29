@@ -62,8 +62,12 @@ test("optional evidence fields reject explicit null while omitted fields use def
   assert.equal(evidenceCreateSchema.safeParse({ ...validEvidence, sensitivity: null }).success, false);
   assert.equal(evidenceCreateSchema.safeParse({ ...validEvidence, retentionUntil: null }).success, false);
 
-  const { controlAssessmentId: _controlAssessmentId, retentionUntil: _retentionUntil, ...withoutOptionalFields } = validEvidence;
-  const parsed = evidenceCreateSchema.safeParse(withoutOptionalFields);
+  const parsed = evidenceCreateSchema.safeParse({
+    evidenceType: "configuration",
+    filename: "network-config.json",
+    mediaType: "application/json",
+    byteSize: 4096
+  });
   assert.equal(parsed.success, true);
   if (parsed.success) assert.equal(parsed.data.sensitivity, "confidential");
 });
