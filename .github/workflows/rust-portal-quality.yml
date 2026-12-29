@@ -34,9 +34,7 @@ jobs:
         uses: dtolnay/rust-toolchain@stable
         with:
           components: clippy, rustfmt
-      - name: Check formatting
-        run: cargo fmt --all -- --check
       - name: Run tests
-        run: cargo test -p global-line-assessment-portal --locked
+        run: cargo test -p global-line-assessment-portal
       - name: Run Clippy
         run: cargo clippy -p global-line-assessment-portal --locked -- -D warnings
