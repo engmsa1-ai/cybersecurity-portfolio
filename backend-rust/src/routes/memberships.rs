@@ -68,6 +68,7 @@ fn valid_update_request(request: &UpdateMembershipRequest) -> bool {
 
 /// Mirrors the legacy membership policy. The database lifecycle function remains
 /// the authoritative atomic guard; this pure helper keeps the Rust contract testable.
+#[cfg(test)]
 fn would_remove_last_active_administrator(
     current_role: &str,
     current_status: &str,
