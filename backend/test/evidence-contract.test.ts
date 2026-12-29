@@ -56,3 +56,14 @@ test("evidence media-type allowlist is case-insensitive and rejects unapproved t
   assert.equal(isAllowedEvidenceMediaType("application/x-msdownload"), false);
   assert.equal(isAllowedEvidenceMediaType("text/html"), false);
 });
+
+test("optional evidence fields reject explicit null while omitted fields use defaults", () => {
+  assert.equal(evidenceCreateSchema.safeParse({ ...validEvidence, controlAssessmentId: null }).success, false);
+  assert.equal(evidenceCreateSchema.safeParse({ ...validEvidence, sensitivity: null }).success, false);
+  assert.equal(evidenceCreateSchema.safeParse({ ...validEvidence, retentionUntil: null }).success, false);
+
+  const { controlAssessmentId: _controlAssessmentId, retentionUntil: _retentionUntil, ...withoutOptionalFields } = validEvidence;
+  const parsed = evidenceCreateSchema.safeParse(withoutOptionalFields);
+  assert.equal(parsed.success, true);
+  if (parsed.success) assert.equal(parsed.data.sensitivity, "confidential");
+});
