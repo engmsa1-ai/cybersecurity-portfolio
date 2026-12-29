@@ -8,5 +8,5 @@ where
     D: serde::Deserializer<'de>,
     T: serde::Deserialize<'de>,
 {
-    T::deserialize(deserializer).map(Some)
+    <T as serde::Deserialize<'de>>::deserialize(deserializer).map(Some)
 }
