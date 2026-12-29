@@ -269,8 +269,8 @@ jobs:
             sed -i 's/^container_image_scan=pending$/container_image_scan=completed/' release/RELEASE-METADATA.txt
           fi
           sed -i 's/^sbom=pending$/sbom=cyclonedx-json/' release/RELEASE-METADATA.txt
-          printf '%s\n' 'sbom_generator=Syft-v1.18.1' >> release/RELEASE-METADATA.txt
-          printf '%s\n' 'container_scanner=Trivy-v0.58.1' >> release/RELEASE-METADATA.txt
+          echo 'sbom_generator=Syft-v1.18.1' >> release/RELEASE-METADATA.txt
+          echo 'container_scanner=Trivy-v0.58.1' >> release/RELEASE-METADATA.txt
 
       - name: Scan locked Rust and portal dependencies with Trivy
         shell: bash
