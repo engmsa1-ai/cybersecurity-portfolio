@@ -176,12 +176,6 @@ jobs:
           name: rust-build-inputs-${{ github.sha }}
           path: build-inputs
 
-      - name: Install stable Rust for dependency SBOM
-        uses: dtolnay/rust-toolchain@stable
-
-      - name: Install pinned CycloneDX Cargo generator
-        run: cargo install cargo-cyclonedx --version 0.5.10 --locked
-
       - name: Build non-root Rust API container image
         run: |
           set -euo pipefail
@@ -223,14 +217,13 @@ jobs:
             "${GITHUB_SHA}" "${GITHUB_RUN_ID}" "${GITHUB_REF}" \
             > release/provenance/source.json
 
-      - name: Generate dependency-complete Rust CycloneDX SBOM
+      - name: Generate Rust workspace CycloneDX SBOM with Syft
         run: |
           set -euo pipefail
-          cd backend-rust
-          cargo cyclonedx --format json --describe crate --all --spec-version 1.5
-          test -s bom.json
-          jq -e '.components | length > 0' bom.json
-          install -m 0644 bom.json ../release/sbom.cdx.json
+          docker run --rm -v "$GITHUB_WORKSPACE:/work" -w /work anchore/syft:v1.18.1 \
+            dir:/work -o cyclonedx-json=/work/release/sbom.cdx.json
+          test -s release/sbom.cdx.json
+          jq -e '.components | length > 0' release/sbom.cdx.json
 
       - name: Generate container image CycloneDX SBOM with Syft
         run: |
