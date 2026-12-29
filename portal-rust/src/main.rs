@@ -72,7 +72,7 @@ fn build_app() -> Router {
         .route("/portal/{section}", get(section))
         .route("/assets/app.css", get(stylesheet))
         .route("/health/live", get(live))
-        .layer(TimeoutLayer::new(std::time::Duration::from_secs(15)))
+        .layer(TimeoutLayer::with_status_code(StatusCode::REQUEST_TIMEOUT, std::time::Duration::from_secs(15)))
         .layer(RequestBodyLimitLayer::new(1024 * 1024))
         .layer(TraceLayer::new_for_http())
         .layer(middleware::from_fn(security_headers))
