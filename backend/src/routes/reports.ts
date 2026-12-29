@@ -1,7 +1,6 @@
 import type { FastifyPluginAsync } from "fastify";
 import { z } from "zod";
 import { pool } from "../db.js";
-import { config } from "../config.js";
 import { reportRejectSchema as rejectSchema } from "../schemas/requests.js";
 
 const paramsSchema = z.object({ tenantId: z.string().uuid(), engagementId: z.string().uuid() });
@@ -389,9 +388,25 @@ export const reportRoutes: FastifyPluginAsync = async (app) => {
             ORDER BY cd.framework, cd.control_code LIMIT 500`,
           [params.data.tenantId, engagementId]
         );
-        // A deployment may provide a licensed Unicode TTF/OTF font. Without one,
-        // the built-in Helvetica font is used and non-ASCII data is safely replaced.
-        const printable = (value: unknown) => config.PDF_FONT_PATH ? String(value ?? "") : String(value ?? "").replace(/[^\x20-\x7E\n\r\t]/g, "?");
+        const renderedValues = [
+          item.status,
+          item.generated_at?.toISOString() ?? "",
+          item.engagement_name,
+          item.start_date ?? "",
+          item.end_date ?? "",
+          ...findings.rows.flatMap(row => [row.title, row.description, row.severity, row.status]),
+          ...controls.rows.flatMap(row => [row.framework, row.control_code, row.title, row.status, row.review_status])
+        ];
+        if (renderedValues.some(value => !/^[\x00-\x7F]*$/.test(String(value ?? "")))) {
+          await client.query("ROLLBACK");
+          return reply.code(503).send({
+            error: {
+              code: "PDF_UNICODE_RENDERING_UNAVAILABLE",
+              message: "PDF export is unavailable for non-ASCII content until a Unicode and right-to-left capable renderer is configured."
+            }
+          });
+        }
+        const printable = (value: unknown) => String(value ?? "");
         const PDFDocument = (await import("pdfkit")).default;
         const pdf = new PDFDocument({ size: "A4", margin: 48, bufferPages: false, info: {
           Title: `Global Line Assessment Report v${item.report_version}`,
@@ -405,28 +420,28 @@ export const reportRoutes: FastifyPluginAsync = async (app) => {
           .text(`Version: ${item.report_version} | Status: ${item.status}`)
           .text(`Generated: ${item.generated_at?.toISOString() ?? "Not recorded"}`);
         pdf.moveDown().font("Helvetica-Bold").fontSize(13).fillColor("#17345b").text("Engagement");
-        pdf.font(config.PDF_FONT_PATH ?? "Helvetica").fontSize(10).fillColor("#172033")
+        pdf.font("Helvetica").fontSize(10).fillColor("#172033")
           .text(printable(item.engagement_name))
           .text(`Start: ${item.start_date ?? "Not set"} | End: ${item.end_date ?? "Not set"}`);
         pdf.moveDown().font("Helvetica-Bold").fontSize(13).fillColor("#17345b").text("Executive Summary");
-        pdf.font(config.PDF_FONT_PATH ?? "Helvetica").fontSize(10).fillColor("#172033")
+        pdf.font("Helvetica").fontSize(10).fillColor("#172033")
           .text(`Recorded findings: ${findings.rowCount ?? 0}`)
           .text(`Control assessments: ${controls.rowCount ?? 0}`);
         pdf.moveDown().font("Helvetica-Bold").fontSize(13).fillColor("#17345b").text("Findings");
-        if (!findings.rows.length) pdf.font(config.PDF_FONT_PATH ?? "Helvetica").fontSize(9).text("No findings recorded.");
+        if (!findings.rows.length) pdf.font("Helvetica").fontSize(9).text("No findings recorded.");
         for (const [index, finding] of findings.rows.entries()) {
           pdf.moveDown(0.35).font(config.PDF_FONT_PATH ?? "Helvetica-Bold").fontSize(10).fillColor("#172033")
             .text(`${index + 1}. [${printable(finding.severity)}] ${printable(finding.title)}`);
-          pdf.font(config.PDF_FONT_PATH ?? "Helvetica").fontSize(9).fillColor("#334155")
+          pdf.font("Helvetica").fontSize(9).fillColor("#334155")
             .text(printable(finding.description), { paragraphGap: 2 })
             .text(`Status: ${printable(finding.status)} | Likelihood: ${finding.likelihood ?? "N/A"} | Impact: ${finding.impact ?? "N/A"}`);
         }
         pdf.addPage().font("Helvetica-Bold").fontSize(13).fillColor("#17345b").text("Control Assessments");
-        if (!controls.rows.length) pdf.font(config.PDF_FONT_PATH ?? "Helvetica").fontSize(9).text("No control assessments recorded.");
+        if (!controls.rows.length) pdf.font("Helvetica").fontSize(9).text("No control assessments recorded.");
         for (const [index, control] of controls.rows.entries()) {
           pdf.moveDown(0.35).font("Helvetica-Bold").fontSize(10).fillColor("#172033")
             .text(`${index + 1}. ${printable(control.framework)} / ${printable(control.control_code)}`);
-          pdf.font(config.PDF_FONT_PATH ?? "Helvetica").fontSize(9).fillColor("#334155")
+          pdf.font("Helvetica").fontSize(9).fillColor("#334155")
             .text(printable(control.title))
             .text(`Status: ${printable(control.status)} | Maturity: ${control.maturity_level ?? "N/A"} | Review: ${printable(control.review_status)}`);
         }
