@@ -606,6 +606,12 @@ pub async fn pdf(
     .await
     .map_err(|error| map_error(error, "report PDF controls"))?;
 
+    // The current built-in PDF font cannot render Persian or other non-ASCII text.
+    // Fail closed rather than silently replacing report content with question marks.
+    if !pdf_content_supported(&report, &findings, &controls) {
+        return Err(StatusCode::SERVICE_UNAVAILABLE);
+    }
+
     sqlx::query(
         r#"INSERT INTO audit_events
              (tenant_id, actor_user_id, action, resource_type, resource_id, request_id, outcome)
@@ -712,6 +718,39 @@ fn pdf_printable(value: &str) -> String {
             }
         })
         .collect()
+}
+
+fn pdf_content_supported(
+    report: &ReportPreviewMetadata,
+    findings: &[PreviewFinding],
+    controls: &[PreviewControl],
+) -> bool {
+    let mut values = vec![
+        report.engagement_name.as_str(),
+        report.start_date.as_deref().unwrap_or(""),
+        report.end_date.as_deref().unwrap_or(""),
+    ];
+
+    for finding in findings {
+        values.extend([
+            finding.title.as_str(),
+            finding.description.as_str(),
+            finding.severity.as_str(),
+            finding.status.as_str(),
+        ]);
+    }
+
+    for control in controls {
+        values.extend([
+            control.framework.as_str(),
+            control.control_code.as_str(),
+            control.title.as_str(),
+            control.status.as_str(),
+            control.review_status.as_str(),
+        ]);
+    }
+
+    values.into_iter().all(str::is_ascii)
 }
 
 fn wrap_pdf_text(value: &str, max_chars: usize) -> Vec<String> {
@@ -1093,6 +1132,56 @@ mod tests {
         let bytes = render_report_pdf("33333333-3333-4333-8333-333333333333", &report, &[], &[]);
         assert!(bytes.starts_with(b"%PDF-"));
         assert!(bytes.len() > 500);
+    }
+
+    #[test]
+    fn pdf_export_rejects_non_ascii_report_content_until_unicode_fonts_are_supported() {
+        let report = ReportPreviewMetadata {
+            report_version: 1,
+            status: "approved".into(),
+            generated_at: None,
+            engagement_name: "ارزیابی امنیت".into(),
+            start_date: None,
+            end_date: None,
+        };
+        assert!(!pdf_content_supported(&report, &[], &[]));
+
+        let ascii_report = ReportPreviewMetadata {
+            engagement_name: "Security assessment".into(),
+            ..report
+        };
+        assert!(pdf_content_supported(&ascii_report, &[], &[]));
+    }
+
+    #[test]
+    fn pdf_export_checks_findings_and_control_text_for_unicode() {
+        let report = ReportPreviewMetadata {
+            report_version: 1,
+            status: "approved".into(),
+            generated_at: None,
+            engagement_name: "Security assessment".into(),
+            start_date: None,
+            end_date: None,
+        };
+        let finding = PreviewFinding {
+            title: "آسیب‌پذیری".into(),
+            description: "Description".into(),
+            severity: "high".into(),
+            status: "open".into(),
+            likelihood: Some(3),
+            impact: Some(4),
+        };
+        assert!(!pdf_content_supported(&report, &[finding], &[]));
+
+        let control = PreviewControl {
+            framework: "ISO".into(),
+            control_code: "A.5".into(),
+            title: "کنترل دسترسی".into(),
+            status: "implemented".into(),
+            maturity_level: Some(3),
+            review_status: "reviewed".into(),
+        };
+        assert!(!pdf_content_supported(&report, &[], &[control]));
     }
 
     #[test]
