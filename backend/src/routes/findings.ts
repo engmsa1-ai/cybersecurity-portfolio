@@ -9,7 +9,7 @@ const createSchema = z.object({
   severity: z.enum(["informational", "low", "moderate", "high", "critical"]),
   likelihood: z.number().int().min(1).max(5).optional(),
   impact: z.number().int().min(1).max(5).optional()
-});
+}).strict();
 
 async function resolveContext(client: import("pg").PoolClient, principal: { issuer: string; subject: string }, tenantId: string) {
   const userResult = await client.query(
