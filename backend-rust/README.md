@@ -1,6 +1,6 @@
 # Rust API migration target
 
-This directory contains the additive Rust implementation of the Global Line assessment API.
+This directory contains the Rust implementation being validated as the canonical Global Line assessment API. The legacy TypeScript backend remains in the repository until every parity and release gate passes.
 
 ## Implemented
 
@@ -45,6 +45,7 @@ Set environment variables:
     export ENTRA_SPA_CLIENT_ID='00000000-0000-0000-0000-000000000000'
     export OIDC_AUDIENCE='00000000-0000-0000-0000-000000000000'
     export OIDC_ISSUER='https://login.microsoftonline.com/00000000-0000-0000-0000-000000000000/v2.0'
+    export OIDC_JWKS_URL='https://login.microsoftonline.com/00000000-0000-0000-0000-000000000000/discovery/v2.0/keys'
 
 Then run:
 
@@ -55,6 +56,12 @@ Then run:
     cargo run -p global-line-assessment-api
 
 The default bind address is loopback-only. Do not commit real credentials or tokens.
+
+For a production environment-shape check, inject the real values through the approved secret manager, set `NODE_ENV=production`, `HOST=0.0.0.0`, and a verified-TLS PostgreSQL URL, then run:
+
+    cargo run -p global-line-assessment-api -- --preflight
+
+The preflight validates configuration shape only; it does not connect to PostgreSQL or prove staging/production readiness.
 
 ## Security boundaries
 
