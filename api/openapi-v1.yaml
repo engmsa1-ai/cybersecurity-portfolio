@@ -2036,13 +2036,13 @@ components:
           type: string
           minLength: 5
           maxLength: 5000
-        due_date:
+        dueDate:
           type: string
           format: date
         status:
           type: string
           enum: [planned, in_progress, blocked, completed, cancelled]
-        owner_user_id:
+        ownerUserId:
           type: string
           format: uuid
     RemediationAction:
