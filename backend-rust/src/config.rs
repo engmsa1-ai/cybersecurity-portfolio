@@ -10,6 +10,7 @@ pub struct Config {
     pub port: u16,
     pub cors_origin: HeaderValue,
     pub node_env: String,
+    pub log_level: String,
 }
 
 impl Config {
@@ -22,6 +23,13 @@ impl Config {
         let node_env = env::var("NODE_ENV").unwrap_or_else(|_| "development".to_owned());
         if !["development", "test", "production"].contains(&node_env.as_str()) {
             return Err(ConfigError::InvalidNodeEnvironment);
+        }
+
+        let log_level = env::var("LOG_LEVEL").unwrap_or_else(|_| "info".to_owned());
+        if !["fatal", "error", "warn", "info", "debug", "trace", "silent"]
+            .contains(&log_level.as_str())
+        {
+            return Err(ConfigError::InvalidLogLevel);
         }
 
         // Keep the Rust-native names while accepting the legacy Fastify HOST/PORT
@@ -70,6 +78,7 @@ impl Config {
             port,
             cors_origin,
             node_env,
+            log_level,
         })
     }
 }
@@ -101,10 +110,14 @@ fn validate_production_environment(
     }
 
     let database = Url::parse(database_url).map_err(|_| ConfigError::InvalidProductionDatabaseUrl)?;
+    let sslmode = database
+        .query_pairs()
+        .find(|(key, _)| key == "sslmode")
+        .map(|(_, value)| value.into_owned());
     if !matches!(database.scheme(), "postgres" | "postgresql")
         || database.host_str().is_none()
         || database.path().trim_matches('/').is_empty()
-        || database.query_pairs().find(|(key, _)| key == "sslmode").map(|(_, value)| value) != Some("verify-full".into())
+        || sslmode.as_deref() != Some("verify-full")
         || is_placeholder(database_url)
     {
         return Err(ConfigError::ProductionDatabaseRequiresVerifiedTls);
@@ -127,6 +140,8 @@ pub enum ConfigError {
     EmptyDatabaseUrl,
     #[error("NODE_ENV must be development, test, or production")]
     InvalidNodeEnvironment,
+    #[error("LOG_LEVEL must be a supported tracing level")]
+    InvalidLogLevel,
     #[error("API_BIND_ADDRESS or HOST must be a valid hostname or IP address")]
     InvalidBindAddress,
     #[error("API_PORT or PORT must be a valid non-zero TCP port")]
