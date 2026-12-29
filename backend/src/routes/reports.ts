@@ -389,9 +389,6 @@ export const reportRoutes: FastifyPluginAsync = async (app) => {
             ORDER BY cd.framework, cd.control_code LIMIT 500`,
           [params.data.tenantId, engagementId]
         );
-        await audit(client, params.data.tenantId, context.userId, "report.pdf_generated", params.data.reportId, request.id);
-        await client.query("COMMIT");
-
         // A deployment may provide a licensed Unicode TTF/OTF font. Without one,
         // the built-in Helvetica font is used and non-ASCII data is safely replaced.
         const printable = (value: unknown) => config.PDF_FONT_PATH ? String(value ?? "") : String(value ?? "").replace(/[^\x20-\x7E\n\r\t]/g, "?");
@@ -435,13 +432,24 @@ export const reportRoutes: FastifyPluginAsync = async (app) => {
         }
         pdf.moveDown().font("Helvetica-Bold").fontSize(9).fillColor("#9a3412")
           .text("NOTICE: On-demand PDF export. This file is not digitally signed or stored as an immutable archive.");
-        pdf.end();
+        const pdfBytes = await new Promise<Buffer>((resolve, reject) => {
+          const chunks: Buffer[] = [];
+          pdf.on("data", (chunk: Buffer | Uint8Array) => chunks.push(Buffer.from(chunk)));
+          pdf.once("end", () => resolve(Buffer.concat(chunks)));
+          pdf.once("error", reject);
+          pdf.end();
+        });
+        if (!pdfBytes.subarray(0, 5).equals(Buffer.from("%PDF-"))) {
+          throw new Error("PDF renderer returned an invalid document.");
+        }
+        await audit(client, params.data.tenantId, context.userId, "report.pdf_generated", params.data.reportId, request.id);
+        await client.query("COMMIT");
         return reply
           .type("application/pdf")
           .header("Cache-Control", "no-store, private")
           .header("X-Content-Type-Options", "nosniff")
           .header("Content-Disposition", `attachment; filename="global-line-assessment-${item.id}.pdf"`)
-          .send(pdf);
+          .send(pdfBytes);
       } catch (error) {
         await client.query("ROLLBACK").catch(() => undefined);
         throw error;
