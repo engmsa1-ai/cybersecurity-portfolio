@@ -6,7 +6,7 @@ The repository contains a TypeScript/Fastify API, PostgreSQL schema migrations, 
 
 ## Automated production environment preflight
 
-Before starting the API in a production container, run `npm run preflight:production` from the `backend/` directory with environment variables injected by the approved secret manager. The check requires production mode, container binding, a PostgreSQL URL with `sslmode=verify-full`, HTTPS OIDC issuer/JWKS endpoints, an HTTPS portal origin, and non-placeholder values. It does not print credentials. CI runs positive and negative self-tests for this validator.
+Before starting the Rust API in a production container, run `global-line-assessment-api --preflight` (or `cargo run -p global-line-assessment-api -- --preflight` in a Rust build environment) with environment variables injected by the approved secret manager. The check requires production mode, container binding, a PostgreSQL URL with `sslmode=verify-full`, HTTPS OIDC issuer/JWKS endpoints, an HTTPS portal origin, and non-placeholder values. It does not print credentials. The Rust preflight validates the production environment shape at startup and in `--preflight` mode. Its unit tests cover verified database TLS, remote database hosts, container binding, and HTTPS portal origin.
 
 This is a configuration-shape gate only. It does not connect to PostgreSQL, verify the OIDC discovery/JWKS endpoint, confirm MFA, apply migrations, validate tenant permissions, or prove the application is safe for production. Those checks remain mandatory in staging.
 
