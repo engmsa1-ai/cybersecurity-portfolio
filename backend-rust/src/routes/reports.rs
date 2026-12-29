@@ -612,6 +612,14 @@ pub async fn pdf(
         return Err(StatusCode::SERVICE_UNAVAILABLE);
     }
 
+    // Render and validate the document before recording a successful export event.
+    // This prevents the audit log from claiming success if the renderer fails.
+    let pdf_bytes = render_report_pdf(&report_id, &report, &findings, &controls);
+    if !pdf_bytes.starts_with(b"%PDF-") {
+        tracing::error!(report_id, "report PDF renderer returned an invalid document");
+        return Err(StatusCode::INTERNAL_SERVER_ERROR);
+    }
+
     sqlx::query(
         r#"INSERT INTO audit_events
              (tenant_id, actor_user_id, action, resource_type, resource_id, request_id, outcome)
@@ -628,8 +636,6 @@ pub async fn pdf(
     .map_err(|error| map_error(error, "report PDF audit event"))?;
 
     scoped.tx.commit().await.map_err(|error| map_error(error, "report PDF commit"))?;
-
-    let pdf_bytes = render_report_pdf(&report_id, &report, &findings, &controls);
     let mut response = axum::response::Response::builder()
         .status(StatusCode::OK)
         .header(CONTENT_TYPE, "application/pdf")
