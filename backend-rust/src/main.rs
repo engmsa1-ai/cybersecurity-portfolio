@@ -13,22 +13,20 @@ use tracing_subscriber::EnvFilter;
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let _ = dotenvy::dotenv();
+    let config = Config::from_env()?;
 
-    let log_filter = EnvFilter::try_from_default_env().unwrap_or_else(|_| {
-        let level = std::env::var("LOG_LEVEL").unwrap_or_else(|_| "info".to_owned());
-        let level = match level.as_str() {
-            "fatal" => "error",
-            "silent" => "off",
-            value => value,
-        };
-        EnvFilter::try_new(level).unwrap_or_else(|_| EnvFilter::new("info"))
-    });
+    let level = match config.log_level.as_str() {
+        "fatal" => "error",
+        "silent" => "off",
+        value => value,
+    };
+    let log_filter = EnvFilter::try_from_default_env()
+        .unwrap_or_else(|_| EnvFilter::try_new(level).unwrap_or_else(|_| EnvFilter::new("info")));
     tracing_subscriber::fmt()
         .with_env_filter(log_filter)
         .with_target(false)
         .init();
 
-    let config = Config::from_env()?;
     let auth_config = AuthConfig::from_env()?;
 
     if std::env::args().any(|argument| argument == "--preflight") {
