@@ -732,7 +732,7 @@ fn wrap_pdf_text(value: &str, max_chars: usize) -> Vec<String> {
                 let characters = word.chars().collect::<Vec<_>>();
                 let mut chunks = characters.chunks(limit).peekable();
                 while let Some(chunk) = chunks.next() {
-                    let part = chunk.iter().collect::<String>();
+                    let part = chunk.iter().copied().collect::<String>();
                     if chunks.peek().is_some() {
                         lines.push(part);
                     } else {
