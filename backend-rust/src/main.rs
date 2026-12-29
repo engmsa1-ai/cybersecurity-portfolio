@@ -30,6 +30,15 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     let config = Config::from_env()?;
     let auth_config = AuthConfig::from_env()?;
+
+    if std::env::args().any(|argument| argument == "--preflight") {
+        if config.node_env != "production" {
+            return Err("production preflight requires NODE_ENV=production".into());
+        }
+        println!("Production environment shape is valid. Connectivity, migrations, identity-provider behavior, and security controls still require separate staging verification.");
+        return Ok(());
+    }
+
     let oidc = OidcVerifier::new(auth_config)?;
     let pool = db::connect(&config.database_url).await?;
     let state = AppState::new(pool, oidc, config.cors_origin.clone());
