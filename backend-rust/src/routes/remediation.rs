@@ -111,6 +111,7 @@ async fn validate_owner(scoped: &mut TenantScopedTransaction, finding_id: &str, 
         r#"SELECT EXISTS (
              SELECT 1 FROM findings f
              JOIN memberships m ON m.tenant_id=f.tenant_id AND m.user_id=$3::uuid AND m.status='active'
+             JOIN app_users u ON u.id=m.user_id AND u.status='active'
              JOIN engagement_assignments ea ON ea.tenant_id=m.tenant_id AND ea.membership_id=m.id
                AND ea.engagement_id=f.engagement_id AND ea.status='active'
             WHERE f.tenant_id=$1::uuid AND f.id=$2::uuid
