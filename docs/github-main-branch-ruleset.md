@@ -30,7 +30,7 @@ Do not require signed commits or linear history until the team has verified its 
 Use the exact GitHub Actions job names, not workflow display names:
 
 1. `Documentation and defensive artifact validation`
-2. `Backend TypeScript build validation`
+2. `Rust backend build and test validation`
 3. `PostgreSQL migration and tenant RLS integration`
 4. `Portal frontend build validation`
 5. `Scan all Git refs and reachable history`
