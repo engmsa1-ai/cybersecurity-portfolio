@@ -1,6 +1,7 @@
 use std::{env, str::FromStr};
 
 use axum::http::HeaderValue;
+use url::Url;
 
 #[derive(Clone, Debug)]
 pub struct Config {
@@ -8,14 +9,19 @@ pub struct Config {
     pub bind_host: String,
     pub port: u16,
     pub cors_origin: HeaderValue,
+    pub node_env: String,
 }
 
 impl Config {
     pub fn from_env() -> Result<Self, ConfigError> {
         let database_url = env::var("DATABASE_URL").map_err(|_| ConfigError::MissingDatabaseUrl)?;
-
         if database_url.trim().is_empty() {
             return Err(ConfigError::EmptyDatabaseUrl);
+        }
+
+        let node_env = env::var("NODE_ENV").unwrap_or_else(|_| "development".to_owned());
+        if !["development", "test", "production"].contains(&node_env.as_str()) {
+            return Err(ConfigError::InvalidNodeEnvironment);
         }
 
         // Keep the Rust-native names while accepting the legacy Fastify HOST/PORT
@@ -36,14 +42,26 @@ impl Config {
         }
 
         let cors_origin = env::var("CORS_ORIGIN").map_err(|_| ConfigError::MissingCorsOrigin)?;
-        let cors_origin = HeaderValue::from_str(&cors_origin)
-            .map_err(|_| ConfigError::InvalidCorsOrigin)?;
-        let origin = cors_origin.to_str().map_err(|_| ConfigError::InvalidCorsOrigin)?;
-        if !(origin.starts_with("https://") || origin.starts_with("http://"))
-            || origin.ends_with('/')
-            || origin.contains('*')
+        let cors_url = Url::parse(&cors_origin).map_err(|_| ConfigError::InvalidCorsOrigin)?;
+        if !matches!(cors_url.scheme(), "http" | "https")
+            || cors_url.host_str().is_none()
+            || !cors_url.username().is_empty()
+            || cors_url.password().is_some()
+            || cors_url.path() != "/"
+            || cors_url.query().is_some()
+            || cors_url.fragment().is_some()
         {
             return Err(ConfigError::InvalidCorsOrigin);
+        }
+        let cors_origin = HeaderValue::from_str(&cors_origin)
+            .map_err(|_| ConfigError::InvalidCorsOrigin)?;
+
+        if node_env == "production" {
+            validate_production_environment(
+                &database_url,
+                &bind_host,
+                &cors_origin,
+            )?;
         }
 
         Ok(Self {
@@ -51,8 +69,54 @@ impl Config {
             bind_host,
             port,
             cors_origin,
+            node_env,
         })
     }
+}
+
+fn is_placeholder(value: &str) -> bool {
+    let value = value.to_ascii_lowercase();
+    [
+        "example.invalid",
+        "example.com",
+        "replace_with",
+        "changeme",
+        "localhost",
+        "127.0.0.1",
+        "your-domain",
+        "your_host",
+        "00000000-0000-0000-0000-000000000000",
+    ]
+    .iter()
+    .any(|marker| value.contains(marker))
+}
+
+fn validate_production_environment(
+    database_url: &str,
+    bind_host: &str,
+    cors_origin: &HeaderValue,
+) -> Result<(), ConfigError> {
+    if bind_host != "0.0.0.0" {
+        return Err(ConfigError::ProductionBindMustBeContainerAccessible);
+    }
+
+    let database = Url::parse(database_url).map_err(|_| ConfigError::InvalidProductionDatabaseUrl)?;
+    if !matches!(database.scheme(), "postgres" | "postgresql")
+        || database.host_str().is_none()
+        || database.path().trim_matches('/').is_empty()
+        || database.query_pairs().find(|(key, _)| key == "sslmode").map(|(_, value)| value) != Some("verify-full".into())
+        || is_placeholder(database_url)
+    {
+        return Err(ConfigError::ProductionDatabaseRequiresVerifiedTls);
+    }
+
+    let origin = cors_origin.to_str().map_err(|_| ConfigError::InvalidCorsOrigin)?;
+    let parsed_origin = Url::parse(origin).map_err(|_| ConfigError::InvalidCorsOrigin)?;
+    if parsed_origin.scheme() != "https" || is_placeholder(origin) {
+        return Err(ConfigError::ProductionOriginMustUseHttps);
+    }
+
+    Ok(())
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -61,12 +125,66 @@ pub enum ConfigError {
     MissingDatabaseUrl,
     #[error("DATABASE_URL must not be empty")]
     EmptyDatabaseUrl,
+    #[error("NODE_ENV must be development, test, or production")]
+    InvalidNodeEnvironment,
     #[error("API_BIND_ADDRESS or HOST must be a valid hostname or IP address")]
     InvalidBindAddress,
     #[error("API_PORT or PORT must be a valid non-zero TCP port")]
     InvalidPort,
     #[error("CORS_ORIGIN is required")]
     MissingCorsOrigin,
-    #[error("CORS_ORIGIN must be a valid explicit HTTP(S) origin without a wildcard or trailing slash")]
+    #[error("CORS_ORIGIN must be a valid HTTP(S) origin without credentials, path, query, or fragment")]
     InvalidCorsOrigin,
+    #[error("Production HOST must be 0.0.0.0")]
+    ProductionBindMustBeContainerAccessible,
+    #[error("Production DATABASE_URL must be a valid PostgreSQL URL")]
+    InvalidProductionDatabaseUrl,
+    #[error("Production DATABASE_URL must use sslmode=verify-full and a non-placeholder remote host")]
+    ProductionDatabaseRequiresVerifiedTls,
+    #[error("Production CORS_ORIGIN must be HTTPS and non-placeholder")]
+    ProductionOriginMustUseHttps,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn production_preflight_accepts_verified_tls_and_https_origin() {
+        let cors = HeaderValue::from_static("https://portal.company.net");
+        assert!(validate_production_environment(
+            "postgresql://app_user:synthetic-password@db.company.net:5432/assessment?sslmode=verify-full",
+            "0.0.0.0",
+            &cors,
+        )
+        .is_ok());
+    }
+
+    #[test]
+    fn production_preflight_rejects_local_database_and_unverified_tls() {
+        let cors = HeaderValue::from_static("https://portal.company.net");
+        assert!(validate_production_environment(
+            "postgresql://app_user:password@localhost:5432/assessment?sslmode=verify-full",
+            "0.0.0.0",
+            &cors,
+        )
+        .is_err());
+        assert!(validate_production_environment(
+            "postgresql://app_user:password@db.company.net:5432/assessment",
+            "0.0.0.0",
+            &cors,
+        )
+        .is_err());
+    }
+
+    #[test]
+    fn production_preflight_rejects_non_container_bind_and_http_origin() {
+        let http_origin = HeaderValue::from_static("http://portal.company.net");
+        assert!(validate_production_environment(
+            "postgresql://app_user:password@db.company.net:5432/assessment?sslmode=verify-full",
+            "127.0.0.1",
+            &http_origin,
+        )
+        .is_err());
+    }
 }
