@@ -1,4 +1,4 @@
-use std::{net::SocketAddr, time::Duration};
+use std::time::Duration;
 
 use global_line_assessment_api::{
     auth::{AuthConfig, OidcVerifier},
@@ -35,10 +35,13 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let state = AppState::new(pool, oidc, config.cors_origin.clone());
     let app = build_router(state);
 
-    let address = SocketAddr::new(config.bind_address, config.port);
+    let address = tokio::net::lookup_host((config.bind_host.as_str(), config.port))
+        .await?
+        .next()
+        .ok_or("configured API bind host did not resolve to an address")?;
     let listener = TcpListener::bind(address).await?;
     tracing::info!(%address, "Rust API listening");
-    axum::serve(listener, app.into_make_service_with_connect_info::<SocketAddr>())
+    axum::serve(listener, app.into_make_service_with_connect_info::<std::net::SocketAddr>())
         .with_graceful_shutdown(shutdown_signal())
         .await?;
     Ok(())
