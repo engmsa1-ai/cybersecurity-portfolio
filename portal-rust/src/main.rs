@@ -1,0 +1,80 @@
+use axum::{Router, extract::Path, http::{HeaderValue, StatusCode, header::{CACHE_CONTROL, CONTENT_SECURITY_POLICY, REFERRER_POLICY, X_CONTENT_TYPE_OPTIONS}}, middleware::{self, Next}, response::{Html, IntoResponse, Response}, routing::get};
+use tokio::net::TcpListener;
+use tower_http::trace::TraceLayer;
+use tracing_subscriber::EnvFilter;
+
+const STYLE: &str = include_str!("../assets/app.css");
+const SECTIONS: &[(&str, &str, &str)] = &[
+    ("overview", "نمای کلی", "مرکز مدیریت ارزیابی امنیت سایبری"),
+    ("engagements", "ارزیابی‌ها", "فهرست ارزیابی‌های سازمانی"),
+    ("findings", "یافته‌های امنیتی", "یافته‌ها و اولویت‌های اصلاحی"),
+    ("controls", "کنترل‌های امنیتی", "ارزیابی کنترل‌ها و سطح بلوغ"),
+    ("evidence", "مدارک و شواهد", "فراداده و وضعیت شواهد"),
+    ("reports", "گزارش‌ها", "گزارش‌های ارزیابی و گردش بازبینی"),
+    ("audit", "رویدادهای حسابرسی", "ردیابی فعالیت‌های سازمانی"),
+    ("assignments", "تخصیص ارزیابی", "تخصیص اعضا و مسئولیت‌ها"),
+    ("members", "اعضای سازمان", "عضویت‌ها و نقش‌های سازمانی"),
+];
+
+async fn security_headers(request: axum::extract::Request, next: Next) -> Response {
+    let mut response = next.run(request).await;
+    let headers = response.headers_mut();
+    headers.insert(CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    headers.insert(REFERRER_POLICY, HeaderValue::from_static("no-referrer"));
+    headers.insert(X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff"));
+    headers.insert("x-frame-options", HeaderValue::from_static("DENY"));
+    headers.insert(CONTENT_SECURITY_POLICY, HeaderValue::from_static("default-src 'none'; style-src 'self'; img-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"));
+    response
+}
+async fn stylesheet() -> impl IntoResponse {
+    ([(axum::http::header::CONTENT_TYPE, "text/css; charset=utf-8")], STYLE)
+}
+async fn live() -> impl IntoResponse { (StatusCode::OK, "live") }
+async fn home() -> Html<String> { render_page("overview") }
+async fn section(Path(section): Path<String>) -> impl IntoResponse {
+    if SECTIONS.iter().any(|(key, _, _)| *key == section) {
+        Html(render_page(&section)).into_response()
+    } else {
+        (StatusCode::NOT_FOUND, Html(render_page("overview"))).into_response()
+    }
+}
+fn escape_html(value: &str) -> String {
+    value.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;").replace('\'', "&#39;")
+}
+fn render_page(active: &str) -> String {
+    let current = SECTIONS.iter().find(|(key, _, _)| *key == active).unwrap_or(&SECTIONS[0]);
+    let navigation = SECTIONS.iter().map(|(key, label, _)| {
+        let class = if *key == active { "nav active" } else { "nav" };
+        format!("<a class=\"{class}\" href=\"/portal/{key}\">{}</a>", escape_html(label))
+    }).collect::<Vec<_>>().join("\n");
+    let notice = if active == "overview" {
+        "پوستهٔ Rust آماده است؛ اتصال امن به هویت سازمانی و API هنوز در دست پیاده‌سازی است. این نسخه دادهٔ عملیاتی یا ورود کاربر را شبیه‌سازی نمی‌کند."
+    } else {
+        "این بخش در پوستهٔ Rust ایجاد شده است؛ احراز هویت، مجوزهای سازمانی و عملیات API باید پیش از جایگزینی نسخهٔ فعلی تکمیل و آزموده شود."
+    };
+    format!(r#"<!doctype html>
+<html lang="fa" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#101d35"><title>Global Line | {}</title><link rel="stylesheet" href="/assets/app.css"></head>
+<body><div class="shell"><aside class="sidebar"><a class="brand" href="/"><span class="brand-mark">GL</span><span><b>GLOBAL LINE</b><small>RUST ENTERPRISE PORTAL</small></span></a><nav aria-label="ناوبری اصلی">{navigation}</nav><div class="side-bottom"><span class="status-dot"></span>سرویس Rust فعال</div></aside>
+<main class="main"><header class="topbar"><div><div class="eyebrow">GLOBAL LINE LTD · RUST / AXUM</div><h1>{}</h1></div><span class="tag">SERVER-RENDERED · NO BROWSER JS</span></header>
+<section class="hero"><span class="hero-kicker">ENTERPRISE SECURITY GOVERNANCE</span><h2>{}</h2><p>{}</p></section>
+<section class="panel"><h2>وضعیت مهاجرت</h2><p>{}</p><ul><li>رندر صفحات در سمت سرور با Rust و Axum</li><li>بدون Node.js، npm، Vite یا JavaScript در مرورگر</li><li>احراز هویت Entra ID و نشست امن هنوز باید پیاده‌سازی و اعتبارسنجی شود</li><li>تا تأیید برابری قابلیت‌ها، نسخهٔ فعلی حذف یا جایگزین نمی‌شود</li></ul></section><footer>© 2026 Global Line LTD · Enterprise Security Assessment Platform</footer></main></div></body></html>"#,
+        escape_html(current.1), escape_html(current.1), escape_html(current.2), escape_html(current.2), escape_html(notice))
+}
+#[tokio::main]
+async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let filter = EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info"));
+    tracing_subscriber::fmt().with_env_filter(filter).with_target(false).init();
+    let host = std::env::var("PORTAL_BIND_ADDRESS").unwrap_or_else(|_| "127.0.0.1".to_owned());
+    let port: u16 = std::env::var("PORTAL_PORT").unwrap_or_else(|_| "8080".to_owned()).parse()?;
+    let listener = TcpListener::bind((host.as_str(), port)).await?;
+    let app = Router::new().route("/", get(home)).route("/portal/{section}", get(section)).route("/assets/app.css", get(stylesheet)).route("/health/live", get(live)).layer(TraceLayer::new_for_http()).layer(middleware::from_fn(security_headers));
+    tracing::info!(%host, port, "Rust portal listening");
+    axum::serve(listener, app).with_graceful_shutdown(async { let _ = tokio::signal::ctrl_c().await; }).await?;
+    Ok(())
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test] fn output_is_rtl_and_has_no_script() { let html=render_page("overview"); assert!(html.contains("lang=\"fa\" dir=\"rtl\"")); assert!(!html.contains("<script")); assert!(html.contains("RUST / AXUM")); }
+    #[test] fn escaping_encodes_markup() { assert_eq!(escape_html("<script>&"), "&lt;script&gt;&amp;"); }
+}

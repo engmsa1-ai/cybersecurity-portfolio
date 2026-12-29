@@ -1,0 +1,35 @@
+name: Rust-only source policy
+
+on:
+  push:
+    branches:
+      - migration/rust-native-portal
+  pull_request:
+    branches:
+      - main
+      - migration/rust-native-portal
+
+permissions:
+  contents: read
+
+jobs:
+  reject-typescript:
+    name: Reject TypeScript and Node build manifests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Reject TypeScript source and compiler configuration
+        shell: bash
+        run: |
+          set -euo pipefail
+          if git ls-files | grep -E '(^|/)tsconfig[^/]*\.json$|\.(ts|tsx|mts|cts)$'; then
+            echo "::error::TypeScript source or compiler configuration remains in the active tree."
+            exit 1
+          fi
+          if git ls-files | grep -E '(^|/)(package\.json|package-lock\.json|pnpm-lock\.yaml|yarn\.lock)$'; then
+            echo "::error::Node.js package manifests or lockfiles remain in the active tree."
+            exit 1
+          fi
+          echo "No TypeScript files, TypeScript compiler configs, or Node package manifests found."
+      - name: Verify Rust workspace manifest
+        run: cargo metadata --locked --no-deps --format-version 1
