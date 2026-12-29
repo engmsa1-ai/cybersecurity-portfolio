@@ -3,7 +3,7 @@ import { z } from "zod";
 import { pool } from "../db.js";
 
 const paramsSchema = z.object({ tenantId: z.string().uuid(), engagementId: z.string().uuid() });
-const createSchema = z.object({
+export const createSchema = z.object({
   title: z.string().trim().min(3).max(200),
   description: z.string().trim().min(10).max(10_000),
   severity: z.enum(["informational", "low", "moderate", "high", "critical"]),
