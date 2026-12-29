@@ -29,8 +29,16 @@ impl AuthConfig {
         let spa_client_id = required_env("ENTRA_SPA_CLIENT_ID")?;
         let audience = required_env("OIDC_AUDIENCE")?;
         let issuer = required_env("OIDC_ISSUER")?;
+        let jwks_url = required_env("OIDC_JWKS_URL")?;
         let required_scope = std::env::var("OIDC_REQUIRED_SCOPE")
             .unwrap_or_else(|_| "access_as_user".to_owned());
+
+        let expected_jwks_url = format!(
+            "https://login.microsoftonline.com/{tenant_id}/discovery/v2.0/keys"
+        );
+        if jwks_url != expected_jwks_url {
+            return Err(AuthError::InvalidConfiguration);
+        }
 
         let mut config = Self {
             tenant_id,
