@@ -93,7 +93,10 @@ jobs:
             --arg ref "${GITHUB_REF}" \
             '{source_commit:$source_commit,workflow_run:$workflow_run,ref:$ref}' \
             > release/provenance/source.json
-          jq -e '.source_commit == "${GITHUB_SHA}" and .workflow_run == "${GITHUB_RUN_ID}" and .ref == "${GITHUB_REF}"' \
+          jq -e --arg source_commit "${GITHUB_SHA}" \
+            --arg workflow_run "${GITHUB_RUN_ID}" \
+            --arg ref "${GITHUB_REF}" \
+            '.source_commit == $source_commit and .workflow_run == $workflow_run and .ref == $ref' \
             release/provenance/source.json
           (
             cd release
