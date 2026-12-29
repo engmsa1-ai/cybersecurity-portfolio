@@ -1,7 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createSchema as findingCreateSchema } from "../src/routes/findings.js";
-import { bodySchema as remediationCreateSchema } from "../src/routes/remediation.js";
+import { findingCreateSchema, remediationCreateSchema } from "../src/schemas/requests.js";
 
 test("finding create contract rejects unknown properties", () => {
   const valid = {
