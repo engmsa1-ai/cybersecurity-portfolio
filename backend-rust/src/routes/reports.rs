@@ -1194,34 +1194,92 @@ mod tests {
     }
 
     #[test]
-    fn pdf_export_checks_findings_and_control_text_for_unicode() {
+    fn pdf_export_rejects_unicode_in_every_rendered_report_field() {
+        let report_cases = [
+            ("status", "موافق", None, "Security assessment", None, None),
+            ("generated_at", "approved", Some("زمان ثبت"), "Security assessment", None, None),
+            ("engagement_name", "approved", None, "ارزیابی امنیت", None, None),
+            ("start_date", "approved", None, "Security assessment", Some("۱۴۰۵-۰۱-۰۱"), None),
+            ("end_date", "approved", None, "Security assessment", None, Some("۱۴۰۵-۱۲-۲۹")),
+        ];
+
+        for (field, status, generated_at, engagement_name, start_date, end_date) in report_cases {
+            let report = ReportPreviewMetadata {
+                report_version: 1,
+                status: status.into(),
+                generated_at: generated_at.map(str::to_owned),
+                engagement_name: engagement_name.into(),
+                start_date: start_date.map(str::to_owned),
+                end_date: end_date.map(str::to_owned),
+            };
+            assert!(
+                !pdf_content_supported(&report, &[], &[]),
+                "Unicode in report {field} must block export"
+            );
+        }
+
         let report = ReportPreviewMetadata {
             report_version: 1,
             status: "approved".into(),
-            generated_at: None,
+            generated_at: Some("2026-12-28T00:00:00Z".into()),
             engagement_name: "Security assessment".into(),
-            start_date: None,
-            end_date: None,
+            start_date: Some("2026-01-01".into()),
+            end_date: Some("2026-12-31".into()),
         };
-        let finding = PreviewFinding {
-            title: "آسیب‌پذیری".into(),
-            description: "Description".into(),
-            severity: "high".into(),
-            status: "open".into(),
-            likelihood: Some(3),
-            impact: Some(4),
+        let finding_with = |title: &str, description: &str, severity: &str, status: &str| {
+            PreviewFinding {
+                title: title.into(),
+                description: description.into(),
+                severity: severity.into(),
+                status: status.into(),
+                likelihood: Some(3),
+                impact: Some(4),
+            }
         };
-        assert!(!pdf_content_supported(&report, &[finding], &[]));
+        let finding_cases = [
+            ("title", "آسیب‌پذیری", "Description", "high", "open"),
+            ("description", "Weak access", "شرح آسیب‌پذیری", "high", "open"),
+            ("severity", "Weak access", "Description", "شدید", "open"),
+            ("status", "Weak access", "Description", "high", "باز"),
+        ];
 
-        let control = PreviewControl {
-            framework: "ISO".into(),
-            control_code: "A.5".into(),
-            title: "کنترل دسترسی".into(),
-            status: "implemented".into(),
-            maturity_level: Some(3),
-            review_status: "reviewed".into(),
+        for (field, title, description, severity, status) in finding_cases {
+            let finding = finding_with(title, description, severity, status);
+            assert!(
+                !pdf_content_supported(&report, &[finding], &[]),
+                "Unicode in finding {field} must block export"
+            );
+        }
+
+        let control_with = |framework: &str, control_code: &str, title: &str, status: &str, review_status: &str| {
+            PreviewControl {
+                framework: framework.into(),
+                control_code: control_code.into(),
+                title: title.into(),
+                status: status.into(),
+                maturity_level: Some(3),
+                review_status: review_status.into(),
+            }
         };
-        assert!(!pdf_content_supported(&report, &[], &[control]));
+        let control_cases = [
+            ("framework", "استاندارد", "A.5", "Access control", "implemented", "reviewed"),
+            ("control_code", "ISO", "کنترل-۵", "Access control", "implemented", "reviewed"),
+            ("title", "ISO", "A.5", "کنترل دسترسی", "implemented", "reviewed"),
+            ("status", "ISO", "A.5", "Access control", "تکمیل‌شده", "reviewed"),
+            ("review_status", "ISO", "A.5", "Access control", "implemented", "بازبینی‌شده"),
+        ];
+
+        for (field, framework, control_code, title, status, review_status) in control_cases {
+            let control = control_with(framework, control_code, title, status, review_status);
+            assert!(
+                !pdf_content_supported(&report, &[], &[control]),
+                "Unicode in control {field} must block export"
+            );
+        }
+
+        let ascii_finding = finding_with("Weak access", "Description", "high", "open");
+        let ascii_control = control_with("ISO", "A.5", "Access control", "implemented", "reviewed");
+        assert!(pdf_content_supported(&report, &[ascii_finding], &[ascii_control]));
     }
 
     #[test]
