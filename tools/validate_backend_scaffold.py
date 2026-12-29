@@ -43,6 +43,7 @@ require(not (ROOT / "backend/package.json").exists(), "retired backend npm manif
 require(not (ROOT / "backend/package-lock.json").exists(), "retired backend npm lockfile must not return")
 require(not (ROOT / "backend/tsconfig.json").exists(), "retired backend TypeScript compiler config must not return")
 require(not (ROOT / "backend/test").exists(), "retired backend TypeScript tests must not return")
+require(not (ROOT / "backend/src").exists(), "legacy TypeScript backend source directory must not return")
 
 required_routes = [
     "assignments", "audit", "control_assessments", "engagements", "evidence",
