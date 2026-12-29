@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { findingCreateSchema, findingUpdateSchema, remediationCreateSchema } from "../src/schemas/requests.js";
+import { findingCreateSchema, findingUpdateSchema, remediationCreateSchema, remediationUpdateSchema } from "../src/schemas/requests.js";
 
 test("finding create contract rejects unknown properties", () => {
   const valid = {
@@ -89,4 +89,14 @@ test("finding update contract requires at least one recognized field", () => {
   assert.equal(findingUpdateSchema.safeParse({ status: "unknown" }).success, false);
   assert.equal(findingUpdateSchema.safeParse({ ownerUserId: "not-a-uuid" }).success, false);
   assert.equal(findingUpdateSchema.safeParse({ status: "resolved", unexpected: true }).success, false);
+});
+
+test("remediation update contract matches supported Rust status and partial-update rules", () => {
+  assert.equal(remediationUpdateSchema.safeParse({ status: "in_progress" }).success, true);
+  assert.equal(remediationUpdateSchema.safeParse({ dueDate: "2027-12-31" }).success, true);
+  assert.equal(remediationUpdateSchema.safeParse({}).success, false);
+  assert.equal(remediationUpdateSchema.safeParse({ status: "done" }).success, false);
+  assert.equal(remediationUpdateSchema.safeParse({ dueDate: "2027-02-30" }).success, false);
+  assert.equal(remediationUpdateSchema.safeParse({ ownerUserId: "not-a-uuid" }).success, false);
+  assert.equal(remediationUpdateSchema.safeParse({ status: "completed", extra: true }).success, false);
 });
