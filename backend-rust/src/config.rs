@@ -1,10 +1,13 @@
 use std::{env, net::IpAddr, str::FromStr};
 
+use axum::http::HeaderValue;
+
 #[derive(Clone, Debug)]
 pub struct Config {
     pub database_url: String,
     pub bind_address: IpAddr,
     pub port: u16,
+    pub cors_origin: HeaderValue,
 }
 
 impl Config {
@@ -15,20 +18,38 @@ impl Config {
             return Err(ConfigError::EmptyDatabaseUrl);
         }
 
-        let bind_address = match env::var("API_BIND_ADDRESS") {
-            Ok(value) => IpAddr::from_str(&value).map_err(|_| ConfigError::InvalidBindAddress)?,
-            Err(_) => IpAddr::from([127, 0, 0, 1]),
-        };
+        // Keep the Rust-native names while accepting the legacy Fastify HOST/PORT
+        // variables during the migration window.
+        let bind_value = env::var("API_BIND_ADDRESS")
+            .or_else(|_| env::var("HOST"))
+            .unwrap_or_else(|_| "127.0.0.1".to_owned());
+        let bind_address = IpAddr::from_str(&bind_value)
+            .map_err(|_| ConfigError::InvalidBindAddress)?;
 
-        let port = match env::var("API_PORT") {
-            Ok(value) => value.parse().map_err(|_| ConfigError::InvalidPort)?,
-            Err(_) => 8080,
-        };
+        let port_value = env::var("API_PORT")
+            .or_else(|_| env::var("PORT"))
+            .unwrap_or_else(|_| "3001".to_owned());
+        let port = port_value.parse().map_err(|_| ConfigError::InvalidPort)?;
+        if port == 0 {
+            return Err(ConfigError::InvalidPort);
+        }
+
+        let cors_origin = env::var("CORS_ORIGIN").map_err(|_| ConfigError::MissingCorsOrigin)?;
+        let cors_origin = HeaderValue::from_str(&cors_origin)
+            .map_err(|_| ConfigError::InvalidCorsOrigin)?;
+        let origin = cors_origin.to_str().map_err(|_| ConfigError::InvalidCorsOrigin)?;
+        if !(origin.starts_with("https://") || origin.starts_with("http://"))
+            || origin.ends_with('/')
+            || origin.contains('*')
+        {
+            return Err(ConfigError::InvalidCorsOrigin);
+        }
 
         Ok(Self {
             database_url,
             bind_address,
             port,
+            cors_origin,
         })
     }
 }
@@ -39,8 +60,12 @@ pub enum ConfigError {
     MissingDatabaseUrl,
     #[error("DATABASE_URL must not be empty")]
     EmptyDatabaseUrl,
-    #[error("API_BIND_ADDRESS must be a valid IP address")]
+    #[error("API_BIND_ADDRESS or HOST must be a valid IP address")]
     InvalidBindAddress,
-    #[error("API_PORT must be a valid TCP port")]
+    #[error("API_PORT or PORT must be a valid non-zero TCP port")]
     InvalidPort,
+    #[error("CORS_ORIGIN is required")]
+    MissingCorsOrigin,
+    #[error("CORS_ORIGIN must be a valid explicit HTTP(S) origin without a wildcard or trailing slash")]
+    InvalidCorsOrigin,
 }
