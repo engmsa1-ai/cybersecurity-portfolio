@@ -116,7 +116,7 @@ pub async fn list(
              FROM assessment_reports
             WHERE tenant_id=$1::uuid AND engagement_id=$2::uuid
               AND ($3::boolean OR status='published')
-            ORDER BY report_version DESC LIMIT 100"#
+            ORDER BY report_version DESC, id DESC LIMIT 100"#
     )
     .bind(&scoped.tenant.tenant_id)
     .bind(&engagement_id)
