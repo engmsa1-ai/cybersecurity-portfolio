@@ -1,68 +1,57 @@
-# Rust API foundation
+# Canonical Rust API
 
-This directory contains the additive Rust implementation of the Global Line assessment API.
+This directory contains the sole backend implementation for the Global Line assessment platform. Rust/Axum is the only supported backend runtime. The static browser portal remains a separate frontend.
 
 ## Implemented
 
 - Axum/Tokio HTTP server with graceful shutdown.
 - PostgreSQL connection pool.
 - Liveness and database-readiness endpoints.
-- Structured HTTP tracing.
+- Structured HTTP tracing with authorization credentials excluded from request logging.
+- Runtime controls: exact-origin CORS, 100 requests per client IP per minute, a 1 MB request-body limit, and a 15-second request timeout.
+- Security response headers and a structured JSON 404 response.
+- Runtime configuration accepts `API_BIND_ADDRESS` / `API_PORT`; `CORS_ORIGIN` is mandatory and must be one explicit HTTP(S) origin.
 - Microsoft Entra v2 delegated-token verification:
   - tenant-specific issuer and JWKS endpoint derived from the configured tenant GUID;
   - RS256-only signature validation and key-id selection;
   - issuer, audience, expiry, not-before, subject, tenant, version, approved SPA, and delegated scope checks;
   - ten-minute JWKS cache, HTTPS-only retrieval, and redirects disabled;
   - strict single Bearer-header parsing; rejected credentials are not logged.
-- Authenticated GET /api/v1/me:
-  - maps verified issuer/subject to one active local account;
-  - returns active memberships in active tenants.
-- Authenticated GET /api/v1/tenants:
-  - returns only active tenant memberships belonging to the authenticated account.
-- Authenticated GET /api/v1/tenants/{tenant_id}/engagements:
-  - treats the tenant ID as a selector, never as authorization;
-  - verifies the caller's active local account, membership, and active tenant before querying;
-  - sets app.user_id and app.tenant_id transaction-locally on the same SQLx transaction;
-  - denies client_viewer engagement discovery, matching the existing TypeScript route;
-  - relies on PostgreSQL row-level security to restrict non-administrator members to assigned engagements;
-  - returns the existing TypeScript list shape and the same newest-first 100-row limit.
+- Authenticated identity and tenant membership endpoints.
+- Tenant-scoped engagement discovery with active account, membership, and tenant checks; transaction-local PostgreSQL tenant context; and RLS-backed assignment restrictions.
+- Rust route modules for assignments, audit, control assessments, engagements, evidence, findings, identity, membership directory, memberships, remediation, reports, scope items, and tenants.
 
 ## Local development
 
-Requirements: Rust 1.85 or newer and a reachable PostgreSQL instance with the reviewed migrations applied.
+Requirements: Rust 1.89 or newer and a reachable PostgreSQL instance with reviewed migrations applied.
+
+Copy the repository-root `.env.example` to `.env`, replace development placeholders, or export the same variables in your shell.
 
 Set environment variables:
 
     export DATABASE_URL='postgresql://USER:PASSWORD@127.0.0.1:5432/DATABASE'
     export API_BIND_ADDRESS='127.0.0.1'
     export API_PORT='8080'
+    export CORS_ORIGIN='http://localhost:5173'
+    export LOG_LEVEL='info'
     export ENTRA_TENANT_ID='00000000-0000-0000-0000-000000000000'
     export ENTRA_SPA_CLIENT_ID='00000000-0000-0000-0000-000000000000'
     export OIDC_AUDIENCE='00000000-0000-0000-0000-000000000000'
     export OIDC_ISSUER='https://login.microsoftonline.com/00000000-0000-0000-0000-000000000000/v2.0'
+    export OIDC_JWKS_URL='https://login.microsoftonline.com/00000000-0000-0000-0000-000000000000/discovery/v2.0/keys'
 
 Then run:
 
     cargo fmt --all -- --check
     cargo clippy --workspace --all-targets -- -D warnings
-    cargo test --workspace --all-targets
-    cargo check --workspace --all-targets
-    cargo run -p global-line-assessment-api
+    cargo test --workspace
 
-The default bind address is loopback-only. Do not commit real credentials or tokens.
+The PostgreSQL integration tests require a disposable database with the reviewed migrations applied. Never point tests at production data.
 
-## Security boundaries
+## Configuration
 
-- The existing TypeScript backend remains authoritative until Rust parity and security tests pass.
-- The database runtime role must not own protected tables or have BYPASSRLS.
-- app.user_id and app.tenant_id are transaction-local; tenant context is installed only after active membership is verified.
-- Non-administrator engagement visibility is additionally constrained by engagement-assignment RLS policies.
-- Do not route customer traffic to this service until PostgreSQL RLS integration tests and API contract parity pass.
-- Evidence upload and report publication remain disabled until their security dependencies are implemented.
+See the root `.env.example` and the deployment readiness document. Do not commit real credentials or private keys.
 
-## Remaining gates
+## Security and release status
 
-1. Add Rust integration tests against a disposable PostgreSQL database for active/inactive membership, assigned/unassigned engagements, tenant isolation, and cross-tenant denial.
-2. Add deterministic signed-token tests for key rotation, unknown key IDs, issuer/audience, expiry, and malformed credentials.
-3. Add OpenAPI linting and contract tests to CI.
-4. Complete parity reviews for remaining business routes before exposing them.
+The Rust API is the only backend implementation. A successful compile or unit-test run does not certify production readiness. Tenant isolation, signed-token validation, evidence storage and scanning, report archiving, Persian/RTL PDF rendering, staging integration, backups, monitoring, and rollback evidence remain release gates. Production deployment is not authorized by this document.

@@ -1,67 +1,23 @@
-# Rust backend migration plan
+# Rust API Engineering and Release Plan
 
-**Status:** In progress — additive foundation only  
-**Source of truth:** `api/openapi-v1.yaml`  
-**Compatibility rule:** Existing TypeScript API remains operational until each Rust capability passes parity and security acceptance.
+## Objective
 
-## Architecture decision
+Maintain a single Rust/Axum backend with a separately built browser portal. All backend runtime, authorization, database access, and HTTP route behavior belong to the Rust workspace.
 
-- Frontend: retain TypeScript and Vite.
-- API/backend: migrate incrementally to Rust using Axum and Tokio.
-- Database: retain PostgreSQL, existing migrations, constraints, and row-level security.
-- Contract: preserve existing OpenAPI paths, methods, status codes, request/response shapes, and error semantics unless a separately reviewed contract change is approved.
+## Engineering workstreams
 
-## Implemented foundation
+1. **Runtime:** graceful shutdown, configuration validation, health/readiness, request limits, timeouts, CORS, security headers, and structured redacted logging.
+2. **Identity:** Microsoft Entra delegated-token validation, issuer/audience/scope checks, signing-key rotation, and session failure handling.
+3. **Data isolation:** PostgreSQL transaction-local tenant context, least-privilege runtime role, row-level security, and pooled-connection reset tests.
+4. **API contracts:** complete request/response validation for identity, memberships, engagements, assignments, findings, remediation, controls, evidence, reports, audit, tenants, and scope.
+5. **Evidence:** private object storage, short-lived scoped transfer, checksums, quarantine, malware scanning, and retention.
+6. **Reports:** immutable snapshots, private archive, integrity verification, signed artifacts where configured, and Persian/RTL PDF rendering.
+7. **Operations:** staging deployment, telemetry, backup/restore, incident response, dependency provenance, and rollback rehearsal.
 
-- Rust workspace and API crate.
-- Axum server with graceful shutdown.
-- PostgreSQL pool with bounded connections and acquisition timeout.
-- Liveness and database-readiness endpoints.
-- Structured HTTP tracing.
-- CI workflow for formatting, Clippy, tests, and compilation.
+## Completion criteria
 
-## Migration sequence
+Each workstream requires implementation evidence, positive and negative automated tests, review of the exact CI commit, and staging evidence where external services are involved. Keep the release candidate in draft until every required gate is accepted.
 
-1. **Foundation and parity inventory**
-   - Inventory every current route, middleware, schema, and database transaction.
-   - Map TypeScript behavior to the OpenAPI contract.
-   - Identify authorization, tenant-context, and audit requirements per operation.
-   - Acceptance: reviewed route-by-route migration matrix and passing Rust CI.
+## Release safety
 
-2. **Identity and authorization**
-   - Implement OIDC/JWT validation using issuer, audience, allowed algorithms, signature, expiry, and required claims.
-   - Cache and rotate trusted JWKS safely.
-   - Resolve user and tenant membership server-side; never accept a client tenant identifier as proof of authorization.
-   - Acceptance: invalid-token, expired-token, wrong-issuer, wrong-audience, revoked-membership, and cross-tenant negative tests.
-
-3. **Database and tenant isolation**
-   - Reuse reviewed PostgreSQL migrations; do not silently weaken constraints or RLS.
-   - Establish transaction-scoped user and tenant context using parameterized SQL.
-   - Ensure connection-pool reuse cannot leak request context.
-   - Acceptance: integration tests against PostgreSQL for every tenant-owned table and cross-tenant operation.
-
-4. **Core domain APIs**
-   - Port tenants, memberships, engagements, assessments, findings, and remediation workflows.
-   - Preserve response compatibility and role allowlists.
-   - Acceptance: contract tests against the existing OpenAPI document and authorization matrix.
-
-5. **Evidence and reporting**
-   - Keep evidence binaries out of the relational database.
-   - Require private object storage, content/size validation, malware scanning, digest verification, retention controls, and short-lived authorized downloads.
-   - Keep report publication disabled until immutable artifact storage, approval, and audit are implemented.
-   - Acceptance: storage security tests, audit verification, and report integrity tests.
-
-6. **Controlled cutover**
-   - Run staging parity and load tests.
-   - Compare API behavior and database effects.
-   - Use a reversible routing switch with monitoring and rollback.
-   - Retire TypeScript routes only after independent acceptance and explicit approval.
-
-## Non-negotiable release gates
-
-- No production traffic is routed to the Rust service during this foundation stage.
-- No existing TypeScript backend or database migration is deleted or replaced.
-- No tenant-owned route is exposed before authentication and object-level authorization are implemented.
-- Liveness does not imply readiness; readiness requires a successful database query.
-- CI success is necessary but does not prove live identity integration, tenant isolation, evidence scanning, or production readiness.
-- Production deployment and destructive changes require separate explicit authorization.
+No production deployment is authorized by this plan. Do not promote an artifact until all P0 security and operational blockers are closed and written release approval is recorded.

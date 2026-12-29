@@ -68,7 +68,10 @@ pub struct ReportResponse {
 pub struct RejectReportRequest { pub reason: String }
 
 fn valid_rejection(request: &RejectReportRequest) -> bool {
-    (5..=2000).contains(&request.reason.trim().chars().count())
+    // Zod's string min/max use JavaScript UTF-16 code-unit length. Match that
+    // contract rather than Rust Unicode scalar-value counting so astral
+    // characters (for example emoji) have the same boundary behavior.
+    (5..=2000).contains(&request.reason.trim().encode_utf16().count())
 }
 
 fn map_error(error: sqlx::Error, operation: &'static str) -> StatusCode {
@@ -1358,5 +1361,18 @@ mod tests {
             html_escape("<script>alert('x')</script> & \"quoted\""),
             "&lt;script&gt;alert(&#39;x&#39;)&lt;/script&gt; &amp; &quot;quoted&quot;"
         );
+    }
+
+
+    #[test]
+    fn report_rejection_length_matches_zod_utf16_code_unit_semantics() {
+        let request = |reason: &str| RejectReportRequest { reason: reason.to_owned() };
+
+        assert!(!valid_rejection(&request("😀😀")), "two emoji occupy four UTF-16 code units");
+        assert!(valid_rejection(&request("😀😀😀")), "three emoji occupy six UTF-16 code units");
+        assert!(valid_rejection(&request(&"😀".repeat(1000))), "2000 UTF-16 code units are accepted");
+        assert!(!valid_rejection(&request(&"😀".repeat(1001))), "2002 UTF-16 code units exceed the limit");
+        assert!(valid_rejection(&request("  valid rejection reason  ")));
+        assert!(!valid_rejection(&request("    ")), "trimmed whitespace-only input is rejected");
     }
 }

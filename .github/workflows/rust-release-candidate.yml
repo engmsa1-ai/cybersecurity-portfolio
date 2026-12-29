@@ -9,7 +9,6 @@ on:
     paths:
       - "Cargo.toml"
       - "Cargo.lock"
-      - "backend/**"
       - "backend-rust/**"
       - ".dockerignore"
       - "database/migrations/**"
@@ -63,21 +62,6 @@ jobs:
 
       - name: Run Rust tests
         run: cargo test --workspace --all-targets --locked
-
-      - name: Set up Node.js for retained TypeScript compatibility tests
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
-        with:
-          node-version: "22"
-          cache: npm
-          cache-dependency-path: backend/package-lock.json
-
-      - name: Test retained TypeScript API compatibility layer
-        working-directory: backend
-        run: |
-          set -euo pipefail
-          npm ci --ignore-scripts --no-fund
-          npm run typecheck
-          npm test
 
       - name: Check all workspace targets
         run: cargo check --workspace --all-targets --locked

@@ -27,8 +27,10 @@ COPY --from=builder --chown=10001:10001 \
     /workspace/target/x86_64-unknown-linux-musl/release/global-line-assessment-api \
     /usr/local/bin/global-line-assessment-api
 
-ENV API_BIND_ADDRESS=0.0.0.0 \
+ENV NODE_ENV=production \
+    API_BIND_ADDRESS=0.0.0.0 \
     API_PORT=8080 \
+    LOG_LEVEL=info \
     SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt
 
 USER 10001:10001

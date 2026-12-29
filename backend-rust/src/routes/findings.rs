@@ -71,8 +71,8 @@ fn valid_status(value: &str) -> bool {
     matches!(value, "open" | "accepted" | "in_remediation" | "resolved" | "closed")
 }
 fn valid_create(value: &CreateFindingRequest) -> bool {
-    (3..=200).contains(&value.title.trim().chars().count())
-        && (10..=10_000).contains(&value.description.trim().chars().count())
+    (3..=200).contains(&value.title.trim().encode_utf16().count())
+        && (10..=10_000).contains(&value.description.trim().encode_utf16().count())
         && valid_severity(&value.severity)
         && value.likelihood.is_none_or(|v| (1..=5).contains(&v))
         && value.impact.is_none_or(|v| (1..=5).contains(&v))
@@ -83,8 +83,8 @@ fn valid_update(value: &UpdateFindingRequest) -> bool {
     (value.title.is_some() || value.description.is_some() || value.severity.is_some()
         || value.status.is_some() || value.likelihood.is_some() || value.impact.is_some()
         || value.owner_user_id.is_some())
-        && value.title.as_deref().is_none_or(|v| (3..=200).contains(&v.trim().chars().count()))
-        && value.description.as_deref().is_none_or(|v| (10..=10_000).contains(&v.trim().chars().count()))
+        && value.title.as_deref().is_none_or(|v| (3..=200).contains(&v.trim().encode_utf16().count()))
+        && value.description.as_deref().is_none_or(|v| (10..=10_000).contains(&v.trim().encode_utf16().count()))
         && value.severity.as_deref().is_none_or(valid_severity)
         && value.status.as_deref().is_none_or(valid_status)
         && value.likelihood.is_none_or(|v| (1..=5).contains(&v))
@@ -365,4 +365,26 @@ mod tests {
         }
     }
 
+
+
+    #[test]
+    fn finding_text_lengths_match_zod_utf16_code_unit_semantics() {
+        let mut finding = valid_finding();
+        finding.title = "😀😀".into();
+        assert!(valid_create(&finding), "four UTF-16 units satisfy the title minimum");
+        finding.title = "😀".into();
+        assert!(!valid_create(&finding), "one emoji is two UTF-16 units and is too short");
+
+        finding = valid_finding();
+        finding.description = "😀".repeat(5);
+        assert!(valid_create(&finding), "ten UTF-16 units satisfy the description minimum");
+        finding.description = "😀".repeat(4);
+        assert!(!valid_create(&finding), "eight UTF-16 units are below the description minimum");
+
+        finding = valid_finding();
+        finding.title = "😀".repeat(100);
+        assert!(valid_create(&finding), "200 UTF-16 units are accepted for a title");
+        finding.title = "😀".repeat(101);
+        assert!(!valid_create(&finding), "202 UTF-16 units exceed the title maximum");
+    }
 }

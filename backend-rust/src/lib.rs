@@ -11,17 +11,31 @@ pub mod tenant_context;
 #[cfg(test)]
 mod route_security_tests;
 
+use std::{
+    net::{IpAddr, Ipv4Addr, SocketAddr},
+    time::Duration,
+};
+
 use axum::{
     Router,
-    http::header::{CACHE_CONTROL, PRAGMA, REFERRER_POLICY, X_CONTENT_TYPE_OPTIONS},
-    http::HeaderValue,
     body::Body,
-    extract::Request,
-    middleware::{Next, from_fn},
-    response::Response,
+    extract::{ConnectInfo, DefaultBodyLimit, Request, State},
+    http::{
+        HeaderValue, Method, StatusCode,
+        header::{
+            AUTHORIZATION, CACHE_CONTROL, CONTENT_TYPE, PRAGMA, REFERRER_POLICY,
+            RETRY_AFTER, X_CONTENT_TYPE_OPTIONS,
+        },
+    },
+    middleware::{Next, from_fn, from_fn_with_state},
+    response::{IntoResponse, Response},
     routing::get,
+    Json,
 };
-use tower_http::trace::TraceLayer;
+use tower_http::{
+    cors::CorsLayer,
+    trace::TraceLayer,
+};
 
 use crate::{
     routes::{assignments, audit, control_assessments, engagements, evidence, findings, health, identity as identity_routes, remediation, reports, scope_items, tenants, memberships, membership_directory},
@@ -35,10 +49,83 @@ async fn apply_security_headers(request: Request<Body>, next: Next) -> Response 
     headers.insert(PRAGMA, HeaderValue::from_static("no-cache"));
     headers.insert(X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff"));
     headers.insert(REFERRER_POLICY, HeaderValue::from_static("no-referrer"));
+    headers.insert("x-frame-options", HeaderValue::from_static("DENY"));
+    headers.insert("x-xss-protection", HeaderValue::from_static("0"));
+    headers.insert("x-dns-prefetch-control", HeaderValue::from_static("off"));
+    headers.insert("x-download-options", HeaderValue::from_static("noopen"));
+    headers.insert("x-permitted-cross-domain-policies", HeaderValue::from_static("none"));
+    headers.insert("cross-origin-opener-policy", HeaderValue::from_static("same-origin"));
+    headers.insert("cross-origin-resource-policy", HeaderValue::from_static("same-origin"));
+    headers.insert(
+        "content-security-policy",
+        HeaderValue::from_static("default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'"),
+    );
     response
 }
 
+async fn enforce_rate_limit(
+    State(state): State<AppState>,
+    request: Request<Body>,
+    next: Next,
+) -> Response {
+    let client_ip = request
+        .extensions()
+        .get::<ConnectInfo<SocketAddr>>()
+        .map(|ConnectInfo(address)| address.ip())
+        .unwrap_or(IpAddr::V4(Ipv4Addr::LOCALHOST));
+
+    if !state.rate_limit.allow(client_ip).await {
+        let mut response = (
+            StatusCode::TOO_MANY_REQUESTS,
+            Json(serde_json::json!({
+                "error": {
+                    "code": "RATE_LIMIT_EXCEEDED",
+                    "message": "Too many requests. Please try again later."
+                }
+            })),
+        )
+            .into_response();
+        response.headers_mut().insert(RETRY_AFTER, HeaderValue::from_static("60"));
+        return response;
+    }
+
+    next.run(request).await
+}
+
+async fn enforce_request_timeout(request: Request<Body>, next: Next) -> Response {
+    match tokio::time::timeout(Duration::from_secs(15), next.run(request)).await {
+        Ok(response) => response,
+        Err(_) => (
+            StatusCode::REQUEST_TIMEOUT,
+            Json(serde_json::json!({
+                "error": {
+                    "code": "REQUEST_TIMEOUT",
+                    "message": "The request exceeded the allowed processing time."
+                }
+            })),
+        )
+            .into_response(),
+    }
+}
+
+async fn not_found() -> (StatusCode, Json<serde_json::Value>) {
+    (
+        StatusCode::NOT_FOUND,
+        Json(serde_json::json!({
+            "error": {
+                "code": "NOT_FOUND",
+                "message": "Resource not found."
+            }
+        })),
+    )
+}
+
 pub fn build_router(state: AppState) -> Router {
+    let cors = CorsLayer::new()
+        .allow_origin(state.cors_origin.clone())
+        .allow_methods([Method::GET, Method::POST, Method::PATCH, Method::DELETE])
+        .allow_headers([AUTHORIZATION, CONTENT_TYPE]);
+
     Router::new()
         .route("/health/live", get(health::live))
         .route("/health/ready", get(health::ready))
@@ -153,9 +240,14 @@ pub fn build_router(state: AppState) -> Router {
             "/api/v1/tenants/{tenant_id}/engagements/{engagement_id}/control-assessments/{assessment_id}/review",
             axum::routing::post(control_assessments::review),
         )
-        .with_state(state)
+        .fallback(not_found)
         .layer(TraceLayer::new_for_http())
+        .layer(cors)
+        .layer(DefaultBodyLimit::max(1_000_000))
+        .layer(from_fn(enforce_request_timeout))
+        .layer(from_fn_with_state(state.clone(), enforce_rate_limit))
         .layer(from_fn(apply_security_headers))
+        .with_state(state)
 }
 
 #[cfg(test)]
@@ -182,7 +274,7 @@ mod security_header_tests {
             required_scope: "access_as_user".into(),
         })
         .expect("test OIDC verifier");
-        build_router(AppState { db, oidc })
+        build_router(AppState::new(db, oidc, axum::http::HeaderValue::from_static("http://localhost:5173")))
     }
 
     #[tokio::test]
@@ -320,6 +412,65 @@ mod security_header_tests {
             assert_eq!(headers.get("pragma").and_then(|v| v.to_str().ok()), Some("no-cache"));
             assert_eq!(headers.get("x-content-type-options").and_then(|v| v.to_str().ok()), Some("nosniff"));
             assert_eq!(headers.get("referrer-policy").and_then(|v| v.to_str().ok()), Some("no-referrer"));
+            assert_eq!(headers.get("x-frame-options").and_then(|v| v.to_str().ok()), Some("DENY"));
+            assert_eq!(headers.get("x-xss-protection").and_then(|v| v.to_str().ok()), Some("0"));
+            assert_eq!(headers.get("x-dns-prefetch-control").and_then(|v| v.to_str().ok()), Some("off"));
+            assert_eq!(
+                headers.get("content-security-policy").and_then(|v| v.to_str().ok()),
+                Some("default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'")
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn cors_preflight_allows_only_the_configured_origin_and_methods() {
+        use axum::http::header::{ACCESS_CONTROL_ALLOW_ORIGIN, ACCESS_CONTROL_REQUEST_METHOD, ORIGIN};
+
+        let response = test_app()
+            .oneshot(
+                Request::builder()
+                    .method(Method::OPTIONS)
+                    .uri("/api/v1/me")
+                    .header(ORIGIN, "http://localhost:5173")
+                    .header(ACCESS_CONTROL_REQUEST_METHOD, "POST")
+                    .body(Body::empty())
+                    .expect("valid preflight request"),
+            )
+            .await
+            .expect("preflight response");
+
+        assert_eq!(response.status(), StatusCode::OK);
+        assert_eq!(
+            response.headers().get(ACCESS_CONTROL_ALLOW_ORIGIN).and_then(|v| v.to_str().ok()),
+            Some("http://localhost:5173")
+        );
+    }
+
+    #[tokio::test]
+    async fn rate_limit_rejects_the_101st_request_in_a_minute() {
+        let app = test_app();
+        for index in 0..101 {
+            let response = app
+                .clone()
+                .oneshot(
+                    Request::builder()
+                        .method(Method::GET)
+                        .uri("/health/live")
+                        .body(Body::empty())
+                        .expect("valid health request"),
+                )
+                .await
+                .expect("health response");
+
+            if index < 100 {
+                assert_eq!(response.status(), StatusCode::OK, "request {index}");
+            } else {
+                assert_eq!(response.status(), StatusCode::TOO_MANY_REQUESTS);
+                assert_eq!(
+                    response.headers().get("retry-after").and_then(|v| v.to_str().ok()),
+                    Some("60")
+                );
+            }
         }
     }
 }

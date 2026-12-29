@@ -29,8 +29,22 @@ impl AuthConfig {
         let spa_client_id = required_env("ENTRA_SPA_CLIENT_ID")?;
         let audience = required_env("OIDC_AUDIENCE")?;
         let issuer = required_env("OIDC_ISSUER")?;
+        let jwks_url = required_env("OIDC_JWKS_URL")?;
         let required_scope = std::env::var("OIDC_REQUIRED_SCOPE")
             .unwrap_or_else(|_| "access_as_user".to_owned());
+
+        let expected_jwks_url = format!(
+            "https://login.microsoftonline.com/{tenant_id}/discovery/v2.0/keys"
+        );
+        if jwks_url != expected_jwks_url {
+            return Err(AuthError::InvalidConfiguration);
+        }
+        if std::env::var("NODE_ENV").is_ok_and(|value| value == "production")
+            && [tenant_id.as_str(), spa_client_id.as_str(), audience.as_str()]
+                .contains(&"00000000-0000-0000-0000-000000000000")
+        {
+            return Err(AuthError::InvalidConfiguration);
+        }
 
         let mut config = Self {
             tenant_id,
@@ -2036,7 +2050,7 @@ Zpim6auiQJPHRNmd7KexQAE=
             .max_connections(1)
             .connect_lazy("postgres://test:test@127.0.0.1:1/test")
             .expect("lazy test database pool");
-        let app = build_router(AppState { db, oidc });
+        let app = build_router(AppState::new(db, oidc, axum::http::HeaderValue::from_static("http://localhost:5173")));
         let token = signed_token("test-key", &valid_claims());
 
         let response = app
@@ -2050,10 +2064,11 @@ Zpim6auiQJPHRNmd7KexQAE=
             .await
             .expect("router response");
 
-        // The deliberately unreachable database makes the tenant handler return
-        // 500 only after the signed token has passed OIDC verification. A 401
+        // The deliberately unreachable database makes the tenant handler fail
+        // after the signed token has passed OIDC verification. The HTTP runtime's
+        // request-timeout middleware maps that dependency failure to 408. A 401
         // would mean the HTTP authentication path rejected the valid test token.
-        assert_eq!(response.status(), StatusCode::INTERNAL_SERVER_ERROR);
+        assert_eq!(response.status(), StatusCode::REQUEST_TIMEOUT);
         assert_eq!(
             requests.load(std::sync::atomic::Ordering::SeqCst),
             1,
@@ -2170,10 +2185,7 @@ Zpim6auiQJPHRNmd7KexQAE=
         let mut admin_claims = valid_claims();
         admin_claims.sub = "rust-http-admin-subject".into();
         let admin_token = signed_token("integration-key", &admin_claims);
-        let admin_app = build_router(AppState {
-            db: runtime_db.clone(),
-            oidc: oidc.clone(),
-        });
+        let admin_app = build_router(AppState::new(runtime_db.clone(), oidc.clone(), axum::http::HeaderValue::from_static("http://localhost:5173")));
         let admin_response = admin_app
             .oneshot(
                 Request::builder()
@@ -2198,10 +2210,7 @@ Zpim6auiQJPHRNmd7KexQAE=
 
         // The legacy portal endpoint must retain its original response shape,
         // ordering contract and 500-row cap instead of exposing the paginated API.
-        let legacy_app = build_router(AppState {
-            db: runtime_db.clone(),
-            oidc: oidc.clone(),
-        });
+        let legacy_app = build_router(AppState::new(runtime_db.clone(), oidc.clone(), axum::http::HeaderValue::from_static("http://localhost:5173")));
         let legacy_response = legacy_app
             .oneshot(
                 Request::builder()
@@ -2234,10 +2243,11 @@ Zpim6auiQJPHRNmd7KexQAE=
                 uri.push_str("&cursor=");
                 uri.push_str(&value.replace('+', "%2B"));
             }
-            let page_app = build_router(AppState {
-                db: runtime_db.clone(),
-                oidc: oidc.clone(),
-            });
+            let page_app = build_router(AppState::new(
+                runtime_db.clone(),
+                oidc.clone(),
+                axum::http::HeaderValue::from_static("http://localhost:5173"),
+            ));
             let page_response = page_app
                 .oneshot(
                     Request::builder()
@@ -2272,10 +2282,7 @@ Zpim6auiQJPHRNmd7KexQAE=
         assert_eq!(unique_ids.len(), 7, "pagination must not duplicate rows");
 
         // Role and status filters must be applied by PostgreSQL, not in-memory.
-        let filtered_app = build_router(AppState {
-            db: runtime_db.clone(),
-            oidc: oidc.clone(),
-        });
+        let filtered_app = build_router(AppState::new(runtime_db.clone(), oidc.clone(), axum::http::HeaderValue::from_static("http://localhost:5173")));
         let filtered_response = filtered_app
             .oneshot(
                 Request::builder()
@@ -2301,10 +2308,7 @@ Zpim6auiQJPHRNmd7KexQAE=
         let mut assessor_claims = valid_claims();
         assessor_claims.sub = "rust-http-assessor-subject".into();
         let assessor_token = signed_token("integration-key", &assessor_claims);
-        let assessor_app = build_router(AppState {
-            db: runtime_db.clone(),
-            oidc: oidc.clone(),
-        });
+        let assessor_app = build_router(AppState::new(runtime_db.clone(), oidc.clone(), axum::http::HeaderValue::from_static("http://localhost:5173")));
         let assessor_response = assessor_app
             .oneshot(
                 Request::builder()
@@ -2321,10 +2325,7 @@ Zpim6auiQJPHRNmd7KexQAE=
             "assessor must not access the administrator-only membership directory"
         );
 
-        let cross_tenant_app = build_router(AppState {
-            db: runtime_db.clone(),
-            oidc: oidc.clone(),
-        });
+        let cross_tenant_app = build_router(AppState::new(runtime_db.clone(), oidc.clone(), axum::http::HeaderValue::from_static("http://localhost:5173")));
         let cross_tenant_response = cross_tenant_app
             .oneshot(
                 Request::builder()
@@ -2349,10 +2350,11 @@ Zpim6auiQJPHRNmd7KexQAE=
             (r#"{"role":"reviewer"}"#, "reviewer", "active"),
             (r#"{"role":"client_viewer"}"#, "client_viewer", "active"),
         ] {
-            let patch_app = build_router(AppState {
-                db: runtime_db.clone(),
-                oidc: oidc.clone(),
-            });
+            let patch_app = build_router(AppState::new(
+                runtime_db.clone(),
+                oidc.clone(),
+                axum::http::HeaderValue::from_static("http://localhost:5173"),
+            ));
             let patch_response = patch_app
                 .oneshot(
                     Request::builder()
