@@ -12,6 +12,8 @@ RUN apt-get update \
 COPY Cargo.toml Cargo.lock ./
 COPY backend-rust/Cargo.toml ./backend-rust/Cargo.toml
 COPY backend-rust/src ./backend-rust/src
+COPY portal-rust/Cargo.toml ./portal-rust/Cargo.toml
+COPY portal-rust/src ./portal-rust/src
 
 ENV CARGO_TARGET_X86_64_UNKNOWN_LINUX_MUSL_LINKER=musl-gcc
 
