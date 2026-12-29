@@ -1,0 +1,3 @@
+[workspace]
+members = ["backend-rust", "portal-rust"]
+resolver = "2"
