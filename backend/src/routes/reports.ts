@@ -2,10 +2,10 @@ import type { FastifyPluginAsync } from "fastify";
 import { z } from "zod";
 import { pool } from "../db.js";
 import { config } from "../config.js";
+import { reportRejectSchema as rejectSchema } from "../schemas/requests.js";
 
 const paramsSchema = z.object({ tenantId: z.string().uuid(), engagementId: z.string().uuid() });
 const reportParamsSchema = z.object({ tenantId: z.string().uuid(), reportId: z.string().uuid() });
-const rejectSchema = z.object({ reason: z.string().trim().min(5).max(2000) }).strict();
 
 async function resolveContext(client: import("pg").PoolClient, principal: { issuer: string; subject: string }, tenantId: string) {
   const userResult = await client.query(
