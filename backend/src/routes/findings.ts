@@ -105,12 +105,6 @@ export const findingRoutes: FastifyPluginAsync = async (app) => {
           [params.data.tenantId, params.data.engagementId, body.data.title, body.data.description, body.data.severity,
            body.data.likelihood ?? null, body.data.impact ?? null, context.userId]
         );
-        const finding = result.rows[0] as { id: string };
-        await client.query(
-          `INSERT INTO audit_events (tenant_id, actor_user_id, action, resource_type, resource_id, request_id, outcome)
-           VALUES ($1, $2, 'finding.created', 'finding', $3, $4, 'success')`,
-          [params.data.tenantId, context.userId, finding.id, request.id]
-        );
         await client.query("COMMIT");
         return reply.code(201).send({ item: result.rows[0] });
       } catch (error) {
