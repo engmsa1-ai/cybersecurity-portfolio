@@ -19,7 +19,7 @@ use std::{
 use axum::{
     Router,
     body::Body,
-    extract::{ConnectInfo, Request, State},
+    extract::{ConnectInfo, DefaultBodyLimit, Request, State},
     http::{
         HeaderValue, Method, StatusCode,
         header::{
@@ -34,8 +34,6 @@ use axum::{
 };
 use tower_http::{
     cors::CorsLayer,
-    limit::RequestBodyLimitLayer,
-    timeout::TimeoutLayer,
     trace::TraceLayer,
 };
 
@@ -88,6 +86,22 @@ async fn enforce_rate_limit(
     }
 
     next.run(request).await
+}
+
+async fn enforce_request_timeout(request: Request<Body>, next: Next) -> Response {
+    match tokio::time::timeout(Duration::from_secs(15), next.run(request)).await {
+        Ok(response) => response,
+        Err(_) => (
+            StatusCode::REQUEST_TIMEOUT,
+            Json(serde_json::json!({
+                "error": {
+                    "code": "REQUEST_TIMEOUT",
+                    "message": "The request exceeded the allowed processing time."
+                }
+            })),
+        )
+            .into_response(),
+    }
 }
 
 async fn not_found() -> (StatusCode, Json<serde_json::Value>) {
@@ -225,8 +239,8 @@ pub fn build_router(state: AppState) -> Router {
         .fallback(not_found)
         .layer(TraceLayer::new_for_http())
         .layer(cors)
-        .layer(TimeoutLayer::new(Duration::from_secs(15)))
-        .layer(RequestBodyLimitLayer::new(1_000_000))
+        .layer(DefaultBodyLimit::max(1_000_000))
+        .layer(from_fn(enforce_request_timeout))
         .layer(from_fn_with_state(state.clone(), enforce_rate_limit))
         .layer(from_fn(apply_security_headers))
         .with_state(state)
