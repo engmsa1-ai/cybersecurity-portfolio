@@ -81,7 +81,7 @@ export const remediationRoutes: FastifyPluginAsync = async (app) => {
           return reply.code(403).send({ error: { code: "FORBIDDEN", message: "Your role cannot create remediation actions." } });
         }
         const finding = await client.query(
-          "SELECT id FROM findings WHERE tenant_id = $1 AND id = $2",
+          "SELECT id, engagement_id FROM findings WHERE tenant_id = $1 AND id = $2",
           [params.data.tenantId, params.data.findingId]
         );
         if (finding.rowCount !== 1) {
@@ -93,11 +93,9 @@ export const remediationRoutes: FastifyPluginAsync = async (app) => {
           `SELECT 1 FROM memberships m
              JOIN app_users u ON u.id=m.user_id AND u.status='active'
              JOIN engagement_assignments ea ON ea.tenant_id=m.tenant_id AND ea.membership_id=m.id
-            JOIN findings f ON f.tenant_id=ea.tenant_id AND f.engagement_id=ea.engagement_id
             WHERE m.tenant_id=$1 AND m.user_id=$2 AND m.status='active'
-              AND ea.engagement_id=(SELECT engagement_id FROM findings WHERE tenant_id=$1 AND id=$3)
-              AND ea.status='active' AND f.id=$3`,
-          [params.data.tenantId, requestedOwner, params.data.findingId]
+              AND ea.engagement_id=$3 AND ea.status='active'`,
+          [params.data.tenantId, requestedOwner, finding.rows[0].engagement_id]
         );
         if (body.data.ownerUserId && ownerAssignment.rowCount !== 1) {
           await client.query("ROLLBACK");
