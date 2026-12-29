@@ -163,6 +163,25 @@ pub async fn create(
     ).bind(&scoped.tenant.tenant_id).bind(&finding_id).bind(request.description.trim())
       .bind(owner.as_deref()).bind(request.due_date.as_deref())
       .fetch_one(&mut *scoped.tx).await.map_err(|e|map_error(e,"remediation create"))?;
+
+    sqlx::query(
+        r#"INSERT INTO audit_events
+             (tenant_id, actor_user_id, action, resource_type, resource_id, request_id, outcome)
+           VALUES (
+             $1::uuid, $2::uuid, 'remediation.created', 'remediation_action', $3::uuid,
+             nullif(current_setting('app.request_id', true), ''), 'success'
+           )"#,
+    )
+    .bind(&scoped.tenant.tenant_id)
+    .bind(&scoped.tenant.user_id)
+    .bind(&item.id)
+    .execute(&mut *scoped.tx)
+    .await
+    .map_err(|error| {
+        tracing::error!(%error, "remediation create audit event insertion failed");
+        StatusCode::INTERNAL_SERVER_ERROR
+    })?;
+
     scoped.tx.commit().await.map_err(|e|map_error(e,"remediation create commit"))?;
     Ok((StatusCode::CREATED,Json(RemediationResponse{item})))
 }
@@ -196,6 +215,25 @@ pub async fn update(
       .bind(request.status.as_deref()).bind(request.owner_user_id.as_deref())
       .fetch_optional(&mut *scoped.tx).await.map_err(|e|map_error(e,"remediation update"))?
       .ok_or(StatusCode::NOT_FOUND)?;
+
+    sqlx::query(
+        r#"INSERT INTO audit_events
+             (tenant_id, actor_user_id, action, resource_type, resource_id, request_id, outcome)
+           VALUES (
+             $1::uuid, $2::uuid, 'remediation.updated', 'remediation_action', $3::uuid,
+             nullif(current_setting('app.request_id', true), ''), 'success'
+           )"#,
+    )
+    .bind(&scoped.tenant.tenant_id)
+    .bind(&scoped.tenant.user_id)
+    .bind(&item.id)
+    .execute(&mut *scoped.tx)
+    .await
+    .map_err(|error| {
+        tracing::error!(%error, "remediation update audit event insertion failed");
+        StatusCode::INTERNAL_SERVER_ERROR
+    })?;
+
     scoped.tx.commit().await.map_err(|e|map_error(e,"remediation update commit"))?;
     Ok(Json(RemediationResponse{item}))
 }
