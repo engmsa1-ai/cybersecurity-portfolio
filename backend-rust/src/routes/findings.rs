@@ -30,7 +30,7 @@ pub struct FindingList { pub items: Vec<Finding> }
 pub struct FindingResponse { pub item: Finding }
 
 #[derive(Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct CreateFindingRequest {
     pub title: String,
     pub description: String,
@@ -42,7 +42,7 @@ pub struct CreateFindingRequest {
 }
 
 #[derive(Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct UpdateFindingRequest {
     pub title: Option<String>,
     pub description: Option<String>,
@@ -301,12 +301,26 @@ mod tests {
     }
 
     #[test]
+    fn finding_request_accepts_portal_camel_case_fields() {
+        let payload = r#"{
+            "title":"Weak access control",
+            "description":"A documented access-control gap exists.",
+            "severity":"high",
+            "controlAssessmentId":"11111111-1111-4111-8111-111111111111",
+            "ownerUserId":"22222222-2222-4222-8222-222222222222"
+        }"#;
+        let request = serde_json::from_str::<CreateFindingRequest>(payload).expect("portal payload");
+        assert_eq!(request.control_assessment_id.as_deref(), Some("11111111-1111-4111-8111-111111111111"));
+        assert_eq!(request.owner_user_id.as_deref(), Some("22222222-2222-4222-8222-222222222222"));
+    }
+
+    #[test]
     fn finding_request_rejects_unrecognized_fields() {
         let payload = r#"{
             "title":"Weak access control",
             "description":"A documented access-control gap exists.",
             "severity":"high",
-            "unexpected_admin_override":true
+            "unexpectedAdminOverride":true
         }"#;
         assert!(serde_json::from_str::<CreateFindingRequest>(payload).is_err());
     }
