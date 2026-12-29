@@ -25,6 +25,10 @@ async fn security_headers(request: axum::extract::Request, next: Next) -> Respon
     headers.insert("x-frame-options", HeaderValue::from_static("DENY"));
     headers.insert(CONTENT_SECURITY_POLICY, HeaderValue::from_static("default-src 'none'; style-src 'self'; img-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"));
     headers.insert("permissions-policy", HeaderValue::from_static("camera=(), microphone=(), geolocation=(), payment=(), usb=()"));
+    headers.insert("cross-origin-opener-policy", HeaderValue::from_static("same-origin"));
+    headers.insert("cross-origin-resource-policy", HeaderValue::from_static("same-origin"));
+    headers.insert("x-permitted-cross-domain-policies", HeaderValue::from_static("none"));
+    headers.insert("origin-agent-cluster", HeaderValue::from_static("?1"));
     response
 }
 async fn stylesheet() -> impl IntoResponse {
@@ -108,6 +112,10 @@ mod tests {
         assert_eq!(response.headers().get("x-frame-options").unwrap(), "DENY");
         assert!(response.headers().get(CONTENT_SECURITY_POLICY).unwrap().to_str().unwrap().contains("default-src 'none'"));
         assert_eq!(response.headers().get("permissions-policy").unwrap(), "camera=(), microphone=(), geolocation=(), payment=(), usb=()");
+        assert_eq!(response.headers().get("cross-origin-opener-policy").unwrap(), "same-origin");
+        assert_eq!(response.headers().get("cross-origin-resource-policy").unwrap(), "same-origin");
+        assert_eq!(response.headers().get("x-permitted-cross-domain-policies").unwrap(), "none");
+        assert_eq!(response.headers().get("origin-agent-cluster").unwrap(), "?1");
 
         let body = to_bytes(response.into_body(), 64 * 1024).await.unwrap();
         let html = String::from_utf8(body.to_vec()).unwrap();
