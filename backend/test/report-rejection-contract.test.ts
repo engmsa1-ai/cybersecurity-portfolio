@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { rejectSchema } from "../src/routes/reports.js";
+import { reportRejectSchema as rejectSchema } from "../src/schemas/requests.js";
 
 test("report rejection contract accepts a valid reason and trims whitespace", () => {
   const parsed = rejectSchema.safeParse({ reason: "  Evidence is incomplete.  " });
