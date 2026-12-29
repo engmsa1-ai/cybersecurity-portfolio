@@ -1,4 +1,4 @@
-use std::{env, str::FromStr};
+use std::env;
 
 use axum::http::HeaderValue;
 use url::Url;
