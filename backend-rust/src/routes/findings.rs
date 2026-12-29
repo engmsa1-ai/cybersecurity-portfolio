@@ -196,25 +196,6 @@ pub async fn create(
         .bind(request.impact).bind(owner.as_deref())
         .fetch_one(&mut *scoped.tx).await.map_err(|e| map_error(e, "finding create"))?;
 
-    // Keep the finding mutation and its audit record in the same transaction.
-    sqlx::query(
-        r#"INSERT INTO audit_events
-             (tenant_id, actor_user_id, action, resource_type, resource_id, request_id, outcome)
-           VALUES (
-             $1::uuid, $2::uuid, 'finding.created', 'finding', $3::uuid,
-             nullif(current_setting('app.request_id', true), ''), 'success'
-           )"#,
-    )
-    .bind(&scoped.tenant.tenant_id)
-    .bind(&scoped.tenant.user_id)
-    .bind(&item.id)
-    .execute(&mut *scoped.tx)
-    .await
-    .map_err(|error| {
-        tracing::error!(%error, "finding audit event insertion failed");
-        StatusCode::INTERNAL_SERVER_ERROR
-    })?;
-
     scoped.tx.commit().await.map_err(|e| map_error(e, "finding create commit"))?;
     Ok((StatusCode::CREATED, Json(FindingResponse { item })))
 }
@@ -253,25 +234,6 @@ pub async fn update(
         .bind(request.likelihood).bind(request.impact).bind(request.owner_user_id.as_deref())
         .fetch_optional(&mut *scoped.tx).await.map_err(|e| map_error(e, "finding update"))?
         .ok_or(StatusCode::NOT_FOUND)?;
-
-    // This Rust-only update endpoint must also leave an append-only audit trail.
-    sqlx::query(
-        r#"INSERT INTO audit_events
-             (tenant_id, actor_user_id, action, resource_type, resource_id, request_id, outcome)
-           VALUES (
-             $1::uuid, $2::uuid, 'finding.updated', 'finding', $3::uuid,
-             nullif(current_setting('app.request_id', true), ''), 'success'
-           )"#,
-    )
-    .bind(&scoped.tenant.tenant_id)
-    .bind(&scoped.tenant.user_id)
-    .bind(&item.id)
-    .execute(&mut *scoped.tx)
-    .await
-    .map_err(|error| {
-        tracing::error!(%error, "finding update audit event insertion failed");
-        StatusCode::INTERNAL_SERVER_ERROR
-    })?;
 
     scoped.tx.commit().await.map_err(|e| map_error(e, "finding update commit"))?;
     Ok(Json(FindingResponse { item }))
