@@ -1,6 +1,6 @@
 use axum::{Router, extract::Path, http::{HeaderValue, StatusCode, header::{CACHE_CONTROL, CONTENT_SECURITY_POLICY, REFERRER_POLICY, X_CONTENT_TYPE_OPTIONS}}, middleware::{self, Next}, response::{Html, IntoResponse, Response}, routing::get};
 use tokio::net::TcpListener;
-use tower_http::trace::TraceLayer;
+use tower_http::{limit::RequestBodyLimitLayer, timeout::TimeoutLayer, trace::TraceLayer};
 use tracing_subscriber::EnvFilter;
 
 const STYLE: &str = include_str!("../assets/app.css");
@@ -68,6 +68,8 @@ fn build_app() -> Router {
         .route("/portal/{section}", get(section))
         .route("/assets/app.css", get(stylesheet))
         .route("/health/live", get(live))
+        .layer(TimeoutLayer::new(std::time::Duration::from_secs(15)))
+        .layer(RequestBodyLimitLayer::new(1024 * 1024))
         .layer(TraceLayer::new_for_http())
         .layer(middleware::from_fn(security_headers))
 }
