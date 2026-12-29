@@ -24,6 +24,7 @@ async fn security_headers(request: axum::extract::Request, next: Next) -> Respon
     headers.insert(X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff"));
     headers.insert("x-frame-options", HeaderValue::from_static("DENY"));
     headers.insert(CONTENT_SECURITY_POLICY, HeaderValue::from_static("default-src 'none'; style-src 'self'; img-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"));
+    headers.insert("permissions-policy", HeaderValue::from_static("camera=(), microphone=(), geolocation=(), payment=(), usb=()"));
     response
 }
 async fn stylesheet() -> impl IntoResponse {
@@ -104,6 +105,7 @@ mod tests {
         assert_eq!(response.headers().get(X_CONTENT_TYPE_OPTIONS).unwrap(), "nosniff");
         assert_eq!(response.headers().get("x-frame-options").unwrap(), "DENY");
         assert!(response.headers().get(CONTENT_SECURITY_POLICY).unwrap().to_str().unwrap().contains("default-src 'none'"));
+        assert_eq!(response.headers().get("permissions-policy").unwrap(), "camera=(), microphone=(), geolocation=(), payment=(), usb=()");
 
         let body = to_bytes(response.into_body(), 64 * 1024).await.unwrap();
         let html = String::from_utf8(body.to_vec()).unwrap();
