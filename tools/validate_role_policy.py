@@ -56,6 +56,8 @@ require("set_config('app.user_id'" in role_source and "set_config('app.tenant_id
         "tenant context must be transaction-local and installed after membership verification")
 require(not (ROOT / "backend/test").exists(),
         "retired TypeScript backend tests must not be treated as the authorization test suite")
+require(not (ROOT / "backend/src").exists(),
+        "legacy TypeScript backend source must not return")
 
 if ERRORS:
     print("RUST ROLE POLICY VALIDATION FAILED")
