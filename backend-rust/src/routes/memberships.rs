@@ -66,6 +66,21 @@ fn valid_update_request(request: &UpdateMembershipRequest) -> bool {
         && (request.role.is_some() || request.status.is_some())
 }
 
+/// Mirrors the legacy membership policy. The database lifecycle function remains
+/// the authoritative atomic guard; this pure helper keeps the Rust contract testable.
+fn would_remove_last_active_administrator(
+    current_role: &str,
+    current_status: &str,
+    next_role: &str,
+    next_status: &str,
+    other_active_administrator_count: i64,
+) -> bool {
+    current_role == "tenant_administrator"
+        && current_status == "active"
+        && !(next_role == "tenant_administrator" && next_status == "active")
+        && other_active_administrator_count < 1
+}
+
 fn map_database_error(error: sqlx::Error, operation: &'static str) -> StatusCode {
     if let Some(database_error) = error.as_database_error() {
         match database_error.code().as_deref() {
@@ -292,5 +307,29 @@ mod tests {
         assert!(!valid_status("invited"));
         assert!(!valid_status("deleted"));
         assert!(!valid_status(""));
+    }
+
+    #[test]
+    fn membership_policy_protects_the_last_active_tenant_administrator() {
+        assert!(would_remove_last_active_administrator(
+            "tenant_administrator", "active", "assessor", "active", 0
+        ));
+        for next_status in ["suspended", "revoked"] {
+            assert!(would_remove_last_active_administrator(
+                "tenant_administrator", "active", "tenant_administrator", next_status, 0
+            ), "{next_status}");
+        }
+        assert!(!would_remove_last_active_administrator(
+            "tenant_administrator", "active", "assessor", "active", 1
+        ));
+        assert!(!would_remove_last_active_administrator(
+            "assessor", "active", "reviewer", "active", 0
+        ));
+        assert!(!would_remove_last_active_administrator(
+            "tenant_administrator", "suspended", "assessor", "active", 0
+        ));
+        assert!(!would_remove_last_active_administrator(
+            "tenant_administrator", "active", "tenant_administrator", "active", 0
+        ));
     }
 }
