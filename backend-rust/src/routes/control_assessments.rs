@@ -325,7 +325,8 @@ pub async fn create(
               AND m.status = 'active'
               AND ea.engagement_id = $3::uuid
               AND ea.assignment_role = 'reviewer'
-              AND ea.status = 'active'"#,
+              AND ea.status = 'active'
+            FOR SHARE OF m, ea"#,
     )
     .bind(&scoped.tenant.tenant_id)
     .bind(&request.assigned_reviewer_user_id)
