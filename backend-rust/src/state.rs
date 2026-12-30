@@ -10,10 +10,8 @@ use sqlx::PgPool;
 use tokio::sync::Mutex;
 
 use crate::auth::{
-    OidcVerifier,
-    authorization_request::parse_registered_redirect_uris,
-    transaction_repository::OidcTransactionRepository,
-    token_exchange::TokenExchangeClient,
+    OidcVerifier, authorization_request::parse_registered_redirect_uris,
+    token_exchange::TokenExchangeClient, transaction_repository::OidcTransactionRepository,
 };
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -31,7 +29,10 @@ impl OidcBrowserConfig {
         {
             return None;
         }
-        Some(Self { redirect_uri, registered_redirect_uris: parsed })
+        Some(Self {
+            redirect_uri,
+            registered_redirect_uris: parsed,
+        })
     }
 }
 
@@ -143,14 +144,23 @@ mod oidc_browser_config_tests {
     #[test]
     fn accepts_only_selected_uri_present_in_bounded_allowlist() {
         let selected = "https://portal.example.org/auth/entra/callback".to_owned();
-        assert!(OidcBrowserConfig::new(
-            selected.clone(),
-            vec![selected.clone(), "https://admin.example.org/auth/entra/callback".to_owned()],
-        ).is_some());
-        assert!(OidcBrowserConfig::new(
-            selected,
-            vec!["https://attacker.example/callback".to_owned()],
-        ).is_none());
+        assert!(
+            OidcBrowserConfig::new(
+                selected.clone(),
+                vec![
+                    selected.clone(),
+                    "https://admin.example.org/auth/entra/callback".to_owned()
+                ],
+            )
+            .is_some()
+        );
+        assert!(
+            OidcBrowserConfig::new(
+                selected,
+                vec!["https://attacker.example/callback".to_owned()],
+            )
+            .is_none()
+        );
         assert!(OidcBrowserConfig::new("".to_owned(), vec![]).is_none());
     }
 }
