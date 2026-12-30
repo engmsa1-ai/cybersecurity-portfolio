@@ -9,7 +9,11 @@ use axum::http::HeaderValue;
 use sqlx::PgPool;
 use tokio::sync::Mutex;
 
-use crate::auth::{OidcVerifier, authorization_request::parse_registered_redirect_uris};
+use crate::auth::{
+    OidcVerifier,
+    authorization_request::parse_registered_redirect_uris,
+    transaction_repository::OidcTransactionRepository,
+};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct OidcBrowserConfig {
@@ -42,6 +46,7 @@ pub struct AppState {
     pub rate_limit: RateLimitStore,
     /// Present only when the complete server-owned Entra browser redirect configuration is supplied.
     pub oidc_browser: Option<OidcBrowserConfig>,
+    pub oidc_transactions: Option<OidcTransactionRepository>,
 }
 
 impl AppState {
@@ -52,11 +57,20 @@ impl AppState {
             cors_origin,
             rate_limit: RateLimitStore::default(),
             oidc_browser: None,
+            oidc_transactions: None,
         }
     }
 
     pub fn with_oidc_browser_config(mut self, config: OidcBrowserConfig) -> Self {
         self.oidc_browser = Some(config);
+        self
+    }
+
+    pub fn with_oidc_transaction_repository(
+        mut self,
+        repository: OidcTransactionRepository,
+    ) -> Self {
+        self.oidc_transactions = Some(repository);
         self
     }
 }
