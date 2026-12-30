@@ -263,7 +263,7 @@ mod tests {
 
     #[test]
     fn callback_requires_matching_state_and_one_canonical_nonce_cookie() {
-        let nonce = "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB";
+        let nonce = "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE";
         let query = format!("code=authorization-code-123&state={STATE}");
         let cookies = format!(
             "__Host-gl_oidc_state={STATE}; __Host-gl_oidc_nonce={nonce}"
@@ -277,7 +277,7 @@ mod tests {
 
     #[test]
     fn callback_rejects_missing_mismatched_and_duplicate_state_or_nonce_cookies() {
-        let nonce = "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB";
+        let nonce = "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE";
         let query = format!("code=authorization-code-123&state={STATE}");
 
         assert_eq!(
