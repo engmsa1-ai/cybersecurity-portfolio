@@ -113,10 +113,10 @@ fn validate(values: &[(String, String)]) -> Vec<String> {
     if get("OIDC_AUDIENCE").is_some_and(|value| value.len() > 256) {
         errors.push("OIDC_AUDIENCE must be 256 characters or fewer".to_owned());
     }
-    if let Some(font_path) = get("PDF_FONT_PATH") {
-        if !Path::new(font_path).is_file() || std::fs::File::open(font_path).is_err() {
-            errors.push("PDF_FONT_PATH is configured but the font file is not readable".to_owned());
-        }
+    if let Some(font_path) = get("PDF_FONT_PATH")
+        && (!Path::new(font_path).is_file() || std::fs::File::open(font_path).is_err())
+    {
+        errors.push("PDF_FONT_PATH is configured but the font file is not readable".to_owned());
     }
 
     errors
