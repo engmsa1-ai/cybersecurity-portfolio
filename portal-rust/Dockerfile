@@ -14,6 +14,9 @@ COPY backend-rust/src ./backend-rust/src
 COPY portal-rust/Cargo.toml ./portal-rust/Cargo.toml
 COPY portal-rust/src ./portal-rust/src
 COPY portal-rust/assets ./portal-rust/assets
+# The validator binary embeds this public-only config at compile time.
+# It contains no client secret or private key; keep it in the build stage only.
+COPY portal/public/config.js ./portal/public/config.js
 
 ENV CARGO_TARGET_X86_64_UNKNOWN_LINUX_MUSL_LINKER=musl-gcc
 
