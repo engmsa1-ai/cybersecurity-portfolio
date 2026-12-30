@@ -37,8 +37,8 @@ jobs:
         run: cargo run --locked -p global-line-assessment-api --bin production-preflight -- --self-test
       - name: Verify public portal configuration with Rust
         run: cargo run --locked -p global-line-assessment-portal --bin validate-public-config
-      - name: Format Rust workspace before compilation
-        run: cargo fmt --all
+      - name: Verify Rust formatting without modifying the checkout
+        run: cargo fmt --all -- --check
       - name: Run Rust static analysis
         run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - name: Run Rust unit and integration tests
