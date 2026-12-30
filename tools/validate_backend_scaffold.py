@@ -82,8 +82,19 @@ require(dockerfile.is_file(), "backend-rust/Dockerfile is missing")
 if dockerfile.is_file():
     source = dockerfile.read_text(encoding="utf-8")
     for marker in ["COPY Cargo.toml Cargo.lock", "cargo build --locked --release",
-                   "FROM scratch AS runtime", "USER 10001:10001"]:
+                   "FROM alpine:3.25.1@", "RUN apk add --no-cache ca-certificates",
+                   "USER 10001:10001"]:
         require(marker in source, f"Rust container hardening marker missing: {marker}")
+
+portal_dockerfile = ROOT / "portal-rust/Dockerfile"
+require(portal_dockerfile.is_file(), "portal-rust/Dockerfile is missing")
+if portal_dockerfile.is_file():
+    source = portal_dockerfile.read_text(encoding="utf-8")
+    for marker in ["COPY Cargo.toml Cargo.lock", "cargo build --locked --release",
+                   "FROM alpine:3.25.1@", "RUN apk add --no-cache ca-certificates",
+                   "COPY portal/public/config.js ./portal/public/config.js",
+                   "USER 10001:10001"]:
+        require(marker in source, f"Rust portal container hardening marker missing: {marker}")
 
 for crate in ["backend-rust", "portal-rust"]:
     path = ROOT / crate
