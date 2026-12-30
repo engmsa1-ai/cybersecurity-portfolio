@@ -212,6 +212,39 @@ impl TransactionKeyring {
         Ok(Self { active_key_id, keys })
     }
 
+
+    /// Load an explicitly provisioned keyring from process environment.
+    ///
+    /// OIDC_TRANSACTION_ACTIVE_KEY_ID selects the encryption key for new
+    /// transactions. OIDC_TRANSACTION_KEYS is a comma-separated list of
+    /// key-id:canonical-base64url-256-bit-key entries. Values must come from
+    /// the deployment secret manager; never commit them to source control.
+    pub fn from_env() -> Result<Self, TransactionCryptoError> {
+        let active_key_id = std::env::var("OIDC_TRANSACTION_ACTIVE_KEY_ID")
+            .map_err(|_| TransactionCryptoError::InvalidKeyring)?;
+        let encoded_keys = std::env::var("OIDC_TRANSACTION_KEYS")
+            .map_err(|_| TransactionCryptoError::InvalidKeyring)?;
+        if encoded_keys.is_empty() || encoded_keys.len() > 16_384 {
+            return Err(TransactionCryptoError::InvalidKeyring);
+        }
+
+        let mut ciphers = Vec::new();
+        for entry in encoded_keys.split(',') {
+            let (key_id, encoded_key) = entry
+                .split_once(':')
+                .ok_or(TransactionCryptoError::InvalidKeyring)?;
+            if key_id.is_empty() || encoded_key.is_empty() {
+                return Err(TransactionCryptoError::InvalidKeyring);
+            }
+            ciphers.push(TransactionCipher::from_base64url(key_id, encoded_key)?);
+            if ciphers.len() > 8 {
+                return Err(TransactionCryptoError::InvalidKeyring);
+            }
+        }
+
+        Self::new(active_key_id, ciphers)
+    }
+
     pub fn active_key_id(&self) -> &str {
         &self.active_key_id
     }
