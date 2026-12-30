@@ -224,6 +224,14 @@ impl TransactionKeyring {
             .map_err(|_| TransactionCryptoError::InvalidKeyring)?;
         let encoded_keys = std::env::var("OIDC_TRANSACTION_KEYS")
             .map_err(|_| TransactionCryptoError::InvalidKeyring)?;
+        Self::from_encoded_keys(&active_key_id, &encoded_keys)
+    }
+
+    /// Parse the bounded keyring payload supplied by deployment configuration.
+    pub fn from_encoded_keys(
+        active_key_id: &str,
+        encoded_keys: &str,
+    ) -> Result<Self, TransactionCryptoError> {
         if encoded_keys.is_empty() || encoded_keys.len() > 16_384 {
             return Err(TransactionCryptoError::InvalidKeyring);
         }
@@ -402,6 +410,34 @@ mod tests {
         assert_eq!(
             new_keyring.decrypt("unknown-key", &state_hash, &new_envelope).err(),
             Some(TransactionCryptoError::UnknownKeyId)
+        );
+    }
+
+
+    #[test]
+    fn encoded_keyring_parser_requires_unique_keys_and_active_key() {
+        let key_one = URL_SAFE_NO_PAD.encode([0x11_u8; KEY_BYTES]);
+        let key_two = URL_SAFE_NO_PAD.encode([0x22_u8; KEY_BYTES]);
+        let valid = format!("key-v1:{key_one},key-v2:{key_two}");
+        let ring = TransactionKeyring::from_encoded_keys("key-v2", &valid)
+            .expect("valid active and retained keys");
+        assert_eq!(ring.active_key_id(), "key-v2");
+
+        assert_eq!(
+            TransactionKeyring::from_encoded_keys("missing", &valid).err(),
+            Some(TransactionCryptoError::InvalidKeyring)
+        );
+        assert_eq!(
+            TransactionKeyring::from_encoded_keys("key-v1", &format!("key-v1:{key_one},key-v1:{key_two}")).err(),
+            Some(TransactionCryptoError::InvalidKeyring)
+        );
+        assert_eq!(
+            TransactionKeyring::from_encoded_keys("key-v1", &format!("key-v1:{key_one},broken")).err(),
+            Some(TransactionCryptoError::InvalidKeyring)
+        );
+        assert_eq!(
+            TransactionKeyring::from_encoded_keys("key-v1", "").err(),
+            Some(TransactionCryptoError::InvalidKeyring)
         );
     }
 
