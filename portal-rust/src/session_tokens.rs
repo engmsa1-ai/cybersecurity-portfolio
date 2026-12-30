@@ -154,6 +154,16 @@ pub fn csrf_token_from_header(value: &str) -> Option<&str> {
     Some(value)
 }
 
+/// Accept exactly one CSRF header value. Callers must pass every value from
+/// the HTTP header map so duplicate-header ambiguity cannot be hidden by
+/// selecting only the first value.
+pub fn csrf_token_from_header_values<'a>(values: &'a [&'a str]) -> Option<&'a str> {
+    if values.len() != 1 {
+        return None;
+    }
+    csrf_token_from_header(values[0])
+}
+
 /// Generate a cryptographically random 256-bit opaque token.
 pub fn generate_token() -> Result<String, getrandom::Error> {
     let mut bytes = [0_u8; TOKEN_BYTES];
@@ -361,6 +371,15 @@ mod tests {
         assert!(oidc_nonce_from_cookie_header(&oversized).is_none());
         assert!(oidc_state_from_cookie_header(&oversized).is_none());
         assert!(token_from_cookie_header(&oversized).is_none());
+    }
+
+    #[test]
+    fn csrf_header_rejects_missing_or_duplicate_header_values() {
+        let token = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
+        assert_eq!(csrf_token_from_header_values(&[token]), Some(token));
+        assert!(csrf_token_from_header_values(&[]).is_none());
+        assert!(csrf_token_from_header_values(&[token, token]).is_none());
+        assert!(csrf_token_from_header_values(&[token, "short"]).is_none());
     }
 
     #[test]
