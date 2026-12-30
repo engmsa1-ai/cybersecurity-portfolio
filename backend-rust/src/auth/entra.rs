@@ -637,9 +637,7 @@ fn extract_bearer(headers: &axum::http::HeaderMap) -> Result<&str, ApiError> {
 /// Return a browser session token only when exactly one canonical session
 /// cookie is present. Mixed bearer/cookie credentials are rejected to avoid
 /// principal ambiguity across browser and API authentication paths.
-fn extract_session_cookie(
-    headers: &axum::http::HeaderMap,
-) -> Result<Option<&str>, ApiError> {
+fn extract_session_cookie(headers: &axum::http::HeaderMap) -> Result<Option<&str>, ApiError> {
     let cookie_headers: Vec<_> = headers.get_all(axum::http::header::COOKIE).iter().collect();
     let cookie_name = b"__Host-gl_session";
     let mentions_session = cookie_headers.iter().any(|value| {
