@@ -47,10 +47,14 @@ BEGIN
     RAISE EXCEPTION 'maximum-lifetime session was not created for the active user';
   END IF;
 
+  -- Inspect protected table state only as the migration owner; the runtime
+  -- role is intentionally limited to the SECURITY DEFINER function surface.
+  RESET ROLE;
   SELECT sessions.created_at, sessions.last_seen_at, sessions.expires_at
     INTO created_at, last_seen_at, expires_at
     FROM public.portal_sessions AS sessions
    WHERE sessions.session_token_hash = session_hash;
+  SET LOCAL ROLE portal_session_runtime;
 
   IF created_at IS NULL
      OR last_seen_at IS DISTINCT FROM created_at
@@ -63,10 +67,12 @@ BEGIN
     RAISE EXCEPTION 'newly created session did not validate';
   END IF;
 
+  RESET ROLE;
   SELECT sessions.last_seen_at, sessions.expires_at
     INTO last_seen_at, expires_at
     FROM public.portal_sessions AS sessions
    WHERE sessions.session_token_hash = session_hash;
+  SET LOCAL ROLE portal_session_runtime;
 
   IF last_seen_at IS NULL OR last_seen_at >= expires_at THEN
     RAISE EXCEPTION 'session validation moved last_seen_at to or beyond expires_at';
