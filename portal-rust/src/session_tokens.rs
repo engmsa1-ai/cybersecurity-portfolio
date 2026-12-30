@@ -75,7 +75,6 @@ pub fn clear_oidc_nonce_cookie() -> &'static str {
     "__Host-gl_oidc_nonce=; Path=/; Max-Age=0; Secure; HttpOnly; SameSite=Lax"
 }
 
-/// Extract exactly one canonical OIDC nonce cookie. Duplicate names fail closed.
 /// Parse one security-sensitive cookie, rejecting duplicate or valueless target names.
 /// Unrelated cookie pairs and browser extensions remain ignored.
 fn canonical_cookie_token<'a>(cookie_header: &'a str, target_name: &str) -> Option<&'a str> {
@@ -122,7 +121,6 @@ pub fn oidc_nonce_matches(expected_nonce: &str, cookie_header: &str) -> bool {
 }
 
 /// Extract exactly one canonical OIDC state cookie. Duplicate names fail closed.
-/// Extract exactly one canonical OIDC state cookie. Duplicate names fail closed.
 pub fn oidc_state_from_cookie_header(cookie_header: &str) -> Option<&str> {
     canonical_cookie_token(cookie_header, "__Host-gl_oidc_state")
 }
@@ -139,8 +137,6 @@ pub fn oidc_state_matches(query_state: &str, cookie_header: &str) -> bool {
     bool::from(query_state.as_bytes().ct_eq(cookie_state.as_bytes()))
 }
 
-/// Read the opaque session token from a Cookie header without accepting
-/// malformed or non-canonical token encodings.
 /// Read the opaque session token from a Cookie header without accepting
 /// malformed or non-canonical token encodings.
 pub fn token_from_cookie_header(cookie_header: &str) -> Option<&str> {
