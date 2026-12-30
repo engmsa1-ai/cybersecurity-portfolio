@@ -62,7 +62,7 @@ pub fn parse_registered_redirect_uris(
     for entry in value.split(',') {
         let redirect = entry.trim();
         validate_redirect_uri(redirect)?;
-        if redirects.iter().any(|existing| existing == redirect) {
+        if redirects.iter().any(|existing| existing.as_str() == redirect) {
             return Err(AuthorizationRequestError::InvalidRedirectUri);
         }
         redirects.push(redirect.to_owned());
