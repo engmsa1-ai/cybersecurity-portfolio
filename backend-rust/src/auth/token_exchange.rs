@@ -68,8 +68,8 @@ impl TokenExchangeClient {
             return Err(TokenExchangeError::InvalidConfiguration);
         }
 
-        let redirect = Url::parse(redirect_uri)
-            .map_err(|_| TokenExchangeError::InvalidConfiguration)?;
+        let redirect =
+            Url::parse(redirect_uri).map_err(|_| TokenExchangeError::InvalidConfiguration)?;
         if redirect.scheme() != "https"
             || redirect.host_str().is_none()
             || !redirect.username().is_empty()
@@ -82,10 +82,8 @@ impl TokenExchangeClient {
             return Err(TokenExchangeError::InvalidConfiguration);
         }
 
-        let endpoint = Url::parse(&format!(
-            "{ENTRA_TOKEN_BASE}/{tenant_id}/oauth2/v2.0/token"
-        ))
-        .map_err(|_| TokenExchangeError::InvalidConfiguration)?;
+        let endpoint = Url::parse(&format!("{ENTRA_TOKEN_BASE}/{tenant_id}/oauth2/v2.0/token"))
+            .map_err(|_| TokenExchangeError::InvalidConfiguration)?;
 
         let client = Client::builder()
             .redirect(Policy::none())
@@ -114,7 +112,9 @@ impl TokenExchangeClient {
         if authorization_code.is_empty()
             || authorization_code.len() > MAX_AUTHORIZATION_CODE_BYTES
             || !authorization_code.is_ascii()
-            || authorization_code.bytes().any(|byte| byte.is_ascii_control() || byte.is_ascii_whitespace())
+            || authorization_code
+                .bytes()
+                .any(|byte| byte.is_ascii_control() || byte.is_ascii_whitespace())
             || pkce::challenge_for_verifier(code_verifier).is_none()
         {
             return Err(TokenExchangeError::InvalidRequest);
@@ -137,13 +137,18 @@ impl TokenExchangeClient {
             .map_err(|_| TokenExchangeError::ProviderUnavailable)?;
 
         if !response.status().is_success()
-            || response.content_length().is_some_and(|length| length > MAX_TOKEN_RESPONSE_BYTES as u64)
+            || response
+                .content_length()
+                .is_some_and(|length| length > MAX_TOKEN_RESPONSE_BYTES as u64)
         {
             return Err(TokenExchangeError::ProviderUnavailable);
         }
 
         let mut body = Vec::with_capacity(
-            response.content_length().unwrap_or_default().min(MAX_TOKEN_RESPONSE_BYTES as u64) as usize,
+            response
+                .content_length()
+                .unwrap_or_default()
+                .min(MAX_TOKEN_RESPONSE_BYTES as u64) as usize,
         );
         let mut response = response;
         while let Some(chunk) = response
@@ -157,8 +162,8 @@ impl TokenExchangeClient {
             body.extend_from_slice(&chunk);
         }
 
-        let parsed: TokenResponse = serde_json::from_slice(&body)
-            .map_err(|_| TokenExchangeError::ProviderUnavailable)?;
+        let parsed: TokenResponse =
+            serde_json::from_slice(&body).map_err(|_| TokenExchangeError::ProviderUnavailable)?;
         if parsed.id_token.is_empty() || parsed.id_token.len() > MAX_ID_TOKEN_BYTES {
             return Err(TokenExchangeError::ProviderUnavailable);
         }
@@ -209,12 +214,26 @@ mod tests {
 
     #[test]
     fn rejects_invalid_tenant_client_secret_and_redirect_configuration() {
-        assert!(TokenExchangeClient::new(
-            "common", CLIENT, REDIRECT, &[REDIRECT], Zeroizing::new("secret".to_owned())
-        ).is_err());
-        assert!(TokenExchangeClient::new(
-            TENANT, "not-a-guid", REDIRECT, &[REDIRECT], Zeroizing::new("secret".to_owned())
-        ).is_err());
+        assert!(
+            TokenExchangeClient::new(
+                "common",
+                CLIENT,
+                REDIRECT,
+                &[REDIRECT],
+                Zeroizing::new("secret".to_owned())
+            )
+            .is_err()
+        );
+        assert!(
+            TokenExchangeClient::new(
+                TENANT,
+                "not-a-guid",
+                REDIRECT,
+                &[REDIRECT],
+                Zeroizing::new("secret".to_owned())
+            )
+            .is_err()
+        );
         assert!(client("").is_err());
         for redirect in [
             "http://portal.company.net/auth/entra/callback",
@@ -222,9 +241,16 @@ mod tests {
             "https://portal.company.net/auth/entra/callback?next=x",
             "https://portal.company.net/auth/entra/callback#fragment",
         ] {
-            assert!(TokenExchangeClient::new(
-                TENANT, CLIENT, redirect, &[REDIRECT], Zeroizing::new("secret".to_owned())
-            ).is_err());
+            assert!(
+                TokenExchangeClient::new(
+                    TENANT,
+                    CLIENT,
+                    redirect,
+                    &[REDIRECT],
+                    Zeroizing::new("secret".to_owned())
+                )
+                .is_err()
+            );
         }
     }
 
@@ -235,13 +261,16 @@ mod tests {
             "https://portal.company.net/auth/other",
             "https://portal.company.net/auth/entra/callback/",
         ] {
-            assert!(TokenExchangeClient::new(
-                TENANT,
-                CLIENT,
-                unregistered,
-                &[REDIRECT],
-                Zeroizing::new("synthetic-test-secret".to_owned()),
-            ).is_err());
+            assert!(
+                TokenExchangeClient::new(
+                    TENANT,
+                    CLIENT,
+                    unregistered,
+                    &[REDIRECT],
+                    Zeroizing::new("synthetic-test-secret".to_owned()),
+                )
+                .is_err()
+            );
         }
     }
 
@@ -249,11 +278,17 @@ mod tests {
     async fn rejects_invalid_code_and_verifier_before_network_access() {
         let client = client("synthetic-test-secret").unwrap();
         assert_eq!(
-            client.exchange_code("", "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk").await.err(),
+            client
+                .exchange_code("", "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk")
+                .await
+                .err(),
             Some(TokenExchangeError::InvalidRequest)
         );
         assert_eq!(
-            client.exchange_code("synthetic-code", "invalid").await.err(),
+            client
+                .exchange_code("synthetic-code", "invalid")
+                .await
+                .err(),
             Some(TokenExchangeError::InvalidRequest)
         );
     }
