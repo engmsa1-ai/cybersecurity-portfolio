@@ -18,7 +18,10 @@ impl PortalConfig {
             env::var("PORTAL_PORT").ok().as_deref(),
             Some(&environment),
         )?;
-        config.api_base_url = parse_api_base_url(env::var("PORTAL_API_BASE_URL").ok().as_deref(), &environment)?;
+        config.api_base_url = parse_api_base_url(
+            env::var("PORTAL_API_BASE_URL").ok().as_deref(),
+            &environment,
+        )?;
         Ok(config)
     }
 
@@ -51,7 +54,11 @@ impl PortalConfig {
             return Err(PortalConfigError::ProductionBindMustBeContainerAccessible);
         }
 
-        Ok(Self { bind_address, port, api_base_url: None })
+        Ok(Self {
+            bind_address,
+            port,
+            api_base_url: None,
+        })
     }
 }
 
@@ -69,20 +76,36 @@ pub enum PortalConfigError {
     InvalidApiBaseUrl,
 }
 
-fn parse_api_base_url(raw: Option<&str>, environment: &str) -> Result<Option<Url>, PortalConfigError> {
+fn parse_api_base_url(
+    raw: Option<&str>,
+    environment: &str,
+) -> Result<Option<Url>, PortalConfigError> {
     let Some(raw) = raw else {
-        return if environment == "production" { Err(PortalConfigError::InvalidApiBaseUrl) } else { Ok(None) };
+        return if environment == "production" {
+            Err(PortalConfigError::InvalidApiBaseUrl)
+        } else {
+            Ok(None)
+        };
     };
     let url = Url::parse(raw).map_err(|_| PortalConfigError::InvalidApiBaseUrl)?;
     let host = url.host_str().ok_or(PortalConfigError::InvalidApiBaseUrl)?;
-    if !url.username().is_empty() || url.password().is_some() || url.query().is_some()
-        || url.fragment().is_some() || url.path() != "/" {
+    if !url.username().is_empty()
+        || url.password().is_some()
+        || url.query().is_some()
+        || url.fragment().is_some()
+        || url.path() != "/"
+    {
         return Err(PortalConfigError::InvalidApiBaseUrl);
     }
     if environment == "production" {
-        if url.scheme() != "https" { return Err(PortalConfigError::InvalidApiBaseUrl); }
+        if url.scheme() != "https" {
+            return Err(PortalConfigError::InvalidApiBaseUrl);
+        }
     } else {
-        let loopback = host == "localhost" || host.parse::<IpAddr>().is_ok_and(|address| address.is_loopback());
+        let loopback = host == "localhost"
+            || host
+                .parse::<IpAddr>()
+                .is_ok_and(|address| address.is_loopback());
         if !(url.scheme() == "https" || (url.scheme() == "http" && loopback)) {
             return Err(PortalConfigError::InvalidApiBaseUrl);
         }
@@ -147,7 +170,10 @@ mod tests {
         assert!(parse_api_base_url(Some("https://api.example.org"), "production").is_ok());
         assert!(parse_api_base_url(Some("http://127.0.0.1:3001"), "test").is_ok());
         for invalid in ["http://api.example.org", "https://user:pass@api.example.org", "https://api.example.org/path", "https://api.example.org/?override=1", "//api.example.org"] {
-            assert!(parse_api_base_url(Some(invalid), "production").is_err(), "{invalid}");
+            assert!(
+                parse_api_base_url(Some(invalid), "production").is_err(),
+                "{invalid}"
+            );
         }
         assert!(parse_api_base_url(None, "production").is_err());
     }
