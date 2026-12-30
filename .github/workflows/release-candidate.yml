@@ -81,8 +81,12 @@ jobs:
           done
           test "$ready" = true
           headers="$(curl --fail --silent --show-error --dump-header - http://127.0.0.1:18080/)"
-          printf '%s' "$headers" | grep -qi '^content-security-policy:'
+          printf '%s' "$headers" | grep -qi "^content-security-policy:.*object-src 'none'.*frame-ancestors 'none'"
+          printf '%s' "$headers" | grep -qi '^cache-control: no-store'
+          printf '%s' "$headers" | grep -qi '^x-content-type-options: nosniff'
           printf '%s' "$headers" | grep -qi '^x-frame-options: DENY'
+          printf '%s' "$headers" | grep -qi '^cross-origin-resource-policy: same-origin'
+          printf '%s' "$headers" | grep -qi '^permissions-policy:'
           html="$(curl --fail --silent --show-error http://127.0.0.1:18080/)"
           printf '%s' "$html" | grep -q 'lang="fa" dir="rtl"'
           if printf '%s' "$html" | grep -qi '<script'; then
