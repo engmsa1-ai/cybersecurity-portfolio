@@ -9,7 +9,8 @@ This document is the implementation contract for replacing the existing browser 
 - `portal-rust` currently renders a Persian RTL navigation shell, serves a local stylesheet, applies response security headers, limits request bodies, enforces a request timeout, and exposes a liveness endpoint.
 - `backend-rust` validates Microsoft Entra access tokens on API requests and applies tenant membership and role checks in its API handlers.
 - The existing `portal/` is a browser-based OIDC client. It stores OIDC user state in browser session storage and sends bearer access tokens to the API.
-- The Rust portal does not yet implement an interactive sign-in flow, a server-side session, CSRF defenses for browser-originated state changes, a tenant-aware backend-for-frontend, or the existing business workflows.
+- The Rust API now implements the Entra Authorization Code + PKCE callback, consumes one-time OIDC transactions, validates the signed ID token and nonce, resolves an active local account, and issues an opaque server-side session with Secure host-only session and CSRF cookies.
+- The Rust portal still does not validate those session cookies on page/API requests, enforce CSRF on state-changing routes, implement logout, or provide a tenant-aware backend-for-frontend and the existing business workflows.
 - Consequently, the current Rust portal is a migration foundation, not a functional replacement.
 
 ## Required authentication architecture
@@ -31,8 +32,8 @@ The portal must not implement a home-grown cryptographic protocol. Use maintaine
 
 | Route | Method | Required behavior |
 | --- | --- | --- |
-| `/auth/login` | GET | Create a one-time OIDC transaction and redirect to the fixed Entra authority |
-| `/auth/callback` | GET | Validate and consume transaction, exchange code server-side, create session |
+| `/auth/entra/start` | GET | Create a one-time OIDC transaction and redirect to the fixed Entra authority |
+| `/auth/entra/callback` | GET | Validate and consume transaction, exchange code server-side, validate ID token, create session |
 | `/auth/logout` | POST | CSRF-protected logout and server-side session revocation |
 | `/auth/session` | GET | Return minimal display identity and permitted tenant memberships; never return tokens |
 | `/` and `/portal/{section}` | GET | Render only after session validation; anonymous requests redirect to login |
