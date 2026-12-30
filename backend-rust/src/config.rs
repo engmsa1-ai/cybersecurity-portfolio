@@ -224,29 +224,35 @@ mod tests {
     #[test]
     fn production_preflight_accepts_verified_tls_and_https_origin() {
         let cors = HeaderValue::from_static("https://portal.company.net");
-        assert!(validate_production_environment(
-            "postgresql://app_user:synthetic-password@db.company.net:5432/assessment?sslmode=verify-full",
-            "0.0.0.0",
-            &cors,
-        )
-        .is_ok());
+        assert!(
+            validate_production_environment(
+                "postgresql://app_user:synthetic-password@db.company.net:5432/assessment?sslmode=verify-full",
+                "0.0.0.0",
+                &cors,
+            )
+            .is_ok()
+        );
     }
 
     #[test]
     fn production_preflight_rejects_local_database_and_unverified_tls() {
         let cors = HeaderValue::from_static("https://portal.company.net");
-        assert!(validate_production_environment(
-            "postgresql://app_user:password@localhost:5432/assessment?sslmode=verify-full",
-            "0.0.0.0",
-            &cors,
-        )
-        .is_err());
-        assert!(validate_production_environment(
-            "postgresql://app_user:password@db.company.net:5432/assessment",
-            "0.0.0.0",
-            &cors,
-        )
-        .is_err());
+        assert!(
+            validate_production_environment(
+                "postgresql://app_user:password@localhost:5432/assessment?sslmode=verify-full",
+                "0.0.0.0",
+                &cors,
+            )
+            .is_err()
+        );
+        assert!(
+            validate_production_environment(
+                "postgresql://app_user:password@db.company.net:5432/assessment",
+                "0.0.0.0",
+                &cors,
+            )
+            .is_err()
+        );
     }
 
     #[test]
@@ -266,11 +272,13 @@ mod tests {
     #[test]
     fn production_preflight_rejects_non_container_bind_and_http_origin() {
         let http_origin = HeaderValue::from_static("http://portal.company.net");
-        assert!(validate_production_environment(
-            "postgresql://app_user:password@db.company.net:5432/assessment?sslmode=verify-full",
-            "127.0.0.1",
-            &http_origin,
-        )
-        .is_err());
+        assert!(
+            validate_production_environment(
+                "postgresql://app_user:password@db.company.net:5432/assessment?sslmode=verify-full",
+                "127.0.0.1",
+                &http_origin,
+            )
+            .is_err()
+        );
     }
 }
