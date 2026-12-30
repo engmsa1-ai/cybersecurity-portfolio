@@ -10,6 +10,7 @@ use subtle::ConstantTimeEq;
 
 const TOKEN_BYTES: usize = 32;
 const TOKEN_ENCODED_LEN: usize = 43;
+const MAX_COOKIE_HEADER_BYTES: usize = 8 * 1024;
 const MAX_SESSION_AGE_SECONDS: u64 = 12 * 60 * 60;
 const MAX_OIDC_STATE_AGE_SECONDS: u64 = 10 * 60;
 
@@ -76,6 +77,7 @@ pub fn clear_oidc_nonce_cookie() -> &'static str {
 
 /// Extract exactly one canonical OIDC nonce cookie. Duplicate names fail closed.
 pub fn oidc_nonce_from_cookie_header(cookie_header: &str) -> Option<&str> {
+    if cookie_header.len() > MAX_COOKIE_HEADER_BYTES { return None; }
     let mut nonce = None;
     for part in cookie_header.split(';') {
         let Some((name, value)) = part.trim().split_once('=') else {
@@ -104,6 +106,7 @@ pub fn oidc_nonce_matches(expected_nonce: &str, cookie_header: &str) -> bool {
 
 /// Extract exactly one canonical OIDC state cookie. Duplicate names fail closed.
 pub fn oidc_state_from_cookie_header(cookie_header: &str) -> Option<&str> {
+    if cookie_header.len() > MAX_COOKIE_HEADER_BYTES { return None; }
     let mut state = None;
     for part in cookie_header.split(';') {
         let Some((name, value)) = part.trim().split_once('=') else {
@@ -134,6 +137,7 @@ pub fn oidc_state_matches(query_state: &str, cookie_header: &str) -> bool {
 /// Read the opaque session token from a Cookie header without accepting
 /// malformed or non-canonical token encodings.
 pub fn token_from_cookie_header(cookie_header: &str) -> Option<&str> {
+    if cookie_header.len() > MAX_COOKIE_HEADER_BYTES { return None; }
     let mut session_token = None;
     for part in cookie_header.split(';') {
         let Some((name, value)) = part.trim().split_once('=') else {
@@ -316,6 +320,14 @@ mod tests {
             "__Host-gl_session=short; __Host-gl_session={token}"
         ))
         .is_none());
+    }
+
+    #[test]
+    fn cookie_parsers_reject_headers_over_the_size_limit() {
+        let oversized = "x".repeat(MAX_COOKIE_HEADER_BYTES + 1);
+        assert!(oidc_nonce_from_cookie_header(&oversized).is_none());
+        assert!(oidc_state_from_cookie_header(&oversized).is_none());
+        assert!(token_from_cookie_header(&oversized).is_none());
     }
 
     #[test]
