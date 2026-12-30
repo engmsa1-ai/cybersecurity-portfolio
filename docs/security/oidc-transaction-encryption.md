@@ -34,10 +34,9 @@ The in-memory encryption key is zeroized when the cipher is dropped.
 
 ## Current limitations / release gates
 
-The cipher and an in-memory keyring are implemented as cryptographic primitives, not an activated login flow. The keyring encrypts with the configured active key and decrypts only with the exact retained key ID. Neither is yet wired to a deployment secret manager, PostgreSQL transaction repository, atomic consume operation, browser binding cookie, authorization URL, or Entra callback. No runtime database privileges or RLS
-policies have been added for the transaction table. Login must remain disabled
+The cipher and an in-memory keyring are implemented as cryptographic primitives, not an activated login flow. The keyring encrypts with the configured active key and decrypts only with the exact retained key ID. Neither is yet wired to a deployment secret manager, PostgreSQL transaction repository, atomic consume operation, browser binding cookie, authorization URL, or Entra callback. Migration 010 now provisions a NOLOGIN/NOBYPASSRLS executor and runtime role, an executor-only RLS policy, and two narrowly granted SECURITY DEFINER functions. The runtime role has function EXECUTE only and no direct table privileges. The Rust application is not yet connected to these functions. Login must remain disabled
 until those components and their integration tests are complete.
 
-Before enabling the flow, wire key loading from the deployment secret manager, test operational rotation and retirement, and perform create/consume in a single PostgreSQL transaction with row locking or an atomic conditional UPDATE ... RETURNING. The callback must validate state, expiry, single-use
+Migration 010 implements creation and atomic one-time consumption using a conditional UPDATE ... RETURNING matched on both state and nonce digests and unexpired/unconsumed status. A disposable-PostgreSQL integration test now exercises wrong-nonce rejection and replay rejection under the restricted runtime role. CI execution remains pending. Before enabling the flow, wire key loading from the deployment secret manager and connect the Rust repository to these functions; test operational rotation and retirement. The callback must validate state, expiry, single-use
 consumption, PKCE, nonce, issuer, audience, and signature before creating a
 session.
