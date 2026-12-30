@@ -34,10 +34,9 @@ The in-memory encryption key is zeroized when the cipher is dropped.
 
 ## Current limitations / release gates
 
-The cipher and an in-memory keyring are implemented as cryptographic primitives, not an activated login flow. The keyring encrypts with the configured active key and decrypts only with the exact retained key ID. Neither is yet wired to a deployment secret manager, PostgreSQL transaction repository, atomic consume operation, browser binding cookie, authorization URL, or Entra callback. Migration 010 now provisions a NOLOGIN/NOBYPASSRLS executor and runtime role, an executor-only RLS policy, and two narrowly granted SECURITY DEFINER functions. The runtime role has function EXECUTE only and no direct table privileges. The Rust application is not yet connected to these functions. Login must remain disabled
-until those components and their integration tests are complete.
+The cipher and an in-memory keyring are implemented as cryptographic primitives, not an activated login flow. The keyring encrypts with the configured active key and decrypts only with the exact retained key ID. The keyring is not yet wired to a deployment secret manager. Migration 010 provisions a NOLOGIN/NOBYPASSRLS executor and runtime role, an executor-only RLS policy, and two narrowly granted SECURITY DEFINER functions. The runtime role has function EXECUTE only and no direct table privileges. The Rust SQLx repository now calls these functions using the restricted runtime role. A browser-binding cookie primitive is also implemented in the portal token module, but the authorization and callback routes do not yet use it. Login must remain disabled until secret-manager integration, routes, and end-to-end tests are complete.
 
-Migration 010 implements creation and atomic one-time consumption using a conditional UPDATE ... RETURNING matched on both state and nonce digests and unexpired/unconsumed status. A disposable-PostgreSQL integration test now exercises wrong-nonce rejection and replay rejection under the restricted runtime role. CI execution remains pending. Before enabling the flow, wire key loading from the deployment secret manager and connect the Rust repository to these functions; test operational rotation and retirement. The callback must validate state, expiry, single-use
+Migration 010 implements creation and atomic one-time consumption using a conditional UPDATE ... RETURNING matched on both state and nonce digests and unexpired/unconsumed status. A disposable-PostgreSQL integration test exercises wrong-nonce rejection and replay rejection under the restricted runtime role. A Rust integration test also covers PKCE redemption and concurrent one-time consumption. CI must pass on the latest HEAD before these results are treated as release evidence. Before enabling the flow, wire key loading from the deployment secret manager and test operational rotation and retirement. The callback must validate state, expiry, single-use
 consumption, PKCE, nonce, issuer, audience, and signature before creating a
 session.
 
@@ -62,3 +61,18 @@ login and runs `backend-rust/tests/oidc_transaction_repository.rs` against
 the migrated database. The integration test checks PKCE redemption, wrong
 nonce rejection, replay rejection, and two concurrent consume attempts.
 The workflow result is the authority for whether these checks pass.
+
+
+## Browser binding cookie primitive
+
+`portal-rust/src/session_tokens.rs` now provides a short-lived
+`__Host-gl_oidc_state` cookie with `Path=/`, `Secure`, `HttpOnly`, and
+`SameSite=Lax`. Lax permits the identity provider's top-level GET callback
+navigation; the cookie is host-only due to the `__Host-` prefix. Lifetime is
+bounded to 600 seconds. Parsing rejects malformed or duplicate cookie names,
+and `oidc_state_matches` validates canonical state tokens and compares the
+callback parameter to the cookie using constant-time equality.
+
+These are primitives only. The start-login and callback HTTP routes must still
+set and clear the cookie, consume the transaction, validate the complete OIDC
+response, and create the server-side session.
