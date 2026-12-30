@@ -1,7 +1,10 @@
 use std::{sync::Arc, time::Duration};
 
 use global_line_assessment_api::{
-    auth::{AuthConfig, OidcVerifier, token_exchange::TokenExchangeClient, transaction_crypto::TransactionKeyring, transaction_repository::OidcTransactionRepository},
+    auth::{
+        AuthConfig, OidcVerifier, token_exchange::TokenExchangeClient,
+        transaction_crypto::TransactionKeyring, transaction_repository::OidcTransactionRepository,
+    },
     build_router,
     config::Config,
     db,
@@ -9,8 +12,8 @@ use global_line_assessment_api::{
 };
 use sqlx::postgres::PgPoolOptions;
 use tokio::net::TcpListener;
-use zeroize::Zeroizing;
 use tracing_subscriber::EnvFilter;
+use zeroize::Zeroizing;
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -35,7 +38,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         if config.node_env != "production" {
             return Err("production preflight requires NODE_ENV=production".into());
         }
-        println!("Production environment shape is valid. Connectivity, migrations, identity-provider behavior, and security controls still require separate staging verification.");
+        println!(
+            "Production environment shape is valid. Connectivity, migrations, identity-provider behavior, and security controls still require separate staging verification."
+        );
         return Ok(());
     }
 
@@ -43,17 +48,15 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let pool = db::connect(&config.database_url).await?;
     let mut state = AppState::new(pool, oidc, config.cors_origin.clone());
     if let Some(redirect_uri) = config.oidc_redirect_uri.clone() {
-        let browser_config = OidcBrowserConfig::new(
-            redirect_uri,
-            config.oidc_registered_redirect_uris.clone(),
-        ).ok_or("validated Entra redirect configuration could not be initialized")?;
+        let browser_config =
+            OidcBrowserConfig::new(redirect_uri, config.oidc_registered_redirect_uris.clone())
+                .ok_or("validated Entra redirect configuration could not be initialized")?;
         let keyring = Arc::new(TransactionKeyring::from_env()?);
-        let transactions = OidcTransactionRepository::connect_runtime(
-            &config.database_url,
-            keyring,
-        ).await?;
-        let client_secret = std::env::var("ENTRA_CLIENT_SECRET")
-            .map_err(|_| "ENTRA_CLIENT_SECRET is required when the Entra browser flow is enabled")?;
+        let transactions =
+            OidcTransactionRepository::connect_runtime(&config.database_url, keyring).await?;
+        let client_secret = std::env::var("ENTRA_CLIENT_SECRET").map_err(
+            |_| "ENTRA_CLIENT_SECRET is required when the Entra browser flow is enabled",
+        )?;
         if client_secret.is_empty() || client_secret.len() > 4096 {
             return Err("ENTRA_CLIENT_SECRET is empty or exceeds the supported size".into());
         }
@@ -97,9 +100,12 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .ok_or("configured API bind host did not resolve to an address")?;
     let listener = TcpListener::bind(address).await?;
     tracing::info!(%address, "Rust API listening");
-    axum::serve(listener, app.into_make_service_with_connect_info::<std::net::SocketAddr>())
-        .with_graceful_shutdown(shutdown_signal())
-        .await?;
+    axum::serve(
+        listener,
+        app.into_make_service_with_connect_info::<std::net::SocketAddr>(),
+    )
+    .with_graceful_shutdown(shutdown_signal())
+    .await?;
     Ok(())
 }
 
