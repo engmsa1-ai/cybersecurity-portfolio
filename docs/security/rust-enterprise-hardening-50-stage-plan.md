@@ -12,7 +12,7 @@
 - **Pending:** no complete implementation is evidenced.
 - **Verification pending:** CI is queued or has not yet completed. Implemented does not mean tested successfully.
 
-At the latest reviewed revision, `Cargo.lock` is not committed. The release-candidate workflow intentionally fails closed until a reviewed lockfile is generated and committed. The latest completed CI run passed Rust workspace quality/security, PostgreSQL migration validation, repository quality, dependency/supply-chain checks, and full-history secret scanning; release packaging remains blocked by the missing reviewed lockfile. Subsequent cookie-parser hardening commits require a fresh exact-head CI run.
+Historical note: earlier revisions lacked `Cargo.lock` and failed the release-candidate lockfile gate. The current reviewed branch contains a non-empty Cargo lockfile. Exact-head CI status is tracked in the dated update sections below; a workflow definition or an in-progress run is not evidence of a passing check.
 
 ## Latest verified engineering update — 2026-12-31
 
