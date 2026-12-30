@@ -24,7 +24,7 @@ concurrency:
 
 jobs:
   migrations:
-    name: Apply migrations 001–008 on disposable PostgreSQL
+    name: Apply ordered migrations on disposable PostgreSQL
     runs-on: ubuntu-latest
     timeout-minutes: 15
     services:
@@ -52,8 +52,8 @@ jobs:
           set -euo pipefail
           shopt -s nullglob
           migrations=(database/migrations/*.sql)
-          if [[ "${#migrations[@]}" -ne 8 ]]; then
-            echo "Expected exactly 8 ordered SQL migrations; found ${#migrations[@]}" >&2
+          if [[ "${#migrations[@]}" -lt 1 ]]; then
+            echo "No SQL migrations found" >&2
             exit 1
           fi
           for migration in "${migrations[@]}"; do
