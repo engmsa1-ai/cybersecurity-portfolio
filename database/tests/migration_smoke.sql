@@ -113,10 +113,16 @@ BEGIN
     RAISE EXCEPTION 'OIDC login transaction table must remain deny-by-default until reviewed access functions exist';
   END IF;
 
-  IF has_table_privilege('public', 'oidc_login_transactions', 'SELECT')
-     OR has_table_privilege('public', 'oidc_login_transactions', 'INSERT')
-     OR has_table_privilege('public', 'oidc_login_transactions', 'UPDATE')
-     OR has_table_privilege('public', 'oidc_login_transactions', 'DELETE') THEN
+  IF EXISTS (
+    SELECT 1
+      FROM pg_class c
+      CROSS JOIN LATERAL aclexplode(
+        COALESCE(c.relacl, acldefault('r', c.relowner))
+      ) privilege
+     WHERE c.oid = 'public.oidc_login_transactions'::regclass
+       AND privilege.grantee = 0
+       AND privilege.privilege_type IN ('SELECT','INSERT','UPDATE','DELETE')
+  ) THEN
     RAISE EXCEPTION 'PUBLIC must not have privileges on OIDC login transactions';
   END IF;
 
