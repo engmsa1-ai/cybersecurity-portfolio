@@ -9,6 +9,8 @@ use chacha20poly1305::{
     aead::{Aead, KeyInit, Payload},
     ChaCha20Poly1305, Nonce,
 };
+use std::collections::HashMap;
+
 use zeroize::{Zeroize, Zeroizing};
 
 use super::pkce;
@@ -46,6 +48,10 @@ pub enum TransactionCryptoError {
     EncryptionFailed,
     #[error("authenticated decryption failed")]
     DecryptionFailed,
+    #[error("invalid encryption keyring configuration")]
+    InvalidKeyring,
+    #[error("unknown encryption key identifier")]
+    UnknownKeyId,
 }
 
 impl TransactionCipher {
@@ -173,6 +179,72 @@ impl TransactionCipher {
     }
 }
 
+/// In-memory keyring supporting decrypt-with-old-key / encrypt-with-active-key rotation.
+pub struct TransactionKeyring {
+    active_key_id: String,
+    keys: HashMap<String, TransactionCipher>,
+}
+
+impl TransactionKeyring {
+    /// Build a keyring from active and retained historical keys.
+    /// Key IDs must be unique and the active key must be present.
+    pub fn new(
+        active_key_id: impl Into<String>,
+        ciphers: impl IntoIterator<Item = TransactionCipher>,
+    ) -> Result<Self, TransactionCryptoError> {
+        let active_key_id = active_key_id.into();
+        if !valid_key_id(&active_key_id) {
+            return Err(TransactionCryptoError::InvalidKeyring);
+        }
+
+        let mut keys = HashMap::new();
+        for cipher in ciphers {
+            let key_id = cipher.key_id().to_owned();
+            if keys.insert(key_id, cipher).is_some() {
+                return Err(TransactionCryptoError::InvalidKeyring);
+            }
+        }
+
+        if !keys.contains_key(&active_key_id) {
+            return Err(TransactionCryptoError::InvalidKeyring);
+        }
+
+        Ok(Self { active_key_id, keys })
+    }
+
+    pub fn active_key_id(&self) -> &str {
+        &self.active_key_id
+    }
+
+    /// Always encrypt new transactions with the active key.
+    pub fn encrypt(
+        &self,
+        state_hash: &[u8],
+        verifier: &str,
+    ) -> Result<(String, Vec<u8>), TransactionCryptoError> {
+        let cipher = self
+            .keys
+            .get(&self.active_key_id)
+            .ok_or(TransactionCryptoError::InvalidKeyring)?;
+        let envelope = cipher.encrypt(state_hash, verifier)?;
+        Ok((self.active_key_id.clone(), envelope))
+    }
+
+    /// Decrypt using only the exact key version recorded with the transaction.
+    pub fn decrypt(
+        &self,
+        stored_key_id: &str,
+        state_hash: &[u8],
+        envelope: &[u8],
+    ) -> Result<Zeroizing<String>, TransactionCryptoError> {
+        let cipher = self
+            .keys
+            .get(stored_key_id)
+            .ok_or(TransactionCryptoError::UnknownKeyId)?;
+        cipher.decrypt(stored_key_id, state_hash, envelope)
+    }
+}
+
 fn validate_binding(state_hash: &[u8]) -> Result<(), TransactionCryptoError> {
     if state_hash.len() != 32 {
         return Err(TransactionCryptoError::InvalidBinding);
@@ -256,6 +328,59 @@ mod tests {
         assert_eq!(
             cipher.encrypt(&[0_u8; 31], verifier()),
             Err(TransactionCryptoError::InvalidBinding)
+        );
+    }
+
+    #[test]
+    fn keyring_encrypts_with_active_key_and_decrypts_retained_key_versions() {
+        let old = test_cipher();
+        let new_key = [0x24_u8; KEY_BYTES];
+        let new_cipher = TransactionCipher::from_base64url(
+            "test-key-v2",
+            &URL_SAFE_NO_PAD.encode(new_key),
+        )
+        .expect("valid rotated key");
+        let old_keyring = TransactionKeyring::new("test-key-v1", [old])
+            .expect("valid old keyring");
+        let new_keyring = TransactionKeyring::new("test-key-v2", [
+            test_cipher(),
+            new_cipher,
+        ])
+        .expect("valid rotated keyring");
+
+        let state_hash = [0x55_u8; 32];
+        let (old_id, old_envelope) = old_keyring
+            .encrypt(&state_hash, verifier())
+            .expect("encrypt with old active key");
+        let (new_id, new_envelope) = new_keyring
+            .encrypt(&state_hash, verifier())
+            .expect("encrypt with new active key");
+
+        assert_eq!(old_id, "test-key-v1");
+        assert_eq!(new_id, "test-key-v2");
+        assert_eq!(
+            &*new_keyring.decrypt(&old_id, &state_hash, &old_envelope).expect("decrypt retained key"),
+            verifier()
+        );
+        assert_eq!(
+            &*new_keyring.decrypt(&new_id, &state_hash, &new_envelope).expect("decrypt active key"),
+            verifier()
+        );
+        assert_eq!(
+            new_keyring.decrypt("unknown-key", &state_hash, &new_envelope).err(),
+            Some(TransactionCryptoError::UnknownKeyId)
+        );
+    }
+
+    #[test]
+    fn keyring_rejects_missing_active_or_duplicate_key_ids() {
+        assert_eq!(
+            TransactionKeyring::new("missing-key", [test_cipher()]).err(),
+            Some(TransactionCryptoError::InvalidKeyring)
+        );
+        assert_eq!(
+            TransactionKeyring::new("test-key-v1", [test_cipher(), test_cipher()]).err(),
+            Some(TransactionCryptoError::InvalidKeyring)
         );
     }
 
