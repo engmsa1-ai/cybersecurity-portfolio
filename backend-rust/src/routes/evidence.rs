@@ -60,11 +60,24 @@ pub struct CreateEvidenceRequest {
     pub media_type: String,
     #[serde(rename = "byteSize", alias = "byte_size")]
     pub byte_size: i64,
-    #[serde(rename = "controlAssessmentId", alias = "control_assessment_id", default, deserialize_with = "crate::request_deserialization::deserialize_non_null_optional")]
+    #[serde(
+        rename = "controlAssessmentId",
+        alias = "control_assessment_id",
+        default,
+        deserialize_with = "crate::request_deserialization::deserialize_non_null_optional"
+    )]
     pub control_assessment_id: Option<String>,
-    #[serde(default, deserialize_with = "crate::request_deserialization::deserialize_non_null_optional")]
+    #[serde(
+        default,
+        deserialize_with = "crate::request_deserialization::deserialize_non_null_optional"
+    )]
     pub sensitivity: Option<String>,
-    #[serde(rename = "retentionUntil", alias = "retention_until", default, deserialize_with = "crate::request_deserialization::deserialize_non_null_optional")]
+    #[serde(
+        rename = "retentionUntil",
+        alias = "retention_until",
+        default,
+        deserialize_with = "crate::request_deserialization::deserialize_non_null_optional"
+    )]
     pub retention_until: Option<String>,
 }
 
@@ -85,7 +98,12 @@ fn allowed_media_type(value: &str) -> bool {
 fn valid_evidence_type(value: &str) -> bool {
     matches!(
         value,
-        "configuration" | "screenshot" | "log_export" | "policy_document" | "interview_note" | "other"
+        "configuration"
+            | "screenshot"
+            | "log_export"
+            | "policy_document"
+            | "interview_note"
+            | "other"
     )
 }
 
@@ -108,7 +126,10 @@ fn valid_create(request: &CreateEvidenceRequest) -> bool {
         && (1..=MAX_EVIDENCE_BYTES).contains(&request.byte_size)
         && request.control_assessment_id.as_deref().is_none_or(is_uuid)
         && request.sensitivity.as_deref().is_none_or(valid_sensitivity)
-        && request.retention_until.as_deref().is_none_or(valid_datetime)
+        && request
+            .retention_until
+            .as_deref()
+            .is_none_or(valid_datetime)
 }
 
 fn valid_datetime(value: &str) -> bool {
@@ -142,7 +163,10 @@ async fn begin_evidence_context(
         }
     };
 
-    let role = scoped.tenant.checked_role().map_err(|_| StatusCode::FORBIDDEN)?;
+    let role = scoped
+        .tenant
+        .checked_role()
+        .map_err(|_| StatusCode::FORBIDDEN)?;
     if role == TenantRole::ClientViewer {
         return Err(StatusCode::FORBIDDEN);
     }
@@ -174,8 +198,7 @@ pub async fn list(
         return Err(StatusCode::BAD_REQUEST);
     }
 
-    let mut scoped =
-        begin_evidence_context(&state, &principal, &tenant_id, &engagement_id).await?;
+    let mut scoped = begin_evidence_context(&state, &principal, &tenant_id, &engagement_id).await?;
 
     let items = sqlx::query_as::<_, EvidenceMetadata>(
         r#"SELECT id::text AS id, evidence_type, original_filename, media_type, byte_size,
@@ -213,8 +236,7 @@ pub async fn get_detail(
         return Err(StatusCode::BAD_REQUEST);
     }
 
-    let mut scoped =
-        begin_evidence_context(&state, &principal, &tenant_id, &engagement_id).await?;
+    let mut scoped = begin_evidence_context(&state, &principal, &tenant_id, &engagement_id).await?;
 
     let item = sqlx::query_as::<_, EvidenceMetadata>(
         r#"SELECT id::text AS id, evidence_type, original_filename, media_type, byte_size,
@@ -258,8 +280,7 @@ pub async fn create(
         return Err(StatusCode::BAD_REQUEST);
     }
 
-    let mut scoped =
-        begin_evidence_context(&state, &principal, &tenant_id, &engagement_id).await?;
+    let mut scoped = begin_evidence_context(&state, &principal, &tenant_id, &engagement_id).await?;
     if !scoped
         .tenant
         .checked_role()
@@ -394,12 +415,19 @@ mod tests {
             "controlAssessmentId": "11111111-1111-4111-8111-111111111111",
             "sensitivity": "confidential",
             "retentionUntil": "2027-12-31T23:59:59Z"
-        })).expect("portal camelCase evidence payload must deserialize");
+        }))
+        .expect("portal camelCase evidence payload must deserialize");
         assert_eq!(portal.evidence_type, "configuration");
         assert_eq!(portal.media_type, "text/plain");
         assert_eq!(portal.byte_size, 1024);
-        assert_eq!(portal.control_assessment_id.as_deref(), Some("11111111-1111-4111-8111-111111111111"));
-        assert_eq!(portal.retention_until.as_deref(), Some("2027-12-31T23:59:59Z"));
+        assert_eq!(
+            portal.control_assessment_id.as_deref(),
+            Some("11111111-1111-4111-8111-111111111111")
+        );
+        assert_eq!(
+            portal.retention_until.as_deref(),
+            Some("2027-12-31T23:59:59Z")
+        );
 
         let legacy: CreateEvidenceRequest = serde_json::from_value(serde_json::json!({
             "evidence_type": "configuration",
@@ -409,7 +437,8 @@ mod tests {
             "control_assessment_id": "11111111-1111-4111-8111-111111111111",
             "sensitivity": "confidential",
             "retention_until": "2027-12-31T23:59:59Z"
-        })).expect("snake_case compatibility payload must deserialize");
+        }))
+        .expect("snake_case compatibility payload must deserialize");
         assert_eq!(legacy.evidence_type, portal.evidence_type);
         assert_eq!(legacy.media_type, portal.media_type);
         assert_eq!(legacy.byte_size, portal.byte_size);
@@ -456,10 +485,17 @@ mod tests {
 
     #[test]
     fn rejects_control_characters_and_windows_path_separators_in_filenames() {
-        for filename in [r"report\\private.txt", "line\\u{000A}-injected.txt", "tab\\u{0009}name.txt"] {
+        for filename in [
+            r"report\\private.txt",
+            "line\\u{000A}-injected.txt",
+            "tab\\u{0009}name.txt",
+        ] {
             let mut invalid = valid_request();
             invalid.filename = filename.into();
-            assert!(!valid_create(&invalid), "filename should be rejected: {filename:?}");
+            assert!(
+                !valid_create(&invalid),
+                "filename should be rejected: {filename:?}"
+            );
         }
     }
 
@@ -482,8 +518,17 @@ mod tests {
             created_at: "2026-12-28T00:00:00Z".into(),
         };
         let value = serde_json::to_value(item).expect("metadata serializes");
-        for forbidden in ["storage_object_key", "storage_key", "download_url", "upload_url", "file_bytes"] {
-            assert!(value.get(forbidden).is_none(), "private field leaked: {forbidden}");
+        for forbidden in [
+            "storage_object_key",
+            "storage_key",
+            "download_url",
+            "upload_url",
+            "file_bytes",
+        ] {
+            assert!(
+                value.get(forbidden).is_none(),
+                "private field leaked: {forbidden}"
+            );
         }
     }
 
@@ -492,7 +537,8 @@ mod tests {
         let value = serde_json::to_value(UploadAvailability {
             available: false,
             state: "storage_not_configured",
-        }).expect("upload availability serializes");
+        })
+        .expect("upload availability serializes");
         assert_eq!(value["available"], false);
         assert_eq!(value["state"], "storage_not_configured");
     }
@@ -501,29 +547,47 @@ mod tests {
     fn evidence_size_boundaries_are_inclusive_and_reject_zero_or_over_limit() {
         let mut request = valid_request();
         request.byte_size = 1;
-        assert!(valid_create(&request), "one byte is the minimum accepted size");
+        assert!(
+            valid_create(&request),
+            "one byte is the minimum accepted size"
+        );
 
         request.byte_size = MAX_EVIDENCE_BYTES;
-        assert!(valid_create(&request), "the configured maximum is inclusive");
+        assert!(
+            valid_create(&request),
+            "the configured maximum is inclusive"
+        );
 
         request.byte_size = 0;
         assert!(!valid_create(&request), "empty evidence must be rejected");
 
         request.byte_size = -1;
-        assert!(!valid_create(&request), "negative evidence size must be rejected");
+        assert!(
+            !valid_create(&request),
+            "negative evidence size must be rejected"
+        );
 
         request.byte_size = MAX_EVIDENCE_BYTES + 1;
-        assert!(!valid_create(&request), "evidence above the configured maximum must be rejected");
+        assert!(
+            !valid_create(&request),
+            "evidence above the configured maximum must be rejected"
+        );
     }
 
     #[test]
     fn evidence_filename_limit_counts_unicode_scalar_values_after_trimming() {
         let mut request = valid_request();
         request.filename = format!(" {} ", "ع".repeat(255));
-        assert!(valid_create(&request), "255 Unicode scalar values are accepted after trimming");
+        assert!(
+            valid_create(&request),
+            "255 Unicode scalar values are accepted after trimming"
+        );
 
         request.filename = "ع".repeat(256);
-        assert!(!valid_create(&request), "256 Unicode scalar values exceed the filename limit");
+        assert!(
+            !valid_create(&request),
+            "256 Unicode scalar values exceed the filename limit"
+        );
     }
 
     #[test]
@@ -536,28 +600,43 @@ mod tests {
         assert!(valid_create(&request));
 
         request.media_type = "text/plain; charset=utf-8".into();
-        assert!(!valid_create(&request), "parameters are not accepted as a different MIME value");
+        assert!(
+            !valid_create(&request),
+            "parameters are not accepted as a different MIME value"
+        );
 
         request.media_type = "application/x-msdownload".into();
         assert!(!valid_create(&request));
     }
 
-
     #[test]
     fn optional_control_assessment_id_must_be_a_canonical_uuid_shape() {
         let mut request = valid_request();
         request.control_assessment_id = None;
-        assert!(valid_create(&request), "an omitted control assessment is allowed");
+        assert!(
+            valid_create(&request),
+            "an omitted control assessment is allowed"
+        );
 
-        for invalid_id in ["", "not-a-uuid", "11111111222243338444555555555555",
+        for invalid_id in [
+            "",
+            "not-a-uuid",
+            "11111111222243338444555555555555",
             "11111111-2222-4333-8444-55555555555g",
-            "11111111-2222-4333-8444-555555555555/extra"] {
+            "11111111-2222-4333-8444-555555555555/extra",
+        ] {
             request.control_assessment_id = Some(invalid_id.to_owned());
-            assert!(!valid_create(&request), "invalid control assessment ID: {invalid_id}");
+            assert!(
+                !valid_create(&request),
+                "invalid control assessment ID: {invalid_id}"
+            );
         }
 
         request.control_assessment_id = Some("AAAAAAAA-AAAA-4AAA-8AAA-AAAAAAAAAAAA".to_owned());
-        assert!(valid_create(&request), "UUID hexadecimal digits are case-insensitive");
+        assert!(
+            valid_create(&request),
+            "UUID hexadecimal digits are case-insensitive"
+        );
     }
 
     #[test]
@@ -578,27 +657,44 @@ mod tests {
     #[test]
     fn evidence_type_and_sensitivity_allowlists_fail_closed() {
         let mut request = valid_request();
-        for evidence_type in ["configuration", "screenshot", "log_export", "policy_document",
-            "interview_note", "other"] {
+        for evidence_type in [
+            "configuration",
+            "screenshot",
+            "log_export",
+            "policy_document",
+            "interview_note",
+            "other",
+        ] {
             request.evidence_type = evidence_type.to_owned();
-            assert!(valid_create(&request), "declared evidence type: {evidence_type}");
+            assert!(
+                valid_create(&request),
+                "declared evidence type: {evidence_type}"
+            );
         }
         for evidence_type in ["", "CONFIGURATION", "executable", "unknown"] {
             request.evidence_type = evidence_type.to_owned();
-            assert!(!valid_create(&request), "undeclared evidence type: {evidence_type}");
+            assert!(
+                !valid_create(&request),
+                "undeclared evidence type: {evidence_type}"
+            );
         }
 
         request.evidence_type = "configuration".to_owned();
         for sensitivity in ["internal", "confidential", "restricted"] {
             request.sensitivity = Some(sensitivity.to_owned());
-            assert!(valid_create(&request), "declared sensitivity: {sensitivity}");
+            assert!(
+                valid_create(&request),
+                "declared sensitivity: {sensitivity}"
+            );
         }
         for sensitivity in ["", "public", "secret", "Restricted"] {
             request.sensitivity = Some(sensitivity.to_owned());
-            assert!(!valid_create(&request), "undeclared sensitivity: {sensitivity}");
+            assert!(
+                !valid_create(&request),
+                "undeclared sensitivity: {sensitivity}"
+            );
         }
     }
-
 
     #[test]
     fn optional_evidence_fields_reject_explicit_null_but_allow_omission() {
@@ -618,5 +714,4 @@ mod tests {
             );
         }
     }
-
 }
