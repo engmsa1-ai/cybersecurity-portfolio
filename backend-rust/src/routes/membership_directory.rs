@@ -75,11 +75,17 @@ fn valid_cursor_timestamp(value: &str) -> bool {
     }
 
     let number = |start: usize, end: usize| {
-        value.get(start..end).and_then(|part| part.parse::<u32>().ok())
+        value
+            .get(start..end)
+            .and_then(|part| part.parse::<u32>().ok())
     };
     let (Some(year), Some(month), Some(day), Some(hour), Some(minute), Some(second)) = (
-        number(0, 4), number(5, 7), number(8, 10),
-        number(11, 13), number(14, 16), number(17, 19),
+        number(0, 4),
+        number(5, 7),
+        number(8, 10),
+        number(11, 13),
+        number(14, 16),
+        number(17, 19),
     ) else {
         return false;
     };
@@ -92,11 +98,7 @@ fn valid_cursor_timestamp(value: &str) -> bool {
         _ => return false,
     };
 
-    year > 0
-        && (1..=days_in_month).contains(&day)
-        && hour <= 23
-        && minute <= 59
-        && second <= 59
+    year > 0 && (1..=days_in_month).contains(&day) && hour <= 23 && minute <= 59 && second <= 59
 }
 
 fn validate_query(
@@ -104,8 +106,14 @@ fn validate_query(
 ) -> Result<(i64, Option<(String, String)>), StatusCode> {
     let limit = query.limit.unwrap_or(DEFAULT_LIMIT);
     if !(1..=MAX_LIMIT).contains(&limit)
-        || query.role.as_deref().is_some_and(|role| !ROLES.contains(&role))
-        || query.status.as_deref().is_some_and(|status| !STATUSES.contains(&status))
+        || query
+            .role
+            .as_deref()
+            .is_some_and(|role| !ROLES.contains(&role))
+        || query
+            .status
+            .as_deref()
+            .is_some_and(|status| !STATUSES.contains(&status))
     {
         return Err(StatusCode::BAD_REQUEST);
     }
@@ -193,7 +201,9 @@ pub async fn list(
         items.truncate(limit as usize);
     }
     let next_cursor = if has_more {
-        items.last().map(|last| format!("{},{}", last.created_at, last.id))
+        items
+            .last()
+            .map(|last| format!("{},{}", last.created_at, last.id))
     } else {
         None
     };
@@ -302,7 +312,8 @@ mod tests {
         let value = serde_json::to_value(MembershipListResponse {
             items: Vec::new(),
             next_cursor: Some("opaque-cursor".to_owned()),
-        }).expect("membership response serializes");
+        })
+        .expect("membership response serializes");
         assert!(value.get("nextCursor").is_some());
         assert!(value.get("next_cursor").is_none());
     }
@@ -321,7 +332,8 @@ mod tests {
         let value = serde_json::to_value(MembershipListResponse {
             items: vec![item],
             next_cursor: None,
-        }).expect("membership response serializes");
+        })
+        .expect("membership response serializes");
 
         assert!(value.get("nextCursor").is_some());
         assert!(value.get("next_cursor").is_none());
@@ -334,11 +346,28 @@ mod tests {
 
     #[test]
     fn query_validation_enforces_pagination_limit_boundaries() {
-        assert_eq!(validate_query(&query(None, None, None, None)).unwrap().0, DEFAULT_LIMIT);
-        assert_eq!(validate_query(&query(Some(1), None, None, None)).unwrap().0, 1);
-        assert_eq!(validate_query(&query(Some(MAX_LIMIT), None, None, None)).unwrap().0, MAX_LIMIT);
+        assert_eq!(
+            validate_query(&query(None, None, None, None)).unwrap().0,
+            DEFAULT_LIMIT
+        );
+        assert_eq!(
+            validate_query(&query(Some(1), None, None, None)).unwrap().0,
+            1
+        );
+        assert_eq!(
+            validate_query(&query(Some(MAX_LIMIT), None, None, None))
+                .unwrap()
+                .0,
+            MAX_LIMIT
+        );
 
-        for invalid in [Some(0), Some(-1), Some(MAX_LIMIT + 1), Some(i64::MAX), Some(i64::MIN)] {
+        for invalid in [
+            Some(0),
+            Some(-1),
+            Some(MAX_LIMIT + 1),
+            Some(i64::MAX),
+            Some(i64::MIN),
+        ] {
             assert_eq!(
                 validate_query(&query(invalid, None, None, None)),
                 Err(StatusCode::BAD_REQUEST),
@@ -350,10 +379,16 @@ mod tests {
     #[test]
     fn query_validation_accepts_only_declared_roles_and_statuses() {
         for role in ROLES {
-            assert!(validate_query(&query(None, Some(role), None, None)).is_ok(), "{role}");
+            assert!(
+                validate_query(&query(None, Some(role), None, None)).is_ok(),
+                "{role}"
+            );
         }
         for status in STATUSES {
-            assert!(validate_query(&query(None, None, Some(status), None)).is_ok(), "{status}");
+            assert!(
+                validate_query(&query(None, None, Some(status), None)).is_ok(),
+                "{status}"
+            );
         }
 
         for role in ["Tenant_Administrator", "admin", "", "platform_superuser"] {
@@ -380,7 +415,8 @@ mod tests {
             Some("reviewer"),
             Some("active"),
             Some(cursor),
-        )).unwrap();
+        ))
+        .unwrap();
 
         assert_eq!(limit, 25);
         assert_eq!(
@@ -412,13 +448,20 @@ mod tests {
             "2026-12-26T10:20:30.123456Z,11111111-2222-4333-8444-555555555555,extra",
             "2026-12-26T10:20:30.123456Z, 11111111-2222-4333-8444-555555555555",
         ] {
-            assert_eq!(parse_cursor(Some(invalid)), Err(StatusCode::BAD_REQUEST), "{invalid}");
+            assert_eq!(
+                parse_cursor(Some(invalid)),
+                Err(StatusCode::BAD_REQUEST),
+                "{invalid}"
+            );
         }
 
         // UUID hexadecimal digits are case-insensitive, as defined by PostgreSQL.
-        assert!(parse_cursor(Some(
-            "2026-12-26T10:20:30.123456Z,11111111-2222-4333-8444-55555555555A"
-        )).is_ok());
+        assert!(
+            parse_cursor(Some(
+                "2026-12-26T10:20:30.123456Z,11111111-2222-4333-8444-55555555555A"
+            ))
+            .is_ok()
+        );
     }
 
     #[test]
