@@ -12,6 +12,7 @@ chacha20poly1305 = "0.10"
 getrandom = "0.2"
 dotenvy = "0.15"
 jsonwebtoken = "9.3"
+global-line-assessment-portal = { path = "../portal-rust" }
 printpdf = { version = "0.11", default-features = false }
 reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
 serde = { version = "1", features = ["derive"] }
