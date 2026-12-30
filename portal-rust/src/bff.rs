@@ -5,7 +5,10 @@ use axum::{
     extract::State,
     http::{
         HeaderMap, HeaderName, HeaderValue, Method, Request, StatusCode,
-        header::{ACCEPT, AUTHORIZATION, CACHE_CONTROL, CONTENT_TYPE, COOKIE, LOCATION, ORIGIN, RETRY_AFTER, SET_COOKIE, WWW_AUTHENTICATE},
+        header::{
+            ACCEPT, AUTHORIZATION, CACHE_CONTROL, CONTENT_TYPE, COOKIE, LOCATION, ORIGIN,
+            RETRY_AFTER, SET_COOKIE, WWW_AUTHENTICATE,
+        },
     },
     response::{IntoResponse, Response},
 };
@@ -68,10 +71,17 @@ fn copy_response_headers(source: &reqwest::header::HeaderMap, target: &mut Heade
 
 pub async fn proxy(request: Request<Body>, state: BffState) -> Response {
     let method = request.method().clone();
-    if !matches!(method, Method::GET | Method::POST | Method::PATCH | Method::PUT | Method::DELETE) {
+    if !matches!(
+        method,
+        Method::GET | Method::POST | Method::PATCH | Method::PUT | Method::DELETE
+    ) {
         return StatusCode::METHOD_NOT_ALLOWED.into_response();
     }
-    let path = request.uri().path_and_query().map(|value| value.as_str()).unwrap_or("/");
+    let path = request
+        .uri()
+        .path_and_query()
+        .map(|value| value.as_str())
+        .unwrap_or("/");
     if !(path.starts_with("/auth/entra/") || path.starts_with("/api/v1/")) {
         return StatusCode::NOT_FOUND.into_response();
     }
@@ -96,7 +106,8 @@ pub async fn proxy(request: Request<Body>, state: BffState) -> Response {
         Ok(response) => response,
         Err(_) => return (StatusCode::BAD_GATEWAY, "Upstream service unavailable.").into_response(),
     };
-    let status = StatusCode::from_u16(response.status().as_u16()).unwrap_or(StatusCode::BAD_GATEWAY);
+    let status = StatusCode::from_u16(response.status().as_u16())
+        .unwrap_or(StatusCode::BAD_GATEWAY);
     if response.content_length().is_some_and(|length| length > RESPONSE_LIMIT as u64) {
         return StatusCode::BAD_GATEWAY.into_response();
     }
@@ -105,7 +116,10 @@ pub async fn proxy(request: Request<Body>, state: BffState) -> Response {
     copy_response_headers(response.headers(), &mut response_headers);
     if status.is_server_error() {
         response_headers.remove(CONTENT_TYPE);
-        response_headers.insert(CONTENT_TYPE, HeaderValue::from_static("text/plain; charset=utf-8"));
+        response_headers.insert(
+            CONTENT_TYPE,
+            HeaderValue::from_static("text/plain; charset=utf-8"),
+        );
         let mut output = Response::new(Body::from("Upstream service failed."));
         *output.status_mut() = status;
         *output.headers_mut() = response_headers;
@@ -173,15 +187,21 @@ mod tests {
         let mut response = StatusCode::FOUND.into_response();
         response.headers_mut().insert(
             LOCATION,
-            HeaderValue::from_static("https://login.microsoftonline.com/tenant/oauth2/v2.0/authorize"),
+            HeaderValue::from_static(
+                "https://login.microsoftonline.com/tenant/oauth2/v2.0/authorize",
+            ),
         );
         response.headers_mut().append(
             SET_COOKIE,
-            HeaderValue::from_static("__Host-gl_oidc_state=s; Secure; HttpOnly; Path=/; SameSite=Lax"),
+            HeaderValue::from_static(
+                "__Host-gl_oidc_state=s; Secure; HttpOnly; Path=/; SameSite=Lax",
+            ),
         );
         response.headers_mut().append(
             SET_COOKIE,
-            HeaderValue::from_static("__Host-gl_oidc_nonce=n; Secure; HttpOnly; Path=/; SameSite=Lax"),
+            HeaderValue::from_static(
+                "__Host-gl_oidc_nonce=n; Secure; HttpOnly; Path=/; SameSite=Lax",
+            ),
         );
         response
     }
