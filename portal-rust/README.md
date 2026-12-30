@@ -9,7 +9,7 @@ This crate is the server-rendered Rust replacement foundation for the former bro
 - Default bind: 127.0.0.1:8080. Configure with PORTAL_BIND_ADDRESS and PORTAL_PORT.
 
 ## Current scope
-The crate currently provides the RTL navigation shell, section routes, security headers, and a liveness endpoint. It does not yet implement Entra ID authentication, secure sessions, tenant-aware API proxying, or the existing portal's business workflows.
+The crate currently provides the RTL navigation shell, section routes, security headers, a liveness endpoint, opaque token primitives, and a PostgreSQL session lifecycle store. The session store supports issue, validate, CSRF digest verification, single-session revocation, and account-wide revocation; raw session/CSRF tokens are never persisted. It is not yet wired into HTTP login/logout handlers or an Entra ID Authorization Code + PKCE flow. Tenant-aware API proxying and the existing portal's business workflows are also not implemented.
 
 ## Migration gate
 Do not remove the existing portal until the Rust portal has equivalent Entra ID Authorization Code + PKCE handling, server-side session storage and CSRF protection, tenant/role enforcement, API-backed workflows, evidence/report behavior, accessibility checks, and passing integration/security tests. No production deployment is configured by this crate.
