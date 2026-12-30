@@ -37,7 +37,10 @@ async fn security_headers(request: axum::extract::Request, next: Next) -> Respon
     headers.insert(REFERRER_POLICY, HeaderValue::from_static("no-referrer"));
     headers.insert(X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff"));
     headers.insert("x-frame-options", HeaderValue::from_static("DENY"));
-    headers.insert("x-robots-tag", HeaderValue::from_static("noindex, nofollow, noarchive"));
+    headers.insert(
+        "x-robots-tag",
+        HeaderValue::from_static("noindex, nofollow, noarchive"),
+    );
     headers.insert(CONTENT_SECURITY_POLICY, HeaderValue::from_static("default-src 'none'; style-src 'self'; img-src 'self'; connect-src 'self'; font-src 'self'; frame-src 'none'; object-src 'none'; worker-src 'none'; manifest-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"));
     headers.insert(
         "permissions-policy",
@@ -216,7 +219,10 @@ mod tests {
             "nosniff"
         );
         assert_eq!(response.headers().get("x-frame-options").unwrap(), "DENY");
-        assert_eq!(response.headers().get("x-robots-tag").unwrap(), "noindex, nofollow, noarchive");
+        assert_eq!(
+            response.headers().get("x-robots-tag").unwrap(),
+            "noindex, nofollow, noarchive"
+        );
         assert!(
             response
                 .headers()
