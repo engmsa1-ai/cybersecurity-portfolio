@@ -72,7 +72,9 @@ pub enum PortalConfigError {
     InvalidPort,
     #[error("Production portal must bind to 0.0.0.0 inside its container")]
     ProductionBindMustBeContainerAccessible,
-    #[error("PORTAL_API_BASE_URL is required and must be a trusted origin without credentials, path, query, or fragment")]
+    #[error(
+        "PORTAL_API_BASE_URL is required and must be a trusted origin without credentials, path, query, or fragment"
+    )]
     InvalidApiBaseUrl,
 }
 
@@ -169,7 +171,13 @@ mod tests {
     fn api_base_url_is_restricted_by_environment_and_origin_shape() {
         assert!(parse_api_base_url(Some("https://api.example.org"), "production").is_ok());
         assert!(parse_api_base_url(Some("http://127.0.0.1:3001"), "test").is_ok());
-        for invalid in ["http://api.example.org", "https://user:pass@api.example.org", "https://api.example.org/path", "https://api.example.org/?override=1", "//api.example.org"] {
+        for invalid in [
+            "http://api.example.org",
+            "https://user:pass@api.example.org",
+            "https://api.example.org/path",
+            "https://api.example.org/?override=1",
+            "//api.example.org",
+        ] {
             assert!(
                 parse_api_base_url(Some(invalid), "production").is_err(),
                 "{invalid}"
