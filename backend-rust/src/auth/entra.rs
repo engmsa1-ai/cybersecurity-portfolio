@@ -634,6 +634,34 @@ fn extract_bearer(headers: &axum::http::HeaderMap) -> Result<&str, ApiError> {
         .ok_or(ApiError::Unauthorized)
 }
 
+/// Return a browser session token only when exactly one canonical session
+/// cookie is present. Mixed bearer/cookie credentials are rejected to avoid
+/// principal ambiguity across browser and API authentication paths.
+fn extract_session_cookie(
+    headers: &axum::http::HeaderMap,
+) -> Result<Option<&str>, ApiError> {
+    let cookie_headers: Vec<_> = headers.get_all(axum::http::header::COOKIE).iter().collect();
+    let cookie_name = b"__Host-gl_session";
+    let mentions_session = cookie_headers.iter().any(|value| {
+        value
+            .as_bytes()
+            .windows(cookie_name.len())
+            .any(|window| window == cookie_name)
+    });
+    if !mentions_session {
+        return Ok(None);
+    }
+    if cookie_headers.len() != 1 || headers.contains_key(AUTHORIZATION) {
+        return Err(ApiError::Unauthorized);
+    }
+    let cookie_header = cookie_headers[0]
+        .to_str()
+        .map_err(|_| ApiError::Unauthorized)?;
+    global_line_assessment_portal::session_tokens::token_from_cookie_header(cookie_header)
+        .map(Some)
+        .ok_or(ApiError::Unauthorized)
+}
+
 impl FromRequestParts<AppState> for AuthenticatedPrincipal {
     type Rejection = ApiError;
 
@@ -641,6 +669,49 @@ impl FromRequestParts<AppState> for AuthenticatedPrincipal {
         parts: &mut axum::http::request::Parts,
         state: &AppState,
     ) -> Result<Self, Self::Rejection> {
+        if let Some(session_token) = extract_session_cookie(&parts.headers)? {
+            let session_pool = state
+                .portal_session_pool
+                .as_ref()
+                .ok_or(ApiError::Internal)?;
+            let user_id = global_line_assessment_portal::session_store::validate_session(
+                session_pool,
+                session_token,
+            )
+            .await
+            .map_err(|error| {
+                tracing::error!(%error, "browser session validation failed");
+                ApiError::Internal
+            })?
+            .ok_or(ApiError::Unauthorized)?;
+
+            // Resolve the opaque session's local user to the same immutable
+            // Entra issuer/subject pair used by bearer-token authentication.
+            // The API runtime role already needs this read for load_identity.
+            let identity = sqlx::query_as::<_, (String, String)>(
+                "SELECT oidc_issuer, oidc_subject
+                   FROM app_users
+                  WHERE id = $1::uuid
+                    AND status = 'active'",
+            )
+            .bind(&user_id)
+            .fetch_optional(&state.db)
+            .await
+            .map_err(|error| {
+                tracing::error!(%error, "browser session identity lookup failed");
+                ApiError::Internal
+            })?
+            .ok_or(ApiError::Unauthorized)?;
+
+            return Ok(AuthenticatedPrincipal(Principal {
+                issuer: identity.0,
+                subject: identity.1,
+                tenant_id: state.oidc.tenant_id().to_owned(),
+                email: None,
+                name: None,
+            }));
+        }
+
         let token = extract_bearer(&parts.headers)?;
         state
             .oidc
@@ -678,6 +749,47 @@ mod tests {
             Some("access_as_user_extra"),
             "access_as_user"
         ));
+    }
+
+    #[test]
+    fn session_cookie_extraction_rejects_duplicate_headers_and_mixed_credentials() {
+        let token = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
+        let mut headers = axum::http::HeaderMap::new();
+        headers.insert(
+            axum::http::header::COOKIE,
+            axum::http::HeaderValue::from_str(&format!("__Host-gl_session={token}")).unwrap(),
+        );
+        assert_eq!(extract_session_cookie(&headers).unwrap(), Some(token));
+
+        headers.insert(
+            AUTHORIZATION,
+            axum::http::HeaderValue::from_static("Bearer abc.def.ghi"),
+        );
+        assert!(extract_session_cookie(&headers).is_err());
+
+        headers.remove(AUTHORIZATION);
+        headers.append(
+            axum::http::header::COOKIE,
+            axum::http::HeaderValue::from_str(&format!("__Host-gl_session={token}")).unwrap(),
+        );
+        assert!(extract_session_cookie(&headers).is_err());
+    }
+
+    #[test]
+    fn session_cookie_extraction_rejects_malformed_values_but_ignores_lookalikes() {
+        let token = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
+        let mut headers = axum::http::HeaderMap::new();
+        headers.insert(
+            axum::http::header::COOKIE,
+            axum::http::HeaderValue::from_str(&format!("__Host-gl_session_extra={token}")).unwrap(),
+        );
+        assert_eq!(extract_session_cookie(&headers).unwrap(), None);
+
+        headers.insert(
+            axum::http::header::COOKIE,
+            axum::http::HeaderValue::from_static("__Host-gl_session=invalid"),
+        );
+        assert!(extract_session_cookie(&headers).is_err());
     }
 
     #[test]
