@@ -6,7 +6,7 @@
 
 use axum::{
     extract::State,
-    http::{HeaderValue, header::SET_COOKIE},
+    http::{HeaderValue, header::{CACHE_CONTROL, PRAGMA, SET_COOKIE}},
     response::{IntoResponse, Redirect, Response},
 };
 use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
@@ -27,7 +27,7 @@ pub async fn start(State(state): State<AppState>) -> Response {
 
     let state_token = match generate_token() {
         Ok(token) => token,
-        Err(()) => return unavailable(),
+        Err(_) => return unavailable(),
     };
     let nonce_token = match generate_token() {
         Ok(token) => token,
@@ -76,12 +76,14 @@ pub async fn start(State(state): State<AppState>) -> Response {
         };
         response.headers_mut().append(SET_COOKIE, value);
     }
+    response.headers_mut().insert(CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    response.headers_mut().insert(PRAGMA, HeaderValue::from_static("no-cache"));
     response
 }
 
-fn generate_token() -> Result<String, ()> {
+fn generate_token() -> Result<String, getrandom::Error> {
     let mut bytes = [0_u8; 32];
-    getrandom::getrandom(&mut bytes).map_err(|_| ())?;
+    getrandom::getrandom(&mut bytes)?;
     Ok(URL_SAFE_NO_PAD.encode(bytes))
 }
 
