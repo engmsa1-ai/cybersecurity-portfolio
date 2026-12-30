@@ -192,7 +192,9 @@ mod tests {
         assert!(html.contains("جریان ورود Entra و احراز هویت نشست در API Rust پیاده‌سازی شده است"));
         assert!(html.contains("اتصال این پوستهٔ مستقل"));
         assert!(html.contains("API Rust از احراز هویت Entra ID و نشست امن پشتیبانی می‌کند"));
-        assert!(!html.contains("احراز هویت Entra ID و نشست امن هنوز باید پیاده‌سازی و اعتبارسنجی شود"));
+        assert!(
+            !html.contains("احراز هویت Entra ID و نشست امن هنوز باید پیاده‌سازی و اعتبارسنجی شود")
+        );
         assert!(!html.contains("اتصال امن به هویت سازمانی و API هنوز در دست پیاده‌سازی است"));
         assert!(html.contains("href=\"#main-content\""));
         assert!(html.contains("id=\"main-content\" tabindex=\"-1\""));
