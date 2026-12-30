@@ -6,7 +6,10 @@
 
 use axum::{
     extract::{RawQuery, State},
-    http::{HeaderMap, HeaderValue, StatusCode, header::{CACHE_CONTROL, COOKIE, ORIGIN, PRAGMA, SET_COOKIE}},
+    http::{
+        HeaderMap, HeaderValue, StatusCode,
+        header::{CACHE_CONTROL, COOKIE, ORIGIN, PRAGMA, SET_COOKIE},
+    },
     response::{IntoResponse, Redirect, Response},
 };
 use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
@@ -21,22 +24,23 @@ use crate::{
 };
 use global_line_assessment_portal::{
     session_store::{
-        create_session, revoke_session, validate_session, verify_csrf_token,
-        MAX_SESSION_AGE_SECONDS,
+        MAX_SESSION_AGE_SECONDS, create_session, revoke_session, validate_session,
+        verify_csrf_token,
     },
     session_tokens::{
-        clear_csrf_cookie, clear_oidc_nonce_cookie, clear_oidc_state_cookie,
+        CSRF_HEADER_NAME, clear_csrf_cookie, clear_oidc_nonce_cookie, clear_oidc_state_cookie,
         clear_session_cookie, csrf_cookie, csrf_token_matches, oidc_nonce_cookie,
-        oidc_state_cookie, session_cookie, token_from_cookie_header, CSRF_HEADER_NAME,
+        oidc_state_cookie, session_cookie, token_from_cookie_header,
     },
 };
 
 const OIDC_TRANSACTION_COOKIE_AGE_SECONDS: u64 = 300;
 
 pub async fn start(State(state): State<AppState>) -> Response {
-    let (Some(browser), Some(transactions)) =
-        (state.oidc_browser.as_ref(), state.oidc_transactions.as_ref())
-    else {
+    let (Some(browser), Some(transactions)) = (
+        state.oidc_browser.as_ref(),
+        state.oidc_transactions.as_ref(),
+    ) else {
         return unavailable();
     };
 
@@ -92,8 +96,12 @@ pub async fn start(State(state): State<AppState>) -> Response {
         };
         response.headers_mut().append(SET_COOKIE, value);
     }
-    response.headers_mut().insert(CACHE_CONTROL, HeaderValue::from_static("no-store"));
-    response.headers_mut().insert(PRAGMA, HeaderValue::from_static("no-cache"));
+    response
+        .headers_mut()
+        .insert(CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    response
+        .headers_mut()
+        .insert(PRAGMA, HeaderValue::from_static("no-cache"));
     response
 }
 
@@ -114,13 +122,11 @@ pub async fn callback(
     let Some(cookie_header) = headers.get(COOKIE).and_then(|value| value.to_str().ok()) else {
         return callback_failure(StatusCode::UNAUTHORIZED);
     };
-    let (callback, browser_nonce) = match parse_and_validate_browser_binding(
-        raw_query.as_deref(),
-        cookie_header,
-    ) {
-        Ok(value) => value,
-        Err(_) => return callback_failure(StatusCode::UNAUTHORIZED),
-    };
+    let (callback, browser_nonce) =
+        match parse_and_validate_browser_binding(raw_query.as_deref(), cookie_header) {
+            Ok(value) => value,
+            Err(_) => return callback_failure(StatusCode::UNAUTHORIZED),
+        };
 
     // The DB function atomically consumes state+nonce. Replays and expired
     // transactions are rejected before any call to the Entra token endpoint.
@@ -133,14 +139,21 @@ pub async fn callback(
         }
     };
 
-    let exchanged = match exchange.exchange_code(&callback.code, &consumed.verifier).await {
+    let exchanged = match exchange
+        .exchange_code(&callback.code, &consumed.verifier)
+        .await
+    {
         Ok(tokens) => tokens,
         Err(error) => {
             tracing::warn!(%error, "Entra authorization-code exchange failed");
             return callback_failure(StatusCode::UNAUTHORIZED);
         }
     };
-    let principal = match state.oidc.verify_id_token(&exchanged.id_token, browser_nonce).await {
+    let principal = match state
+        .oidc
+        .verify_id_token(&exchanged.id_token, browser_nonce)
+        .await
+    {
         Ok(principal) => principal,
         Err(_) => return callback_failure(StatusCode::UNAUTHORIZED),
     };
@@ -154,14 +167,17 @@ pub async fn callback(
         }
     };
 
-    let issued = match create_session(session_pool, &identity.user.id, MAX_SESSION_AGE_SECONDS).await {
+    let issued = match create_session(session_pool, &identity.user.id, MAX_SESSION_AGE_SECONDS)
+        .await
+    {
         Ok(session) => session,
         Err(error) => {
             tracing::error!(%error, "failed to create portal session after Entra authentication");
             return callback_failure(StatusCode::SERVICE_UNAVAILABLE);
         }
     };
-    let Some(session_cookie_value) = session_cookie(&issued.session_token, issued.max_age_seconds) else {
+    let Some(session_cookie_value) = session_cookie(&issued.session_token, issued.max_age_seconds)
+    else {
         return callback_failure(StatusCode::INTERNAL_SERVER_ERROR);
     };
     let Some(csrf_cookie_value) = csrf_cookie(&issued.csrf_token, issued.max_age_seconds) else {
@@ -186,11 +202,14 @@ pub async fn callback(
         SET_COOKIE,
         HeaderValue::from_static(clear_oidc_nonce_cookie()),
     );
-    response.headers_mut().insert(CACHE_CONTROL, HeaderValue::from_static("no-store"));
-    response.headers_mut().insert(PRAGMA, HeaderValue::from_static("no-cache"));
+    response
+        .headers_mut()
+        .insert(CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    response
+        .headers_mut()
+        .insert(PRAGMA, HeaderValue::from_static("no-cache"));
     response
 }
-
 
 /// Revoke the current browser session. This endpoint deliberately requires an
 /// exact same-origin request and a valid double-submit token before touching
@@ -231,7 +250,9 @@ pub async fn logout(State(state): State<AppState>, headers: HeaderMap) -> Respon
 
     match verify_csrf_token(session_pool, session_token, csrf_header).await {
         Ok(true) => {}
-        Ok(false) => return (StatusCode::FORBIDDEN, "Logout request is not permitted.").into_response(),
+        Ok(false) => {
+            return (StatusCode::FORBIDDEN, "Logout request is not permitted.").into_response();
+        }
         Err(error) => {
             tracing::error!(%error, "portal CSRF verification failed during logout");
             return unavailable();
@@ -258,10 +279,18 @@ fn exactly_one_header<'a>(headers: &'a HeaderMap, name: &str) -> Option<&'a str>
 
 fn clear_auth_cookies(status: StatusCode) -> Response {
     let mut response = status.into_response();
-    response.headers_mut().append(SET_COOKIE, HeaderValue::from_static(clear_session_cookie()));
-    response.headers_mut().append(SET_COOKIE, HeaderValue::from_static(clear_csrf_cookie()));
-    response.headers_mut().insert(CACHE_CONTROL, HeaderValue::from_static("no-store"));
-    response.headers_mut().insert(PRAGMA, HeaderValue::from_static("no-cache"));
+    response
+        .headers_mut()
+        .append(SET_COOKIE, HeaderValue::from_static(clear_session_cookie()));
+    response
+        .headers_mut()
+        .append(SET_COOKIE, HeaderValue::from_static(clear_csrf_cookie()));
+    response
+        .headers_mut()
+        .insert(CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    response
+        .headers_mut()
+        .insert(PRAGMA, HeaderValue::from_static("no-cache"));
     response
 }
 
@@ -275,8 +304,12 @@ fn callback_failure(status: StatusCode) -> Response {
         SET_COOKIE,
         HeaderValue::from_static(clear_oidc_nonce_cookie()),
     );
-    response.headers_mut().insert(CACHE_CONTROL, HeaderValue::from_static("no-store"));
-    response.headers_mut().insert(PRAGMA, HeaderValue::from_static("no-cache"));
+    response
+        .headers_mut()
+        .insert(CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    response
+        .headers_mut()
+        .insert(PRAGMA, HeaderValue::from_static("no-cache"));
     response
 }
 
@@ -294,7 +327,6 @@ fn unavailable() -> Response {
         .into_response()
 }
 
-
 #[cfg(test)]
 mod logout_boundary_tests {
     use super::{clear_auth_cookies, exactly_one_header};
@@ -303,13 +335,19 @@ mod logout_boundary_tests {
     #[test]
     fn security_sensitive_headers_must_be_present_exactly_once() {
         let mut headers = HeaderMap::new();
-        headers.append("origin", HeaderValue::from_static("https://portal.example.org"));
+        headers.append(
+            "origin",
+            HeaderValue::from_static("https://portal.example.org"),
+        );
         assert_eq!(
             exactly_one_header(&headers, "origin"),
             Some("https://portal.example.org")
         );
 
-        headers.append("origin", HeaderValue::from_static("https://attacker.example"));
+        headers.append(
+            "origin",
+            HeaderValue::from_static("https://attacker.example"),
+        );
         assert_eq!(exactly_one_header(&headers, "origin"), None);
         assert_eq!(exactly_one_header(&headers, "x-csrf-token"), None);
     }
@@ -325,8 +363,16 @@ mod logout_boundary_tests {
             .filter_map(|value| value.to_str().ok())
             .collect();
         assert_eq!(cookies.len(), 2);
-        assert!(cookies.iter().any(|cookie| cookie.starts_with("__Host-gl_session=;")));
-        assert!(cookies.iter().any(|cookie| cookie.starts_with("__Host-gl_csrf=;")));
+        assert!(
+            cookies
+                .iter()
+                .any(|cookie| cookie.starts_with("__Host-gl_session=;"))
+        );
+        assert!(
+            cookies
+                .iter()
+                .any(|cookie| cookie.starts_with("__Host-gl_csrf=;"))
+        );
         assert!(cookies.iter().all(|cookie| cookie.contains("Max-Age=0")));
         assert_eq!(response.headers().get("cache-control").unwrap(), "no-store");
     }
