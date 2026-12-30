@@ -60,8 +60,8 @@ fn render_page(active: &str) -> String {
     };
     format!(r##"<!doctype html>
 <html lang="fa" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#101d35"><title>Global Line | {}</title><link rel="stylesheet" href="/assets/app.css"></head>
-<body><div class="shell"><aside class="sidebar"><a class="brand" href="/"><span class="brand-mark">GL</span><span><b>GLOBAL LINE</b><small>RUST ENTERPRISE PORTAL</small></span></a><nav aria-label="ناوبری اصلی">{navigation}</nav><div class="side-bottom"><span class="status-dot"></span>سرویس Rust فعال</div></aside>
-<main class="main"><header class="topbar"><div><div class="eyebrow">GLOBAL LINE LTD · RUST / AXUM</div><h1>{}</h1></div><span class="tag">SERVER-RENDERED · NO BROWSER JS</span></header>
+<body><a class="skip-link" href="#main-content">رفتن به محتوای اصلی</a><div class="shell"><aside class="sidebar"><a class="brand" href="/"><span class="brand-mark">GL</span><span><b>GLOBAL LINE</b><small>RUST ENTERPRISE PORTAL</small></span></a><nav aria-label="ناوبری اصلی">{navigation}</nav><div class="side-bottom"><span class="status-dot"></span>سرویس Rust فعال</div></aside>
+<main class="main" id="main-content" tabindex="-1"><header class="topbar"><div><div class="eyebrow">GLOBAL LINE LTD · RUST / AXUM</div><h1>{}</h1></div><span class="tag">SERVER-RENDERED · NO BROWSER JS</span></header>
 <section class="hero"><span class="hero-kicker">ENTERPRISE SECURITY GOVERNANCE</span><h2>{}</h2><p>{}</p></section>
 <section class="panel"><h2>وضعیت مهاجرت</h2><p>{}</p><ul><li>رندر صفحات در سمت سرور با Rust و Axum</li><li>بدون Node.js، npm، Vite یا JavaScript در مرورگر</li><li>احراز هویت Entra ID و نشست امن هنوز باید پیاده‌سازی و اعتبارسنجی شود</li><li>تا تأیید برابری قابلیت‌ها، نسخهٔ فعلی حذف یا جایگزین نمی‌شود</li></ul></section><footer>© 2026 Global Line LTD · Enterprise Security Assessment Platform</footer></main></div></body></html>"##,
         escape_html(current.1), escape_html(current.1), escape_html(current.2), escape_html(current.2), escape_html(notice))
@@ -93,7 +93,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    #[test] fn output_is_rtl_and_has_no_script() { let html=render_page("overview"); assert!(html.contains("lang=\"fa\" dir=\"rtl\"")); assert!(!html.contains("<script")); assert!(html.contains("RUST / AXUM")); }
+    #[test] fn output_is_rtl_and_has_no_script() { let html=render_page("overview"); assert!(html.contains("lang=\"fa\" dir=\"rtl\"")); assert!(!html.contains("<script")); assert!(html.contains("RUST / AXUM")); assert!(html.contains("href=\"#main-content\"")); assert!(html.contains("id=\"main-content\" tabindex=\"-1\"")); }
 
     #[tokio::test]
     async fn root_returns_rtl_portal_and_security_headers() {
