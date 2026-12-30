@@ -85,7 +85,6 @@ At the latest reviewed revision, `Cargo.lock` is not committed. The release-cand
 - Added a canonical CSRF cookie builder and clearing helper, with token/lifetime boundary tests; Entra callback now uses the shared builder instead of inline cookie formatting.
 - Added strict CSRF cookie parsing and constant-time double-submit comparison helpers. These are tested helpers only; they are not yet wired to request middleware and must not be treated as enforced protection until stage 36 is complete.
 - Updated API CORS to allow the explicit `x-csrf-token` request header and expanded preflight tests to cover the allowed header plus rejection of unregistered origins, methods, and request headers. The CSRF cookie parser is included in the same exact-size/oversize boundary regression suite. CORS allowance does not replace server-side CSRF validation.
-
 - Added `portal-rust/src/lib.rs` as the shared library target exporting the canonical session store and token modules. This makes the existing backend dependency explicit and prevents the portal executable from being the only crate target.
 - Added global cookie-session CSRF middleware to the Rust API. For mutating `/api/v1/` requests carrying `__Host-gl_session`, it requires exactly one valid session Cookie header, one exact configured Origin, one matching CSRF header/cookie pair, a live server-side session, and a matching stored CSRF digest. Duplicate or malformed session-cookie headers fail closed. Bearer-only requests without the session cookie retain their existing auth path. This does not yet make session cookies an accepted authentication mechanism; handlers still require the Entra bearer principal.
 - Added regression tests for missing CSRF header, untrusted Origin, duplicate session-cookie headers, and fail-closed behavior when the session database pool is unavailable. Test definitions are committed; execution is still pending CI.
@@ -111,44 +110,7 @@ At the latest reviewed revision, `Cargo.lock` is not committed. The release-cand
 ## Engineering iteration — verified CI recovery
 
 - Fixed the production preflight placeholder validator so `your-client-id` is rejected as a placeholder; this resolves the failing `self_tests_pass` case without weakening validation.
-- Completed the pinned `rustfmt` changes reported by CI in Entra authentication, membership-directory, report, scope-item, and membership HTTP test sources. The new exact-head Rust quality workflow confirms `cargo fmt --all -- --check` passes.
-- Fixed the moved OIDC verifier by cloning it into `AppState` before constructing the browser token-exchange client, and fixed Clippy's `collapsible_if` warning without lint suppression.
-- Corrected PostgreSQL smoke-test dollar-quote termination and verified the subsequent full PostgreSQL migration workflow passes.
-- Normalized the hardening tracker Markdown; documentation validation now passes.
-- Relevant commits in this iteration include `f35422b2e41a7fa0ee61122f69ad4a4cf00a199a`, `af37657ceb67261a0f56e4149c264f10d57c97d8`, `63e7eaa0a6333259d505b8c7f9c457b5f81fea6b`, `7a353d273506f2fee764aa7f92a6261716f37b58`, `7bf91c3a5f994c6f02d81fa00b3597f25683aad8`, `755f8a09a1acdd3b4befd3493b85443c7115fa19`, `c57a1f3ca9b2de0ed939a27b87b0f6a05f13240d`, `8c5c61650180f28f12913db7e2600bbb04635628`, and `cf3d2315cfb7915029a00dcbf09956d585b4da8e`.
-
-## Engineering iteration — exact session-cookie boundary hardening
-
-- Replaced substring-based session-cookie detection in the global API CSRF guard with exact cookie-pair-name detection. Cookie values and lookalike names such as `__Host-gl_session_extra` no longer trigger the session-cookie path.
-- Detection operates on raw header bytes and deliberately does not apply the token parser's size limit: a malformed UTF-8 value or oversized header that contains the exact session-cookie name still enters the guarded path and is rejected by the canonical parser, rather than bypassing CSRF enforcement. Valid UTF-8 cookie-name segments use Unicode whitespace normalization consistent with the canonical parser; malformed byte sequences fall back to ASCII-only trimming.
-- Added regression tests for exact names, valueless and whitespace-mutated names, lookalike names, embedded name text in another cookie's value, invalid UTF-8 values, and oversized headers.
-- Commits: `bd09b986a38c416bf72bcdc40ab408eea3ec9da9`, `acfea3bd48f818e18ef26040117fae45ea3502b9`, `5c85188cb51db1618d5b3da8dcd40066bfff3e3f`, `02a0948ca3292b5ec73f1839cc2aa8ffdef212e2`, `35a5e46586ef180bb659c2caf449d9fca0c4d27b`, and `e361e446e1c2e0a0d5e7a9901be277bf9b04832a`. The first two were superseded by the byte-safe refinement; the latest parser commit includes Unicode-whitespace boundary coverage.
-- CI has not yet been observed on this exact head. The GitHub connector returned no workflow runs for the latest commit under either `pull_request` or `push`; the only current commit statuses are external Vercel build-rate-limit failures. Do not infer test success from the earlier passing runs.
-- The release-candidate failure was inspected: it is an intentional fail-closed gate because `Cargo.lock` is absent; no compiler or packaging failure was reached.
-
-## Engineering iteration — tenant authorization race and cookie-auth regressions
-
-- Tenant membership authorization now takes PostgreSQL `FOR SHARE` locks on both the active membership and tenant rows before installing `app.tenant_id`. Concurrent suspension, revocation, role changes, or tenant-state changes must wait for the scoped transaction to finish, preventing authorization decisions from racing those state transitions.
-- `TenantScopedTransaction` is marked `must_use` so callers receive a compiler warning if they discard a transaction whose tenant identity and RLS context must be explicitly committed or rolled back.
-- Added tests proving malformed tenant selectors are rejected before database access and database outages remain distinguishable from an absent membership (fail closed, without misreporting an infrastructure error as a 403/404).
-- Added session-cookie extractor regressions for invalid UTF-8 values, oversized headers, valueless exact-name cookies, and lookalike cookie names.
-- Commits: `fd59334ea1d0db75f32d502dd1c31a14f6187384` (tenant membership row locks and tests) and `10b0cc7aba000c4b182922753384388b1e82720d` (cookie authentication regressions).
-- These changes have not yet been verified by a new exact-head CI run or a live PostgreSQL concurrency test. The earlier missing reviewed `Cargo.lock` release gate remains unresolved.
-
-## Engineering iteration — active identity revocation race
-
-- Extended the tenant-scoped authorization transaction to take a PostgreSQL `FOR SHARE` lock on the active `app_users` identity row before resolving active tenant membership. Account disablement now conflicts with the authorization lock and cannot race past the active-account check while a scoped transaction is being established.
-- Together with the existing membership and tenant row locks, the transaction now serializes authorization against account disablement, membership suspension/revocation/role changes, and tenant suspension/closure. Locks are released with the scoped transaction commit or rollback.
-- Change: `a7f595918672a95ae4f540e4b3ffc9fe1507ff0a`.
-- Exact-head CI is pending. The latest PostgreSQL migration validation passed before this final Rust-only change; the exact-head Rust tests and dependency checks were still running at last inspection. The release-candidate workflow remains blocked at its reviewed-lockfile gate because `Cargo.lock` is not committed.
-
-## Engineering iteration — assignment grant race closure
-
-- Replaced `FOR KEY SHARE` with `FOR SHARE` when an engagement manager resolves the target active membership before granting an engagement assignment. The weaker key-share lock does not conflict with ordinary updates to non-key membership fields such as role and status; the stronger share lock serializes the grant with membership role changes, suspension, and revocation.
-- The tenant authorization path now locks the active user, membership, and tenant records; assignment grants also lock the target membership using a mode that conflicts with role/status updates. This closes a time-of-check/time-of-use gap at the assignment boundary.
-- Change: `ed343243501a084d4279ca9f1d12c5b1de115ee9`.
-- Exact-head CI is pending; no test success is claimed for this commit yet.
-
+- Completed the pinned `rustfmt` changes reported by CI in Entra authentication, membership-directory, report, scope-item, and membership HTTP test sources. The new exact-head Rust quality workflow confirms `cargo f
 
 ## Engineering iteration — reviewer assignment lifecycle locking
 
