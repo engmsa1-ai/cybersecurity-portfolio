@@ -11,6 +11,25 @@ use tokio::sync::Mutex;
 
 use crate::auth::OidcVerifier;
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct OidcBrowserConfig {
+    pub redirect_uri: String,
+    pub registered_redirect_uris: Vec<String>,
+}
+
+impl OidcBrowserConfig {
+    pub fn new(redirect_uri: String, registered_redirect_uris: Vec<String>) -> Option<Self> {
+        if redirect_uri.is_empty()
+            || registered_redirect_uris.is_empty()
+            || registered_redirect_uris.len() > 16
+            || !registered_redirect_uris.contains(&redirect_uri)
+        {
+            return None;
+        }
+        Some(Self { redirect_uri, registered_redirect_uris })
+    }
+}
+
 const RATE_LIMIT_WINDOW: Duration = Duration::from_secs(60);
 const RATE_LIMIT_MAX_REQUESTS: u32 = 100;
 const RATE_LIMIT_MAX_CLIENTS: usize = 10_000;
@@ -21,6 +40,8 @@ pub struct AppState {
     pub oidc: OidcVerifier,
     pub cors_origin: HeaderValue,
     pub rate_limit: RateLimitStore,
+    /// Present only when the complete server-owned Entra browser redirect configuration is supplied.
+    pub oidc_browser: Option<OidcBrowserConfig>,
 }
 
 impl AppState {
@@ -30,7 +51,13 @@ impl AppState {
             oidc,
             cors_origin,
             rate_limit: RateLimitStore::default(),
+            oidc_browser: None,
         }
+    }
+
+    pub fn with_oidc_browser_config(mut self, config: OidcBrowserConfig) -> Self {
+        self.oidc_browser = Some(config);
+        self
     }
 }
 
@@ -75,5 +102,24 @@ impl RateLimitStore {
 
         window.requests += 1;
         true
+    }
+}
+
+#[cfg(test)]
+mod oidc_browser_config_tests {
+    use super::OidcBrowserConfig;
+
+    #[test]
+    fn accepts_only_selected_uri_present_in_bounded_allowlist() {
+        let selected = "https://portal.example.org/auth/entra/callback".to_owned();
+        assert!(OidcBrowserConfig::new(
+            selected.clone(),
+            vec![selected.clone(), "https://admin.example.org/auth/entra/callback".to_owned()],
+        ).is_some());
+        assert!(OidcBrowserConfig::new(
+            selected,
+            vec!["https://attacker.example/callback".to_owned()],
+        ).is_none());
+        assert!(OidcBrowserConfig::new("".to_owned(), vec![]).is_none());
     }
 }
