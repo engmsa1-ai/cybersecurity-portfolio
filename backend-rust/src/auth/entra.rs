@@ -11,6 +11,8 @@ use jsonwebtoken::{Algorithm, DecodingKey, Validation, decode};
 use reqwest::Client;
 use serde::{Deserialize, Serialize};
 use tokio::sync::{Mutex, RwLock};
+use subtle::ConstantTimeEq;
+use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine as _};
 
 use crate::{error::ApiError, state::AppState};
 
@@ -129,6 +131,8 @@ pub struct EntraClaims {
     pub tid: String,
     pub ver: String,
     pub azp: Option<String>,
+    #[serde(default)]
+    pub nonce: Option<String>,
     pub scp: Option<String>,
     pub email: Option<String>,
     pub name: Option<String>,
@@ -529,6 +533,77 @@ impl OidcVerifier {
             name: claims.name,
         })
     }
+
+    /// Validate an Entra ID token from the authorization-code flow.
+    ///
+    /// Unlike delegated access-token verification, ID-token validation binds
+    /// the audience to the confidential web client and requires the exact
+    /// one-time nonce stored in the consumed login transaction.
+    pub async fn verify_id_token(
+        &self,
+        token: &str,
+        expected_nonce: &str,
+    ) -> Result<Principal, AuthError> {
+        if token.is_empty()
+            || token.len() > 16_384
+            || expected_nonce.len() != 43
+            || !expected_nonce.is_ascii()
+        {
+            return Err(AuthError::InvalidToken);
+        }
+        let decoded_nonce = URL_SAFE_NO_PAD
+            .decode(expected_nonce)
+            .map_err(|_| AuthError::InvalidToken)?;
+        if decoded_nonce.len() != 32 || URL_SAFE_NO_PAD.encode(&decoded_nonce) != expected_nonce {
+            return Err(AuthError::InvalidToken);
+        }
+
+        let header = jsonwebtoken::decode_header(token).map_err(|_| AuthError::InvalidToken)?;
+        if header.alg != Algorithm::RS256 {
+            return Err(AuthError::InvalidToken);
+        }
+        let kid = header.kid.ok_or(AuthError::InvalidToken)?;
+        let key = self.key_for(&kid).await?;
+
+        let mut validation = Validation::new(Algorithm::RS256);
+        validation.set_issuer(&[self.config.issuer.as_str()]);
+        validation.set_audience(&[self.config.spa_client_id.as_str()]);
+        validation.set_required_spec_claims(&["exp", "iat", "iss", "sub", "aud"]);
+        validation.validate_exp = true;
+        validation.validate_nbf = true;
+
+        let token_data = decode::<EntraClaims>(token, &key, &validation)
+            .map_err(|_| AuthError::InvalidToken)?;
+        let claims = token_data.claims;
+        let now_unix_seconds = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_err(|_| AuthError::InvalidToken)?
+            .as_secs();
+
+        let audience_count = claims.aud.as_array().map_or(1, Vec::len);
+        let nonce_matches = claims.nonce.as_deref().is_some_and(|nonce| {
+            bool::from(nonce.as_bytes().ct_eq(expected_nonce.as_bytes()))
+        });
+        if !issued_at_is_valid(claims.iat, now_unix_seconds)
+            || claims.sub.trim().is_empty()
+            || claims.tid != self.config.tenant_id
+            || claims.ver != "2.0"
+            || !nonce_matches
+            || claims.azp.as_deref().is_some_and(|azp| azp != self.config.spa_client_id)
+            || (audience_count > 1
+                && claims.azp.as_deref() != Some(self.config.spa_client_id.as_str()))
+        {
+            return Err(AuthError::InvalidToken);
+        }
+
+        Ok(Principal {
+            issuer: claims.iss,
+            subject: claims.sub,
+            tenant_id: claims.tid,
+            email: claims.email,
+            name: claims.name,
+        })
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -643,6 +718,66 @@ mod tests {
             issuer: format!("https://login.microsoftonline.com/{TENANT}/v2.0"),
             required_scope: "access_as_user".into(),
         }
+    }
+
+    #[tokio::test]
+    async fn id_token_verification_requires_signature_client_audience_and_exact_nonce() {
+        let (jwks_url, requests, server) =
+            spawn_jwks_server(vec![test_jwks("id-token-key")]).await;
+        let verifier = OidcVerifier::with_jwks_url(config(), jwks_url)
+            .expect("test verifier with local JWKS endpoint");
+        let expected_nonce = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
+
+        let mut claims = valid_claims();
+        claims.aud = serde_json::json!(SPA);
+        claims.azp = None;
+        claims.nonce = Some(expected_nonce.into());
+        let valid = signed_token("id-token-key", &claims);
+        assert_eq!(
+            verifier.verify_id_token(&valid, expected_nonce).await.unwrap().subject,
+            "test-subject-123"
+        );
+
+        assert!(matches!(
+            verifier.verify_id_token(&valid, "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB").await,
+            Err(AuthError::InvalidToken)
+        ));
+
+        let mut missing_nonce = claims.clone();
+        missing_nonce.nonce = None;
+        assert!(matches!(
+            verifier.verify_id_token(&signed_token("id-token-key", &missing_nonce), expected_nonce).await,
+            Err(AuthError::InvalidToken)
+        ));
+
+        let mut wrong_audience = claims.clone();
+        wrong_audience.aud = serde_json::json!("33333333-3333-4333-8333-333333333333");
+        assert!(matches!(
+            verifier.verify_id_token(&signed_token("id-token-key", &wrong_audience), expected_nonce).await,
+            Err(AuthError::InvalidToken)
+        ));
+
+        let mut wrong_authorized_party = claims.clone();
+        wrong_authorized_party.azp = Some("33333333-3333-4333-8333-333333333333".into());
+        assert!(matches!(
+            verifier.verify_id_token(&signed_token("id-token-key", &wrong_authorized_party), expected_nonce).await,
+            Err(AuthError::InvalidToken)
+        ));
+
+        let mut multiple_audiences_without_azp = claims.clone();
+        multiple_audiences_without_azp.aud = serde_json::json!([SPA, "33333333-3333-4333-8333-333333333333"]);
+        multiple_audiences_without_azp.azp = None;
+        assert!(matches!(
+            verifier.verify_id_token(&signed_token("id-token-key", &multiple_audiences_without_azp), expected_nonce).await,
+            Err(AuthError::InvalidToken)
+        ));
+
+        assert_eq!(
+            requests.load(std::sync::atomic::Ordering::SeqCst),
+            1,
+            "valid and invalid tokens must reuse the trusted JWKS cache"
+        );
+        server.abort();
     }
 
     #[test]
@@ -1029,6 +1164,7 @@ Zpim6auiQJPHRNmd7KexQAE=
             tid: TENANT.into(),
             ver: "2.0".into(),
             azp: Some(SPA.into()),
+            nonce: None,
             scp: Some("openid profile access_as_user".into()),
             email: Some("assessor@example.test".into()),
             name: Some("Test Assessor".into()),
