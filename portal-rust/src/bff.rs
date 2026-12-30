@@ -121,6 +121,19 @@ pub async fn proxy(request: Request<Body>, state: BffState) -> Response {
     output
 }
 
+pub async fn entra_start(State(state): State<BffState>, request: Request<Body>) -> Response {
+    proxy(request, state).await
+}
+pub async fn entra_callback(State(state): State<BffState>, request: Request<Body>) -> Response {
+    proxy(request, state).await
+}
+pub async fn entra_logout(State(state): State<BffState>, request: Request<Body>) -> Response {
+    proxy(request, state).await
+}
+pub async fn api_request(State(state): State<BffState>, request: Request<Body>) -> Response {
+    proxy(request, state).await
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
