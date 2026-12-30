@@ -188,7 +188,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .init();
     let config = config::PortalConfig::from_env()?;
     let listener = TcpListener::bind((config.bind_address, config.port)).await?;
-    let api_base_url = config.api_base_url.ok_or("PORTAL_API_BASE_URL is required to enable the API BFF")?;
+    let api_base_url = config
+        .api_base_url
+        .ok_or("PORTAL_API_BASE_URL is required to enable the API BFF")?;
     let bff_state = bff::BffState::new(api_base_url)?;
     let app = build_app().merge(bff_routes(bff_state));
     tracing::info!(bind_address = %config.bind_address, port = config.port, "Rust portal listening");
