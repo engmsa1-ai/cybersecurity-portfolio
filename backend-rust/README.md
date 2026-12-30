@@ -11,6 +11,7 @@ This directory contains the sole backend implementation for the Global Line asse
 - Runtime controls: exact-origin CORS, 100 requests per client IP per minute, a 1 MB request-body limit, and a 15-second request timeout.
 - Security response headers and a structured JSON 404 response.
 - Runtime configuration accepts `API_BIND_ADDRESS` / `API_PORT`; `CORS_ORIGIN` is mandatory and must be one explicit HTTP(S) origin.
+- Strict Entra authorization-code callback query and browser-cookie binding parser in the API auth layer; parser validation is not yet a completed callback/session exchange.
 - Microsoft Entra v2 delegated-token verification:
   - tenant-specific issuer and JWKS endpoint derived from the configured tenant GUID;
   - RS256-only signature validation and key-id selection;
