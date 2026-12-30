@@ -142,3 +142,11 @@ At the latest reviewed revision, `Cargo.lock` is not committed. The release-cand
 - Together with the existing membership and tenant row locks, the transaction now serializes authorization against account disablement, membership suspension/revocation/role changes, and tenant suspension/closure. Locks are released with the scoped transaction commit or rollback.
 - Change: `a7f595918672a95ae4f540e4b3ffc9fe1507ff0a`.
 - Exact-head CI is pending. The latest PostgreSQL migration validation passed before this final Rust-only change; the exact-head Rust tests and dependency checks were still running at last inspection. The release-candidate workflow remains blocked at its reviewed-lockfile gate because `Cargo.lock` is not committed.
+
+
+## Engineering iteration — assignment grant race closure
+
+- Replaced `FOR KEY SHARE` with `FOR SHARE` when an engagement manager resolves the target active membership before granting an engagement assignment. The weaker key-share lock does not conflict with ordinary updates to non-key membership fields such as role and status; the stronger share lock serializes the grant with membership role changes, suspension, and revocation.
+- The tenant authorization path now locks the active user, membership, and tenant records; assignment grants also lock the target membership using a mode that conflicts with role/status updates. This closes a time-of-check/time-of-use gap at the assignment boundary.
+- Change: `ed343243501a084d4279ca9f1d12c5b1de115ee9`.
+- Exact-head CI is pending; no test success is claimed for this commit yet.
