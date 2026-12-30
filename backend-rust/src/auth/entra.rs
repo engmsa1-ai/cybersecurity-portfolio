@@ -261,6 +261,16 @@ pub struct OidcVerifier {
 }
 
 impl OidcVerifier {
+    /// Tenant identifier pinned by validated server configuration.
+    pub fn tenant_id(&self) -> &str {
+        &self.config.tenant_id
+    }
+
+    /// Web application client identifier pinned by validated server configuration.
+    pub fn client_id(&self) -> &str {
+        &self.config.spa_client_id
+    }
+
     pub fn new(config: AuthConfig) -> Result<Self, AuthError> {
         let client = Client::builder()
             .https_only(true)
