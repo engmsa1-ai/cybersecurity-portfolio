@@ -1,13 +1,15 @@
 use std::{sync::Arc, time::Duration};
 
 use global_line_assessment_api::{
-    auth::{AuthConfig, OidcVerifier, transaction_crypto::TransactionKeyring, transaction_repository::OidcTransactionRepository},
+    auth::{AuthConfig, OidcVerifier, token_exchange::TokenExchangeClient, transaction_crypto::TransactionKeyring, transaction_repository::OidcTransactionRepository},
     build_router,
     config::Config,
     db,
     state::{AppState, OidcBrowserConfig},
 };
+use sqlx::postgres::PgPoolOptions;
 use tokio::net::TcpListener;
+use zeroize::Zeroizing;
 use tracing_subscriber::EnvFilter;
 
 #[tokio::main]
@@ -50,9 +52,42 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             &config.database_url,
             keyring,
         ).await?;
+        let client_secret = std::env::var("ENTRA_CLIENT_SECRET")
+            .map_err(|_| "ENTRA_CLIENT_SECRET is required when the Entra browser flow is enabled")?;
+        if client_secret.is_empty() || client_secret.len() > 4096 {
+            return Err("ENTRA_CLIENT_SECRET is empty or exceeds the supported size".into());
+        }
+        let registered: Vec<&str> = browser_config
+            .registered_redirect_uris
+            .iter()
+            .map(String::as_str)
+            .collect();
+        let exchange = TokenExchangeClient::new(
+            oidc.tenant_id(),
+            oidc.client_id(),
+            &browser_config.redirect_uri,
+            &registered,
+            Zeroizing::new(client_secret),
+        )?;
+        let session_pool = PgPoolOptions::new()
+            .max_connections(5)
+            .min_connections(0)
+            .acquire_timeout(Duration::from_secs(5))
+            .after_connect(|connection, _meta| {
+                Box::pin(async move {
+                    sqlx::query("SET ROLE portal_session_runtime")
+                        .execute(connection)
+                        .await?;
+                    Ok(())
+                })
+            })
+            .connect(&config.database_url)
+            .await?;
         state = state
             .with_oidc_browser_config(browser_config)
-            .with_oidc_transaction_repository(transactions);
+            .with_oidc_transaction_repository(transactions)
+            .with_oidc_token_exchange(exchange)
+            .with_portal_session_pool(session_pool);
     }
     let app = build_router(state);
 
