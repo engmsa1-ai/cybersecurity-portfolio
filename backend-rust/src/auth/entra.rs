@@ -643,9 +643,7 @@ fn extract_session_cookie(headers: &axum::http::HeaderMap) -> Result<Option<&str
     // Otherwise a valueless session-cookie pair could be mistaken for an absent
     // browser credential and fall through to the bearer-token authentication path.
     let mentions_session = cookie_headers.iter().any(|value| {
-        global_line_assessment_portal::session_tokens::has_session_cookie_name(
-            value.as_bytes(),
-        )
+        global_line_assessment_portal::session_tokens::has_session_cookie_name(value.as_bytes())
     });
     if !mentions_session {
         return Ok(None);
