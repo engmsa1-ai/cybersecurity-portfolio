@@ -1,11 +1,17 @@
-use axum::{Json, extract::{Path, State, rejection::JsonRejection}, http::StatusCode};
+use axum::{
+    Json,
+    extract::{Path, State, rejection::JsonRejection},
+    http::StatusCode,
+};
 use serde::{Deserialize, Serialize};
 use sqlx::FromRow;
 
 use crate::{
     auth::{AuthenticatedPrincipal, Principal},
     state::AppState,
-    tenant_context::{TenantContextError, TenantRole, TenantScopedTransaction, begin_for_tenant, is_uuid},
+    tenant_context::{
+        TenantContextError, TenantRole, TenantScopedTransaction, begin_for_tenant, is_uuid,
+    },
 };
 
 #[derive(Debug, Serialize, FromRow)]
@@ -21,34 +27,67 @@ pub struct RemediationAction {
     pub created_at: String,
 }
 #[derive(Debug, Serialize)]
-pub struct RemediationList { pub items: Vec<RemediationAction> }
+pub struct RemediationList {
+    pub items: Vec<RemediationAction>,
+}
 #[derive(Debug, Serialize)]
-pub struct RemediationResponse { pub item: RemediationAction }
+pub struct RemediationResponse {
+    pub item: RemediationAction,
+}
 
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct CreateRemediationRequest {
     pub description: String,
-    #[serde(rename = "dueDate", alias = "due_date", default, deserialize_with = "crate::request_deserialization::deserialize_non_null_optional")]
+    #[serde(
+        rename = "dueDate",
+        alias = "due_date",
+        default,
+        deserialize_with = "crate::request_deserialization::deserialize_non_null_optional"
+    )]
     pub due_date: Option<String>,
-    #[serde(rename = "ownerUserId", alias = "owner_user_id", default, deserialize_with = "crate::request_deserialization::deserialize_non_null_optional")]
+    #[serde(
+        rename = "ownerUserId",
+        alias = "owner_user_id",
+        default,
+        deserialize_with = "crate::request_deserialization::deserialize_non_null_optional"
+    )]
     pub owner_user_id: Option<String>,
 }
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct UpdateRemediationRequest {
-    #[serde(default, deserialize_with = "crate::request_deserialization::deserialize_non_null_optional")]
+    #[serde(
+        default,
+        deserialize_with = "crate::request_deserialization::deserialize_non_null_optional"
+    )]
     pub description: Option<String>,
-    #[serde(rename = "dueDate", alias = "due_date", default, deserialize_with = "crate::request_deserialization::deserialize_non_null_optional")]
+    #[serde(
+        rename = "dueDate",
+        alias = "due_date",
+        default,
+        deserialize_with = "crate::request_deserialization::deserialize_non_null_optional"
+    )]
     pub due_date: Option<String>,
-    #[serde(default, deserialize_with = "crate::request_deserialization::deserialize_non_null_optional")]
+    #[serde(
+        default,
+        deserialize_with = "crate::request_deserialization::deserialize_non_null_optional"
+    )]
     pub status: Option<String>,
-    #[serde(rename = "ownerUserId", alias = "owner_user_id", default, deserialize_with = "crate::request_deserialization::deserialize_non_null_optional")]
+    #[serde(
+        rename = "ownerUserId",
+        alias = "owner_user_id",
+        default,
+        deserialize_with = "crate::request_deserialization::deserialize_non_null_optional"
+    )]
     pub owner_user_id: Option<String>,
 }
 
 fn valid_status(value: &str) -> bool {
-    matches!(value, "planned" | "in_progress" | "blocked" | "completed" | "cancelled")
+    matches!(
+        value,
+        "planned" | "in_progress" | "blocked" | "completed" | "cancelled"
+    )
 }
 fn valid_date(value: &str) -> bool {
     // Match the portal's date-only contract exactly. The general ISO-8601
@@ -70,8 +109,14 @@ fn valid_create(value: &CreateRemediationRequest) -> bool {
         && value.owner_user_id.as_deref().is_none_or(is_uuid)
 }
 fn valid_update(value: &UpdateRemediationRequest) -> bool {
-    (value.description.is_some() || value.due_date.is_some() || value.status.is_some() || value.owner_user_id.is_some())
-        && value.description.as_deref().is_none_or(|v| (5..=5000).contains(&v.trim().encode_utf16().count()))
+    (value.description.is_some()
+        || value.due_date.is_some()
+        || value.status.is_some()
+        || value.owner_user_id.is_some())
+        && value
+            .description
+            .as_deref()
+            .is_none_or(|v| (5..=5000).contains(&v.trim().encode_utf16().count()))
         && value.due_date.as_deref().is_none_or(valid_date)
         && value.status.as_deref().is_none_or(valid_status)
         && value.owner_user_id.as_deref().is_none_or(is_uuid)
@@ -79,7 +124,9 @@ fn valid_update(value: &UpdateRemediationRequest) -> bool {
 fn map_error(error: sqlx::Error, operation: &'static str) -> StatusCode {
     if let Some(db) = error.as_database_error() {
         match db.code().as_deref() {
-            Some("23503") | Some("23514") | Some("22P02") | Some("22007") => return StatusCode::BAD_REQUEST,
+            Some("23503") | Some("23514") | Some("22P02") | Some("22007") => {
+                return StatusCode::BAD_REQUEST;
+            }
             Some("42501") => return StatusCode::FORBIDDEN,
             _ => {}
         }
@@ -87,8 +134,12 @@ fn map_error(error: sqlx::Error, operation: &'static str) -> StatusCode {
     tracing::error!(%error, operation, "remediation database operation failed");
     StatusCode::INTERNAL_SERVER_ERROR
 }
-async fn context(state: &AppState, principal: &Principal, tenant_id: &str, finding_id: &str)
-    -> Result<TenantScopedTransaction, StatusCode> {
+async fn context(
+    state: &AppState,
+    principal: &Principal,
+    tenant_id: &str,
+    finding_id: &str,
+) -> Result<TenantScopedTransaction, StatusCode> {
     let mut scoped = match begin_for_tenant(&state.db, principal, tenant_id).await {
         Ok(value) => value,
         Err(TenantContextError::Forbidden) => return Err(StatusCode::NOT_FOUND),
@@ -97,18 +148,32 @@ async fn context(state: &AppState, principal: &Principal, tenant_id: &str, findi
             return Err(StatusCode::INTERNAL_SERVER_ERROR);
         }
     };
-    if scoped.tenant.checked_role().map_err(|_| StatusCode::FORBIDDEN)? == TenantRole::ClientViewer {
+    if scoped
+        .tenant
+        .checked_role()
+        .map_err(|_| StatusCode::FORBIDDEN)?
+        == TenantRole::ClientViewer
+    {
         return Err(StatusCode::FORBIDDEN);
     }
     let visible = sqlx::query_scalar::<_, String>(
         "SELECT id::text FROM findings WHERE tenant_id=$1::uuid AND id=$2::uuid",
-    ).bind(&scoped.tenant.tenant_id).bind(finding_id)
-        .fetch_optional(&mut *scoped.tx).await.map_err(|e| map_error(e, "remediation finding visibility"))?;
-    if visible.is_none() { return Err(StatusCode::NOT_FOUND); }
+    )
+    .bind(&scoped.tenant.tenant_id)
+    .bind(finding_id)
+    .fetch_optional(&mut *scoped.tx)
+    .await
+    .map_err(|e| map_error(e, "remediation finding visibility"))?;
+    if visible.is_none() {
+        return Err(StatusCode::NOT_FOUND);
+    }
     Ok(scoped)
 }
-async fn validate_owner(scoped: &mut TenantScopedTransaction, finding_id: &str, owner_id: &str)
-    -> Result<bool, StatusCode> {
+async fn validate_owner(
+    scoped: &mut TenantScopedTransaction,
+    finding_id: &str,
+    owner_id: &str,
+) -> Result<bool, StatusCode> {
     let exists = sqlx::query_scalar::<_, bool>(
         r#"SELECT EXISTS (
              SELECT 1 FROM findings f
@@ -123,10 +188,13 @@ async fn validate_owner(scoped: &mut TenantScopedTransaction, finding_id: &str, 
     Ok(exists)
 }
 pub async fn list(
-    State(state): State<AppState>, AuthenticatedPrincipal(principal): AuthenticatedPrincipal,
+    State(state): State<AppState>,
+    AuthenticatedPrincipal(principal): AuthenticatedPrincipal,
     Path((tenant_id, finding_id)): Path<(String, String)>,
 ) -> Result<Json<RemediationList>, StatusCode> {
-    if !is_uuid(&tenant_id) || !is_uuid(&finding_id) { return Err(StatusCode::BAD_REQUEST); }
+    if !is_uuid(&tenant_id) || !is_uuid(&finding_id) {
+        return Err(StatusCode::BAD_REQUEST);
+    }
     let mut scoped = context(&state, &principal, &tenant_id, &finding_id).await?;
     let items = sqlx::query_as::<_, RemediationAction>(
         r#"SELECT id::text AS id, tenant_id::text AS tenant_id, finding_id::text AS finding_id,
@@ -137,24 +205,44 @@ pub async fn list(
             ORDER BY created_at DESC, id DESC LIMIT 200"#,
     ).bind(&scoped.tenant.tenant_id).bind(&finding_id)
         .fetch_all(&mut *scoped.tx).await.map_err(|e| map_error(e, "remediation list"))?;
-    scoped.tx.commit().await.map_err(|e| map_error(e, "remediation list commit"))?;
+    scoped
+        .tx
+        .commit()
+        .await
+        .map_err(|e| map_error(e, "remediation list commit"))?;
     Ok(Json(RemediationList { items }))
 }
 pub async fn create(
-    State(state): State<AppState>, AuthenticatedPrincipal(principal): AuthenticatedPrincipal,
+    State(state): State<AppState>,
+    AuthenticatedPrincipal(principal): AuthenticatedPrincipal,
     Path((tenant_id, finding_id)): Path<(String, String)>,
     payload: Result<Json<CreateRemediationRequest>, JsonRejection>,
 ) -> Result<(StatusCode, Json<RemediationResponse>), StatusCode> {
-    let Json(request)=payload.map_err(|_|StatusCode::BAD_REQUEST)?;
-    if !is_uuid(&tenant_id)||!is_uuid(&finding_id)||!valid_create(&request){return Err(StatusCode::BAD_REQUEST);}
-    let mut scoped=context(&state,&principal,&tenant_id,&finding_id).await?;
-    if !scoped.tenant.checked_role().map_err(|_|StatusCode::FORBIDDEN)?.can_assess(){return Err(StatusCode::FORBIDDEN);}
-    let owner = if let Some(owner)=request.owner_user_id.as_deref(){
-        if !validate_owner(&mut scoped,&finding_id,owner).await?{return Err(StatusCode::BAD_REQUEST);}
+    let Json(request) = payload.map_err(|_| StatusCode::BAD_REQUEST)?;
+    if !is_uuid(&tenant_id) || !is_uuid(&finding_id) || !valid_create(&request) {
+        return Err(StatusCode::BAD_REQUEST);
+    }
+    let mut scoped = context(&state, &principal, &tenant_id, &finding_id).await?;
+    if !scoped
+        .tenant
+        .checked_role()
+        .map_err(|_| StatusCode::FORBIDDEN)?
+        .can_assess()
+    {
+        return Err(StatusCode::FORBIDDEN);
+    }
+    let owner = if let Some(owner) = request.owner_user_id.as_deref() {
+        if !validate_owner(&mut scoped, &finding_id, owner).await? {
+            return Err(StatusCode::BAD_REQUEST);
+        }
         Some(owner.to_owned())
-    }else{
-        let actor_id=scoped.tenant.user_id.clone();
-        if validate_owner(&mut scoped,&finding_id,&actor_id).await?{Some(actor_id)}else{None}
+    } else {
+        let actor_id = scoped.tenant.user_id.clone();
+        if validate_owner(&mut scoped, &finding_id, &actor_id).await? {
+            Some(actor_id)
+        } else {
+            None
+        }
     };
     let item=sqlx::query_as::<_,RemediationAction>(
         r#"INSERT INTO remediation_actions (tenant_id,finding_id,description,owner_user_id,due_date)
@@ -167,18 +255,36 @@ pub async fn create(
       .bind(owner.as_deref()).bind(request.due_date.as_deref())
       .fetch_one(&mut *scoped.tx).await.map_err(|e|map_error(e,"remediation create"))?;
 
-    scoped.tx.commit().await.map_err(|e|map_error(e,"remediation create commit"))?;
-    Ok((StatusCode::CREATED,Json(RemediationResponse{item})))
+    scoped
+        .tx
+        .commit()
+        .await
+        .map_err(|e| map_error(e, "remediation create commit"))?;
+    Ok((StatusCode::CREATED, Json(RemediationResponse { item })))
 }
 pub async fn update(
-    State(state): State<AppState>, AuthenticatedPrincipal(principal): AuthenticatedPrincipal,
-    Path((tenant_id,finding_id,action_id)): Path<(String,String,String)>,
-    payload: Result<Json<UpdateRemediationRequest>,JsonRejection>,
-)->Result<Json<RemediationResponse>,StatusCode>{
-    let Json(request)=payload.map_err(|_|StatusCode::BAD_REQUEST)?;
-    if !is_uuid(&tenant_id)||!is_uuid(&finding_id)||!is_uuid(&action_id)||!valid_update(&request){return Err(StatusCode::BAD_REQUEST);}
-    let mut scoped=context(&state,&principal,&tenant_id,&finding_id).await?;
-    if !scoped.tenant.checked_role().map_err(|_|StatusCode::FORBIDDEN)?.can_assess(){return Err(StatusCode::FORBIDDEN);}
+    State(state): State<AppState>,
+    AuthenticatedPrincipal(principal): AuthenticatedPrincipal,
+    Path((tenant_id, finding_id, action_id)): Path<(String, String, String)>,
+    payload: Result<Json<UpdateRemediationRequest>, JsonRejection>,
+) -> Result<Json<RemediationResponse>, StatusCode> {
+    let Json(request) = payload.map_err(|_| StatusCode::BAD_REQUEST)?;
+    if !is_uuid(&tenant_id)
+        || !is_uuid(&finding_id)
+        || !is_uuid(&action_id)
+        || !valid_update(&request)
+    {
+        return Err(StatusCode::BAD_REQUEST);
+    }
+    let mut scoped = context(&state, &principal, &tenant_id, &finding_id).await?;
+    if !scoped
+        .tenant
+        .checked_role()
+        .map_err(|_| StatusCode::FORBIDDEN)?
+        .can_assess()
+    {
+        return Err(StatusCode::FORBIDDEN);
+    }
     if let Some(owner) = request.owner_user_id.as_deref()
         && !validate_owner(&mut scoped, &finding_id, owner).await?
     {
@@ -201,8 +307,12 @@ pub async fn update(
       .fetch_optional(&mut *scoped.tx).await.map_err(|e|map_error(e,"remediation update"))?
       .ok_or(StatusCode::NOT_FOUND)?;
 
-    scoped.tx.commit().await.map_err(|e|map_error(e,"remediation update commit"))?;
-    Ok(Json(RemediationResponse{item}))
+    scoped
+        .tx
+        .commit()
+        .await
+        .map_err(|e| map_error(e, "remediation update commit"))?;
+    Ok(Json(RemediationResponse { item }))
 }
 
 #[cfg(test)]
@@ -225,22 +335,28 @@ mod tests {
             "description": "Rotate exposed credentials",
             "dueDate": "2027-12-31",
             "ownerUserId": "11111111-1111-4111-8111-111111111111"
-        })).expect("portal camelCase request must deserialize");
+        }))
+        .expect("portal camelCase request must deserialize");
         assert_eq!(portal.due_date.as_deref(), Some("2027-12-31"));
-        assert_eq!(portal.owner_user_id.as_deref(), Some("11111111-1111-4111-8111-111111111111"));
+        assert_eq!(
+            portal.owner_user_id.as_deref(),
+            Some("11111111-1111-4111-8111-111111111111")
+        );
 
         let legacy_alias: CreateRemediationRequest = serde_json::from_value(serde_json::json!({
             "description": "Rotate exposed credentials",
             "due_date": "2027-12-31",
             "owner_user_id": "11111111-1111-4111-8111-111111111111"
-        })).expect("snake_case compatibility aliases must deserialize");
+        }))
+        .expect("snake_case compatibility aliases must deserialize");
         assert_eq!(legacy_alias.due_date, portal.due_date);
         assert_eq!(legacy_alias.owner_user_id, portal.owner_user_id);
 
         let patch: UpdateRemediationRequest = serde_json::from_value(serde_json::json!({
             "dueDate": "2028-01-15",
             "status": "in_progress"
-        })).expect("portal PATCH request must deserialize");
+        }))
+        .expect("portal PATCH request must deserialize");
         assert_eq!(patch.due_date.as_deref(), Some("2028-01-15"));
         assert_eq!(patch.status.as_deref(), Some("in_progress"));
     }
@@ -248,11 +364,16 @@ mod tests {
     #[test]
     fn remediation_update_requires_at_least_one_valid_field() {
         assert!(!valid_update(&UpdateRemediationRequest {
-            description: None, due_date: None, status: None, owner_user_id: None
+            description: None,
+            due_date: None,
+            status: None,
+            owner_user_id: None
         }));
         assert!(valid_update(&UpdateRemediationRequest {
-            description: None, due_date: Some("2027-12-31".into()),
-            status: None, owner_user_id: None
+            description: None,
+            due_date: Some("2027-12-31".into()),
+            status: None,
+            owner_user_id: None
         }));
     }
 
@@ -281,8 +402,6 @@ mod tests {
         }
     }
 
-
-
     #[test]
     fn remediation_description_lengths_match_zod_utf16_code_unit_semantics() {
         let mut request = CreateRemediationRequest {
@@ -290,13 +409,22 @@ mod tests {
             due_date: None,
             owner_user_id: None,
         };
-        assert!(valid_create(&request), "six UTF-16 units satisfy the minimum");
+        assert!(
+            valid_create(&request),
+            "six UTF-16 units satisfy the minimum"
+        );
         request.description = "😀😀".into();
-        assert!(!valid_create(&request), "four UTF-16 units are below the minimum");
+        assert!(
+            !valid_create(&request),
+            "four UTF-16 units are below the minimum"
+        );
 
         request.description = "😀".repeat(2500);
         assert!(valid_create(&request), "5000 UTF-16 units are accepted");
         request.description = "😀".repeat(2501);
-        assert!(!valid_create(&request), "5002 UTF-16 units exceed the maximum");
+        assert!(
+            !valid_create(&request),
+            "5002 UTF-16 units exceed the maximum"
+        );
     }
 }
