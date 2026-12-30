@@ -6,10 +6,12 @@
 
 use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
 use sha2::{Digest, Sha256};
+use subtle::ConstantTimeEq;
 
 const TOKEN_BYTES: usize = 32;
 const TOKEN_ENCODED_LEN: usize = 43;
 const MAX_SESSION_AGE_SECONDS: u64 = 12 * 60 * 60;
+const MAX_OIDC_STATE_AGE_SECONDS: u64 = 10 * 60;
 
 /// HTTP request header used to carry the session-bound CSRF token.
 pub const CSRF_HEADER_NAME: &str = "x-csrf-token";
@@ -31,6 +33,54 @@ pub fn session_cookie(token: &str, max_age_seconds: u64) -> Option<String> {
 /// Expire the host-only session cookie using the same security attributes.
 pub fn clear_session_cookie() -> &'static str {
     "__Host-gl_session=; Path=/; Max-Age=0; Secure; HttpOnly; SameSite=Strict"
+}
+
+/// Build the short-lived browser-binding cookie for an Entra OIDC request.
+///
+/// SameSite=Lax is intentional: the identity provider returns through a
+/// top-level GET navigation. The cookie remains host-only, Secure and HttpOnly.
+pub fn oidc_state_cookie(state: &str, max_age_seconds: u64) -> Option<String> {
+    if max_age_seconds == 0 || max_age_seconds > MAX_OIDC_STATE_AGE_SECONDS {
+        return None;
+    }
+    token_digest(state)?;
+    Some(format!(
+        "__Host-gl_oidc_state={state}; Path=/; Max-Age={max_age_seconds}; Secure; HttpOnly; SameSite=Lax"
+    ))
+}
+
+/// Expire the short-lived OIDC browser-binding cookie.
+pub fn clear_oidc_state_cookie() -> &'static str {
+    "__Host-gl_oidc_state=; Path=/; Max-Age=0; Secure; HttpOnly; SameSite=Lax"
+}
+
+/// Extract exactly one canonical OIDC state cookie. Duplicate names fail closed.
+pub fn oidc_state_from_cookie_header(cookie_header: &str) -> Option<&str> {
+    let mut state = None;
+    for part in cookie_header.split(';') {
+        let Some((name, value)) = part.trim().split_once('=') else {
+            continue;
+        };
+        if name == "__Host-gl_oidc_state" {
+            if state.is_some() || token_digest(value).is_none() {
+                return None;
+            }
+            state = Some(value);
+        }
+    }
+    state
+}
+
+/// Constant-time comparison between the callback's state parameter and the
+/// state cookie bound to the initiating browser.
+pub fn oidc_state_matches(query_state: &str, cookie_header: &str) -> bool {
+    if token_digest(query_state).is_none() {
+        return false;
+    }
+    let Some(cookie_state) = oidc_state_from_cookie_header(cookie_header) else {
+        return false;
+    };
+    bool::from(query_state.as_bytes().ct_eq(cookie_state.as_bytes()))
 }
 
 /// Read the opaque session token from a Cookie header without accepting
@@ -129,6 +179,46 @@ mod tests {
         assert!(session_cookie(token, 0).is_none());
         assert!(session_cookie(token, MAX_SESSION_AGE_SECONDS).is_some());
         assert!(session_cookie(token, MAX_SESSION_AGE_SECONDS + 1).is_none());
+    }
+
+    #[test]
+    fn oidc_state_cookie_is_short_lived_and_uses_lax_top_level_navigation() {
+        let state = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
+        let cookie = oidc_state_cookie(state, 600).unwrap();
+        assert_eq!(
+            cookie,
+            format!("__Host-gl_oidc_state={state}; Path=/; Max-Age=600; Secure; HttpOnly; SameSite=Lax")
+        );
+        assert_eq!(
+            clear_oidc_state_cookie(),
+            "__Host-gl_oidc_state=; Path=/; Max-Age=0; Secure; HttpOnly; SameSite=Lax"
+        );
+        assert!(oidc_state_cookie(state, 0).is_none());
+        assert!(oidc_state_cookie(state, MAX_OIDC_STATE_AGE_SECONDS + 1).is_none());
+    }
+
+    #[test]
+    fn oidc_state_cookie_parser_rejects_missing_malformed_and_duplicate_values() {
+        let state = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
+        assert_eq!(
+            oidc_state_from_cookie_header(&format!("theme=dark; __Host-gl_oidc_state={state}")),
+            Some(state)
+        );
+        assert!(oidc_state_from_cookie_header("theme=dark").is_none());
+        assert!(oidc_state_from_cookie_header("__Host-gl_oidc_state=short").is_none());
+        assert!(oidc_state_from_cookie_header(&format!(
+            "__Host-gl_oidc_state={state}; __Host-gl_oidc_state={state}"
+        )).is_none());
+    }
+
+    #[test]
+    fn oidc_state_binding_requires_exact_match() {
+        let state = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
+        let header = format!("__Host-gl_oidc_state={state}");
+        assert!(oidc_state_matches(state, &header));
+        assert!(!oidc_state_matches("BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB", &header));
+        assert!(!oidc_state_matches("invalid", &header));
+        assert!(!oidc_state_matches(state, "other=value"));
     }
 
     #[test]
