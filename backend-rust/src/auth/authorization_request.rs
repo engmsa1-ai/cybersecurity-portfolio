@@ -21,6 +21,34 @@ pub enum AuthorizationRequestError {
     EndpointConstruction,
 }
 
+/// Build an Entra v2 authorization URL only when the callback URI exactly
+/// matches one of the deployment's registered redirect URIs.
+///
+/// Keep the allowlist in trusted server configuration. Do not populate it from
+/// request parameters or browser-controlled input.
+pub fn build_authorization_url_for_registered_redirect(
+    tenant_id: &str,
+    client_id: &str,
+    redirect_uri: &str,
+    registered_redirect_uris: &[&str],
+    state: &str,
+    nonce: &str,
+    code_challenge: &str,
+) -> Result<Url, AuthorizationRequestError> {
+    if !registered_redirect_uris.iter().any(|registered| *registered == redirect_uri) {
+        return Err(AuthorizationRequestError::InvalidRedirectUri);
+    }
+
+    build_authorization_url(
+        tenant_id,
+        client_id,
+        redirect_uri,
+        state,
+        nonce,
+        code_challenge,
+    )
+}
+
 /// Build an Entra v2 authorization URL using authorization code + PKCE S256.
 ///
 /// The caller must persist the state/nonce/PKCE verifier before redirecting the
@@ -148,6 +176,30 @@ mod tests {
                 validate_redirect_uri(redirect),
                 Err(AuthorizationRequestError::InvalidRedirectUri),
                 "redirect URI should be rejected: {redirect}"
+            );
+        }
+    }
+
+    #[test]
+    fn registered_redirect_uri_must_match_exactly() {
+        let allowlist = [REDIRECT];
+
+        assert!(build_authorization_url_for_registered_redirect(
+            TENANT, CLIENT, REDIRECT, &allowlist, TOKEN, TOKEN, TOKEN,
+        ).is_ok());
+
+        for unregistered in [
+            "https://attacker.example/auth/callback",
+            "https://portal.company.net/auth/other",
+            "https://portal.company.net/auth/callback/",
+            "https://portal.company.net/auth/callback?next=/",
+        ] {
+            assert_eq!(
+                build_authorization_url_for_registered_redirect(
+                    TENANT, CLIENT, unregistered, &allowlist, TOKEN, TOKEN, TOKEN,
+                ),
+                Err(AuthorizationRequestError::InvalidRedirectUri),
+                "unregistered redirect URI was accepted: {unregistered}"
             );
         }
     }
