@@ -8,133 +8,133 @@
 
 ## 1–10. پایه و CI
 
-1. CSRF فقط برای حساب فعال — پیاده‌سازی شده.
-2. parser سخت‌گیرانه توکن CSRF — ثبت شده؛ اتصال route باقی است.
-3. محدودیت عمر نشست ۱۲ ساعته در DB — migration ثبت شده.
-4. محدودیت last_seen پیش از expiry — migration ثبت شده.
-5. مستندسازی مرزهای session و auth — انجام شده.
-6. تست ورودی نشست نامعتبر بدون DB — ثبت شده.
-7. تست عمر نامعتبر نشست پیش از DB — ثبت شده.
-8. CI فرمت، Clippy، تست، build و audit Rust — workflow ثبت شده؛ نتیجه نامعلوم.
-9. CI اجرای migrationهای 001–008 روی PostgreSQL موقت — workflow ثبت شده؛ نتیجه نامعلوم.
-10. SQL smoke test برای schema، RLS و triggerها — ثبت شده؛ نتیجه نامعلوم.
+- **1.** CSRF فقط برای حساب فعال — پیاده‌سازی شده.
+- **2.** parser سخت‌گیرانه توکن CSRF — ثبت شده؛ اتصال route باقی است.
+- **3.** محدودیت عمر نشست ۱۲ ساعته در DB — migration ثبت شده.
+- **4.** محدودیت last_seen پیش از expiry — migration ثبت شده.
+- **5.** مستندسازی مرزهای session و auth — انجام شده.
+- **6.** تست ورودی نشست نامعتبر بدون DB — ثبت شده.
+- **7.** تست عمر نامعتبر نشست پیش از DB — ثبت شده.
+- **8.** CI فرمت، Clippy، تست، build و audit Rust — workflow ثبت شده؛ نتیجه نامعلوم.
+- **9.** CI اجرای migrationهای 001–008 روی PostgreSQL موقت — workflow ثبت شده؛ نتیجه نامعلوم.
+- **10.** SQL smoke test برای schema، RLS و triggerها — ثبت شده؛ نتیجه نامعلوم.
 
 ## 11–20. Migration و schema
 
-11. بررسی ترتیب و وابستگی migrationها.
-12. اجرای زنجیره روی PostgreSQL 16 پاک.
-13. آزمون ارتقا از schema قبلی.
-14. بررسی extensionها و نسخه‌های PostgreSQL.
-15. اعتبارسنجی foreign keyها و رفتار حذف.
-16. آزمون CHECK constraintهای مرزی.
-17. بازبینی indexها و partial indexها.
-18. ثبت checksum و تاریخچه migration.
-19. تشخیص schema drift در staging.
-20. مستندسازی forward-fix و بازیابی migration.
+- **11.** بررسی ترتیب و وابستگی migrationها.
+- **12.** اجرای زنجیره روی PostgreSQL 16 پاک.
+- **13.** آزمون ارتقا از schema قبلی.
+- **14.** بررسی extensionها و نسخه‌های PostgreSQL.
+- **15.** اعتبارسنجی foreign keyها و رفتار حذف.
+- **16.** آزمون CHECK constraintهای مرزی.
+- **17.** بازبینی indexها و partial indexها.
+- **18.** ثبت checksum و تاریخچه migration.
+- **19.** تشخیص schema drift در staging.
+- **20.** مستندسازی forward-fix و بازیابی migration.
 
 ## 21–30. نقش DB و RLS
 
-21. تعریف نقش اختصاصی runtime پورتال.
-22. جداکردن runtime از مالک جدول‌ها.
-23. ممنوع‌کردن SUPERUSER و BYPASSRLS.
-24. اعطای حداقل دسترسی portal_sessions.
-25. حذف grantهای پیش‌فرض غیرضروری PUBLIC.
-26. تست privilege برای runtime و scanner.
-27. بازبینی SECURITY DEFINER و search_path.
-28. بررسی ENABLE و FORCE RLS.
-29. تست RLS با نقش غیرمالک.
-30. آزمون tenant context خالی و نامعتبر.
+- **21.** تعریف نقش اختصاصی runtime پورتال.
+- **22.** جداکردن runtime از مالک جدول‌ها.
+- **23.** ممنوع‌کردن SUPERUSER و BYPASSRLS.
+- **24.** اعطای حداقل دسترسی portal_sessions.
+- **25.** حذف grantهای پیش‌فرض غیرضروری PUBLIC.
+- **26.** تست privilege برای runtime و scanner.
+- **27.** بازبینی SECURITY DEFINER و search_path.
+- **28.** بررسی ENABLE و FORCE RLS.
+- **29.** تست RLS با نقش غیرمالک.
+- **30.** آزمون tenant context خالی و نامعتبر.
 
 ## 31–40. نشست و عملیات
 
-31. تست یکپارچه create/validate/revoke نشست.
-32. تست حساب فعال و غیرفعال.
-33. تست مرز دقیق expiry.
-34. آزمون هم‌زمانی validate و revoke.
-35. آزمون ایجاد نشست هم‌زمان.
-36. پاک‌سازی محدود نشست‌های منقضی.
-37. تعریف idle timeout مستقل.
-38. metric امن بدون ثبت token.
-39. طبقه‌بندی خطا و fail-closed.
-40. مستندسازی اثر backup/restore بر نشست.
+- **31.** تست یکپارچه create/validate/revoke نشست.
+- **32.** تست حساب فعال و غیرفعال.
+- **33.** تست مرز دقیق expiry.
+- **34.** آزمون هم‌زمانی validate و revoke.
+- **35.** آزمون ایجاد نشست هم‌زمان.
+- **36.** پاک‌سازی محدود نشست‌های منقضی.
+- **37.** تعریف idle timeout مستقل.
+- **38.** metric امن بدون ثبت token.
+- **39.** طبقه‌بندی خطا و fail-closed.
+- **40.** مستندسازی اثر backup/restore بر نشست.
 
 ## 41–50. OIDC و PKCE
 
-41. تعریف مدل state، nonce، verifier و expiry.
-42. تولید PKCE verifier با CSPRNG.
-43. پیاده‌سازی S256 challenge.
-44. تست‌بردارهای PKCE.
-45. ذخیره و مصرف اتمیک تراکنش OIDC.
-46. حفاظت رمزنگاری verifier در حالت سکون.
-47. اتصال تراکنش به مرورگر با cookie موقت.
-48. اعتبارسنجی redirect URI ثبت‌شده.
-49. ساخت authorization URL امن.
-50. تعریف timeout و محدودیت پاسخ OIDC.
+- **41.** تعریف مدل state، nonce، verifier و expiry.
+- **42.** تولید PKCE verifier با CSPRNG.
+- **43.** پیاده‌سازی S256 challenge.
+- **44.** تست‌بردارهای PKCE.
+- **45.** ذخیره و مصرف اتمیک تراکنش OIDC.
+- **46.** حفاظت رمزنگاری verifier در حالت سکون.
+- **47.** اتصال تراکنش به مرورگر با cookie موقت.
+- **48.** اعتبارسنجی redirect URI ثبت‌شده.
+- **49.** ساخت authorization URL امن.
+- **50.** تعریف timeout و محدودیت پاسخ OIDC.
 
 ## 51–60. Microsoft Entra
 
-51. دریافت discovery فقط HTTPS و بدون redirect.
-52. اعتبارسنجی issuer و origin endpointها.
-53. تست cache و چرخش JWKS.
-54. تبادل authorization code با محدودیت زمانی.
-55. جلوگیری از callback و code replay.
-56. اتصال verifier ID Token به nonce.
-57. اعتبارسنجی issuer، audience، tenant و زمان.
-58. رد الگوریتم و کلید ضعیف.
-59. اتصال حساب با issuer و subject تغییرناپذیر.
-60. تست کامل در Entra غیرتولیدی.
+- **51.** دریافت discovery فقط HTTPS و بدون redirect.
+- **52.** اعتبارسنجی issuer و origin endpointها.
+- **53.** تست cache و چرخش JWKS.
+- **54.** تبادل authorization code با محدودیت زمانی.
+- **55.** جلوگیری از callback و code replay.
+- **56.** اتصال verifier ID Token به nonce.
+- **57.** اعتبارسنجی issuer، audience، tenant و زمان.
+- **58.** رد الگوریتم و کلید ضعیف.
+- **59.** اتصال حساب با issuer و subject تغییرناپذیر.
+- **60.** تست کامل در Entra غیرتولیدی.
 
 ## 61–70. ورود و حفاظت HTTP
 
-61. route آغاز ورود Rust.
-62. route callback با state یک‌بارمصرف.
-63. ایجاد نشست پس از OIDC موفق.
-64. cookie امن host-only و Secure.
-65. چرخش شناسه نشست پس از ورود.
-66. اتصال CSRF به تمام routeهای تغییردهنده.
-67. اعتبارسنجی Origin و Referer.
-68. محدودیت method، body و timeout.
-69. خروج با revoke سمت سرور.
-70. rate limit ورود و callback.
+- **61.** route آغاز ورود Rust.
+- **62.** route callback با state یک‌بارمصرف.
+- **63.** ایجاد نشست پس از OIDC موفق.
+- **64.** cookie امن host-only و Secure.
+- **65.** چرخش شناسه نشست پس از ورود.
+- **66.** اتصال CSRF به تمام routeهای تغییردهنده.
+- **67.** اعتبارسنجی Origin و Referer.
+- **68.** محدودیت method، body و timeout.
+- **69.** خروج با revoke سمت سرور.
+- **70.** rate limit ورود و callback.
 
 ## 71–80. مجوزدهی و حسابرسی
 
-71. tenant context از membership معتبر.
-72. ماتریس متمرکز نقش و مجوز.
-73. کنترل assignment در Rust service.
-74. تست نقش‌های سازمانی پنج‌گانه.
-75. تست ارتقای افقی و عمودی دسترسی.
-76. تست تعویض شناسه tenant.
-77. محدودسازی evidence_scanner به tenant مجاز.
-78. ثبت رویدادهای auth و authorization.
-79. حذف secret از audit metadata.
-80. request ID امن و خطای بدون افشای SQL.
+- **71.** tenant context از membership معتبر.
+- **72.** ماتریس متمرکز نقش و مجوز.
+- **73.** کنترل assignment در Rust service.
+- **74.** تست نقش‌های سازمانی پنج‌گانه.
+- **75.** تست ارتقای افقی و عمودی دسترسی.
+- **76.** تست تعویض شناسه tenant.
+- **77.** محدودسازی evidence_scanner به tenant مجاز.
+- **78.** ثبت رویدادهای auth و authorization.
+- **79.** حذف secret از audit metadata.
+- **80.** request ID امن و خطای بدون افشای SQL.
 
 ## 81–90. API و قابلیت‌ها
 
-81. قراردادهای نسخه‌دار API.
-82. مقایسه API Rust با نسخه فعلی.
-83. workflow مدیریت engagement.
-84. workflow scope items با جداسازی tenant.
-85. workflow ارزیابی کنترل‌ها و maturity.
-86. ذخیره metadata شواهد در object storage خصوصی.
-87. اسکن بدافزار قبل از available شدن evidence.
-88. workflow یافته‌ها و severity.
-89. workflow remediation و شواهد تکمیل.
-90. گزارش PDF، hash و چرخه تأیید.
+- **81.** قراردادهای نسخه‌دار API.
+- **82.** مقایسه API Rust با نسخه فعلی.
+- **83.** workflow مدیریت engagement.
+- **84.** workflow scope items با جداسازی tenant.
+- **85.** workflow ارزیابی کنترل‌ها و maturity.
+- **86.** ذخیره metadata شواهد در object storage خصوصی.
+- **87.** اسکن بدافزار قبل از available شدن evidence.
+- **88.** workflow یافته‌ها و severity.
+- **89.** workflow remediation و شواهد تکمیل.
+- **90.** گزارش PDF، hash و چرخه تأیید.
 
 ## 91–100. آمادگی انتشار
 
-91. کنترل مجوز انتشار گزارش.
-92. pagination، sorting و filtering محدود.
-93. کنترل هم‌زمانی رکوردهای قابل تغییر.
-94. idempotency برای عملیات قابل retry.
-95. آزمون RTL فارسی و دسترس‌پذیری.
-96. end-to-end test برای workflowهای اصلی.
-97. security regression برای CSRF و replay.
-98. SBOM، audit وابستگی و provenance.
-99. load test برای API و session.
-100. staging، smoke test، rollback، restore و تأیید صریح انتشار.
+- **91.** کنترل مجوز انتشار گزارش.
+- **92.** pagination، sorting و filtering محدود.
+- **93.** کنترل هم‌زمانی رکوردهای قابل تغییر.
+- **94.** idempotency برای عملیات قابل retry.
+- **95.** آزمون RTL فارسی و دسترس‌پذیری.
+- **96.** end-to-end test برای workflowهای اصلی.
+- **97.** security regression برای CSRF و replay.
+- **98.** SBOM، audit وابستگی و provenance.
+- **99.** load test برای API و session.
+- **100.** staging، smoke test، rollback، restore و تأیید صریح انتشار.
 
 ## وضعیت شواهد
 
