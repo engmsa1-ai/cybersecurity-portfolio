@@ -7,6 +7,7 @@ This procedure is a controlled deployment task. It is not run automatically agai
 - **Migration owner:** separate, time-bound administrative identity used only to apply reviewed migrations and grants.
 - **API login:** a dedicated managed secret-backed login identity. It must not own application tables, create roles, create databases, be superuser, or have `BYPASSRLS`.
 - **API group role:** `assessment_api_runtime`, created by `production-runtime-grants.sql`. It is `NOLOGIN` and receives only the API table privileges listed in that script.
+- **Portal session runtime:** `portal_session_runtime`, a separate `NOLOGIN` role created by migration 011. It may execute only the four portal session `SECURITY DEFINER` functions and must not inherit `portal_session_executor` or receive direct table privileges.
 - **Evidence scanner:** `evidence_scanner`, a separate `NOLOGIN` role with narrowly scoped evidence lifecycle update privileges. It must not be granted to the API login.
 - **Break-glass DBA:** separately controlled, MFA-protected, time-limited, and audited. Never use this identity for application connections.
 
@@ -16,20 +17,21 @@ This procedure is a controlled deployment task. It is not run automatically agai
 2. Apply all reviewed files in `database/migrations/` in lexical order using the migration owner.
 3. Review and apply `database/deployment/production-runtime-grants.sql` as a DBA. The script creates the API group role and grants no audit mutation or evidence lifecycle mutation privileges.
 4. Provision the API login role through the managed database/secret-management process. Do not put a password in source control, a migration, an issue, or a chat message.
-5. Grant the API login membership in `assessment_api_runtime`. Do not grant table ownership, `BYPASSRLS`, `CREATEROLE`, or `SUPERUSER`.
+5. Grant the API login membership in `assessment_api_runtime`. If Entra browser sessions are enabled, separately grant membership in `portal_session_runtime` so the application can `SET ROLE` on its dedicated session pool. Do not grant table ownership, `BYPASSRLS`, `CREATEROLE`, or `SUPERUSER`.
 6. Configure the application connection to use only that API login and require verified TLS. Keep the migration owner and scanner identity out of the API environment.
 7. Run `database/tests/rls_smoke_test.sql` and the full API security test plan using the exact staging role memberships and tenant context.
 8. Capture the effective role attributes, table privileges, sequence privileges, table owners, RLS policies, and trigger state as release evidence. Review them before any production change.
 
 ## Required assertions
 
-The API login must inherit only the privileges of `assessment_api_runtime`:
+The API login must inherit only the privileges of `assessment_api_runtime` for business-data operations. The separate session pool must `SET ROLE portal_session_runtime` and receive only the four session-function EXECUTE grants:
 
 - It can read and perform the required inserts/updates for business tables.
 - It cannot update, delete, or truncate audit events.
 - It cannot update/delete evidence lifecycle metadata.
 - It cannot own RLS-protected tables, bypass RLS, or assume the migration/scanner roles.
 - Tenant isolation remains effective with pooled connections and transaction-local tenant context.
+- The portal session runtime cannot read or write `portal_sessions` directly and cannot assume `portal_session_executor`.
 
 The database trigger on `audit_events` is a second control, not a substitute for least-privilege grants. Superuser/owner break-glass access can defeat database controls and therefore requires independent governance.
 
