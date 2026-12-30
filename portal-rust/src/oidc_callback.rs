@@ -1,0 +1,185 @@
+//! Strict parsing of Microsoft Entra authorization-code callback parameters.
+//!
+//! This module validates the untrusted query string only. A successful parse
+//! is not authentication: the caller must still bind the browser cookies,
+//! atomically consume the database transaction, redeem the code with PKCE,
+//! validate the signed ID token, and create a local session.
+
+use std::collections::HashSet;
+
+use url::form_urlencoded;
+
+use crate::session_tokens::token_digest;
+
+const MAX_CALLBACK_QUERY_BYTES: usize = 8 * 1024;
+const MAX_CALLBACK_FIELDS: usize = 8;
+const MAX_AUTHORIZATION_CODE_BYTES: usize = 4096;
+const MAX_SESSION_STATE_BYTES: usize = 512;
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AuthorizationCallback {
+    pub code: String,
+    pub state: String,
+    pub session_state: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+pub enum CallbackQueryError {
+    #[error("callback query is missing or exceeds the allowed size")]
+    InvalidQuery,
+    #[error("callback contains duplicate or unsupported parameters")]
+    DuplicateOrUnsupportedParameter,
+    #[error("identity provider returned an authorization error")]
+    ProviderRejected,
+    #[error("authorization code or state is invalid")]
+    InvalidProtocolValue,
+}
+
+/// Parse an Entra response_mode=query callback without accepting duplicate
+/// parameters, provider error responses, or ambiguous extra values.
+pub fn parse_authorization_callback(
+    raw_query: Option<&str>,
+) -> Result<AuthorizationCallback, CallbackQueryError> {
+    let raw_query = raw_query.ok_or(CallbackQueryError::InvalidQuery)?;
+    if raw_query.is_empty() || raw_query.len() > MAX_CALLBACK_QUERY_BYTES {
+        return Err(CallbackQueryError::InvalidQuery);
+    }
+
+    let mut seen = HashSet::with_capacity(4);
+    let mut code = None;
+    let mut state = None;
+    let mut session_state = None;
+    let mut field_count = 0usize;
+
+    for (key, value) in form_urlencoded::parse(raw_query.as_bytes()) {
+        field_count += 1;
+        if field_count > MAX_CALLBACK_FIELDS || !seen.insert(key.to_string()) {
+            return Err(CallbackQueryError::DuplicateOrUnsupportedParameter);
+        }
+
+        match key.as_ref() {
+            "error" | "error_description" | "error_uri" => {
+                return Err(CallbackQueryError::ProviderRejected);
+            }
+            "code" => code = Some(value.into_owned()),
+            "state" => state = Some(value.into_owned()),
+            "session_state" => session_state = Some(value.into_owned()),
+            _ => return Err(CallbackQueryError::DuplicateOrUnsupportedParameter),
+        }
+    }
+
+    let code = code.ok_or(CallbackQueryError::InvalidProtocolValue)?;
+    let state = state.ok_or(CallbackQueryError::InvalidProtocolValue)?;
+
+    if code.is_empty()
+        || code.len() > MAX_AUTHORIZATION_CODE_BYTES
+        || !code.is_ascii()
+        || code.bytes().any(|byte| byte.is_ascii_control() || byte.is_ascii_whitespace())
+        || token_digest(&state).is_none()
+    {
+        return Err(CallbackQueryError::InvalidProtocolValue);
+    }
+
+    if session_state.as_ref().is_some_and(|value| {
+        value.is_empty()
+            || value.len() > MAX_SESSION_STATE_BYTES
+            || !value.is_ascii()
+            || value.bytes().any(|byte| byte.is_ascii_control())
+    }) {
+        return Err(CallbackQueryError::InvalidProtocolValue);
+    }
+
+    Ok(AuthorizationCallback {
+        code,
+        state,
+        session_state,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const STATE: &str = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
+
+    #[test]
+    fn parses_valid_code_state_and_optional_session_state() {
+        let parsed = parse_authorization_callback(Some(&format!(
+            "code=authorization-code-123&state={STATE}&session_state=provider-session"
+        )))
+        .unwrap();
+
+        assert_eq!(parsed.code, "authorization-code-123");
+        assert_eq!(parsed.state, STATE);
+        assert_eq!(parsed.session_state.as_deref(), Some("provider-session"));
+    }
+
+    #[test]
+    fn rejects_missing_empty_and_oversized_queries() {
+        assert_eq!(parse_authorization_callback(None), Err(CallbackQueryError::InvalidQuery));
+        assert_eq!(parse_authorization_callback(Some("")), Err(CallbackQueryError::InvalidQuery));
+        assert_eq!(
+            parse_authorization_callback(Some(&"x".repeat(MAX_CALLBACK_QUERY_BYTES + 1))),
+            Err(CallbackQueryError::InvalidQuery)
+        );
+    }
+
+    #[test]
+    fn rejects_duplicate_parameters_even_when_values_match() {
+        assert_eq!(
+            parse_authorization_callback(Some(&format!(
+                "code=first&code=second&state={STATE}"
+            ))),
+            Err(CallbackQueryError::DuplicateOrUnsupportedParameter)
+        );
+        assert_eq!(
+            parse_authorization_callback(Some(&format!(
+                "code=first&state={STATE}&state={STATE}"
+            ))),
+            Err(CallbackQueryError::DuplicateOrUnsupportedParameter)
+        );
+    }
+
+    #[test]
+    fn rejects_provider_error_responses_without_echoing_provider_text() {
+        assert_eq!(
+            parse_authorization_callback(Some("error=access_denied&error_description=private+details")),
+            Err(CallbackQueryError::ProviderRejected)
+        );
+    }
+
+    #[test]
+    fn rejects_unknown_parameters_malformed_state_and_invalid_code() {
+        assert_eq!(
+            parse_authorization_callback(Some(&format!(
+                "code=abc&state={STATE}&redirect=https%3A%2F%2Fevil.test"
+            ))),
+            Err(CallbackQueryError::DuplicateOrUnsupportedParameter)
+        );
+        assert_eq!(
+            parse_authorization_callback(Some("code=abc&state=not-a-token")),
+            Err(CallbackQueryError::InvalidProtocolValue)
+        );
+        assert_eq!(
+            parse_authorization_callback(Some(&format!(
+                "code=contains%20space&state={STATE}"
+            ))),
+            Err(CallbackQueryError::InvalidProtocolValue)
+        );
+        assert_eq!(
+            parse_authorization_callback(Some(&format!(
+                "code=abc&state={STATE}&session_state="
+            ))),
+            Err(CallbackQueryError::InvalidProtocolValue)
+        );
+    }
+
+    #[test]
+    fn rejects_excessive_field_count() {
+        let query = format!("code=abc&state={STATE}&a=1&b=2&c=3&d=4&e=5&f=6&g=7");
+        assert_eq!(
+            parse_authorization_callback(Some(&query)),
+            Err(CallbackQueryError::DuplicateOrUnsupportedParameter)
+        );
+    }
+}
