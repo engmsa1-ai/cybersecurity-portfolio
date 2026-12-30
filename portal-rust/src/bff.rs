@@ -63,11 +63,11 @@ impl BffState {
 
 fn route_method_allowed(path: &str, method: &Method) -> bool {
     match path {
-        "/auth/entra/start" | "/auth/entra/callback" => *method == Method::GET,
-        "/auth/entra/logout" => *method == Method::POST,
+        "/auth/entra/start" | "/auth/entra/callback" => method.as_str() == "GET",
+        "/auth/entra/logout" => method.as_str() == "POST",
         path if path.starts_with("/api/v1/") => matches!(
-            *method,
-            Method::GET | Method::POST | Method::PATCH | Method::PUT | Method::DELETE
+            method.as_str(),
+            "GET" | "POST" | "PATCH" | "PUT" | "DELETE"
         ),
         _ => false,
     }
