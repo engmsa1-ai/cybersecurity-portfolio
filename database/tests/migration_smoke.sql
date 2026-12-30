@@ -254,7 +254,7 @@ BEGIN
        'public.portal_session_create(bytea,uuid,bytea,integer)'::regprocedure,
        'public.portal_session_validate(bytea)'::regprocedure,
        'public.portal_session_csrf_hash(bytea)'::regprocedure,
-       'public.portal_session_revoke(bytea)'::regprocedure,
+       'public.portal_session_revoke(bytea)'::regprocedure
      )
        AND (NOT p.prosecdef OR p.proowner <> (SELECT oid FROM pg_roles WHERE rolname = 'portal_session_executor'))
   ) THEN
@@ -276,8 +276,7 @@ BEGIN
        'public.portal_session_create(bytea,uuid,bytea,integer)'::regprocedure,
        'public.portal_session_validate(bytea)'::regprocedure,
        'public.portal_session_csrf_hash(bytea)'::regprocedure,
-       'public.portal_session_revoke(bytea)'::regprocedure,
-       'public.portal_session_revoke_user(uuid)'::regprocedure
+       'public.portal_session_revoke(bytea)'::regprocedure
      )
        AND acl_entry.grantee = 0
        AND acl_entry.privilege_type = 'EXECUTE'
