@@ -2221,7 +2221,11 @@ Zpim6auiQJPHRNmd7KexQAE=
             .max_connections(1)
             .connect_lazy("postgres://test:test@127.0.0.1:1/test")
             .expect("lazy test database pool");
-        let app = build_router(AppState::new(db, oidc, axum::http::HeaderValue::from_static("http://localhost:5173")));
+        let app = build_router(AppState::new(
+            db,
+            oidc,
+            axum::http::HeaderValue::from_static("http://localhost:5173"),
+        ));
         let token = signed_token("test-key", &valid_claims());
 
         let response = app
@@ -2364,7 +2368,9 @@ Zpim6auiQJPHRNmd7KexQAE=
         let admin_response = admin_app
             .oneshot(
                 Request::builder()
-                    .uri(format!("/api/v1/tenants/{APP_TENANT_A}/memberships?limit=10"))
+                    .uri(format!(
+                        "/api/v1/tenants/{APP_TENANT_A}/memberships?limit=10"
+                    ))
                     .header(AUTHORIZATION, format!("Bearer {admin_token}"))
                     .body(Body::empty())
                     .expect("valid admin request"),
@@ -2477,7 +2483,9 @@ Zpim6auiQJPHRNmd7KexQAE=
         let filtered_response = filtered_app
             .oneshot(
                 Request::builder()
-                    .uri(format!("/api/v1/tenants/{APP_TENANT_A}/memberships?role=reviewer&status=active&limit=10"))
+                    .uri(format!(
+                        "/api/v1/tenants/{APP_TENANT_A}/memberships?role=reviewer&status=active&limit=10"
+                    ))
                     .header(AUTHORIZATION, format!("Bearer {admin_token}"))
                     .body(Body::empty())
                     .expect("valid filtered admin request"),
