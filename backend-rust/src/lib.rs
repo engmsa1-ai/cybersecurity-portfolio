@@ -634,7 +634,7 @@ mod security_header_tests {
                 .expect("valid request");
             request.headers_mut().append(
                 duplicate_header,
-                HeaderValue::from_bytes(b"\\xff").expect("opaque header value"),
+                HeaderValue::from_bytes(&[0xff]).expect("opaque header value"),
             );
 
             let response = test_app()
