@@ -43,3 +43,12 @@ The lockfile refresh workflow was added to `main` in commit `a7fa4470e76dfa87da3
 ## Release controls
 
 No merge, Production deployment, release publication, or legacy portal deletion is authorized or performed by this snapshot. All release gates must pass on the exact candidate SHA and receive explicit approval.
+
+
+## Engineering update — portal migration checklist correction
+
+- Commit: `e478ddaf45fe55d0481d2b8b09c9cdbd87cb3c4c`.
+- Corrected the remaining stale checklist item in `portal-rust/src/main.rs`: Entra ID and secure session support exist in the Rust API; the standalone portal's connection to the login flow and operational API remains incomplete.
+- Added regression assertions so the stale statement cannot silently return in the overview page.
+- No login simulation, token exposure, API proxy, or production behavior was introduced.
+- CI has not yet been observed for this exact commit. No merge, deployment, Production release, or legacy frontend removal was performed.
