@@ -241,7 +241,7 @@ mod tests {
     #[test]
     fn request_header_allowlist_drops_host_forwarding_and_unknown_headers() {
         let mut source = HeaderMap::new();
-        source.insert(HOST, HeaderValue::from_static("attacker.example"));
+        source.insert(axum::http::header::HOST, HeaderValue::from_static("attacker.example"));
         source.insert(
             HeaderName::from_static("x-forwarded-for"),
             HeaderValue::from_static("203.0.113.10"),
@@ -255,7 +255,7 @@ mod tests {
         let mut target = reqwest::header::HeaderMap::new();
         copy_request_headers(&source, &mut target);
 
-        assert!(!target.contains_key(HOST));
+        assert!(!target.contains_key(axum::http::header::HOST));
         assert!(!target.contains_key("x-forwarded-for"));
         assert!(!target.contains_key("x-untrusted-custom"));
         assert_eq!(target.get(ACCEPT).unwrap(), "application/json");
