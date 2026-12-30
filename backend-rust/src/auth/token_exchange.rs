@@ -53,8 +53,12 @@ impl TokenExchangeClient {
         tenant_id: &str,
         client_id: &str,
         redirect_uri: &str,
+        registered_redirect_uris: &[&str],
         client_secret: Zeroizing<String>,
     ) -> Result<Self, TokenExchangeError> {
+        if !registered_redirect_uris.iter().any(|registered| *registered == redirect_uri) {
+            return Err(TokenExchangeError::InvalidConfiguration);
+        }
         if !is_uuid(tenant_id)
             || !is_uuid(client_id)
             || client_secret.is_empty()
@@ -189,6 +193,7 @@ mod tests {
             TENANT,
             CLIENT,
             REDIRECT,
+            &[REDIRECT],
             Zeroizing::new(secret.to_owned()),
         )
     }
@@ -218,7 +223,24 @@ mod tests {
             "https://portal.company.net/auth/entra/callback#fragment",
         ] {
             assert!(TokenExchangeClient::new(
-                TENANT, CLIENT, redirect, Zeroizing::new("secret".to_owned())
+                TENANT, CLIENT, redirect, &[REDIRECT], Zeroizing::new("secret".to_owned())
+            ).is_err());
+        }
+    }
+
+    #[test]
+    fn rejects_redirect_uri_not_in_exact_registered_allowlist() {
+        for unregistered in [
+            "https://attacker.example/auth/entra/callback",
+            "https://portal.company.net/auth/other",
+            "https://portal.company.net/auth/entra/callback/",
+        ] {
+            assert!(TokenExchangeClient::new(
+                TENANT,
+                CLIENT,
+                unregistered,
+                &[REDIRECT],
+                Zeroizing::new("synthetic-test-secret".to_owned()),
             ).is_err());
         }
     }
