@@ -66,7 +66,7 @@
 - **44.** تست‌بردارهای PKCE — پیاده‌سازی شده؛ تست مثبت، منفی و ورودی بدشکل پاس شده است.
 - **45.** ذخیره و مصرف اتمیک تراکنش OIDC — Migration 010 دو تابع محدود SECURITY DEFINER برای ایجاد و مصرف اتمیک تراکنش اضافه کرد؛ Repository در Rust به این توابع متصل شد. آزمون PostgreSQL/Rust برای Nonce اشتباه، PKCE، Replay و مصرف هم‌زمان اضافه شد؛ نتیجه CI در انتظار است.
 - **46.** حفاظت رمزنگاری verifier در حالت سکون — primitive رمزنگاری ChaCha20-Poly1305 با AAD متصل به key ID و State hash، اعتبارسنجی PKCE، zeroization و keyring با encrypt روی کلید فعال/decrypt روی نسخه‌های نگهداری‌شده پیاده‌سازی شد؛ secret-manager integration و اتصال کامل به مسیرهای Authorization/Callback باقی است؛ primitive cookie مرورگر جداگانه در مرحله ۴۷ افزوده شده است.
-- **47.** اتصال تراکنش به مرورگر با cookie موقت — primitiveهای ساخت/پاک‌سازی `__Host-gl_oidc_state` با `Secure; HttpOnly; SameSite=Lax; Path=/`، محدودیت ۱۰ دقیقه، رد cookie تکراری و مقایسه constant-time state اضافه شد؛ اتصال به routeهای OIDC هنوز باقی است.
+- **47.** اتصال تراکنش به مرورگر با cookie موقت — primitiveهای ساخت/پاک‌سازی `__Host-gl_oidc_state` و `__Host-gl_oidc_nonce` با `Secure; HttpOnly; SameSite=Lax; Path=/`، محدودیت ۱۰ دقیقه، رد cookie تکراری و تطبیق constant-time اضافه شد؛ اتصال به routeهای OIDC هنوز باقی است.
 - **48.** اعتبارسنجی redirect URI ثبت‌شده — سازندهٔ درخواست Entra فقط HTTPS، میزبان معتبر، بدون credential/query/fragment و رشتهٔ URI دقیق را می‌پذیرد؛ تست‌های منفی URI اضافه شد.
 - **49.** ساخت authorization URL امن — ماژول Rust برای Entra v2، response_type=code، response_mode=query، scope محدود OIDC و PKCE S256 اضافه شد؛ هنوز به route آغاز ورود متصل نیست.
 - **50.** تعریف timeout و محدودیت پاسخ OIDC — تبادل token با timeout ده‌ثانیه‌ای، بدون redirect و سقف پاسخ ۶۴ کیلوبایت پیاده‌سازی شد؛ ID token با سقف ۱۶ کیلوبایت پذیرفته می‌شود.
@@ -87,7 +87,7 @@
 ## 61–70. ورود و حفاظت HTTP
 
 - **61.** route آغاز ورود Rust.
-- **62.** route callback با state یک‌بارمصرف.
+- **62.** route callback با state یک‌بارمصرف — parser مستقل Rust برای query پاسخ Entra اضافه شد؛ پارامترهای تکراری/ناشناخته، پاسخ خطای Provider، کد نامعتبر، state غیر canonical، query بزرگ و percent-encoding معیوب را fail-closed رد می‌کند؛ هنوز به HTTP route و repository متصل نشده است.
 - **63.** ایجاد نشست پس از OIDC موفق.
 - **64.** cookie امن host-only و Secure.
 - **65.** چرخش شناسه نشست پس از ورود.
@@ -151,4 +151,4 @@
 
 همه تست‌های Rust و PostgreSQL باید روی commit نهایی موفق باشند؛ RLS با نقش غیرمالک آزمایش شود؛ Entra Authorization Code + PKCE و CSRF و جداسازی tenant در staging تأیید شوند؛ برابری قابلیت‌ها، SBOM، backup/restore و rollback مستند شوند؛ سپس تأیید صریح برای merge و deploy گرفته شود.
 
-مرحله تکمیلی: کوکی مستقل HttpOnly برای nonce نیز افزوده شد تا callback بتواند nonce تراکنش را بدون افشای آن به JavaScript بازیابی و به repository تحویل دهد. مسیرهای HTTP هنوز متصل نشده‌اند.
+مرحله تکمیلی: parser مستقل query callback در `portal-rust/src/oidc_callback.rs` اضافه و در crate پورتال export شد. این parser فقط ورودی غیرقابل‌اعتماد را اعتبارسنجی می‌کند و به‌تنهایی احراز هویت محسوب نمی‌شود.
