@@ -97,6 +97,7 @@ impl AuthorizedTenant {
 
 /// A transaction whose RLS identity and tenant context were set only after
 /// the authenticated principal was matched to an active local membership.
+#[must_use = "tenant authorization and RLS settings remain scoped to this transaction; commit or roll it back explicitly"]
 pub struct TenantScopedTransaction {
     pub tx: Transaction<'static, Postgres>,
     pub tenant: AuthorizedTenant,
@@ -159,7 +160,8 @@ pub async fn begin_for_tenant(
             AND m.tenant_id::text = $2
             AND m.status = 'active'
             AND t.status = 'active'
-          LIMIT 1",
+          LIMIT 1
+          FOR SHARE OF m, t",
     )
     .bind(&user_id)
     .bind(requested_tenant_id)
@@ -194,6 +196,39 @@ mod tests {
             role: role.to_owned(),
             tenant_name: "Test tenant".to_owned(),
         }
+    }
+
+    fn disconnected_pool() -> PgPool {
+        sqlx::postgres::PgPoolOptions::new()
+            .connect_lazy("postgres://test:test@127.0.0.1:1/tenant_authorization_tests")
+            .expect("valid lazy PostgreSQL URL")
+    }
+
+    fn principal() -> Principal {
+        Principal {
+            issuer: "https://issuer.example.test/".to_owned(),
+            subject: "subject-a".to_owned(),
+            tenant_id: "11111111-1111-4111-8111-111111111111".to_owned(),
+            email: None,
+            name: None,
+        }
+    }
+
+    #[tokio::test]
+    async fn malformed_tenant_selector_is_denied_before_database_access() {
+        let result = begin_for_tenant(&disconnected_pool(), &principal(), "not-a-uuid").await;
+        assert!(matches!(result, Err(TenantContextError::Forbidden)));
+    }
+
+    #[tokio::test]
+    async fn database_outage_is_not_misreported_as_missing_membership() {
+        let result = begin_for_tenant(
+            &disconnected_pool(),
+            &principal(),
+            "22222222-2222-4222-8222-222222222222",
+        )
+        .await;
+        assert!(matches!(result, Err(TenantContextError::Database(_))));
     }
 
     #[test]
