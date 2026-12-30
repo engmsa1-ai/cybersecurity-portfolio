@@ -45,7 +45,14 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             redirect_uri,
             config.oidc_registered_redirect_uris.clone(),
         ).ok_or("validated Entra redirect configuration could not be initialized")?;
-        state = state.with_oidc_browser_config(browser_config);
+        let keyring = Arc::new(TransactionKeyring::from_env()?);
+        let transactions = OidcTransactionRepository::connect_runtime(
+            &config.database_url,
+            keyring,
+        ).await?;
+        state = state
+            .with_oidc_browser_config(browser_config)
+            .with_oidc_transaction_repository(transactions);
     }
     let app = build_router(state);
 
