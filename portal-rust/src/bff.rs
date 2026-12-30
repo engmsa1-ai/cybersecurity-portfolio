@@ -667,4 +667,96 @@ mod tests {
         assert_eq!(response.headers().get_all(SET_COOKIE).iter().count(), 2);
         server.abort();
     }
+
+
+    async fn mock_not_modified() -> Response {
+        (
+            StatusCode::NOT_MODIFIED,
+            [(CACHE_CONTROL, HeaderValue::from_static("no-cache"))],
+        )
+            .into_response()
+    }
+
+    #[tokio::test]
+    async fn not_modified_response_is_relayed_without_a_body() {
+        use axum::body::to_bytes;
+
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        let server = tokio::spawn(async move {
+            let app = Router::new().route("/api/v1/cache", get(mock_not_modified));
+            axum::serve(listener, app).await.unwrap();
+        });
+        let state = BffState::new(Url::parse(&format!("http://{address}/")).unwrap()).unwrap();
+        let request = Request::builder()
+            .uri("/api/v1/cache")
+            .body(Body::empty())
+            .unwrap();
+
+        let response = proxy(request, state).await;
+        assert_eq!(response.status(), StatusCode::NOT_MODIFIED);
+        assert_eq!(response.headers().get(CACHE_CONTROL).unwrap(), "no-cache");
+        assert!(to_bytes(response.into_body(), 1024).await.unwrap().is_empty());
+        server.abort();
+    }
+
+    async fn mock_no_content() -> Response {
+        (
+            StatusCode::NO_CONTENT,
+            [(CACHE_CONTROL, HeaderValue::from_static("no-store"))],
+        )
+            .into_response()
+    }
+
+    #[tokio::test]
+    async fn no_content_response_is_relayed_without_a_body() {
+        use axum::body::to_bytes;
+
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        let server = tokio::spawn(async move {
+            let app = Router::new().route("/api/v1/empty", get(mock_no_content));
+            axum::serve(listener, app).await.unwrap();
+        });
+        let state = BffState::new(Url::parse(&format!("http://{address}/")).unwrap()).unwrap();
+        let request = Request::builder()
+            .uri("/api/v1/empty")
+            .body(Body::empty())
+            .unwrap();
+
+        let response = proxy(request, state).await;
+        assert_eq!(response.status(), StatusCode::NO_CONTENT);
+        assert_eq!(response.headers().get(CACHE_CONTROL).unwrap(), "no-store");
+        assert!(to_bytes(response.into_body(), 1024).await.unwrap().is_empty());
+        server.abort();
+    }
+
+    async fn mock_oversized_response() -> Response {
+        (
+            StatusCode::OK,
+            [(CONTENT_TYPE, HeaderValue::from_static("application/octet-stream"))],
+            Body::from(vec![b'x'; RESPONSE_LIMIT + 1]),
+        )
+            .into_response()
+    }
+
+    #[tokio::test]
+    async fn oversized_upstream_response_is_rejected() {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        let server = tokio::spawn(async move {
+            let app = Router::new().route("/api/v1/oversized", get(mock_oversized_response));
+            axum::serve(listener, app).await.unwrap();
+        });
+        let state = BffState::new(Url::parse(&format!("http://{address}/")).unwrap()).unwrap();
+        let request = Request::builder()
+            .uri("/api/v1/oversized")
+            .body(Body::empty())
+            .unwrap();
+
+        let response = proxy(request, state).await;
+        assert_eq!(response.status(), StatusCode::BAD_GATEWAY);
+        server.abort();
+    }
+
 }
