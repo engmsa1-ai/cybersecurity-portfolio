@@ -793,6 +793,44 @@ mod tests {
     }
 
     #[test]
+    fn session_cookie_extraction_fails_closed_for_invalid_utf8_and_oversized_headers() {
+        let mut headers = axum::http::HeaderMap::new();
+        let mut invalid_utf8 = b"__Host-gl_session=".to_vec();
+        invalid_utf8.push(0xff);
+        headers.insert(
+            axum::http::header::COOKIE,
+            axum::http::HeaderValue::from_bytes(&invalid_utf8).unwrap(),
+        );
+        assert!(extract_session_cookie(&headers).is_err());
+
+        let token = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
+        let oversized = format!("__Host-gl_session={token}; extension={}", "a".repeat(9000));
+        headers.insert(
+            axum::http::header::COOKIE,
+            axum::http::HeaderValue::from_str(&oversized).unwrap(),
+        );
+        assert!(extract_session_cookie(&headers).is_err());
+    }
+
+    #[test]
+    fn malformed_session_cookie_name_cannot_be_used_as_a_bearer_fallback() {
+        let token = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
+        let mut headers = axum::http::HeaderMap::new();
+        headers.insert(
+            axum::http::header::COOKIE,
+            axum::http::HeaderValue::from_str(&format!("__Host-gl_session_extra={token}"))
+                .unwrap(),
+        );
+        assert_eq!(extract_session_cookie(&headers).unwrap(), None);
+
+        headers.insert(
+            axum::http::header::COOKIE,
+            axum::http::HeaderValue::from_static("__Host-gl_session; theme=dark"),
+        );
+        assert!(extract_session_cookie(&headers).is_err());
+    }
+
+    #[test]
     fn bearer_header_requires_one_well_formed_value() {
         let mut headers = axum::http::HeaderMap::new();
         assert!(extract_bearer(&headers).is_err());
