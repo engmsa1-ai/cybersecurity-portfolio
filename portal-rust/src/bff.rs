@@ -348,6 +348,77 @@ mod tests {
         }
     }
 
+    async fn mock_unauthorized() -> Response {
+        (
+            StatusCode::UNAUTHORIZED,
+            [(WWW_AUTHENTICATE, HeaderValue::from_static("Bearer"))],
+            "authentication required",
+        )
+            .into_response()
+    }
+
+    #[tokio::test]
+    async fn upstream_client_errors_preserve_status_and_safe_headers() {
+        use axum::body::to_bytes;
+
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        let server = tokio::spawn(async move {
+            let app = Router::new().route("/api/v1/private", get(mock_unauthorized));
+            axum::serve(listener, app).await.unwrap();
+        });
+        let state = BffState::new(Url::parse(&format!("http://{address}/")).unwrap()).unwrap();
+        let request = Request::builder()
+            .uri("/api/v1/private")
+            .body(Body::empty())
+            .unwrap();
+        let response = proxy(request, state).await;
+
+        assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+        assert_eq!(response.headers().get(WWW_AUTHENTICATE).unwrap(), "Bearer");
+        let body = to_bytes(response.into_body(), 1024).await.unwrap();
+        assert_eq!(body.as_ref(), b"authentication required");
+        server.abort();
+    }
+
+    async fn mock_server_error_with_cookie() -> Response {
+        let mut response = (
+            StatusCode::BAD_GATEWAY,
+            "private upstream diagnostics",
+        )
+            .into_response();
+        response.headers_mut().append(
+            SET_COOKIE,
+            HeaderValue::from_static("__Host-gl_session=; Secure; HttpOnly; Path=/; Max-Age=0"),
+        );
+        response
+    }
+
+    #[tokio::test]
+    async fn upstream_server_error_redacts_body_but_preserves_cookie_clearing() {
+        use axum::body::to_bytes;
+
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        let server = tokio::spawn(async move {
+            let app = Router::new().route("/api/v1/failure", get(mock_server_error_with_cookie));
+            axum::serve(listener, app).await.unwrap();
+        });
+        let state = BffState::new(Url::parse(&format!("http://{address}/")).unwrap()).unwrap();
+        let request = Request::builder()
+            .uri("/api/v1/failure")
+            .body(Body::empty())
+            .unwrap();
+        let response = proxy(request, state).await;
+
+        assert_eq!(response.status(), StatusCode::BAD_GATEWAY);
+        assert_eq!(response.headers().get_all(SET_COOKIE).iter().count(), 1);
+        assert!(response.headers().get(SET_COOKIE).unwrap().to_str().unwrap().contains("Max-Age=0"));
+        let body = to_bytes(response.into_body(), 1024).await.unwrap();
+        assert_eq!(body.as_ref(), b"Upstream service failed.");
+        server.abort();
+    }
+
     #[tokio::test]
     async fn proxy_preserves_entra_callback_code_and_state_query() {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
