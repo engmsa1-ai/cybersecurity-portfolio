@@ -57,11 +57,11 @@ At the latest reviewed revision, `Cargo.lock` is not committed. The release-cand
 
 ### Portal and authorization integration
 
-34. **Partial** — Entra login start/callback routes exist. Logout route and full browser session lifecycle are not yet implemented.
+34. **Partial** — Entra login start/callback and a CSRF/origin-protected session logout endpoint exist. Full browser session lifecycle, global middleware, and portal integration remain incomplete.
 35. **Implemented; integration pending** — Callback issues host-only Secure/HttpOnly session cookie and a separate CSRF token cookie, then clears OIDC transaction cookies. HTTPS deployment behavior still requires staging verification.
 36. **Pending** — Enforce session validation and CSRF token checks on every state-changing browser route.
 37. **Partial** — Exact configured CORS origin and method allowlists exist. Explicit Origin/Referer enforcement for cookie-authenticated mutations remains pending.
-38. **Pending** — Revoke the server-side session before clearing cookies and implement fixed-allowlist identity-provider logout.
+38. **Partial** — The Entra logout endpoint validates the active server-side session, verifies the double-submit CSRF token, revokes the session, and clears session/CSRF cookies. Fixed-allowlist identity-provider logout and full portal lifecycle wiring remain pending.
 39. **Partial** — API tenant handlers resolve and check membership/role. A Rust portal BFF must derive tenant context from the validated session and re-check membership for every request.
 40. **Partial** — API handlers apply role and membership checks. Complete documented role matrix and per-role negative tests remain pending.
 41. **Partial** — Unauthenticated route-denial tests cover tenant routes. Exhaustive cross-tenant isolation tests for every operation remain pending.
@@ -85,6 +85,11 @@ At the latest reviewed revision, `Cargo.lock` is not committed. The release-cand
 - Added a canonical CSRF cookie builder and clearing helper, with token/lifetime boundary tests; Entra callback now uses the shared builder instead of inline cookie formatting.
 - Added strict CSRF cookie parsing and constant-time double-submit comparison helpers. These are tested helpers only; they are not yet wired to request middleware and must not be treated as enforced protection until stage 36 is complete.
 - Updated API CORS to allow the explicit `x-csrf-token` request header and expanded preflight tests to cover the allowed header plus rejection of unregistered origins, methods, and request headers. The CSRF cookie parser is included in the same exact-size/oversize boundary regression suite. CORS allowance does not replace server-side CSRF validation.
+
+
+- Added POST /auth/entra/logout to the Rust API. It rejects missing/duplicate Origin, Cookie, or CSRF headers; requires an exact configured Origin; validates the opaque session; requires the CSRF header to match the host-only CSRF cookie; verifies the CSRF digest against the active server-side session; revokes the session; and expires both session and CSRF cookies.
+- Added regression tests for duplicate/missing security-header rejection, logout cookie expiry, and the logout route's fail-closed behavior when session infrastructure is not configured. These test definitions are committed; execution is still pending CI.
+- This endpoint does not complete stage 36: all state-changing routes still need centralized session and CSRF enforcement. The portal shell remains a migration foundation, not a production-authenticated application.
 
 ## Verification and release blockers
 
