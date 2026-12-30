@@ -95,6 +95,11 @@ jobs:
           PGPASSWORD: postgres
         run: |
           psql --host=127.0.0.1 --username=postgres --dbname=global_line_migration_test --set=ON_ERROR_STOP=1 --file=database/tests/oidc_transaction_functions.sql
+      - name: Exercise portal session functions as restricted runtime role
+        env:
+          PGPASSWORD: postgres
+        run: |
+          psql --host=127.0.0.1 --username=postgres --dbname=global_line_migration_test --set=ON_ERROR_STOP=1 --file=database/tests/portal_session_functions.sql
       - name: Provision a restricted application login for Rust integration tests
         env:
           PGPASSWORD: postgres
