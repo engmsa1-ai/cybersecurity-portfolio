@@ -3,16 +3,13 @@ use std::{
     time::{Duration, Instant},
 };
 
-use axum::{
-    extract::FromRequestParts,
-    http::header::AUTHORIZATION,
-};
+use axum::{extract::FromRequestParts, http::header::AUTHORIZATION};
+use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
 use jsonwebtoken::{Algorithm, DecodingKey, Validation, decode};
 use reqwest::Client;
 use serde::{Deserialize, Serialize};
-use tokio::sync::{Mutex, RwLock};
 use subtle::ConstantTimeEq;
-use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine as _};
+use tokio::sync::{Mutex, RwLock};
 
 use crate::{error::ApiError, state::AppState};
 
@@ -32,18 +29,21 @@ impl AuthConfig {
         let audience = required_env("OIDC_AUDIENCE")?;
         let issuer = required_env("OIDC_ISSUER")?;
         let jwks_url = required_env("OIDC_JWKS_URL")?;
-        let required_scope = std::env::var("OIDC_REQUIRED_SCOPE")
-            .unwrap_or_else(|_| "access_as_user".to_owned());
+        let required_scope =
+            std::env::var("OIDC_REQUIRED_SCOPE").unwrap_or_else(|_| "access_as_user".to_owned());
 
-        let expected_jwks_url = format!(
-            "https://login.microsoftonline.com/{tenant_id}/discovery/v2.0/keys"
-        );
+        let expected_jwks_url =
+            format!("https://login.microsoftonline.com/{tenant_id}/discovery/v2.0/keys");
         if jwks_url != expected_jwks_url {
             return Err(AuthError::InvalidConfiguration);
         }
         if std::env::var("NODE_ENV").is_ok_and(|value| value == "production")
-            && [tenant_id.as_str(), spa_client_id.as_str(), audience.as_str()]
-                .contains(&"00000000-0000-0000-0000-000000000000")
+            && [
+                tenant_id.as_str(),
+                spa_client_id.as_str(),
+                audience.as_str(),
+            ]
+            .contains(&"00000000-0000-0000-0000-000000000000")
         {
             return Err(AuthError::InvalidConfiguration);
         }
@@ -72,8 +72,7 @@ impl AuthConfig {
             return Err(AuthError::InvalidConfiguration);
         }
 
-        let expected_issuer =
-            format!("https://login.microsoftonline.com/{}/v2.0", self.tenant_id);
+        let expected_issuer = format!("https://login.microsoftonline.com/{}/v2.0", self.tenant_id);
         if self.issuer.trim_end_matches('/') != expected_issuer {
             return Err(AuthError::InvalidConfiguration);
         }
@@ -238,8 +237,9 @@ fn should_refresh_unknown_kid(last_refresh: Option<Instant>, now: Instant) -> bo
 const MAX_IAT_CLOCK_SKEW_SECS: u64 = 60;
 
 fn issued_at_is_valid(iat: usize, now_unix_seconds: u64) -> bool {
-    u64::try_from(iat)
-        .is_ok_and(|issued_at| issued_at <= now_unix_seconds.saturating_add(MAX_IAT_CLOCK_SKEW_SECS))
+    u64::try_from(iat).is_ok_and(|issued_at| {
+        issued_at <= now_unix_seconds.saturating_add(MAX_IAT_CLOCK_SKEW_SECS)
+    })
 }
 
 fn has_required_scope(scopes: Option<&str>, required_scope: &str) -> bool {
@@ -401,9 +401,7 @@ impl OidcVerifier {
         // and the standard public exponent 65537 (base64url: AQAB).
         // Reject undersized or non-standard parameters before constructing
         // a verification key, rather than relying on downstream JWT parsing.
-        if rsa_modulus_bit_length(&jwk.n).is_none_or(|bits| bits < 2048)
-            || jwk.e != "AQAB"
-        {
+        if rsa_modulus_bit_length(&jwk.n).is_none_or(|bits| bits < 2048) || jwk.e != "AQAB" {
             return Err(AuthError::InvalidToken);
         }
 
@@ -527,10 +525,7 @@ impl OidcVerifier {
             || claims.tid != self.config.tenant_id
             || claims.ver != "2.0"
             || claims.azp.as_deref() != Some(self.config.spa_client_id.as_str())
-            || !has_required_scope(
-                claims.scp.as_deref(),
-                &self.config.required_scope,
-            )
+            || !has_required_scope(claims.scp.as_deref(), &self.config.required_scope)
         {
             return Err(AuthError::InvalidToken);
         }
@@ -582,8 +577,8 @@ impl OidcVerifier {
         validation.validate_exp = true;
         validation.validate_nbf = true;
 
-        let token_data = decode::<EntraClaims>(token, &key, &validation)
-            .map_err(|_| AuthError::InvalidToken)?;
+        let token_data =
+            decode::<EntraClaims>(token, &key, &validation).map_err(|_| AuthError::InvalidToken)?;
         let claims = token_data.claims;
         let now_unix_seconds = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
@@ -591,15 +586,19 @@ impl OidcVerifier {
             .as_secs();
 
         let audience_count = claims.aud.as_array().map_or(1, Vec::len);
-        let nonce_matches = claims.nonce.as_deref().is_some_and(|nonce| {
-            bool::from(nonce.as_bytes().ct_eq(expected_nonce.as_bytes()))
-        });
+        let nonce_matches = claims
+            .nonce
+            .as_deref()
+            .is_some_and(|nonce| bool::from(nonce.as_bytes().ct_eq(expected_nonce.as_bytes())));
         if !issued_at_is_valid(claims.iat, now_unix_seconds)
             || claims.sub.trim().is_empty()
             || claims.tid != self.config.tenant_id
             || claims.ver != "2.0"
             || !nonce_matches
-            || claims.azp.as_deref().is_some_and(|azp| azp != self.config.spa_client_id.as_str())
+            || claims
+                .azp
+                .as_deref()
+                .is_some_and(|azp| azp != self.config.spa_client_id.as_str())
             || (audience_count > 1
                 && claims.azp.as_deref() != Some(self.config.spa_client_id.as_str()))
         {
@@ -662,11 +661,23 @@ mod tests {
             Some("openid profile access_as_user"),
             "access_as_user"
         ));
-        assert!(has_required_scope(Some(" access_as_user "), "access_as_user"));
-        assert!(!has_required_scope(Some("openid profile"), "access_as_user"));
-        assert!(!has_required_scope(Some("not_access_as_user"), "access_as_user"));
+        assert!(has_required_scope(
+            Some(" access_as_user "),
+            "access_as_user"
+        ));
+        assert!(!has_required_scope(
+            Some("openid profile"),
+            "access_as_user"
+        ));
+        assert!(!has_required_scope(
+            Some("not_access_as_user"),
+            "access_as_user"
+        ));
         assert!(!has_required_scope(None, "access_as_user"));
-        assert!(!has_required_scope(Some("access_as_user_extra"), "access_as_user"));
+        assert!(!has_required_scope(
+            Some("access_as_user_extra"),
+            "access_as_user"
+        ));
     }
 
     #[test]
@@ -710,7 +721,10 @@ mod tests {
             "Bearer ",
         ] {
             let mut headers = axum::http::HeaderMap::new();
-            headers.insert(AUTHORIZATION, axum::http::HeaderValue::from_bytes(value.as_bytes()).unwrap());
+            headers.insert(
+                AUTHORIZATION,
+                axum::http::HeaderValue::from_bytes(value.as_bytes()).unwrap(),
+            );
             assert!(
                 extract_bearer(&headers).is_err(),
                 "non-canonical bearer value must be rejected: {value:?}"
@@ -732,8 +746,7 @@ mod tests {
 
     #[tokio::test]
     async fn id_token_verification_requires_signature_client_audience_and_exact_nonce() {
-        let (jwks_url, requests, server) =
-            spawn_jwks_server(vec![test_jwks("id-token-key")]).await;
+        let (jwks_url, requests, server) = spawn_jwks_server(vec![test_jwks("id-token-key")]).await;
         let verifier = OidcVerifier::with_jwks_url(config(), jwks_url)
             .expect("test verifier with local JWKS endpoint");
         let expected_nonce = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
@@ -744,41 +757,68 @@ mod tests {
         claims.nonce = Some(expected_nonce.into());
         let valid = signed_token("id-token-key", &claims);
         assert_eq!(
-            verifier.verify_id_token(&valid, expected_nonce).await.unwrap().subject,
+            verifier
+                .verify_id_token(&valid, expected_nonce)
+                .await
+                .unwrap()
+                .subject,
             "test-subject-123"
         );
 
         assert!(matches!(
-            verifier.verify_id_token(&valid, "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB").await,
+            verifier
+                .verify_id_token(&valid, "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB")
+                .await,
             Err(AuthError::InvalidToken)
         ));
 
         let mut missing_nonce = claims.clone();
         missing_nonce.nonce = None;
         assert!(matches!(
-            verifier.verify_id_token(&signed_token("id-token-key", &missing_nonce), expected_nonce).await,
+            verifier
+                .verify_id_token(
+                    &signed_token("id-token-key", &missing_nonce),
+                    expected_nonce
+                )
+                .await,
             Err(AuthError::InvalidToken)
         ));
 
         let mut wrong_audience = claims.clone();
         wrong_audience.aud = serde_json::json!("33333333-3333-4333-8333-333333333333");
         assert!(matches!(
-            verifier.verify_id_token(&signed_token("id-token-key", &wrong_audience), expected_nonce).await,
+            verifier
+                .verify_id_token(
+                    &signed_token("id-token-key", &wrong_audience),
+                    expected_nonce
+                )
+                .await,
             Err(AuthError::InvalidToken)
         ));
 
         let mut wrong_authorized_party = claims.clone();
         wrong_authorized_party.azp = Some("33333333-3333-4333-8333-333333333333".into());
         assert!(matches!(
-            verifier.verify_id_token(&signed_token("id-token-key", &wrong_authorized_party), expected_nonce).await,
+            verifier
+                .verify_id_token(
+                    &signed_token("id-token-key", &wrong_authorized_party),
+                    expected_nonce
+                )
+                .await,
             Err(AuthError::InvalidToken)
         ));
 
         let mut multiple_audiences_without_azp = claims.clone();
-        multiple_audiences_without_azp.aud = serde_json::json!([SPA, "33333333-3333-4333-8333-333333333333"]);
+        multiple_audiences_without_azp.aud =
+            serde_json::json!([SPA, "33333333-3333-4333-8333-333333333333"]);
         multiple_audiences_without_azp.azp = None;
         assert!(matches!(
-            verifier.verify_id_token(&signed_token("id-token-key", &multiple_audiences_without_azp), expected_nonce).await,
+            verifier
+                .verify_id_token(
+                    &signed_token("id-token-key", &multiple_audiences_without_azp),
+                    expected_nonce
+                )
+                .await,
             Err(AuthError::InvalidToken)
         ));
 
@@ -809,22 +849,34 @@ mod tests {
     fn rejects_common_authority_issuer() {
         let mut cfg = config();
         cfg.issuer = "https://login.microsoftonline.com/common/v2.0".into();
-        assert!(matches!(cfg.validate(), Err(AuthError::InvalidConfiguration)));
+        assert!(matches!(
+            cfg.validate(),
+            Err(AuthError::InvalidConfiguration)
+        ));
     }
 
     #[test]
     fn rejects_invalid_tenant_client_audience_and_scope_configuration() {
         let mut cfg = config();
         cfg.tenant_id = "common".into();
-        assert!(matches!(cfg.validate(), Err(AuthError::InvalidConfiguration)));
+        assert!(matches!(
+            cfg.validate(),
+            Err(AuthError::InvalidConfiguration)
+        ));
 
         let mut cfg = config();
         cfg.spa_client_id = "not-a-guid".into();
-        assert!(matches!(cfg.validate(), Err(AuthError::InvalidConfiguration)));
+        assert!(matches!(
+            cfg.validate(),
+            Err(AuthError::InvalidConfiguration)
+        ));
 
         let mut cfg = config();
         cfg.audience.clear();
-        assert!(matches!(cfg.validate(), Err(AuthError::InvalidConfiguration)));
+        assert!(matches!(
+            cfg.validate(),
+            Err(AuthError::InvalidConfiguration)
+        ));
 
         let mut cfg = config();
         cfg.required_scope = "openid".into();
@@ -841,7 +893,10 @@ mod tests {
             "https://login.microsoftonline.com/{}/v2.0/extra",
             cfg.tenant_id
         );
-        assert!(matches!(cfg.validate(), Err(AuthError::InvalidConfiguration)));
+        assert!(matches!(
+            cfg.validate(),
+            Err(AuthError::InvalidConfiguration)
+        ));
     }
 
     fn jwk(kid: &str, kty: &str, alg: Option<&str>, use_: Option<&str>) -> Jwk {
@@ -1043,16 +1098,14 @@ mod tests {
             Err(AuthError::InvalidToken)
         ));
 
-        let mut mixed_operations =
-            jwk("mixed-operations", "RSA", Some("RS256"), Some("sig"));
+        let mut mixed_operations = jwk("mixed-operations", "RSA", Some("RS256"), Some("sig"));
         mixed_operations.key_ops = Some(vec!["verify".into(), "encrypt".into()]);
         assert!(matches!(
             OidcVerifier::decoding_key(&[mixed_operations], "mixed-operations"),
             Err(AuthError::InvalidToken)
         ));
 
-        let mut empty_operation =
-            jwk("empty-operation", "RSA", Some("RS256"), Some("sig"));
+        let mut empty_operation = jwk("empty-operation", "RSA", Some("RS256"), Some("sig"));
         empty_operation.key_ops = Some(vec![String::new()]);
         assert!(matches!(
             OidcVerifier::decoding_key(&[empty_operation], "empty-operation"),
@@ -1132,18 +1185,15 @@ Zpim6auiQJPHRNmd7KexQAE=
                 "alg": "RS256",
                 "use": "sig"
             }]
-        }).to_string()
+        })
+        .to_string()
     }
 
     fn test_jwks(kid: &str) -> String {
         jwks_with_modulus(kid, TEST_RSA_N)
     }
 
-    fn signed_token_with_key(
-        kid: &str,
-        claims: &EntraClaims,
-        private_key: &[u8],
-    ) -> String {
+    fn signed_token_with_key(kid: &str, claims: &EntraClaims, private_key: &[u8]) -> String {
         let mut header = jsonwebtoken::Header::new(Algorithm::RS256);
         header.kid = Some(kid.to_owned());
         jsonwebtoken::encode(
@@ -1202,7 +1252,10 @@ Zpim6auiQJPHRNmd7KexQAE=
             .await
             .expect("bind local JWKS test server");
         let address = listener.local_addr().expect("local server address");
-        let fallback = documents.last().cloned().unwrap_or_else(|| r#"{"keys":[]}"#.into());
+        let fallback = documents
+            .last()
+            .cloned()
+            .unwrap_or_else(|| r#"{"keys":[]}"#.into());
         let queue = StdArc::new(Mutex::new(VecDeque::from(documents)));
         let requests = StdArc::new(AtomicUsize::new(0));
         let task_queue = StdArc::clone(&queue);
@@ -1316,7 +1369,8 @@ Zpim6auiQJPHRNmd7KexQAE=
             .expect("bind local raw JWKS server");
         let address = listener.local_addr().expect("raw server address");
         let fallback = responses.last().cloned().unwrap_or_else(|| {
-            "HTTP/1.1 503 Service Unavailable\r\ncontent-length: 0\r\nconnection: close\r\n\r\n".into()
+            "HTTP/1.1 503 Service Unavailable\r\ncontent-length: 0\r\nconnection: close\r\n\r\n"
+                .into()
         });
         let queue = StdArc::new(Mutex::new(VecDeque::from(responses)));
         let requests = StdArc::new(AtomicUsize::new(0));
@@ -1358,8 +1412,7 @@ Zpim6auiQJPHRNmd7KexQAE=
         );
         let (url, requests, server) =
             spawn_jwks_raw_response_server(vec![truncated, valid_response]).await;
-        let verifier = OidcVerifier::with_jwks_url(config(), url)
-            .expect("test verifier");
+        let verifier = OidcVerifier::with_jwks_url(config(), url).expect("test verifier");
         let token = signed_token("test-key", &valid_claims());
 
         assert!(matches!(
@@ -1463,11 +1516,8 @@ Zpim6auiQJPHRNmd7KexQAE=
         let address = reservation.local_addr().expect("reserved address");
         drop(reservation);
 
-        let verifier = OidcVerifier::with_jwks_url(
-            config(),
-            format!("http://{address}/keys"),
-        )
-        .expect("test verifier");
+        let verifier = OidcVerifier::with_jwks_url(config(), format!("http://{address}/keys"))
+            .expect("test verifier");
         let token = signed_token("test-key", &valid_claims());
 
         assert!(matches!(
@@ -1509,8 +1559,7 @@ Zpim6auiQJPHRNmd7KexQAE=
                 (200, test_jwks("test-key")),
             ])
             .await;
-            let verifier = OidcVerifier::with_jwks_url(config(), url)
-                .expect("test verifier");
+            let verifier = OidcVerifier::with_jwks_url(config(), url).expect("test verifier");
             let token = signed_token("test-key", &valid_claims());
 
             assert!(matches!(
@@ -1536,8 +1585,7 @@ Zpim6auiQJPHRNmd7KexQAE=
             (200, test_jwks("test-key")),
         ])
         .await;
-        let verifier = OidcVerifier::with_jwks_url(config(), url)
-            .expect("test verifier");
+        let verifier = OidcVerifier::with_jwks_url(config(), url).expect("test verifier");
         let token = signed_token("test-key", &valid_claims());
 
         assert!(matches!(
@@ -1556,13 +1604,10 @@ Zpim6auiQJPHRNmd7KexQAE=
 
     #[tokio::test]
     async fn retries_jwks_fetch_after_http_service_unavailable() {
-        let (url, requests, server) = spawn_jwks_status_server(vec![
-            (503, String::new()),
-            (200, test_jwks("test-key")),
-        ])
-        .await;
-        let verifier = OidcVerifier::with_jwks_url(config(), url)
-            .expect("test verifier");
+        let (url, requests, server) =
+            spawn_jwks_status_server(vec![(503, String::new()), (200, test_jwks("test-key"))])
+                .await;
+        let verifier = OidcVerifier::with_jwks_url(config(), url).expect("test verifier");
         let token = signed_token("test-key", &valid_claims());
 
         assert!(matches!(
@@ -1581,13 +1626,10 @@ Zpim6auiQJPHRNmd7KexQAE=
 
     #[tokio::test]
     async fn expired_jwks_cache_recovers_after_temporary_upstream_failure() {
-        let (url, requests, server) = spawn_jwks_status_server(vec![
-            (503, String::new()),
-            (200, test_jwks("test-key")),
-        ])
-        .await;
-        let verifier = OidcVerifier::with_jwks_url(config(), url)
-            .expect("test verifier");
+        let (url, requests, server) =
+            spawn_jwks_status_server(vec![(503, String::new()), (200, test_jwks("test-key"))])
+                .await;
+        let verifier = OidcVerifier::with_jwks_url(config(), url).expect("test verifier");
 
         let stale_keys: Jwks =
             serde_json::from_str(&test_jwks("test-key")).expect("valid stale test JWKS");
@@ -1623,12 +1665,9 @@ Zpim6auiQJPHRNmd7KexQAE=
 
     #[tokio::test]
     async fn retries_jwks_fetch_after_an_invalid_json_response() {
-        let (url, requests, server) = spawn_jwks_server(vec![
-            r#"{"keys":[}"#.to_owned(),
-            test_jwks("test-key"),
-        ]).await;
-        let verifier = OidcVerifier::with_jwks_url(config(), url)
-            .expect("test verifier");
+        let (url, requests, server) =
+            spawn_jwks_server(vec![r#"{"keys":[}"#.to_owned(), test_jwks("test-key")]).await;
+        let verifier = OidcVerifier::with_jwks_url(config(), url).expect("test verifier");
         let token = signed_token("test-key", &valid_claims());
 
         assert!(matches!(
@@ -1647,12 +1686,9 @@ Zpim6auiQJPHRNmd7KexQAE=
 
     #[tokio::test]
     async fn refreshes_after_an_empty_jwks_document_when_the_key_is_unknown() {
-        let (url, requests, server) = spawn_jwks_server(vec![
-            r#"{"keys":[]}"#.to_owned(),
-            test_jwks("test-key"),
-        ]).await;
-        let verifier = OidcVerifier::with_jwks_url(config(), url)
-            .expect("test verifier");
+        let (url, requests, server) =
+            spawn_jwks_server(vec![r#"{"keys":[]}"#.to_owned(), test_jwks("test-key")]).await;
+        let verifier = OidcVerifier::with_jwks_url(config(), url).expect("test verifier");
         let token = signed_token("test-key", &valid_claims());
 
         // An empty JWKS is cached as a valid document. The missing kid then
@@ -1690,13 +1726,9 @@ Zpim6auiQJPHRNmd7KexQAE=
             ]
         })
         .to_string();
-        let (url, requests, server) = spawn_jwks_server(vec![
-            duplicate_document,
-            test_jwks("test-key"),
-        ])
-        .await;
-        let verifier = OidcVerifier::with_jwks_url(config(), url)
-            .expect("test verifier");
+        let (url, requests, server) =
+            spawn_jwks_server(vec![duplicate_document, test_jwks("test-key")]).await;
+        let verifier = OidcVerifier::with_jwks_url(config(), url).expect("test verifier");
         let token = signed_token("test-key", &valid_claims());
 
         assert!(matches!(
@@ -1728,8 +1760,7 @@ Zpim6auiQJPHRNmd7KexQAE=
         .to_string();
         let (url, requests, server) =
             spawn_jwks_server(vec![invalid_document, test_jwks("test-key")]).await;
-        let verifier = OidcVerifier::with_jwks_url(config(), url)
-            .expect("test verifier");
+        let verifier = OidcVerifier::with_jwks_url(config(), url).expect("test verifier");
         let token = signed_token("test-key", &valid_claims());
 
         assert!(matches!(
@@ -1762,8 +1793,7 @@ Zpim6auiQJPHRNmd7KexQAE=
         let oversized_key_set = serde_json::json!({ "keys": keys }).to_string();
         let (url, requests, server) =
             spawn_jwks_server(vec![oversized_key_set, test_jwks("test-key")]).await;
-        let verifier = OidcVerifier::with_jwks_url(config(), url)
-            .expect("test verifier");
+        let verifier = OidcVerifier::with_jwks_url(config(), url).expect("test verifier");
         let token = signed_token("test-key", &valid_claims());
 
         assert!(matches!(
@@ -1786,11 +1816,12 @@ Zpim6auiQJPHRNmd7KexQAE=
             "x".repeat(MAX_JWKS_DOCUMENT_BYTES)
         );
         let (url, _, server) = spawn_jwks_server(vec![oversized_document]).await;
-        let verifier = OidcVerifier::with_jwks_url(config(), url)
-            .expect("test verifier");
+        let verifier = OidcVerifier::with_jwks_url(config(), url).expect("test verifier");
 
         assert!(matches!(
-            verifier.verify(&signed_token("test-key", &valid_claims())).await,
+            verifier
+                .verify(&signed_token("test-key", &valid_claims()))
+                .await,
             Err(AuthError::KeyServiceUnavailable)
         ));
         server.abort();
@@ -1799,8 +1830,7 @@ Zpim6auiQJPHRNmd7KexQAE=
     #[tokio::test]
     async fn verifies_a_valid_rsa_signed_entra_token_against_local_jwks() {
         let (url, _, server) = spawn_jwks_server(vec![test_jwks("test-key")]).await;
-        let verifier = OidcVerifier::with_jwks_url(config(), url)
-            .expect("test verifier");
+        let verifier = OidcVerifier::with_jwks_url(config(), url).expect("test verifier");
         let principal = verifier
             .verify(&signed_token("test-key", &valid_claims()))
             .await
@@ -1815,8 +1845,7 @@ Zpim6auiQJPHRNmd7KexQAE=
     #[tokio::test]
     async fn accepts_a_token_after_its_not_before_time() {
         let (url, _, server) = spawn_jwks_server(vec![test_jwks("test-key")]).await;
-        let verifier = OidcVerifier::with_jwks_url(config(), url)
-            .expect("test verifier");
+        let verifier = OidcVerifier::with_jwks_url(config(), url).expect("test verifier");
         let mut claims = valid_claims();
         claims.nbf = Some(
             std::time::SystemTime::now()
@@ -1837,22 +1866,30 @@ Zpim6auiQJPHRNmd7KexQAE=
     #[tokio::test]
     async fn rejects_a_token_with_an_invalid_rsa_signature() {
         let (url, _, server) = spawn_jwks_server(vec![test_jwks("test-key")]).await;
-        let verifier = OidcVerifier::with_jwks_url(config(), url)
-            .expect("test verifier");
+        let verifier = OidcVerifier::with_jwks_url(config(), url).expect("test verifier");
         let mut token = signed_token("test-key", &valid_claims());
         let signature_start = token.rfind('.').expect("JWT signature separator") + 1;
-        let replacement = if token.as_bytes()[signature_start] == b'A' { 'B' } else { 'A' };
-        token.replace_range(signature_start..signature_start + 1, &replacement.to_string());
+        let replacement = if token.as_bytes()[signature_start] == b'A' {
+            'B'
+        } else {
+            'A'
+        };
+        token.replace_range(
+            signature_start..signature_start + 1,
+            &replacement.to_string(),
+        );
 
-        assert!(matches!(verifier.verify(&token).await, Err(AuthError::InvalidToken)));
+        assert!(matches!(
+            verifier.verify(&token).await,
+            Err(AuthError::InvalidToken)
+        ));
         server.abort();
     }
 
     #[tokio::test]
     async fn rejects_invalid_issuer_audience_tenant_client_scope_and_expiration() {
         let (url, _, server) = spawn_jwks_server(vec![test_jwks("test-key")]).await;
-        let verifier = OidcVerifier::with_jwks_url(config(), url)
-            .expect("test verifier");
+        let verifier = OidcVerifier::with_jwks_url(config(), url).expect("test verifier");
 
         let mut cases = Vec::new();
 
@@ -1932,9 +1969,9 @@ Zpim6auiQJPHRNmd7KexQAE=
         let (url, requests, server) = spawn_jwks_server(vec![
             test_jwks("previous-key"),
             jwks_with_modulus("rotated-key", ROTATED_TEST_RSA_N),
-        ]).await;
-        let verifier = OidcVerifier::with_jwks_url(config(), url)
-            .expect("test verifier");
+        ])
+        .await;
+        let verifier = OidcVerifier::with_jwks_url(config(), url).expect("test verifier");
 
         let principal = verifier
             .verify(&signed_token_with_key(
@@ -1953,8 +1990,7 @@ Zpim6auiQJPHRNmd7KexQAE=
     #[tokio::test]
     async fn concurrent_cold_cache_verifications_share_one_jwks_fetch() {
         let (url, requests, server) = spawn_jwks_server(vec![test_jwks("test-key")]).await;
-        let verifier = OidcVerifier::with_jwks_url(config(), url)
-            .expect("test verifier");
+        let verifier = OidcVerifier::with_jwks_url(config(), url).expect("test verifier");
         let token = signed_token("test-key", &valid_claims());
 
         let mut tasks = Vec::new();
@@ -1980,8 +2016,7 @@ Zpim6auiQJPHRNmd7KexQAE=
     #[tokio::test]
     async fn concurrent_expired_cache_verifications_share_one_jwks_refresh() {
         let (url, requests, server) = spawn_jwks_server(vec![test_jwks("test-key")]).await;
-        let verifier = OidcVerifier::with_jwks_url(config(), url)
-            .expect("test verifier");
+        let verifier = OidcVerifier::with_jwks_url(config(), url).expect("test verifier");
         let stale_keys: Jwks =
             serde_json::from_str(&test_jwks("test-key")).expect("valid test JWKS");
         *verifier.cache.write().await = Some(CachedKeys {
@@ -2014,8 +2049,7 @@ Zpim6auiQJPHRNmd7KexQAE=
     async fn expired_cache_refresh_replaces_rotated_signing_key() {
         let rotated_jwks = jwks_with_modulus("rotated-key", ROTATED_TEST_RSA_N);
         let (url, requests, server) = spawn_jwks_server(vec![rotated_jwks]).await;
-        let verifier = OidcVerifier::with_jwks_url(config(), url)
-            .expect("test verifier");
+        let verifier = OidcVerifier::with_jwks_url(config(), url).expect("test verifier");
 
         let stale_keys: Jwks =
             serde_json::from_str(&test_jwks("old-key")).expect("valid stale test JWKS");
@@ -2024,12 +2058,11 @@ Zpim6auiQJPHRNmd7KexQAE=
             fetched_at: Instant::now() - JWKS_CACHE_TTL,
         });
 
-        let token = signed_token_with_key(
-            "rotated-key",
-            &valid_claims(),
-            ROTATED_TEST_PRIVATE_KEY,
-        );
-        let principal = verifier.verify(&token).await.expect("rotated key token is valid");
+        let token = signed_token_with_key("rotated-key", &valid_claims(), ROTATED_TEST_PRIVATE_KEY);
+        let principal = verifier
+            .verify(&token)
+            .await
+            .expect("rotated key token is valid");
         assert_eq!(principal.subject, "test-subject-123");
         assert_eq!(
             requests.load(std::sync::atomic::Ordering::SeqCst),
@@ -2048,8 +2081,7 @@ Zpim6auiQJPHRNmd7KexQAE=
     async fn concurrent_expired_cache_rotation_shares_one_refresh_and_accepts_all_tokens() {
         let rotated_jwks = jwks_with_modulus("rotated-key", ROTATED_TEST_RSA_N);
         let (url, requests, server) = spawn_jwks_server(vec![rotated_jwks]).await;
-        let verifier = OidcVerifier::with_jwks_url(config(), url)
-            .expect("test verifier");
+        let verifier = OidcVerifier::with_jwks_url(config(), url).expect("test verifier");
 
         let stale_keys: Jwks =
             serde_json::from_str(&test_jwks("old-key")).expect("valid stale test JWKS");
@@ -2058,11 +2090,7 @@ Zpim6auiQJPHRNmd7KexQAE=
             fetched_at: Instant::now() - JWKS_CACHE_TTL,
         });
 
-        let token = signed_token_with_key(
-            "rotated-key",
-            &valid_claims(),
-            ROTATED_TEST_PRIVATE_KEY,
-        );
+        let token = signed_token_with_key("rotated-key", &valid_claims(), ROTATED_TEST_PRIVATE_KEY);
         let mut tasks = Vec::new();
         for _ in 0..24 {
             let verifier = verifier.clone();
@@ -2094,10 +2122,8 @@ Zpim6auiQJPHRNmd7KexQAE=
     #[tokio::test]
     async fn concurrent_unknown_kid_requests_share_one_refresh_attempt() {
         let empty_jwks = r#"{"keys":[]}"#.to_owned();
-        let (url, requests, server) =
-            spawn_jwks_server(vec![empty_jwks.clone(), empty_jwks]).await;
-        let verifier = OidcVerifier::with_jwks_url(config(), url)
-            .expect("test verifier");
+        let (url, requests, server) = spawn_jwks_server(vec![empty_jwks.clone(), empty_jwks]).await;
+        let verifier = OidcVerifier::with_jwks_url(config(), url).expect("test verifier");
         let token = signed_token("unpublished-key", &valid_claims());
 
         let mut tasks = Vec::new();
@@ -2124,13 +2150,9 @@ Zpim6auiQJPHRNmd7KexQAE=
 
     #[tokio::test]
     async fn unknown_kid_refresh_does_not_evict_previously_trusted_signing_keys() {
-        let (url, requests, server) = spawn_jwks_server(vec![
-            test_jwks("trusted-key"),
-            r#"{"keys":[]}"#.to_owned(),
-        ])
-        .await;
-        let verifier = OidcVerifier::with_jwks_url(config(), url)
-            .expect("test verifier");
+        let (url, requests, server) =
+            spawn_jwks_server(vec![test_jwks("trusted-key"), r#"{"keys":[]}"#.to_owned()]).await;
+        let verifier = OidcVerifier::with_jwks_url(config(), url).expect("test verifier");
         let trusted_token = signed_token("trusted-key", &valid_claims());
         let unknown_token = signed_token("unpublished-key", &valid_claims());
 
@@ -2161,14 +2183,18 @@ Zpim6auiQJPHRNmd7KexQAE=
     #[tokio::test]
     async fn unknown_kid_requests_are_throttled_across_verification_calls() {
         let empty_jwks = r#"{"keys":[]}"#.to_owned();
-        let (url, requests, server) =
-            spawn_jwks_server(vec![empty_jwks.clone(), empty_jwks]).await;
-        let verifier = OidcVerifier::with_jwks_url(config(), url)
-            .expect("test verifier");
+        let (url, requests, server) = spawn_jwks_server(vec![empty_jwks.clone(), empty_jwks]).await;
+        let verifier = OidcVerifier::with_jwks_url(config(), url).expect("test verifier");
         let token = signed_token("attacker-controlled-kid", &valid_claims());
 
-        assert!(matches!(verifier.verify(&token).await, Err(AuthError::InvalidToken)));
-        assert!(matches!(verifier.verify(&token).await, Err(AuthError::InvalidToken)));
+        assert!(matches!(
+            verifier.verify(&token).await,
+            Err(AuthError::InvalidToken)
+        ));
+        assert!(matches!(
+            verifier.verify(&token).await,
+            Err(AuthError::InvalidToken)
+        ));
         assert_eq!(
             requests.load(std::sync::atomic::Ordering::SeqCst),
             2,
@@ -2176,7 +2202,6 @@ Zpim6auiQJPHRNmd7KexQAE=
         );
         server.abort();
     }
-
 
     #[tokio::test]
     async fn valid_entra_token_passes_http_authentication_and_reaches_tenant_handler() {
@@ -2331,7 +2356,11 @@ Zpim6auiQJPHRNmd7KexQAE=
         let mut admin_claims = valid_claims();
         admin_claims.sub = "rust-http-admin-subject".into();
         let admin_token = signed_token("integration-key", &admin_claims);
-        let admin_app = build_router(AppState::new(runtime_db.clone(), oidc.clone(), axum::http::HeaderValue::from_static("http://localhost:5173")));
+        let admin_app = build_router(AppState::new(
+            runtime_db.clone(),
+            oidc.clone(),
+            axum::http::HeaderValue::from_static("http://localhost:5173"),
+        ));
         let admin_response = admin_app
             .oneshot(
                 Request::builder()
@@ -2356,7 +2385,11 @@ Zpim6auiQJPHRNmd7KexQAE=
 
         // The legacy portal endpoint must retain its original response shape,
         // ordering contract and 500-row cap instead of exposing the paginated API.
-        let legacy_app = build_router(AppState::new(runtime_db.clone(), oidc.clone(), axum::http::HeaderValue::from_static("http://localhost:5173")));
+        let legacy_app = build_router(AppState::new(
+            runtime_db.clone(),
+            oidc.clone(),
+            axum::http::HeaderValue::from_static("http://localhost:5173"),
+        ));
         let legacy_response = legacy_app
             .oneshot(
                 Request::builder()
@@ -2411,24 +2444,36 @@ Zpim6auiQJPHRNmd7KexQAE=
             let page_json: serde_json::Value =
                 serde_json::from_slice(&page_body).expect("valid paginated membership JSON");
             let page_items = page_json["items"].as_array().expect("items array");
-            assert!(page_items.len() <= 2, "page must respect the requested limit");
+            assert!(
+                page_items.len() <= 2,
+                "page must respect the requested limit"
+            );
             for item in page_items {
-                collected_ids.push(
-                    item["id"].as_str().expect("membership ID").to_owned()
-                );
+                collected_ids.push(item["id"].as_str().expect("membership ID").to_owned());
             }
             cursor = page_json["nextCursor"].as_str().map(str::to_owned);
             if cursor.is_none() {
                 break;
             }
-            assert!(!page_items.is_empty(), "a continuation cursor requires a non-empty page");
+            assert!(
+                !page_items.is_empty(),
+                "a continuation cursor requires a non-empty page"
+            );
         }
         let unique_ids: std::collections::HashSet<_> = collected_ids.iter().collect();
-        assert_eq!(collected_ids.len(), 7, "pagination must not skip tenant-A rows");
+        assert_eq!(
+            collected_ids.len(),
+            7,
+            "pagination must not skip tenant-A rows"
+        );
         assert_eq!(unique_ids.len(), 7, "pagination must not duplicate rows");
 
         // Role and status filters must be applied by PostgreSQL, not in-memory.
-        let filtered_app = build_router(AppState::new(runtime_db.clone(), oidc.clone(), axum::http::HeaderValue::from_static("http://localhost:5173")));
+        let filtered_app = build_router(AppState::new(
+            runtime_db.clone(),
+            oidc.clone(),
+            axum::http::HeaderValue::from_static("http://localhost:5173"),
+        ));
         let filtered_response = filtered_app
             .oneshot(
                 Request::builder()
@@ -2445,16 +2490,28 @@ Zpim6auiQJPHRNmd7KexQAE=
             .expect("read filtered response body");
         let filtered_json: serde_json::Value =
             serde_json::from_slice(&filtered_body).expect("valid filtered membership JSON");
-        let filtered_items = filtered_json["items"].as_array().expect("filtered items array");
-        assert_eq!(filtered_items.len(), 2, "reviewer + active filters must match two rows");
-        assert!(filtered_items.iter().all(|item| {
-            item["role"] == "reviewer" && item["status"] == "active"
-        }));
+        let filtered_items = filtered_json["items"]
+            .as_array()
+            .expect("filtered items array");
+        assert_eq!(
+            filtered_items.len(),
+            2,
+            "reviewer + active filters must match two rows"
+        );
+        assert!(
+            filtered_items
+                .iter()
+                .all(|item| { item["role"] == "reviewer" && item["status"] == "active" })
+        );
 
         let mut assessor_claims = valid_claims();
         assessor_claims.sub = "rust-http-assessor-subject".into();
         let assessor_token = signed_token("integration-key", &assessor_claims);
-        let assessor_app = build_router(AppState::new(runtime_db.clone(), oidc.clone(), axum::http::HeaderValue::from_static("http://localhost:5173")));
+        let assessor_app = build_router(AppState::new(
+            runtime_db.clone(),
+            oidc.clone(),
+            axum::http::HeaderValue::from_static("http://localhost:5173"),
+        ));
         let assessor_response = assessor_app
             .oneshot(
                 Request::builder()
@@ -2471,7 +2528,11 @@ Zpim6auiQJPHRNmd7KexQAE=
             "assessor must not access the administrator-only membership directory"
         );
 
-        let cross_tenant_app = build_router(AppState::new(runtime_db.clone(), oidc.clone(), axum::http::HeaderValue::from_static("http://localhost:5173")));
+        let cross_tenant_app = build_router(AppState::new(
+            runtime_db.clone(),
+            oidc.clone(),
+            axum::http::HeaderValue::from_static("http://localhost:5173"),
+        ));
         let cross_tenant_response = cross_tenant_app
             .oneshot(
                 Request::builder()
@@ -2547,7 +2608,10 @@ Zpim6auiQJPHRNmd7KexQAE=
         .fetch_one(&audit_db)
         .await
         .expect("query membership audit correlation");
-        assert!(has_request_id, "membership audit events must carry request IDs");
+        assert!(
+            has_request_id,
+            "membership audit events must carry request IDs"
+        );
         audit_db.close().await;
 
         assert_eq!(
@@ -2558,5 +2622,4 @@ Zpim6auiQJPHRNmd7KexQAE=
         runtime_db.close().await;
         server.abort();
     }
-
 }
