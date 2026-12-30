@@ -186,7 +186,6 @@ mod tests {
     #[test]
     fn session_lifetime_is_bounded_to_twelve_hours() {
         assert_eq!(MAX_SESSION_AGE_SECONDS, 43_200);
-        assert!(MAX_SESSION_AGE_SECONDS > 0);
     }
 
     fn disconnected_pool() -> PgPool {
