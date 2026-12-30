@@ -1,6 +1,7 @@
 use std::env;
 
 use axum::http::HeaderValue;
+use crate::auth::authorization_request::parse_registered_redirect_uris;
 use url::Url;
 
 #[derive(Clone, Debug)]
@@ -11,6 +12,9 @@ pub struct Config {
     pub cors_origin: HeaderValue,
     pub node_env: String,
     pub log_level: String,
+    /// Optional until the Entra browser flow is enabled; when present, the selected URI must be in the server-owned allowlist.
+    pub oidc_redirect_uri: Option<String>,
+    pub oidc_registered_redirect_uris: Vec<String>,
 }
 
 impl Config {
@@ -24,6 +28,22 @@ impl Config {
         if !["development", "test", "production"].contains(&node_env.as_str()) {
             return Err(ConfigError::InvalidNodeEnvironment);
         }
+
+        let redirect_uri = env::var("OIDC_REDIRECT_URI").ok();
+        let registered_redirect_uris = env::var("OIDC_REGISTERED_REDIRECT_URIS").ok();
+        let (oidc_redirect_uri, oidc_registered_redirect_uris) =
+            match (redirect_uri, registered_redirect_uris) {
+                (None, None) => (None, Vec::new()),
+                (Some(selected), Some(allowlist)) => {
+                    let registered = parse_registered_redirect_uris(&allowlist)
+                        .map_err(|_| ConfigError::InvalidOidcRedirectConfiguration)?;
+                    if !registered.iter().any(|uri| uri == &selected) {
+                        return Err(ConfigError::InvalidOidcRedirectConfiguration);
+                    }
+                    (Some(selected), registered)
+                }
+                _ => return Err(ConfigError::InvalidOidcRedirectConfiguration),
+            };
 
         let log_level = env::var("LOG_LEVEL").unwrap_or_else(|_| "info".to_owned());
         if !["fatal", "error", "warn", "info", "debug", "trace", "silent"]
@@ -85,6 +105,8 @@ impl Config {
             cors_origin,
             node_env,
             log_level,
+            oidc_redirect_uri,
+            oidc_registered_redirect_uris,
         })
     }
 }
@@ -150,6 +172,8 @@ pub enum ConfigError {
     InvalidLogLevel,
     #[error("PDF_FONT_PATH is not supported by the Rust PDF renderer; Unicode PDF output remains disabled")]
     PdfFontPathUnsupported,
+    #[error("OIDC_REDIRECT_URI and OIDC_REGISTERED_REDIRECT_URIS must be configured together, and the selected HTTPS URI must exactly match one unique allowlist entry")]
+    InvalidOidcRedirectConfiguration,
     #[error("API_BIND_ADDRESS or HOST must be a valid hostname or IP address")]
     InvalidBindAddress,
     #[error("API_PORT or PORT must be a valid non-zero TCP port")]
@@ -171,6 +195,16 @@ pub enum ConfigError {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn oidc_redirect_allowlist_is_loaded_only_as_a_complete_server_configuration() {
+        let selected = "https://portal.company.net/auth/entra/callback";
+        let registered = parse_registered_redirect_uris(
+            "https://portal.company.net/auth/entra/callback,https://admin.company.net/auth/entra/callback",
+        ).unwrap();
+        assert!(registered.iter().any(|uri| uri == selected));
+        assert!(!registered.iter().any(|uri| uri == "https://attacker.example/callback"));
+    }
 
     #[test]
     fn production_preflight_accepts_verified_tls_and_https_origin() {
