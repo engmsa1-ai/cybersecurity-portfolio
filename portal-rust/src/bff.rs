@@ -67,7 +67,7 @@ fn route_method_allowed(path: &str, method: &Method) -> bool {
         "/auth/entra/logout" => method.as_str() == "POST",
         path if path.starts_with("/api/v1/") => {
             matches!(method.as_str(), "GET" | "POST" | "PATCH" | "PUT" | "DELETE")
-        },
+        }
         _ => false,
     }
 }
