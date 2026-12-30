@@ -1,82 +1,93 @@
-# Rust Enterprise Hardening — 50-Stage Delivery Plan
+# Rust Enterprise Hardening — 50-Stage Delivery Tracker
 
 **Repository:** `engmsa1-ai/cybersecurity-portfolio`  
 **Branch:** `migration/remove-typescript-rust-backend`  
-**Release rule:** No merge, production deployment, or retirement of the existing application until the applicable gates are evidenced and explicitly approved.
+**PR:** #61 — draft, open, not merged  
+**Release rule:** No merge, production deployment, or retirement of the existing application until mandatory gates are evidenced and explicitly approved.
 
-A stage is marked **implemented** only when its code/configuration is committed. That does not imply its tests or CI have passed. Integration, staging, and operational stages remain pending until independently verified.
+## Status semantics
 
-## Implemented in the repository
+- **Implemented:** code, migration, test, or workflow definition is committed.
+- **Partial:** a foundation exists, but required integration or coverage is missing.
+- **Pending:** no complete implementation is evidenced.
+- **Verification pending:** CI is queued or has not yet completed. Implemented does not mean tested successfully.
 
-- **1.** **Reject CSRF checks for inactive users** — the CSRF lookup joins `app_users` and requires `status = 'active'`.
-- **2.** **Strict CSRF header token parser** — added canonical opaque-token parsing for `x-csrf-token`; not yet wired to HTTP middleware.
-- **3.** **Database-enforced absolute session lifetime** — migration 008 caps sessions at 12 hours.
-- **4.** **Database-enforced activity timestamp boundary** — migration 008 requires `last_seen_at < expires_at`.
-- **5.** **Session-control documentation** — portal README describes the controls and their integration boundary.
-- **6.** **Malformed-session fail-closed tests** — tests exercise malformed session/CSRF/revocation inputs without requiring a live database.
-- **7.** **Session lifetime boundary tests** — tests ensure zero and over-limit lifetimes are rejected before database access.
-- **8.** **Rust CI gate definition** — added a GitHub Actions workflow for formatting, Clippy, workspace tests/build, and Rust dependency audit. The workflow has not yet been observed passing.
+At the latest reviewed revision, `Cargo.lock` is not committed. The release-candidate workflow intentionally fails closed until a reviewed lockfile is generated and committed. CI for the latest commit is queued; no passing result is claimed.
 
-## Remaining stages
+## 50-stage status
 
 ### Database and session hardening
 
-- **9.** **Validate migration ordering** — verify migrations 001–008 apply in order on an empty PostgreSQL database.
-- **10.** **Upgrade-path verification** — apply migrations to a representative pre-session schema and confirm no data loss.
-- **11.** **Migration integrity checks** — verify constraints, indexes, ownership, and policy definitions after migration.
-- **12.** **Dedicated portal DB role** — provision a non-owner runtime role with no `BYPASSRLS` capability.
-- **13.** **Least-privilege grants** — grant only the required portal session SELECT/INSERT/UPDATE operations.
-- **14.** **Privilege regression tests** — prove the runtime role cannot alter schema, read unrelated tables, or bypass row security.
-- **15.** **Session lifecycle integration tests** — exercise create, validate, expiry, single revoke, and all-session revoke against PostgreSQL.
-- **16.** **Inactive-account integration tests** — prove disabled users cannot create, validate, or CSRF-authorize sessions.
-- **17.** **Concurrent revocation tests** — test racing validation and revocation operations.
-- **18.** **Session cleanup policy** — add bounded, indexed cleanup for expired/revoked rows with retention requirements.
-- **19.** **Session activity policy** — define and test idle timeout separately from the absolute 12-hour cap.
-- **20.** **Session observability** — add safe metrics for issue, validation, expiry, and revocation without logging tokens or sensitive identifiers.
+1. **Implemented** — Reject CSRF digest lookups for inactive accounts; the SQL function checks the local account status.
+2. **Implemented** — Strict canonical CSRF header token parser; exactly one header value is required. HTTP middleware integration remains stage 36.
+3. **Implemented** — Database-enforced absolute session lifetime capped at 12 hours.
+4. **Implemented** — Database-enforced activity timestamp boundary; `last_seen_at` must remain earlier than `expires_at`.
+5. **Implemented** — Session controls and integration boundaries documented.
+6. **Implemented** — Malformed session, CSRF, and revocation inputs fail closed before database access.
+7. **Implemented** — Session lifetime bounds reject zero and values above 12 hours.
+8. **Implemented** — Rust CI workflow defines formatting, Clippy, workspace tests/build, and dependency audit. Latest CI result is not yet verified.
+9. **Implemented; CI pending** — Ordered migration workflow applies migrations to a disposable PostgreSQL database and runs structural smoke assertions.
+10. **Pending** — Upgrade-path verification against a representative pre-session database snapshot.
+11. **Implemented; CI pending** — Migration smoke tests assert required tables, validated constraints, RLS, policies, ownership, grants, function security, pinned search paths, and timestamp-boundary logic.
+12. **Implemented; CI pending** — Dedicated NOLOGIN, non-superuser, NOBYPASSRLS portal executor/runtime roles.
+13. **Implemented; CI pending** — Runtime receives EXECUTE on narrowly scoped lifecycle functions, not direct session-table privileges.
+14. **Implemented; CI pending** — Structural privilege regression assertions cover direct table access, schema CREATE, role inheritance, SECURITY DEFINER ownership, and PUBLIC execution.
+15. **Partial; CI pending** — PostgreSQL lifecycle test covers create, repeated validation, expiry, and single-session revoke. Account-wide revoke is not exposed or tested.
+16. **Partial; CI pending** — Inactive-account session creation is tested; dedicated disabled-account validation and CSRF integration cases remain to be added.
+17. **Pending** — Concurrent validation/revocation race tests.
+18. **Pending** — Bounded cleanup and retention policy for expired/revoked sessions.
+19. **Pending** — Idle timeout policy separate from the 12-hour absolute lifetime.
+20. **Pending** — Safe session lifecycle metrics without tokens or unnecessary personal identifiers.
 
 ### Microsoft Entra ID authentication
 
-- **21.** **OIDC transaction model** — define transaction ID, state, nonce, PKCE verifier, redirect URI, tenant, and expiry.
-- **22.** **PKCE S256 implementation** — add verifier/challenge generation and strict validation.
-- **23.** **PKCE test vectors** — add deterministic positive, negative, and malformed-input tests.
-- **24.** **One-time state storage** — persist short-lived state with atomic consume semantics.
-- **25.** **Nonce replay protection** — bind nonce to the login transaction and consume it once.
-- **26.** **Verifier protection at rest** — choose and document a key-management/encryption mechanism before storing PKCE verifier material.
-- **27.** **Authorization URL builder** — enforce tenant-specific authority, registered redirect URI, response mode, scopes, state, nonce, and S256 challenge.
-- **28.** **Authorization code exchange** — implement bounded-time HTTPS-only exchange with redirects disabled.
-- **29.** **ID-token validation integration** — validate signature, issuer, audience, tenant, timestamps, and nonce against the selected transaction.
-- **30.** **Account linking rules** — map immutable issuer/subject claims to existing local users; never trust email as the sole identity key.
-- **31.** **Callback replay defenses** — reject duplicate, expired, mismatched, and already-consumed authorization transactions.
-- **32.** **Authentication error handling** — return safe user-facing errors and avoid leaking provider responses or tokens.
-- **33.** **Entra staging verification** — execute the complete flow against a non-production Entra application and document evidence.
+21. **Implemented** — Server-side OIDC transaction model binds state, nonce, encrypted PKCE verifier, key ID, and expiry.
+22. **Implemented** — PKCE S256 generation and validation.
+23. **Implemented** — Deterministic and malformed PKCE/token validation tests.
+24. **Implemented** — One-time state storage with atomic consume semantics.
+25. **Implemented** — Nonce is bound to the transaction and checked during ID-token validation.
+26. **Implemented** — PKCE verifier is protected with AEAD encryption and key IDs; keyring supports retained historical keys for rotation.
+27. **Implemented** — Authorization URL builder validates tenant, registered redirect URI, state, nonce, and S256 challenge.
+28. **Implemented** — Server-side authorization-code exchange uses bounded HTTPS transport and rejects unsafe redirect behavior.
+29. **Implemented** — Signed ID-token validation checks trusted issuer/audience/tenant/time claims and nonce.
+30. **Implemented** — Local identity resolution uses immutable issuer/subject identity mapping and requires an active account.
+31. **Implemented** — Callback processing atomically consumes the transaction; replay, expiry, state mismatch, and nonce mismatch fail closed.
+32. **Implemented** — Authentication errors return bounded generic responses; sensitive provider/token values are not returned to the browser.
+33. **Pending** — End-to-end Entra verification against a non-production tenant and app registration.
 
 ### Portal and authorization integration
 
-- **34.** **Login/logout HTTP routes** — connect the verified OIDC flow to portal endpoints.
-- **35.** **Session cookie delivery** — set and clear the host-only Secure, HttpOnly, SameSite cookie only over HTTPS.
-- **36.** **CSRF middleware** — enforce the CSRF header on every state-changing browser request; exempt only explicitly justified non-browser endpoints.
-- **37.** **Origin and method checks** — validate browser Origin/Referer policy as defense in depth.
-- **38.** **Logout revocation** — revoke the server-side session before expiring the cookie; handle provider logout separately.
-- **39.** **Tenant-context derivation** — derive tenant scope from authorized memberships, never directly from an untrusted request header.
-- **40.** **Role authorization matrix** — encode and test tenant-administrator, manager, assessor, reviewer, and viewer permissions.
-- **41.** **Cross-tenant isolation tests** — prove every tenant-scoped API denies foreign tenant identifiers.
-- **42.** **Audit event coverage** — record authentication, authorization, membership, and privileged actions without secrets or unnecessary personal data.
+34. **Partial** — Entra login start/callback routes exist. Logout route and full browser session lifecycle are not yet implemented.
+35. **Implemented; integration pending** — Callback issues host-only Secure/HttpOnly session cookie and a separate CSRF token cookie, then clears OIDC transaction cookies. HTTPS deployment behavior still requires staging verification.
+36. **Pending** — Enforce session validation and CSRF token checks on every state-changing browser route.
+37. **Partial** — Exact configured CORS origin and method allowlists exist. Explicit Origin/Referer enforcement for cookie-authenticated mutations remains pending.
+38. **Pending** — Revoke the server-side session before clearing cookies and implement fixed-allowlist identity-provider logout.
+39. **Partial** — API tenant handlers resolve and check membership/role. A Rust portal BFF must derive tenant context from the validated session and re-check membership for every request.
+40. **Partial** — API handlers apply role and membership checks. Complete documented role matrix and per-role negative tests remain pending.
+41. **Partial** — Unauthenticated route-denial tests cover tenant routes. Exhaustive cross-tenant isolation tests for every operation remain pending.
+42. **Partial** — Tenant audit listing exists; complete write-event coverage and redaction review remain pending.
 
 ### Quality, operations, and release
 
-- **43.** **API contract parity** — compare Rust endpoints and response contracts against the existing application.
-- **44.** **Portal workflow parity** — verify engagement, scope, assessment, evidence, finding, remediation, and report workflows.
-- **45.** **Accessibility and RTL verification** — test keyboard navigation, labels, contrast, responsive behavior, and Persian RTL layout.
-- **46.** **Security regression suite** — test malformed input, abuse limits, replay, CSRF, cookie handling, authorization, and dependency advisories.
-- **47.** **Supply-chain provenance** — generate and retain SBOMs, lockfiles, checksums, and build provenance for release candidates.
-- **48.** **Operational readiness** — document secrets, TLS, database backup/restore, monitoring, alerting, and incident response.
-- **49.** **Staging and rollback rehearsal** — execute deployment, smoke tests, rollback, and data recovery without touching production.
-- **50.** **Formal release gate** — require all mandatory checks to pass, review migration and feature parity evidence, obtain explicit approval, and only then consider merge/deployment.
+43. **Pending** — Contract-by-contract API parity review against the existing OpenAPI and browser client.
+44. **Pending** — Full Rust portal parity for memberships, engagements, findings, controls, evidence, remediation, reports, audit, and member administration.
+45. **Partial** — Persian RTL server-rendered shell, semantic landmarks, and keyboard skip link exist. Full responsive, contrast, keyboard, and accessibility acceptance remains pending.
+46. **Partial** — Defensive parser, route-denial, OIDC, SQL, and configuration tests exist. Full CSRF/session/tenant regression coverage and successful CI evidence remain pending.
+47. **Partial** — Release workflow packages checksums, metadata, container images, and a portal SBOM. A reviewed Cargo.lock and Rust SBOM/provenance evidence are still required.
+48. **Partial** — Runtime hardening and deployment notes exist. Secrets management, TLS, backup/restore, monitoring, alerting, and incident-response runbooks need operational sign-off.
+49. **Pending** — Staging deployment, rollback rehearsal, and data recovery exercise.
+50. **Pending** — Formal release gate: all mandatory CI and staging checks pass on the exact candidate SHA, parity/security evidence is reviewed, and explicit approval is recorded.
 
-## Evidence policy
+## Current engineering changes in this iteration
 
-- Commit created ≠ tests passed.
-- Workflow configured ≠ workflow passed.
-- A pending, missing, skipped, or rate-limited CI check is not a pass.
-- No raw session tokens, CSRF tokens, authorization codes, access tokens, refresh tokens, or client secrets may be committed or logged.
-- Keep the existing production application unchanged until stages 9–50 and the formal release gate are complete.
+- Added repeated validation of a maximum-lifetime (43,200-second) PostgreSQL session to the session lifecycle integration test. This exercises the timestamp boundary more than once before revocation.
+- Changed Entra login start to use the shared canonical OIDC state/nonce cookie builders instead of duplicating cookie formatting in the route. This centralizes token validation and cookie attributes.
+
+## Verification and release blockers
+
+- Static source audit: 50 engineering assertions plus one PR-governance assertion were checked against the branch; all 51 passed. These are source-presence/structure checks, not execution of Rust or PostgreSQL tests.
+- Latest GitHub Actions runs for the current revision were queued/pending at last inspection. No CI pass is claimed.
+- `Cargo.lock` is absent. The manual refresh workflow is defined, but this environment has no GitHub workflow-dispatch action; do not fabricate a lockfile or claim that workflow ran.
+- The branch is 282 commits ahead and 6 commits behind `main`. Inspect the six base-only commits before any synchronization; do not merge blindly.
+- The Rust portal remains an incomplete migration foundation. It does not yet validate the new session cookie on page/API requests, enforce CSRF on mutations, implement logout, or provide full feature parity.
+- Keep the existing portal and production application unchanged until all mandatory stages are complete.
