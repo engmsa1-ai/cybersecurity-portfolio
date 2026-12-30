@@ -61,7 +61,11 @@ jobs:
           sha256sum --check /tmp/cargo-manifests.sha256
 
       - name: Validate locked workspace metadata and dependency graph
-        run: cargo metadata --locked --format-version 1 > /tmp/cargo-metadata.json
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo metadata --locked --format-version 1 > /tmp/cargo-metadata.json
+          jq -e '.packages | length > 0' /tmp/cargo-metadata.json > /dev/null
 
       - name: Compile every workspace package with the generated lockfile
         run: cargo check --workspace --locked
