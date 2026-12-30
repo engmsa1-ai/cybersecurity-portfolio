@@ -93,8 +93,10 @@ fn canonical_cookie_token<'a>(cookie_header: &'a str, target_name: &str) -> Opti
             continue;
         };
 
-        if name == target_name {
-            if found.is_some() || token_digest(value).is_none() {
+        if name.trim() == target_name {
+            // Whitespace around a security-cookie name is malformed. Do not
+            // silently treat it as an unrelated extension cookie.
+            if name != target_name || found.is_some() || token_digest(value).is_none() {
                 return None;
             }
             found = Some(value);
@@ -325,6 +327,15 @@ mod tests {
         assert!(oidc_nonce_from_cookie_header(&format!(
             "__Host-gl_oidc_nonce; __Host-gl_oidc_nonce={token}"
         )).is_none());
+    }
+
+    #[test]
+    fn security_cookie_parsers_reject_whitespace_mutated_target_names() {
+        let token = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
+        assert!(token_from_cookie_header(&format!("__Host-gl_session ={token}")).is_none());
+        assert!(oidc_state_from_cookie_header(&format!("__Host-gl_oidc_state ={token}")).is_none());
+        assert!(oidc_nonce_from_cookie_header(&format!("__Host-gl_oidc_nonce ={token}")).is_none());
+        assert!(token_from_cookie_header(&format!("__Host-gl_session=; __Host-gl_session={token}")).is_none());
     }
 
     #[test]
