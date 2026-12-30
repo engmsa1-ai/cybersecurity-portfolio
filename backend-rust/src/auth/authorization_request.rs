@@ -13,7 +13,9 @@ const MAX_REDIRECT_URI_BYTES: usize = 2048;
 pub enum AuthorizationRequestError {
     #[error("invalid Entra tenant or client identifier")]
     InvalidIdentifier,
-    #[error("redirect URI must be an exact HTTPS callback URI without credentials, query, or fragment")]
+    #[error(
+        "redirect URI must be an exact HTTPS callback URI without credentials, query, or fragment"
+    )]
     InvalidRedirectUri,
     #[error("state, nonce, or PKCE challenge is malformed")]
     InvalidProtocolValue,
@@ -62,7 +64,10 @@ pub fn parse_registered_redirect_uris(
     for entry in value.split(',') {
         let redirect = entry.trim();
         validate_redirect_uri(redirect)?;
-        if redirects.iter().any(|existing| existing.as_str() == redirect) {
+        if redirects
+            .iter()
+            .any(|existing| existing.as_str() == redirect)
+        {
             return Err(AuthorizationRequestError::InvalidRedirectUri);
         }
         redirects.push(redirect.to_owned());
@@ -101,8 +106,8 @@ pub fn build_authorization_url(
     }
 
     let endpoint = format!("{OIDC_AUTHORIZE_BASE}/{tenant_id}/oauth2/v2.0/authorize");
-    let mut url = Url::parse(&endpoint)
-        .map_err(|_| AuthorizationRequestError::EndpointConstruction)?;
+    let mut url =
+        Url::parse(&endpoint).map_err(|_| AuthorizationRequestError::EndpointConstruction)?;
     url.query_pairs_mut()
         .append_pair("client_id", client_id)
         .append_pair("response_type", "code")
@@ -167,24 +172,36 @@ mod tests {
 
     #[test]
     fn builds_exact_entra_v2_code_flow_with_pkce() {
-        let url = build_authorization_url(
-            TENANT, CLIENT, REDIRECT, TOKEN, TOKEN, TOKEN,
-        ).unwrap();
+        let url = build_authorization_url(TENANT, CLIENT, REDIRECT, TOKEN, TOKEN, TOKEN).unwrap();
         assert_eq!(
             url.as_str().split('?').next().unwrap(),
             format!("{OIDC_AUTHORIZE_BASE}/{TENANT}/oauth2/v2.0/authorize")
         );
-        let query: std::collections::HashMap<_, _> =
-            url.query_pairs().map(|(key, value)| (key.into_owned(), value.into_owned())).collect();
+        let query: std::collections::HashMap<_, _> = url
+            .query_pairs()
+            .map(|(key, value)| (key.into_owned(), value.into_owned()))
+            .collect();
         assert_eq!(query.get("client_id").map(String::as_str), Some(CLIENT));
         assert_eq!(query.get("response_type").map(String::as_str), Some("code"));
-        assert_eq!(query.get("response_mode").map(String::as_str), Some("query"));
-        assert_eq!(query.get("redirect_uri").map(String::as_str), Some(REDIRECT));
-        assert_eq!(query.get("scope").map(String::as_str), Some("openid profile email"));
+        assert_eq!(
+            query.get("response_mode").map(String::as_str),
+            Some("query")
+        );
+        assert_eq!(
+            query.get("redirect_uri").map(String::as_str),
+            Some(REDIRECT)
+        );
+        assert_eq!(
+            query.get("scope").map(String::as_str),
+            Some("openid profile email")
+        );
         assert_eq!(query.get("state").map(String::as_str), Some(TOKEN));
         assert_eq!(query.get("nonce").map(String::as_str), Some(TOKEN));
         assert_eq!(query.get("code_challenge").map(String::as_str), Some(TOKEN));
-        assert_eq!(query.get("code_challenge_method").map(String::as_str), Some("S256"));
+        assert_eq!(
+            query.get("code_challenge_method").map(String::as_str),
+            Some("S256")
+        );
     }
 
     // A different valid hostname is not inherently malformed: the redirect URI
@@ -232,9 +249,12 @@ mod tests {
     fn registered_redirect_uri_must_match_exactly() {
         let allowlist = [REDIRECT];
 
-        assert!(build_authorization_url_for_registered_redirect(
-            TENANT, CLIENT, REDIRECT, &allowlist, TOKEN, TOKEN, TOKEN,
-        ).is_ok());
+        assert!(
+            build_authorization_url_for_registered_redirect(
+                TENANT, CLIENT, REDIRECT, &allowlist, TOKEN, TOKEN, TOKEN,
+            )
+            .is_ok()
+        );
 
         for unregistered in [
             "https://attacker.example/auth/callback",
@@ -244,7 +264,13 @@ mod tests {
         ] {
             assert_eq!(
                 build_authorization_url_for_registered_redirect(
-                    TENANT, CLIENT, unregistered, &allowlist, TOKEN, TOKEN, TOKEN,
+                    TENANT,
+                    CLIENT,
+                    unregistered,
+                    &allowlist,
+                    TOKEN,
+                    TOKEN,
+                    TOKEN,
                 ),
                 Err(AuthorizationRequestError::InvalidRedirectUri),
                 "unregistered redirect URI was accepted: {unregistered}"
