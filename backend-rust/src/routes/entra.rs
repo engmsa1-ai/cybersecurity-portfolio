@@ -293,3 +293,41 @@ fn unavailable() -> Response {
     )
         .into_response()
 }
+
+
+#[cfg(test)]
+mod logout_boundary_tests {
+    use super::{clear_auth_cookies, exactly_one_header};
+    use axum::http::{HeaderMap, HeaderValue, StatusCode, header::SET_COOKIE};
+
+    #[test]
+    fn security_sensitive_headers_must_be_present_exactly_once() {
+        let mut headers = HeaderMap::new();
+        headers.append("origin", HeaderValue::from_static("https://portal.example.org"));
+        assert_eq!(
+            exactly_one_header(&headers, "origin"),
+            Some("https://portal.example.org")
+        );
+
+        headers.append("origin", HeaderValue::from_static("https://attacker.example"));
+        assert_eq!(exactly_one_header(&headers, "origin"), None);
+        assert_eq!(exactly_one_header(&headers, "x-csrf-token"), None);
+    }
+
+    #[test]
+    fn logout_cookie_clear_response_expires_both_credentials() {
+        let response = clear_auth_cookies(StatusCode::NO_CONTENT);
+        assert_eq!(response.status(), StatusCode::NO_CONTENT);
+        let cookies: Vec<&str> = response
+            .headers()
+            .get_all(SET_COOKIE)
+            .iter()
+            .filter_map(|value| value.to_str().ok())
+            .collect();
+        assert_eq!(cookies.len(), 2);
+        assert!(cookies.iter().any(|cookie| cookie.starts_with("__Host-gl_session=;")));
+        assert!(cookies.iter().any(|cookie| cookie.starts_with("__Host-gl_csrf=;")));
+        assert!(cookies.iter().all(|cookie| cookie.contains("Max-Age=0")));
+        assert_eq!(response.headers().get("cache-control").unwrap(), "no-store");
+    }
+}
