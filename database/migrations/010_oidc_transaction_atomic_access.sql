@@ -31,7 +31,7 @@ BEGIN
     RAISE EXCEPTION 'OIDC runtime role must not be a member of the executor role';
   END IF;
 END
-$;
+$$;
 
 ALTER TABLE public.oidc_login_transactions OWNER TO oidc_transaction_executor;
 GRANT USAGE ON SCHEMA public TO oidc_transaction_executor, oidc_transaction_runtime;
