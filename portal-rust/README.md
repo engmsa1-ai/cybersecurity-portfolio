@@ -12,6 +12,8 @@ This crate is the server-rendered Rust replacement foundation for the former bro
 - `Dockerfile` builds a static musl executable and runs it from `scratch` as UID/GID `10001:10001`; the image exposes port `8080` and includes the CA bundle for future outbound TLS use. Build it from the repository root after the workspace lockfile is generated: `docker build --pull -f portal-rust/Dockerfile -t global-line-assessment-portal .`.
 - The release-candidate workflow builds this image, verifies its non-root runtime identity, starts it, checks `/health/live`, and smoke-tests the RTL page and baseline security headers before packaging it.
 - Both Rust service images carry OCI source/revision labels and an explicit `SIGTERM` stop signal. CI verifies the portal image revision equals the checked-out commit, checks CSS response headers, and confirms unknown portal routes return HTTP 404.
+- Rust quality and dependency-audit workflows prefer a committed `Cargo.lock` and validate it with `cargo metadata --locked`; they retain a clearly marked temporary-generation fallback only while the repository lockfile is absent. Release-candidate packaging fails closed until a reviewed lockfile is committed.
+- The manual lockfile refresh workflow may write only to a non-`main` branch, verifies a clean checkout, proves manifest files were not changed by resolution, checks regeneration stability, and validates non-empty Cargo metadata before committing.
 - The repository `.dockerignore` excludes local environment files, private key/certificate files, Git metadata, and build/dependency caches from Docker build contexts.
 - CI runs the portal container with a read-only root filesystem, no Linux capabilities, `no-new-privileges`, and bounded PID/memory/CPU resources.
 
