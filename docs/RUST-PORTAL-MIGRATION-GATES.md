@@ -69,6 +69,8 @@ All callback and authentication responses must use `Cache-Control: no-store`. Er
 - Accessibility checks include keyboard-only operation and automated semantic checks.
 - Release candidate scans, Rust lint/tests, PostgreSQL/RLS integration tests, dependency audits, and artifact checks all pass on the exact candidate commit.
 - The Rust workspace has a reviewed and committed `Cargo.lock`; release and audit workflows use that exact lockfile without resolving a fresh dependency graph during each run.
+- The repository toolchain file, CI-installed Rust compiler/Cargo, and pinned Rust container builder images use the same Rust `1.94.1` patch release; CI asserts the compiler and Cargo versions before compilation.
+- The manual lockfile refresh workflow regenerates the workspace lock twice against the same registry snapshot, compares the results, validates locked metadata and compilation, then commits the reviewed candidate lockfile to the selected branch.
 - Portal startup configuration rejects invalid addresses, zero/invalid ports, unsupported environments, and non-container-accessible production binds; SIGTERM and SIGINT complete graceful shutdown.
 - Every portal route and static asset is verified to receive the restrictive CSP and anti-cache/security headers.
 - The Rust portal container builds from the committed Dockerfile, runs as UID/GID `10001:10001` in a `scratch` image, and passes an HTTP smoke test for liveness, RTL rendering, CSP, and frame protection.
