@@ -307,6 +307,17 @@ BEGIN
     RAISE EXCEPTION 'PUBLIC must not execute portal session functions';
   END IF;
 
+  IF to_regprocedure('public.portal_session_revoke_user(uuid)') IS NOT NULL THEN
+    RAISE EXCEPTION 'unrestricted account-wide portal session revocation must not be exposed';
+  END IF;
+
+  IF NOT has_table_privilege('portal_session_executor', 'public.app_users', 'SELECT')
+     OR NOT has_table_privilege('portal_session_executor', 'public.portal_sessions', 'SELECT')
+     OR NOT has_table_privilege('portal_session_executor', 'public.portal_sessions', 'INSERT')
+     OR NOT has_table_privilege('portal_session_executor', 'public.portal_sessions', 'UPDATE') THEN
+    RAISE EXCEPTION 'portal session executor is missing its minimum table privileges';
+  END IF;
+
   IF (SELECT c.relowner FROM pg_class c
        JOIN pg_namespace n ON n.oid = c.relnamespace
       WHERE n.nspname = 'public' AND c.relname = 'portal_sessions')
