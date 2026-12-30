@@ -110,9 +110,9 @@ fn render_page(active: &str) -> String {
         .collect::<Vec<_>>()
         .join("\n");
     let notice = if active == "overview" {
-        "پوستهٔ Rust آماده است؛ اتصال امن به هویت سازمانی و API هنوز در دست پیاده‌سازی است. این نسخه دادهٔ عملیاتی یا ورود کاربر را شبیه‌سازی نمی‌کند."
+        "جریان ورود Entra و احراز هویت نشست در API Rust پیاده‌سازی شده است؛ اتصال این پوستهٔ مستقل به مسیرهای ورود، نشست و API عملیاتی هنوز تکمیل نشده است. این نسخه دادهٔ عملیاتی یا ورود کاربر را شبیه‌سازی نمی‌کند."
     } else {
-        "این بخش در پوستهٔ Rust ایجاد شده است؛ احراز هویت، مجوزهای سازمانی و عملیات API باید پیش از جایگزینی نسخهٔ فعلی تکمیل و آزموده شود."
+        "این بخش فعلاً پوستهٔ نمایشی است. API Rust از ورود Entra و نشست امن پشتیبانی می‌کند، اما اتصال این صفحه به API، مجوزهای سازمانی و داده‌های واقعی هنوز باید تکمیل و آزموده شود."
     };
     format!(
         r##"<!doctype html>
@@ -189,6 +189,9 @@ mod tests {
         assert!(html.contains("lang=\"fa\" dir=\"rtl\""));
         assert!(!html.contains("<script"));
         assert!(html.contains("RUST / AXUM"));
+        assert!(html.contains("جریان ورود Entra و احراز هویت نشست در API Rust پیاده‌سازی شده است"));
+        assert!(html.contains("اتصال این پوستهٔ مستقل"));
+        assert!(!html.contains("اتصال امن به هویت سازمانی و API هنوز در دست پیاده‌سازی است"));
         assert!(html.contains("href=\"#main-content\""));
         assert!(html.contains("id=\"main-content\" tabindex=\"-1\""));
     }
