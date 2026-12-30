@@ -625,7 +625,7 @@ mod security_header_tests {
                     axum::http::header::COOKIE,
                     format!("__Host-gl_session={token}; __Host-gl_csrf={token}"),
                 )
-                .header(ORIGIN, "http://localhost:5173")
+                .header("origin", "http://localhost:5173")
                 .header("x-csrf-token", token)
                 .body(Body::empty())
                 .expect("valid request");
