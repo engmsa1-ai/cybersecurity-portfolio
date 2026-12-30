@@ -35,7 +35,7 @@ pub fn build_authorization_url_for_registered_redirect(
     nonce: &str,
     code_challenge: &str,
 ) -> Result<Url, AuthorizationRequestError> {
-    if !registered_redirect_uris.iter().any(|registered| *registered == redirect_uri) {
+    if !registered_redirect_uris.contains(&redirect_uri) {
         return Err(AuthorizationRequestError::InvalidRedirectUri);
     }
 
