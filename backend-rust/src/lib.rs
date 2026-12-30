@@ -495,6 +495,36 @@ mod security_header_tests {
     }
 
     #[tokio::test]
+    async fn cors_preflight_does_not_grant_unregistered_request_headers() {
+        use axum::http::header::{
+            ACCESS_CONTROL_ALLOW_HEADERS, ACCESS_CONTROL_REQUEST_HEADERS,
+            ACCESS_CONTROL_REQUEST_METHOD, ORIGIN,
+        };
+
+        let response = test_app()
+            .oneshot(
+                Request::builder()
+                    .method(Method::OPTIONS)
+                    .uri("/api/v1/me")
+                    .header(ORIGIN, "http://localhost:5173")
+                    .header(ACCESS_CONTROL_REQUEST_METHOD, "POST")
+                    .header(ACCESS_CONTROL_REQUEST_HEADERS, "content-type, x-evil-token")
+                    .body(Body::empty())
+                    .expect("valid preflight request"),
+            )
+            .await
+            .expect("preflight response");
+
+        let allowed_headers = response
+            .headers()
+            .get(ACCESS_CONTROL_ALLOW_HEADERS)
+            .and_then(|value| value.to_str().ok())
+            .unwrap_or_default()
+            .to_ascii_lowercase();
+        assert!(!allowed_headers.split(',').any(|header| header.trim() == "x-evil-token"));
+    }
+
+    #[tokio::test]
     async fn cors_preflight_does_not_grant_unregistered_methods() {
         use axum::http::header::{
             ACCESS_CONTROL_ALLOW_METHODS, ACCESS_CONTROL_REQUEST_METHOD, ORIGIN,
