@@ -414,13 +414,21 @@ mod tests {
     #[test]
     fn session_cookie_name_detection_uses_exact_cookie_pair_names() {
         let token = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
-        assert!(has_session_cookie_name(format!("__Host-gl_session={token}").as_bytes()));
+        assert!(has_session_cookie_name(
+            format!("__Host-gl_session={token}").as_bytes()
+        ));
         assert!(has_session_cookie_name(b"__Host-gl_session=short"));
         assert!(has_session_cookie_name(b"__Host-gl_session"));
         assert!(has_session_cookie_name(b"__Host-gl_session =short"));
-        assert!(has_session_cookie_name("\u{00a0}__Host-gl_session=short".as_bytes()));
-        assert!(!has_session_cookie_name(format!("__Host-gl_session_extra={token}").as_bytes()));
-        assert!(!has_session_cookie_name(format!("other=__Host-gl_session={token}").as_bytes()));
+        assert!(has_session_cookie_name(
+            "\u{00a0}__Host-gl_session=short".as_bytes()
+        ));
+        assert!(!has_session_cookie_name(
+            format!("__Host-gl_session_extra={token}").as_bytes()
+        ));
+        assert!(!has_session_cookie_name(
+            format!("other=__Host-gl_session={token}").as_bytes()
+        ));
         assert!(!has_session_cookie_name(b"theme=dark"));
         assert!(has_session_cookie_name(b"__Host-gl_session=\xff"));
         let oversized = format!("__Host-gl_session={token}; x={}", "a".repeat(9000));
