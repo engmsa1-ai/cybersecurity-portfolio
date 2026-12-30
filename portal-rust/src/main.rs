@@ -111,17 +111,17 @@ fn render_page(active: &str) -> String {
         .collect::<Vec<_>>()
         .join("\n");
     let notice = if active == "overview" {
-        "جریان ورود Entra و احراز هویت نشست در API Rust پیاده‌سازی شده است؛ اتصال این پوستهٔ مستقل به مسیرهای ورود، نشست و API عملیاتی هنوز تکمیل نشده است. این نسخه دادهٔ عملیاتی یا ورود کاربر را شبیه‌سازی نمی‌کند."
+        "اتصال انتقالی ورود Entra و درخواست‌های API از طریق BFF سمت سرور Rust پیاده‌سازی شده است؛ جریان کامل کاربری، صفحات داده‌محور سازمانی و اعتبارسنجی Staging هنوز تکمیل نشده‌اند."
     } else {
-        "این بخش فعلاً پوستهٔ نمایشی است. API Rust از ورود Entra و نشست امن پشتیبانی می‌کند، اما اتصال این صفحه به API، مجوزهای سازمانی و داده‌های واقعی هنوز باید تکمیل و آزموده شود."
+        "این بخش فعلاً پوستهٔ نمایشی است. انتقال امن درخواست‌ها به API از طریق BFF فراهم شده، اما اتصال این صفحه به داده‌های واقعی، مجوزهای سازمانی و گردش‌کارهای کامل هنوز باید تکمیل و آزموده شود."
     };
     format!(
         r##"<!doctype html>
 <html lang="fa" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#101d35"><title>Global Line | {}</title><link rel="stylesheet" href="/assets/app.css"></head>
 <body><a class="skip-link" href="#main-content">رفتن به محتوای اصلی</a><div class="shell"><aside class="sidebar"><a class="brand" href="/"><span class="brand-mark">GL</span><span><b>GLOBAL LINE</b><small>RUST ENTERPRISE PORTAL</small></span></a><nav aria-label="ناوبری اصلی">{navigation}</nav><div class="side-bottom"><span class="status-dot"></span>سرویس Rust فعال</div></aside>
-<main class="main" id="main-content" tabindex="-1"><header class="topbar"><div><div class="eyebrow">GLOBAL LINE LTD · RUST / AXUM</div><h1>{}</h1></div><span class="tag">SERVER-RENDERED · NO BROWSER JS</span></header>
+<main class="main" id="main-content" tabindex="-1"><header class="topbar"><div><div class="eyebrow">GLOBAL LINE LTD · RUST / AXUM</div><h1>{}</h1></div><a class="tag" href="/auth/entra/start">ورود سازمانی با Microsoft Entra ID</a></header>
 <section class="hero"><span class="hero-kicker">ENTERPRISE SECURITY GOVERNANCE</span><h2>{}</h2><p>{}</p></section>
-<section class="panel"><h2>وضعیت مهاجرت</h2><p>{}</p><ul><li>رندر صفحات در سمت سرور با Rust و Axum</li><li>بدون Node.js، npm، Vite یا JavaScript در مرورگر</li><li>API Rust از احراز هویت Entra ID و نشست امن پشتیبانی می‌کند؛ اتصال این پوسته به جریان ورود و API عملیاتی هنوز تکمیل و اعتبارسنجی نشده است</li><li>تا تأیید برابری قابلیت‌ها، نسخهٔ فعلی حذف یا جایگزین نمی‌شود</li></ul></section><footer>© 2026 Global Line LTD · Enterprise Security Assessment Platform</footer></main></div></body></html>"##,
+<section class="panel"><h2>وضعیت مهاجرت</h2><p>{}</p><ul><li>رندر صفحات در سمت سرور با Rust و Axum</li><li>بدون Node.js، npm، Vite یا JavaScript در مرورگر</li><li>BFF سمت سرور مسیرهای ورود Entra و API را به API Rust متصل می‌کند؛ تکمیل گردش‌کارهای سازمانی و آزمون Staging باقی مانده است</li><li>تا تأیید برابری قابلیت‌ها، نسخهٔ فعلی حذف یا جایگزین نمی‌شود</li></ul></section><footer>© 2026 Global Line LTD · Enterprise Security Assessment Platform</footer></main></div></body></html>"##,
         escape_html(current.1),
         escape_html(current.1),
         escape_html(current.2),
@@ -208,10 +208,8 @@ mod tests {
         assert!(html.contains("RUST / AXUM"));
         assert!(html.contains("جریان ورود Entra و احراز هویت نشست در API Rust پیاده‌سازی شده است"));
         assert!(html.contains("اتصال این پوستهٔ مستقل"));
-        assert!(html.contains("API Rust از احراز هویت Entra ID و نشست امن پشتیبانی می‌کند"));
-        assert!(
-            !html.contains("احراز هویت Entra ID و نشست امن هنوز باید پیاده‌سازی و اعتبارسنجی شود")
-        );
+        assert!(html.contains("ورود سازمانی با Microsoft Entra ID"));
+        assert!(html.contains("BFF سمت سرور مسیرهای ورود Entra و API را به API Rust متصل می‌کند"));
         assert!(!html.contains("اتصال امن به هویت سازمانی و API هنوز در دست پیاده‌سازی است"));
         assert!(html.contains("href=\"#main-content\""));
         assert!(html.contains("id=\"main-content\" tabindex=\"-1\""));
