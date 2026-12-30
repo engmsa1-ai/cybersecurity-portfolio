@@ -1,6 +1,6 @@
 ## Release candidate packaging
 
-The `.github/workflows/release-candidate.yml` workflow builds the backend and portal, validates the portal's required public OIDC configuration schema, audits backend and portal dependency trees, packages the backend container image, generated dependency lockfiles, CycloneDX SBOMs, and checksums into a release-candidate bundle on pull requests, manual dispatch, or a `v*` tag. It does not deploy or publish the image. The OIDC values remain placeholders until deployment administrators configure the identity provider. Follow [deployment readiness gates](docs/DEPLOYMENT-READINESS-GATES.md) and verify the artifact in staging before production promotion.
+The `.github/workflows/release-candidate.yml` workflow builds the Rust workspace, runs Rust-native production and public-portal configuration validators, audits the Rust and transitional portal dependency trees, builds the Rust API container, and packages the binaries, Cargo lockfile, CycloneDX SBOMs, and checksums into a release-candidate bundle on pull requests, manual dispatch, or a `v*` tag. It does not deploy or publish the image. The OIDC values remain placeholders until deployment administrators configure the identity provider. Follow [deployment readiness gates](docs/DEPLOYMENT-READINESS-GATES.md) and verify the artifact in staging before production promotion.
 
 ### Report export and publication safety
 
@@ -38,13 +38,13 @@ The backend now contains report workflow records and state transitions for draft
 
 ## Security findings and remediation API
 
-The backend now includes tenant-scoped read/create routes for security findings and remediation actions. Both use OIDC-authenticated principals, active tenant membership checks, transaction-local RLS context, role checks for creation, parameterized SQL, and audit-event insertion. These are initial endpoints only; evidence upload, workflow updates, and report approvals remain future work. The dependency-free backend validator checks for expected implementation markers but does not replace compilation, SQL parsing, or integration/security tests.
+The backend now includes tenant-scoped read/create routes for security findings and remediation actions. Both use OIDC-authenticated principals, active tenant membership checks, transaction-local RLS context, role checks for creation, parameterized SQL, and audit-event insertion. These are initial endpoints only; evidence upload, workflow updates, and report approvals remain future work. Rust workspace unit tests and PostgreSQL integration checks validate the implemented routes and data access; they do not replace independent production authorization and security review.
 
 ## Backend API — tenant-scoped foundation
 
 The backend scaffold now includes OIDC token verification, PostgreSQL-backed current-user lookup, transaction-local user/tenant context, tenant-scoped engagement listing and creation, role checks, and audit-event insertion. The SQL migration includes a membership bootstrap RLS policy so the authenticated user's own active memberships can be resolved before a tenant context is selected.
 
-A dependency-free static validator runs in repository CI. It is not a Rust compiler, SQL parser, database integration test, or proof of runtime isolation. The API and migration remain unexecuted and require independent security review before deployment. See [backend implementation notes](backend/README.md) and [the migration](database/migrations/001_initial_schema.sql).
+The Rust workspace is compiled and tested in repository CI, and PostgreSQL migrations are exercised against a disposable database. These checks do not prove production runtime isolation or complete authorization coverage. See [Rust backend implementation notes](backend-rust/README.md) and [the migration](database/migrations/001_initial_schema.sql).
 
 ## Backend API foundation — initial scaffold
 
