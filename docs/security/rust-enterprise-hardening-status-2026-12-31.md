@@ -44,7 +44,6 @@ The lockfile refresh workflow was added to `main` in commit `a7fa4470e76dfa87da3
 
 No merge, Production deployment, release publication, or legacy portal deletion is authorized or performed by this snapshot. All release gates must pass on the exact candidate SHA and receive explicit approval.
 
-
 ## Engineering update — portal migration checklist correction
 
 - Commit: `e478ddaf45fe55d0481d2b8b09c9cdbd87cb3c4c`.
