@@ -377,7 +377,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn noindex_policy_covers_every_portal_response_class() {
+    async fn security_header_policy_covers_every_portal_response_class() {
         use axum::http::Request;
         use tower::ServiceExt;
 
@@ -398,11 +398,53 @@ mod tests {
                 .await
                 .unwrap();
 
+            let headers = response.headers();
+            assert_eq!(headers.get(CACHE_CONTROL).unwrap(), "no-store", "{path}");
+            assert_eq!(headers.get(REFERRER_POLICY).unwrap(), "no-referrer", "{path}");
+            assert_eq!(headers.get(X_CONTENT_TYPE_OPTIONS).unwrap(), "nosniff", "{path}");
+            assert_eq!(headers.get("x-frame-options").unwrap(), "DENY", "{path}");
             assert_eq!(
-                response.headers().get("x-robots-tag").unwrap(),
+                headers.get("x-robots-tag").unwrap(),
                 "noindex, nofollow, noarchive",
-                "missing noindex policy for {path}"
+                "{path}"
             );
+            assert_eq!(
+                headers.get("permissions-policy").unwrap(),
+                "camera=(), microphone=(), geolocation=(), payment=(), usb=()",
+                "{path}"
+            );
+            assert_eq!(
+                headers.get("cross-origin-opener-policy").unwrap(),
+                "same-origin",
+                "{path}"
+            );
+            assert_eq!(
+                headers.get("cross-origin-resource-policy").unwrap(),
+                "same-origin",
+                "{path}"
+            );
+            assert_eq!(
+                headers.get("x-permitted-cross-domain-policies").unwrap(),
+                "none",
+                "{path}"
+            );
+            assert_eq!(headers.get("origin-agent-cluster").unwrap(), "?1", "{path}");
+
+            let csp = headers
+                .get(CONTENT_SECURITY_POLICY)
+                .expect("CSP must be present on every response")
+                .to_str()
+                .unwrap();
+            for directive in [
+                "default-src 'none'",
+                "object-src 'none'",
+                "frame-src 'none'",
+                "frame-ancestors 'none'",
+                "base-uri 'none'",
+                "form-action 'self'",
+            ] {
+                assert!(csp.contains(directive), "missing {directive} on {path}");
+            }
         }
     }
 
