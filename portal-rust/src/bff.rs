@@ -43,7 +43,13 @@ impl BffState {
             .api_base
             .join(path_and_query)
             .map_err(|_| InvalidUpstreamTarget)?;
-        if target.scheme() != self.api_base.scheme()
+        let allowed_path = target.path().starts_with("/api/v1/")
+            || matches!(
+                target.path(),
+                "/auth/entra/start" | "/auth/entra/callback" | "/auth/entra/logout"
+            );
+        if !allowed_path
+            || target.scheme() != self.api_base.scheme()
             || target.host_str() != self.api_base.host_str()
             || target.port_or_known_default() != self.api_base.port_or_known_default()
             || !target.username().is_empty()
@@ -190,6 +196,11 @@ mod tests {
         assert!(state.target("/api/v1/me").is_ok());
         assert!(state.target("https://attacker.example/api/v1/me").is_err());
         assert!(state.target("//attacker.example/api/v1/me").is_err());
+        // URL parsers normalize dot segments. Re-check the normalized path so a
+        // crafted /api/v1/ path cannot escape the BFF's API-only route boundary.
+        assert!(state.target("/api/v1/../admin").is_err());
+        assert!(state.target("/api/v1/%2e%2e/admin").is_err());
+        assert!(state.target("/auth/entra/unlisted").is_err());
     }
 
     #[test]
