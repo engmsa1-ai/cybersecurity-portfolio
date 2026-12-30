@@ -196,5 +196,74 @@ BEGIN
     RAISE EXCEPTION 'PUBLIC must not have privileges on OIDC login transactions';
   END IF;
 
+
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_class c
+    JOIN pg_namespace n ON n.oid = c.relnamespace
+    WHERE n.nspname = 'public'
+      AND c.relname = 'portal_sessions'
+      AND c.relrowsecurity
+      AND c.relforcerowsecurity
+  ) THEN
+    RAISE EXCEPTION 'portal_sessions must have RLS enabled and forced';
+  END IF;
+
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_policies
+     WHERE schemaname = 'public'
+       AND tablename = 'portal_sessions'
+       AND policyname = 'portal_session_executor_only'
+       AND roles = ARRAY['portal_session_executor']::name[]
+       AND cmd = 'ALL'
+  ) THEN
+    RAISE EXCEPTION 'portal session table must have only the executor policy';
+  END IF;
+
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'portal_session_executor'
+                 AND NOT rolcanlogin AND NOT rolsuper AND NOT rolbypassrls
+                 AND NOT rolcreatedb AND NOT rolcreaterole AND NOT rolinherit)
+     OR NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'portal_session_runtime'
+                 AND NOT rolcanlogin AND NOT rolsuper AND NOT rolbypassrls
+                 AND NOT rolcreatedb AND NOT rolcreaterole AND NOT rolinherit) THEN
+    RAISE EXCEPTION 'portal session roles must remain restricted NOLOGIN roles';
+  END IF;
+
+  IF has_table_privilege('portal_session_runtime', 'public.portal_sessions', 'SELECT')
+     OR has_table_privilege('portal_session_runtime', 'public.portal_sessions', 'INSERT')
+     OR has_table_privilege('portal_session_runtime', 'public.portal_sessions', 'UPDATE')
+     OR has_table_privilege('portal_session_runtime', 'public.portal_sessions', 'DELETE') THEN
+    RAISE EXCEPTION 'portal session runtime must not have direct table privileges';
+  END IF;
+
+  IF NOT has_function_privilege('portal_session_runtime',
+       'public.portal_session_create(bytea,uuid,bytea,integer)', 'EXECUTE')
+     OR NOT has_function_privilege('portal_session_runtime',
+       'public.portal_session_validate(bytea)', 'EXECUTE')
+     OR NOT has_function_privilege('portal_session_runtime',
+       'public.portal_session_csrf_hash(bytea)', 'EXECUTE')
+     OR NOT has_function_privilege('portal_session_runtime',
+       'public.portal_session_revoke(bytea)', 'EXECUTE')
+     OR NOT has_function_privilege('portal_session_runtime',
+       'public.portal_session_revoke_user(uuid)', 'EXECUTE') THEN
+    RAISE EXCEPTION 'portal session runtime must have EXECUTE on all lifecycle functions';
+  END IF;
+
+  IF EXISTS (
+    SELECT 1
+      FROM pg_proc p
+      CROSS JOIN LATERAL aclexplode(COALESCE(p.proacl, acldefault('f', p.proowner))) acl_entry
+     WHERE p.oid IN (
+       'public.portal_session_create(bytea,uuid,bytea,integer)'::regprocedure,
+       'public.portal_session_validate(bytea)'::regprocedure,
+       'public.portal_session_csrf_hash(bytea)'::regprocedure,
+       'public.portal_session_revoke(bytea)'::regprocedure,
+       'public.portal_session_revoke_user(uuid)'::regprocedure
+     )
+       AND acl_entry.grantee = 0
+       AND acl_entry.privilege_type = 'EXECUTE'
+  ) THEN
+    RAISE EXCEPTION 'PUBLIC must not execute portal session functions';
+  END IF;
+
 END
-$$;
+$;
