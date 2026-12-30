@@ -155,3 +155,12 @@ At the latest reviewed revision, `Cargo.lock` is not committed. The release-cand
 - The lock is transaction-scoped and released with the same transaction that creates the assessment. It complements tenant/user locks and the target-membership lock added in the prior iteration.
 - Change: `e54efef1bdf948567316151f33bdc70fd178a202`.
 - Exact-head CI is pending; no test success is claimed for this change.
+
+## Engineering iteration — fail-closed handling of valueless session cookies
+
+- Exact-head CI at the prior revision exposed a regression in `malformed_session_cookie_name_cannot_be_used_as_a_bearer_fallback`: a valueless `__Host-gl_session` cookie pair was not recognized as an attempted browser-session credential.
+- Replaced the duplicated cookie-name detector in `backend-rust/src/auth/entra.rs` with the shared `has_session_cookie_name` parser from `portal-rust`. The shared helper recognizes exact cookie names even when the value is missing, while avoiding lookalike names and names embedded in another cookie's value.
+- This keeps malformed browser-session credentials on the fail-closed path instead of treating them as absent and allowing bearer-authentication fallback.
+- Commit: `bc623c08e2dc563102bb023a049f1804ed15ed31`.
+- The fix is committed; exact-head Rust tests and full CI verification are pending. Do not mark the regression resolved until the failing test and complete Rust workspace suite pass on this exact commit.
+- The immediately preceding CI also found a Markdown spacing failure at line 152; corrected without changing the historical tracker content in commit `5ae3fe80e2ddbf089a2f443009171c620e7c449a`. The documentation workflow must be rerun to verify the correction.
