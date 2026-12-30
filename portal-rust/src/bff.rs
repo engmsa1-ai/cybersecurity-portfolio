@@ -61,6 +61,18 @@ impl BffState {
     }
 }
 
+fn route_method_allowed(path: &str, method: &Method) -> bool {
+    match path {
+        "/auth/entra/start" | "/auth/entra/callback" => *method == Method::GET,
+        "/auth/entra/logout" => *method == Method::POST,
+        path if path.starts_with("/api/v1/") => matches!(
+            *method,
+            Method::GET | Method::POST | Method::PATCH | Method::PUT | Method::DELETE
+        ),
+        _ => false,
+    }
+}
+
 fn copy_request_headers(source: &HeaderMap, target: &mut reqwest::header::HeaderMap) {
     for name in [COOKIE, ORIGIN, ACCEPT, CONTENT_TYPE, AUTHORIZATION, CSRF] {
         for value in source.get_all(&name).iter() {
@@ -89,13 +101,11 @@ fn copy_response_headers(source: &reqwest::header::HeaderMap, target: &mut Heade
 
 pub async fn proxy(request: Request<Body>, state: BffState) -> Response {
     let method = request.method().clone();
-    if !matches!(
-        method,
-        Method::GET | Method::POST | Method::PATCH | Method::PUT | Method::DELETE
-    ) {
+    let path = request.uri().path();
+    if !route_method_allowed(path, &method) {
         return StatusCode::METHOD_NOT_ALLOWED.into_response();
     }
-    let path = request
+    let path_and_query = request
         .uri()
         .path_and_query()
         .map(|value| value.as_str())
@@ -103,7 +113,7 @@ pub async fn proxy(request: Request<Body>, state: BffState) -> Response {
     if !(path.starts_with("/auth/entra/") || path.starts_with("/api/v1/")) {
         return StatusCode::NOT_FOUND.into_response();
     }
-    let target = match state.target(path) {
+    let target = match state.target(path_and_query) {
         Ok(url) => url,
         Err(_) => return StatusCode::BAD_GATEWAY.into_response(),
     };
@@ -201,6 +211,19 @@ mod tests {
         assert!(state.target("/api/v1/../admin").is_err());
         assert!(state.target("/api/v1/%2e%2e/admin").is_err());
         assert!(state.target("/auth/entra/unlisted").is_err());
+    }
+
+    #[test]
+    fn authentication_routes_enforce_protocol_methods() {
+        assert!(route_method_allowed("/auth/entra/start", &Method::GET));
+        assert!(!route_method_allowed("/auth/entra/start", &Method::POST));
+        assert!(route_method_allowed("/auth/entra/callback", &Method::GET));
+        assert!(!route_method_allowed("/auth/entra/callback", &Method::POST));
+        assert!(route_method_allowed("/auth/entra/logout", &Method::POST));
+        assert!(!route_method_allowed("/auth/entra/logout", &Method::GET));
+        assert!(!route_method_allowed("/auth/entra/admin", &Method::GET));
+        assert!(route_method_allowed("/api/v1/me", &Method::GET));
+        assert!(!route_method_allowed("/api/v1/me", &Method::TRACE));
     }
 
     #[test]
