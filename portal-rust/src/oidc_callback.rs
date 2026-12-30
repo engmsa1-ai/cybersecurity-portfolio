@@ -7,8 +7,6 @@
 
 use std::collections::HashSet;
 
-use url::form_urlencoded;
-
 use crate::session_tokens::token_digest;
 
 const MAX_CALLBACK_QUERY_BYTES: usize = 8 * 1024;
@@ -51,19 +49,27 @@ pub fn parse_authorization_callback(
     let mut session_state = None;
     let mut field_count = 0usize;
 
-    for (key, value) in form_urlencoded::parse(raw_query.as_bytes()) {
+    for field in raw_query.split('&') {
         field_count += 1;
-        if field_count > MAX_CALLBACK_FIELDS || !seen.insert(key.to_string()) {
+        if field_count > MAX_CALLBACK_FIELDS {
+            return Err(CallbackQueryError::DuplicateOrUnsupportedParameter);
+        }
+        let (raw_key, raw_value) = field.split_once('=').unwrap_or((field, ""));
+        let key = decode_form_component(raw_key)
+            .ok_or(CallbackQueryError::InvalidQuery)?;
+        let value = decode_form_component(raw_value)
+            .ok_or(CallbackQueryError::InvalidQuery)?;
+        if !seen.insert(key.clone()) {
             return Err(CallbackQueryError::DuplicateOrUnsupportedParameter);
         }
 
-        match key.as_ref() {
+        match key.as_str() {
             "error" | "error_description" | "error_uri" => {
                 return Err(CallbackQueryError::ProviderRejected);
             }
-            "code" => code = Some(value.into_owned()),
-            "state" => state = Some(value.into_owned()),
-            "session_state" => session_state = Some(value.into_owned()),
+            "code" => code = Some(value),
+            "state" => state = Some(value),
+            "session_state" => session_state = Some(value),
             _ => return Err(CallbackQueryError::DuplicateOrUnsupportedParameter),
         }
     }
@@ -96,11 +102,60 @@ pub fn parse_authorization_callback(
     })
 }
 
+
+/// Decode one application/x-www-form-urlencoded component while rejecting
+/// malformed percent escapes and invalid UTF-8.
+fn decode_form_component(value: &str) -> Option<String> {
+    let bytes = value.as_bytes();
+    let mut decoded = Vec::with_capacity(bytes.len());
+    let mut index = 0usize;
+    while index < bytes.len() {
+        match bytes[index] {
+            b'+' => {
+                decoded.push(b' ');
+                index += 1;
+            }
+            b'%' => {
+                let high = *bytes.get(index + 1)?;
+                let low = *bytes.get(index + 2)?;
+                decoded.push((hex_value(high)? << 4) | hex_value(low)?);
+                index += 3;
+            }
+            byte => {
+                decoded.push(byte);
+                index += 1;
+            }
+        }
+    }
+    String::from_utf8(decoded).ok()
+}
+
+fn hex_value(value: u8) -> Option<u8> {
+    match value {
+        b'0'..=b'9' => Some(value - b'0'),
+        b'a'..=b'f' => Some(value - b'a' + 10),
+        b'A'..=b'F' => Some(value - b'A' + 10),
+        _ => None,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     const STATE: &str = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
+
+    #[test]
+    fn rejects_malformed_percent_encoding_and_invalid_utf8() {
+        assert_eq!(
+            parse_authorization_callback(Some("code=%GG&state=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA")),
+            Err(CallbackQueryError::InvalidQuery)
+        );
+        assert_eq!(
+            parse_authorization_callback(Some("code=%FF&state=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA")),
+            Err(CallbackQueryError::InvalidQuery)
+        );
+    }
 
     #[test]
     fn parses_valid_code_state_and_optional_session_state() {
