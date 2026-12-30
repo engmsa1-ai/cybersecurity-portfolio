@@ -20,6 +20,7 @@ fn is_placeholder(value: &str) -> bool {
         "localhost",
         "127.0.0.1",
         "your-domain",
+        "your-client-id",
         "your_host",
     ]
     .iter()
