@@ -6,6 +6,7 @@
 
 use std::sync::Arc;
 
+use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
 use sha2::{Digest, Sha256};
 use sqlx::{PgPool, postgres::PgPoolOptions};
 use zeroize::Zeroizing;
@@ -15,7 +16,6 @@ use super::{
     transaction_crypto::{TransactionCryptoError, TransactionKeyring},
 };
 
-const MAX_TOKEN_BYTES: usize = 512;
 const DEFAULT_TRANSACTION_LIFETIME_SECONDS: i32 = 300;
 const MAX_TRANSACTION_LIFETIME_SECONDS: i32 = 600;
 
@@ -163,13 +163,19 @@ impl OidcTransactionRepository {
 }
 
 fn validate_token(token: &str) -> Result<(), OidcTransactionRepositoryError> {
-    if !(32..=MAX_TOKEN_BYTES).contains(&token.len())
-        || !token
-            .bytes()
-            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.' | b'~'))
-    {
+    // OIDC state and nonce are generated as 32 random bytes encoded with
+    // unpadded base64url. Reject non-canonical values before database access.
+    if token.len() != 43 || !token.is_ascii() {
         return Err(OidcTransactionRepositoryError::InvalidToken);
     }
+
+    let decoded = URL_SAFE_NO_PAD
+        .decode(token)
+        .map_err(|_| OidcTransactionRepositoryError::InvalidToken)?;
+    if decoded.len() != 32 || URL_SAFE_NO_PAD.encode(decoded) != token {
+        return Err(OidcTransactionRepositoryError::InvalidToken);
+    }
+
     Ok(())
 }
 
@@ -190,13 +196,24 @@ mod tests {
     }
 
     #[test]
-    fn rejects_short_long_and_non_url_safe_tokens() {
-        assert!(validate_token("too-short").is_err());
-        assert!(validate_token(&"a".repeat(MAX_TOKEN_BYTES + 1)).is_err());
-        let mut invalid = "a".repeat(43);
-        invalid.push(' ');
-        assert!(validate_token(&invalid).is_err());
-        assert!(validate_token(&"a".repeat(43)).is_ok());
+    fn accepts_only_canonical_32_byte_base64url_tokens() {
+        let valid = "a".repeat(43);
+        assert!(validate_token(&valid).is_ok());
+
+        for invalid in [
+            "too-short".to_owned(),
+            "a".repeat(42),
+            "a".repeat(44),
+            format!("{valid}="),
+            format!("{valid}."),
+            format!("{}+", "a".repeat(42)),
+            "A".repeat(43),
+        ] {
+            assert!(
+                validate_token(&invalid).is_err(),
+                "non-canonical OIDC token was accepted: {invalid}"
+            );
+        }
     }
 
     #[test]
