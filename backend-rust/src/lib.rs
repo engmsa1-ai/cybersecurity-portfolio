@@ -205,7 +205,7 @@ async fn enforce_cookie_session_csrf(
     match global_line_assessment_portal::session_store::verify_csrf_token(
         session_pool,
         session_token,
-        csrf_values[0],
+        csrf_token,
     )
     .await
     {
