@@ -241,7 +241,10 @@ mod tests {
     #[test]
     fn request_header_allowlist_drops_host_forwarding_and_unknown_headers() {
         let mut source = HeaderMap::new();
-        source.insert(axum::http::header::HOST, HeaderValue::from_static("attacker.example"));
+        source.insert(
+            axum::http::header::HOST,
+            HeaderValue::from_static("attacker.example"),
+        );
         source.insert(
             HeaderName::from_static("x-forwarded-for"),
             HeaderValue::from_static("203.0.113.10"),
@@ -365,9 +368,7 @@ mod tests {
         );
         response.headers_mut().append(
             SET_COOKIE,
-            HeaderValue::from_static(
-                "__Host-gl_csrf=csrf-value; Secure; Path=/; SameSite=Lax",
-            ),
+            HeaderValue::from_static("__Host-gl_csrf=csrf-value; Secure; Path=/; SameSite=Lax"),
         );
         response
     }
@@ -377,7 +378,9 @@ mod tests {
             == Some("__Host-gl_session=session-value; __Host-gl_csrf=csrf-value")
             && headers.get(ORIGIN).and_then(|value| value.to_str().ok())
                 == Some("https://portal.example.org")
-            && headers.get("x-csrf-token").and_then(|value| value.to_str().ok())
+            && headers
+                .get("x-csrf-token")
+                .and_then(|value| value.to_str().ok())
                 == Some("csrf-value")
         {
             StatusCode::NO_CONTENT
@@ -414,11 +417,25 @@ mod tests {
             response.headers().get(LOCATION).unwrap(),
             "https://portal.example.org/"
         );
-        let cookies = response.headers().get_all(SET_COOKIE).iter().collect::<Vec<_>>();
+        let cookies = response
+            .headers()
+            .get_all(SET_COOKIE)
+            .iter()
+            .collect::<Vec<_>>();
         assert_eq!(cookies.len(), 2);
-        assert!(cookies[0].to_str().unwrap().contains("__Host-gl_session=session-value"));
+        assert!(
+            cookies[0]
+                .to_str()
+                .unwrap()
+                .contains("__Host-gl_session=session-value")
+        );
         assert!(cookies[0].to_str().unwrap().contains("HttpOnly"));
-        assert!(cookies[1].to_str().unwrap().contains("__Host-gl_csrf=csrf-value"));
+        assert!(
+            cookies[1]
+                .to_str()
+                .unwrap()
+                .contains("__Host-gl_csrf=csrf-value")
+        );
         assert!(!cookies[1].to_str().unwrap().contains("HttpOnly"));
         server.abort();
     }
@@ -435,7 +452,10 @@ mod tests {
         let request = Request::builder()
             .method(Method::POST)
             .uri("/auth/entra/logout")
-            .header(COOKIE, "__Host-gl_session=session-value; __Host-gl_csrf=csrf-value")
+            .header(
+                COOKIE,
+                "__Host-gl_session=session-value; __Host-gl_csrf=csrf-value",
+            )
             .header(ORIGIN, "https://portal.example.org")
             .header("x-csrf-token", "csrf-value")
             .body(Body::empty())
