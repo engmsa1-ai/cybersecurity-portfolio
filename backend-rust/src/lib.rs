@@ -617,7 +617,7 @@ mod security_header_tests {
         use axum::http::{HeaderName, HeaderValue};
 
         let token = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
-        for duplicate_header in [HeaderName::from_static("origin"), HeaderName::from_static("x-csrf-token")] {
+        for duplicate_header in [\n            HeaderName::from_static("origin"),\n            HeaderName::from_static("x-csrf-token"),\n        ] {
             let mut request = Request::builder()
                 .method(Method::POST)
                 .uri("/api/v1/tenants/11111111-1111-4111-8111-111111111111/memberships")
