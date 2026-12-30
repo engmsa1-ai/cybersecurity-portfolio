@@ -16,15 +16,25 @@ BEGIN
   IF EXISTS (
     SELECT 1 FROM pg_roles
      WHERE rolname IN ('oidc_transaction_executor', 'oidc_transaction_runtime')
-       AND (rolcanlogin OR rolsuper OR rolcreatedb OR rolcreaterole OR rolbypassrls)
+       AND (rolcanlogin OR rolsuper OR rolcreatedb OR rolcreaterole OR rolbypassrls OR rolinherit OR rolreplication)
   ) THEN
     RAISE EXCEPTION 'OIDC transaction roles must remain NOLOGIN, non-superuser, non-owner-privileged, and NOBYPASSRLS';
   END IF;
+  IF EXISTS (
+    SELECT 1
+      FROM pg_auth_members membership
+      JOIN pg_roles granted_role ON granted_role.oid = membership.roleid
+      JOIN pg_roles member_role ON member_role.oid = membership.member
+     WHERE granted_role.rolname = 'oidc_transaction_executor'
+       AND member_role.rolname = 'oidc_transaction_runtime'
+  ) THEN
+    RAISE EXCEPTION 'OIDC runtime role must not be a member of the executor role';
+  END IF;
 END
-$$;
+$;
 
 ALTER TABLE public.oidc_login_transactions OWNER TO oidc_transaction_executor;
-GRANT USAGE ON SCHEMA public TO oidc_transaction_runtime;
+GRANT USAGE ON SCHEMA public TO oidc_transaction_executor, oidc_transaction_runtime;
 GRANT SELECT, INSERT, UPDATE ON TABLE public.oidc_login_transactions TO oidc_transaction_executor;
 REVOKE ALL ON TABLE public.oidc_login_transactions FROM PUBLIC, oidc_transaction_runtime;
 
