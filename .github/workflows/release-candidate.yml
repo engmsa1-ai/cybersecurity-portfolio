@@ -35,6 +35,8 @@ jobs:
         run: cargo generate-lockfile
       - name: Verify Rust production preflight validator
         run: cargo run --locked -p global-line-assessment-api --bin production-preflight -- --self-test
+      - name: Verify public portal configuration with Rust
+        run: cargo run --locked -p global-line-assessment-portal --bin validate-public-config
       - name: Format Rust workspace before compilation
         run: cargo fmt --all
       - name: Run Rust static analysis
@@ -48,7 +50,6 @@ jobs:
         run: |
           npm ci --ignore-scripts --no-audit --no-fund
           npm audit --audit-level=high
-          npm run validate:config
           npm run build
       - name: Build hardened Rust API container
         run: docker build --pull --file backend-rust/Dockerfile --tag global-line-assessment-api:${GITHUB_SHA} .
