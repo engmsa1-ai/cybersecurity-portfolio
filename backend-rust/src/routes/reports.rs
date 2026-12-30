@@ -1,13 +1,16 @@
 use axum::{
     Json,
-    extract::{Path, State, rejection::JsonRejection},
     body::Body,
-    http::{StatusCode, header::{CACHE_CONTROL, CONTENT_DISPOSITION, CONTENT_TYPE, HeaderValue}},
+    extract::{Path, State, rejection::JsonRejection},
+    http::{
+        StatusCode,
+        header::{CACHE_CONTROL, CONTENT_DISPOSITION, CONTENT_TYPE, HeaderValue},
+    },
     response::{Html, IntoResponse},
 };
+use printpdf::{BuiltinFont, Mm, Op, PdfDocument, PdfPage, PdfSaveOptions, Point, Pt, TextItem};
 use serde::{Deserialize, Serialize};
 use sqlx::FromRow;
-use printpdf::{BuiltinFont, Mm, Op, PdfDocument, PdfPage, PdfSaveOptions, Point, Pt, TextItem};
 
 use crate::{
     auth::AuthenticatedPrincipal,
@@ -45,7 +48,9 @@ pub struct ReportListItem {
 }
 
 #[derive(Debug, Serialize)]
-pub struct ReportList { pub items: Vec<ReportListItem> }
+pub struct ReportList {
+    pub items: Vec<ReportListItem>,
+}
 #[derive(Debug, Serialize, FromRow)]
 pub struct ReportCreateItem {
     pub id: String,
@@ -65,7 +70,9 @@ pub struct ReportResponse {
 
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct RejectReportRequest { pub reason: String }
+pub struct RejectReportRequest {
+    pub reason: String,
+}
 
 fn valid_rejection(request: &RejectReportRequest) -> bool {
     // Zod's string min/max use JavaScript UTF-16 code-unit length. Match that
@@ -107,9 +114,14 @@ pub async fn list(
     AuthenticatedPrincipal(principal): AuthenticatedPrincipal,
     Path((tenant_id, engagement_id)): Path<(String, String)>,
 ) -> Result<Json<ReportList>, StatusCode> {
-    if !is_uuid(&tenant_id) || !is_uuid(&engagement_id) { return Err(StatusCode::BAD_REQUEST); }
+    if !is_uuid(&tenant_id) || !is_uuid(&engagement_id) {
+        return Err(StatusCode::BAD_REQUEST);
+    }
     let mut scoped = context(&state, &principal, &tenant_id).await?;
-    scoped.tenant.checked_role().map_err(|_| StatusCode::FORBIDDEN)?;
+    scoped
+        .tenant
+        .checked_role()
+        .map_err(|_| StatusCode::FORBIDDEN)?;
     let items = sqlx::query_as::<_, ReportListItem>(
         r#"SELECT id::text AS id, engagement_id::text AS engagement_id, report_version, status,
                   generated_by::text AS generated_by, approved_by::text AS approved_by,
@@ -127,7 +139,11 @@ pub async fn list(
     .fetch_all(&mut *scoped.tx)
     .await
     .map_err(|e| map_error(e, "report list"))?;
-    scoped.tx.commit().await.map_err(|e| map_error(e, "report list commit"))?;
+    scoped
+        .tx
+        .commit()
+        .await
+        .map_err(|e| map_error(e, "report list commit"))?;
     Ok(Json(ReportList { items }))
 }
 
@@ -136,9 +152,16 @@ pub async fn create(
     AuthenticatedPrincipal(principal): AuthenticatedPrincipal,
     Path((tenant_id, engagement_id)): Path<(String, String)>,
 ) -> Result<(StatusCode, Json<ReportResponse>), StatusCode> {
-    if !is_uuid(&tenant_id) || !is_uuid(&engagement_id) { return Err(StatusCode::BAD_REQUEST); }
+    if !is_uuid(&tenant_id) || !is_uuid(&engagement_id) {
+        return Err(StatusCode::BAD_REQUEST);
+    }
     let mut scoped = context(&state, &principal, &tenant_id).await?;
-    if !can_create_report(scoped.tenant.checked_role().map_err(|_| StatusCode::FORBIDDEN)?) {
+    if !can_create_report(
+        scoped
+            .tenant
+            .checked_role()
+            .map_err(|_| StatusCode::FORBIDDEN)?,
+    ) {
         return Err(StatusCode::FORBIDDEN);
     }
     let eligible = sqlx::query_scalar::<_, bool>(
@@ -149,7 +172,9 @@ pub async fn create(
     .fetch_one(&mut *scoped.tx)
     .await
     .map_err(|e| map_error(e, "report engagement validation"))?;
-    if !eligible { return Err(StatusCode::NOT_FOUND); }
+    if !eligible {
+        return Err(StatusCode::NOT_FOUND);
+    }
 
     sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))")
         .bind(format!("{}:{engagement_id}", scoped.tenant.tenant_id))
@@ -183,11 +208,18 @@ pub async fn create(
     .map_err(|e| map_error(e, "report create"))?;
     // Migration 012 owns report audit events through its AFTER INSERT/UPDATE trigger.
     // Do not append a second route-level audit row here.
-    scoped.tx.commit().await.map_err(|e| map_error(e, "report create commit"))?;
-    Ok((StatusCode::CREATED, Json(ReportResponse {
-        item,
-        note: "Report workflow record created. On-demand PDF export is available; signed archival and evidence attachment are not configured.",
-    })))
+    scoped
+        .tx
+        .commit()
+        .await
+        .map_err(|e| map_error(e, "report create commit"))?;
+    Ok((
+        StatusCode::CREATED,
+        Json(ReportResponse {
+            item,
+            note: "Report workflow record created. On-demand PDF export is available; signed archival and evidence attachment are not configured.",
+        }),
+    ))
 }
 
 pub async fn submit(
@@ -195,9 +227,16 @@ pub async fn submit(
     AuthenticatedPrincipal(principal): AuthenticatedPrincipal,
     Path((tenant_id, report_id)): Path<(String, String)>,
 ) -> Result<Json<serde_json::Value>, StatusCode> {
-    if !is_uuid(&tenant_id) || !is_uuid(&report_id) { return Err(StatusCode::BAD_REQUEST); }
+    if !is_uuid(&tenant_id) || !is_uuid(&report_id) {
+        return Err(StatusCode::BAD_REQUEST);
+    }
     let mut scoped = context(&state, &principal, &tenant_id).await?;
-    if !can_submit_report(scoped.tenant.checked_role().map_err(|_| StatusCode::FORBIDDEN)?) {
+    if !can_submit_report(
+        scoped
+            .tenant
+            .checked_role()
+            .map_err(|_| StatusCode::FORBIDDEN)?,
+    ) {
         return Err(StatusCode::FORBIDDEN);
     }
     let changed = sqlx::query_scalar::<_, String>(
@@ -208,8 +247,14 @@ pub async fn submit(
     .fetch_optional(&mut *scoped.tx)
     .await
     .map_err(|e| map_error(e, "report submit"))?;
-    if changed.is_none() { return Err(StatusCode::CONFLICT); }
-    scoped.tx.commit().await.map_err(|e| map_error(e, "report submit commit"))?;
+    if changed.is_none() {
+        return Err(StatusCode::CONFLICT);
+    }
+    scoped
+        .tx
+        .commit()
+        .await
+        .map_err(|e| map_error(e, "report submit commit"))?;
     Ok(Json(serde_json::json!({"status":"in_review"})))
 }
 
@@ -227,7 +272,7 @@ async fn ensure_reviewer_assignment(
             WHERE r.tenant_id=$1::uuid AND r.id=$2::uuid
               AND m.user_id=$3::uuid AND m.role='reviewer' AND m.status='active'
               AND ea.assignment_role='reviewer' AND ea.status='active'
-           )"#
+           )"#,
     )
     .bind(&scoped.tenant.tenant_id)
     .bind(report_id)
@@ -235,7 +280,11 @@ async fn ensure_reviewer_assignment(
     .fetch_one(&mut *scoped.tx)
     .await
     .map_err(|e| map_error(e, "report reviewer assignment"))?;
-    if assigned { Ok(()) } else { Err(StatusCode::FORBIDDEN) }
+    if assigned {
+        Ok(())
+    } else {
+        Err(StatusCode::FORBIDDEN)
+    }
 }
 
 pub async fn approve(
@@ -243,11 +292,20 @@ pub async fn approve(
     AuthenticatedPrincipal(principal): AuthenticatedPrincipal,
     Path((tenant_id, report_id)): Path<(String, String)>,
 ) -> Result<Json<serde_json::Value>, StatusCode> {
-    if !is_uuid(&tenant_id) || !is_uuid(&report_id) { return Err(StatusCode::BAD_REQUEST); }
+    if !is_uuid(&tenant_id) || !is_uuid(&report_id) {
+        return Err(StatusCode::BAD_REQUEST);
+    }
     let mut scoped = context(&state, &principal, &tenant_id).await?;
-    let role = scoped.tenant.checked_role().map_err(|_| StatusCode::FORBIDDEN)?;
-    if !can_decide_report(role) { return Err(StatusCode::FORBIDDEN); }
-    if role == TenantRole::Reviewer { ensure_reviewer_assignment(&mut scoped, &report_id).await?; }
+    let role = scoped
+        .tenant
+        .checked_role()
+        .map_err(|_| StatusCode::FORBIDDEN)?;
+    if !can_decide_report(role) {
+        return Err(StatusCode::FORBIDDEN);
+    }
+    if role == TenantRole::Reviewer {
+        ensure_reviewer_assignment(&mut scoped, &report_id).await?;
+    }
     let changed = sqlx::query_scalar::<_, String>(
         "UPDATE assessment_reports SET status='approved',approved_by=$3::uuid,approved_at=now() WHERE tenant_id=$1::uuid AND id=$2::uuid AND status='in_review' AND generated_by<>$3::uuid RETURNING id::text"
     )
@@ -257,8 +315,14 @@ pub async fn approve(
     .fetch_optional(&mut *scoped.tx)
     .await
     .map_err(|e| map_error(e, "report approve"))?;
-    if changed.is_none() { return Err(StatusCode::CONFLICT); }
-    scoped.tx.commit().await.map_err(|e| map_error(e, "report approve commit"))?;
+    if changed.is_none() {
+        return Err(StatusCode::CONFLICT);
+    }
+    scoped
+        .tx
+        .commit()
+        .await
+        .map_err(|e| map_error(e, "report approve commit"))?;
     Ok(Json(serde_json::json!({"status":"approved"})))
 }
 
@@ -273,9 +337,16 @@ pub async fn reject(
         return Err(StatusCode::BAD_REQUEST);
     }
     let mut scoped = context(&state, &principal, &tenant_id).await?;
-    let role = scoped.tenant.checked_role().map_err(|_| StatusCode::FORBIDDEN)?;
-    if !can_decide_report(role) { return Err(StatusCode::FORBIDDEN); }
-    if role == TenantRole::Reviewer { ensure_reviewer_assignment(&mut scoped, &report_id).await?; }
+    let role = scoped
+        .tenant
+        .checked_role()
+        .map_err(|_| StatusCode::FORBIDDEN)?;
+    if !can_decide_report(role) {
+        return Err(StatusCode::FORBIDDEN);
+    }
+    if role == TenantRole::Reviewer {
+        ensure_reviewer_assignment(&mut scoped, &report_id).await?;
+    }
     let changed = sqlx::query_scalar::<_, String>(
         "UPDATE assessment_reports SET status='rejected',rejected_by=$3::uuid,rejected_at=now(),rejection_reason=$4 WHERE tenant_id=$1::uuid AND id=$2::uuid AND status='in_review' AND generated_by<>$3::uuid RETURNING id::text"
     )
@@ -286,11 +357,16 @@ pub async fn reject(
     .fetch_optional(&mut *scoped.tx)
     .await
     .map_err(|e| map_error(e, "report reject"))?;
-    if changed.is_none() { return Err(StatusCode::CONFLICT); }
-    scoped.tx.commit().await.map_err(|e| map_error(e, "report reject commit"))?;
+    if changed.is_none() {
+        return Err(StatusCode::CONFLICT);
+    }
+    scoped
+        .tx
+        .commit()
+        .await
+        .map_err(|e| map_error(e, "report reject commit"))?;
     Ok(Json(serde_json::json!({"status":"rejected"})))
 }
-
 
 fn can_create_report(role: TenantRole) -> bool {
     role.can_assess()
@@ -431,34 +507,61 @@ pub async fn preview(
     .await
     .map_err(|error| map_error(error, "report preview controls"))?;
 
-    scoped.tx.commit().await.map_err(|error| map_error(error, "report preview commit"))?;
+    scoped
+        .tx
+        .commit()
+        .await
+        .map_err(|error| map_error(error, "report preview commit"))?;
 
-    let finding_rows = findings.iter().map(|finding| format!(
-        "<tr><td>{}</td><td>{}</td><td>{}</td><td>{}</td><td>{}</td><td>{}</td></tr>",
-        html_escape(&finding.severity),
-        html_escape(&finding.title),
-        html_escape(&finding.description),
-        html_escape(&finding.status),
-        finding.likelihood.map(|value| value.to_string()).unwrap_or_else(|| "—".into()),
-        finding.impact.map(|value| value.to_string()).unwrap_or_else(|| "—".into()),
-    )).collect::<String>();
+    let finding_rows = findings
+        .iter()
+        .map(|finding| {
+            format!(
+                "<tr><td>{}</td><td>{}</td><td>{}</td><td>{}</td><td>{}</td><td>{}</td></tr>",
+                html_escape(&finding.severity),
+                html_escape(&finding.title),
+                html_escape(&finding.description),
+                html_escape(&finding.status),
+                finding
+                    .likelihood
+                    .map(|value| value.to_string())
+                    .unwrap_or_else(|| "—".into()),
+                finding
+                    .impact
+                    .map(|value| value.to_string())
+                    .unwrap_or_else(|| "—".into()),
+            )
+        })
+        .collect::<String>();
 
-    let control_rows = controls.iter().map(|control| format!(
-        "<tr><td>{}</td><td>{}</td><td>{}</td><td>{}</td><td>{}</td><td>{}</td></tr>",
-        html_escape(&control.framework),
-        html_escape(&control.control_code),
-        html_escape(&control.title),
-        html_escape(&control.status),
-        control.maturity_level.map(|value| value.to_string()).unwrap_or_else(|| "—".into()),
-        html_escape(&control.review_status),
-    )).collect::<String>();
+    let control_rows = controls
+        .iter()
+        .map(|control| {
+            format!(
+                "<tr><td>{}</td><td>{}</td><td>{}</td><td>{}</td><td>{}</td><td>{}</td></tr>",
+                html_escape(&control.framework),
+                html_escape(&control.control_code),
+                html_escape(&control.title),
+                html_escape(&control.status),
+                control
+                    .maturity_level
+                    .map(|value| value.to_string())
+                    .unwrap_or_else(|| "—".into()),
+                html_escape(&control.review_status),
+            )
+        })
+        .collect::<String>();
 
     let finding_rows = if finding_rows.is_empty() {
         "<tr><td colspan=\"6\">No findings recorded.</td></tr>".to_string()
-    } else { finding_rows };
+    } else {
+        finding_rows
+    };
     let control_rows = if control_rows.is_empty() {
         "<tr><td colspan=\"6\">No control assessments recorded.</td></tr>".to_string()
-    } else { control_rows };
+    } else {
+        control_rows
+    };
 
     let html = format!(
         r#"<!doctype html>
@@ -514,7 +617,10 @@ th{{background:#edf2f7}}.notice{{border-left:4px solid #64748b;padding:10px 14px
 fn apply_preview_security_headers(response: &mut axum::response::Response) {
     let headers = response.headers_mut();
     headers.insert(CACHE_CONTROL, HeaderValue::from_static("no-store, private"));
-    headers.insert("x-content-type-options", HeaderValue::from_static("nosniff"));
+    headers.insert(
+        "x-content-type-options",
+        HeaderValue::from_static("nosniff"),
+    );
     headers.insert("x-frame-options", HeaderValue::from_static("DENY"));
     headers.insert("referrer-policy", HeaderValue::from_static("no-referrer"));
     headers.insert(
@@ -619,7 +725,10 @@ pub async fn pdf(
     // This prevents the audit log from claiming success if the renderer fails.
     let pdf_bytes = render_report_pdf(&report_id, &report, &findings, &controls);
     if !pdf_bytes.starts_with(b"%PDF-") {
-        tracing::error!(report_id, "report PDF renderer returned an invalid document");
+        tracing::error!(
+            report_id,
+            "report PDF renderer returned an invalid document"
+        );
         return Err(StatusCode::INTERNAL_SERVER_ERROR);
     }
 
@@ -629,7 +738,7 @@ pub async fn pdf(
            VALUES (
              $1::uuid, $2::uuid, 'report.pdf_generated', 'assessment_report', $3::uuid,
              nullif(current_setting('app.request_id', true), ''), 'success'
-           )"#
+           )"#,
     )
     .bind(&scoped.tenant.tenant_id)
     .bind(&scoped.tenant.user_id)
@@ -638,7 +747,11 @@ pub async fn pdf(
     .await
     .map_err(|error| map_error(error, "report PDF audit event"))?;
 
-    scoped.tx.commit().await.map_err(|error| map_error(error, "report PDF commit"))?;
+    scoped
+        .tx
+        .commit()
+        .await
+        .map_err(|error| map_error(error, "report PDF commit"))?;
     let mut response = axum::response::Response::builder()
         .status(StatusCode::OK)
         .header(CONTENT_TYPE, "application/pdf")
@@ -670,7 +783,11 @@ impl PdfPageBuilder {
 
     fn finish_page(&mut self) {
         self.operations.push(Op::EndTextSection);
-        self.pages.push(PdfPage::new(Mm(210.0), Mm(297.0), std::mem::take(&mut self.operations)));
+        self.pages.push(PdfPage::new(
+            Mm(210.0),
+            Mm(297.0),
+            std::mem::take(&mut self.operations),
+        ));
     }
 
     fn next_page(&mut self) {
@@ -683,7 +800,11 @@ impl PdfPageBuilder {
         if self.y < 18.0 {
             self.next_page();
         }
-        let font = if bold { BuiltinFont::HelveticaBold } else { BuiltinFont::Helvetica };
+        let font = if bold {
+            BuiltinFont::HelveticaBold
+        } else {
+            BuiltinFont::Helvetica
+        };
         let safe_text = pdf_printable(text);
         self.operations.push(Op::SetTextCursor {
             pos: Point::new(Mm(17.0), Mm(self.y)),
@@ -823,12 +944,18 @@ fn render_report_pdf(
     page.line("SECURITY ASSESSMENT REPORT", 15.0, true);
     page.line(&format!("Report ID: {report_id}"), 9.0, false);
     page.line(
-        &format!("Version: {} | Status: {}", report.report_version, report.status),
+        &format!(
+            "Version: {} | Status: {}",
+            report.report_version, report.status
+        ),
         9.0,
         false,
     );
     page.line(
-        &format!("Generated: {}", report.generated_at.as_deref().unwrap_or("Not recorded")),
+        &format!(
+            "Generated: {}",
+            report.generated_at.as_deref().unwrap_or("Not recorded")
+        ),
         9.0,
         false,
     );
@@ -843,8 +970,16 @@ fn render_report_pdf(
         9.0,
     );
     page.heading("Executive Summary");
-    page.line(&format!("Recorded findings: {}", findings.len()), 10.0, false);
-    page.line(&format!("Control assessments: {}", controls.len()), 10.0, false);
+    page.line(
+        &format!("Recorded findings: {}", findings.len()),
+        10.0,
+        false,
+    );
+    page.line(
+        &format!("Control assessments: {}", controls.len()),
+        10.0,
+        false,
+    );
     page.heading("Findings");
     if findings.is_empty() {
         page.line("No findings recorded.", 9.0, false);
@@ -859,8 +994,14 @@ fn render_report_pdf(
             &format!(
                 "Status: {} | Likelihood: {} | Impact: {}",
                 finding.status,
-                finding.likelihood.map(|value| value.to_string()).unwrap_or_else(|| "N/A".into()),
-                finding.impact.map(|value| value.to_string()).unwrap_or_else(|| "N/A".into())
+                finding
+                    .likelihood
+                    .map(|value| value.to_string())
+                    .unwrap_or_else(|| "N/A".into()),
+                finding
+                    .impact
+                    .map(|value| value.to_string())
+                    .unwrap_or_else(|| "N/A".into())
             ),
             9.0,
         );
@@ -873,7 +1014,12 @@ fn render_report_pdf(
     }
     for (index, control) in controls.iter().enumerate() {
         page.paragraph(
-            &format!("{}. {} / {}", index + 1, control.framework, control.control_code),
+            &format!(
+                "{}. {} / {}",
+                index + 1,
+                control.framework,
+                control.control_code
+            ),
             10.0,
         );
         page.paragraph(&control.title, 9.0);
@@ -881,7 +1027,10 @@ fn render_report_pdf(
             &format!(
                 "Status: {} | Maturity: {} | Review: {}",
                 control.status,
-                control.maturity_level.map(|value| value.to_string()).unwrap_or_else(|| "N/A".into()),
+                control
+                    .maturity_level
+                    .map(|value| value.to_string())
+                    .unwrap_or_else(|| "N/A".into()),
                 control.review_status
             ),
             9.0,
@@ -894,9 +1043,12 @@ fn render_report_pdf(
     );
 
     let mut warnings = Vec::new();
-    PdfDocument::new(&format!("Global Line Assessment Report v{}", report.report_version))
-        .with_pages(page.finish())
-        .save(&PdfSaveOptions::default(), &mut warnings)
+    PdfDocument::new(&format!(
+        "Global Line Assessment Report v{}",
+        report.report_version
+    ))
+    .with_pages(page.finish())
+    .save(&PdfSaveOptions::default(), &mut warnings)
 }
 
 pub async fn publish_disabled(
@@ -908,7 +1060,10 @@ pub async fn publish_disabled(
         return Err(StatusCode::BAD_REQUEST);
     }
     let mut scoped = context(&state, &principal, &tenant_id).await?;
-    let role = scoped.tenant.checked_role().map_err(|_| StatusCode::FORBIDDEN)?;
+    let role = scoped
+        .tenant
+        .checked_role()
+        .map_err(|_| StatusCode::FORBIDDEN)?;
     if role != TenantRole::TenantAdministrator {
         return Err(StatusCode::FORBIDDEN);
     }
@@ -927,7 +1082,11 @@ pub async fn publish_disabled(
         return Err(StatusCode::CONFLICT);
     }
 
-    scoped.tx.commit().await.map_err(|e| map_error(e, "report publish guard commit"))?;
+    scoped
+        .tx
+        .commit()
+        .await
+        .map_err(|e| map_error(e, "report publish guard commit"))?;
     Err(StatusCode::SERVICE_UNAVAILABLE)
 }
 
@@ -972,12 +1131,28 @@ mod tests {
         let value = serde_json::to_value(ReportResponse {
             item,
             note: "Report workflow record created.",
-        }).expect("create response serializes");
+        })
+        .expect("create response serializes");
         let row = &value["item"];
-        for field in ["id", "engagement_id", "report_version", "status", "generated_by", "generated_at", "created_at"] {
+        for field in [
+            "id",
+            "engagement_id",
+            "report_version",
+            "status",
+            "generated_by",
+            "generated_at",
+            "created_at",
+        ] {
             assert!(row.get(field).is_some(), "missing legacy field {field}");
         }
-        for field in ["approved_by", "approved_at", "rejected_by", "rejected_at", "rejection_reason", "reportVersion"] {
+        for field in [
+            "approved_by",
+            "approved_at",
+            "rejected_by",
+            "rejected_at",
+            "rejection_reason",
+            "reportVersion",
+        ] {
             assert!(row.get(field).is_none(), "unexpected create field {field}");
         }
         assert!(value.get("note").is_some());
@@ -996,12 +1171,29 @@ mod tests {
             approved_at: None,
             created_at: "2026-12-28T00:00:00Z".into(),
         };
-        let value = serde_json::to_value(ReportList { items: vec![item] }).expect("list serializes");
+        let value =
+            serde_json::to_value(ReportList { items: vec![item] }).expect("list serializes");
         let row = &value["items"][0];
-        for field in ["id", "engagement_id", "report_version", "status", "generated_by", "approved_by", "generated_at", "approved_at", "created_at"] {
+        for field in [
+            "id",
+            "engagement_id",
+            "report_version",
+            "status",
+            "generated_by",
+            "approved_by",
+            "generated_at",
+            "approved_at",
+            "created_at",
+        ] {
             assert!(row.get(field).is_some(), "missing legacy field {field}");
         }
-        for field in ["rejected_by", "rejection_reason", "rejected_at", "engagementId", "reportVersion"] {
+        for field in [
+            "rejected_by",
+            "rejection_reason",
+            "rejected_at",
+            "engagementId",
+            "reportVersion",
+        ] {
             assert!(row.get(field).is_none(), "unexpected field {field}");
         }
     }
@@ -1025,25 +1217,42 @@ mod tests {
     #[test]
     fn report_list_visibility_is_restricted_for_client_viewers() {
         assert!(!can_list_all_reports(TenantRole::ClientViewer));
-        for role in [TenantRole::TenantAdministrator, TenantRole::EngagementManager, TenantRole::Assessor, TenantRole::Reviewer] {
+        for role in [
+            TenantRole::TenantAdministrator,
+            TenantRole::EngagementManager,
+            TenantRole::Assessor,
+            TenantRole::Reviewer,
+        ] {
             assert!(can_list_all_reports(role));
         }
     }
 
     #[test]
     fn rejection_reason_is_required_and_bounded() {
-        assert!(valid_rejection(&RejectReportRequest { reason: "Evidence is incomplete.".into() }));
-        assert!(!valid_rejection(&RejectReportRequest { reason: "no".into() }));
-        assert!(!valid_rejection(&RejectReportRequest { reason: "x".repeat(2001) }));
+        assert!(valid_rejection(&RejectReportRequest {
+            reason: "Evidence is incomplete.".into()
+        }));
+        assert!(!valid_rejection(&RejectReportRequest {
+            reason: "no".into()
+        }));
+        assert!(!valid_rejection(&RejectReportRequest {
+            reason: "x".repeat(2001)
+        }));
     }
 
     #[test]
     fn rejection_reason_uses_trimmed_unicode_character_boundaries() {
         // Five Unicode scalar values satisfy the minimum; surrounding
         // whitespace does not inflate the accepted reason length.
-        assert!(valid_rejection(&RejectReportRequest { reason: "  علت‌۱  ".into() }));
-        assert!(!valid_rejection(&RejectReportRequest { reason: "  abc  ".into() }));
-        assert!(!valid_rejection(&RejectReportRequest { reason: "     ".into() }));
+        assert!(valid_rejection(&RejectReportRequest {
+            reason: "  علت‌۱  ".into()
+        }));
+        assert!(!valid_rejection(&RejectReportRequest {
+            reason: "  abc  ".into()
+        }));
+        assert!(!valid_rejection(&RejectReportRequest {
+            reason: "     ".into()
+        }));
     }
 
     #[test]
@@ -1056,7 +1265,10 @@ mod tests {
 
     #[test]
     fn publication_requires_tenant_administrator_and_approved_status() {
-        assert!(can_publish_report(TenantRole::TenantAdministrator, "approved"));
+        assert!(can_publish_report(
+            TenantRole::TenantAdministrator,
+            "approved"
+        ));
 
         for role in [
             TenantRole::EngagementManager,
@@ -1122,9 +1334,19 @@ mod tests {
             headers.get("permissions-policy").unwrap(),
             "camera=(), microphone=(), geolocation=(), payment=(), usb=()"
         );
-        assert_eq!(headers.get("cross-origin-resource-policy").unwrap(), "same-origin");
-        assert_eq!(headers.get("x-permitted-cross-domain-policies").unwrap(), "none");
-        let csp = headers.get("content-security-policy").unwrap().to_str().unwrap();
+        assert_eq!(
+            headers.get("cross-origin-resource-policy").unwrap(),
+            "same-origin"
+        );
+        assert_eq!(
+            headers.get("x-permitted-cross-domain-policies").unwrap(),
+            "none"
+        );
+        let csp = headers
+            .get("content-security-policy")
+            .unwrap()
+            .to_str()
+            .unwrap();
         assert!(csp.contains("default-src 'none'"));
         assert!(csp.contains("frame-ancestors 'none'"));
         assert!(csp.contains("object-src 'none'"));
@@ -1200,10 +1422,38 @@ mod tests {
     fn pdf_export_rejects_unicode_in_every_rendered_report_field() {
         let report_cases = [
             ("status", "موافق", None, "Security assessment", None, None),
-            ("generated_at", "approved", Some("زمان ثبت"), "Security assessment", None, None),
-            ("engagement_name", "approved", None, "ارزیابی امنیت", None, None),
-            ("start_date", "approved", None, "Security assessment", Some("۱۴۰۵-۰۱-۰۱"), None),
-            ("end_date", "approved", None, "Security assessment", None, Some("۱۴۰۵-۱۲-۲۹")),
+            (
+                "generated_at",
+                "approved",
+                Some("زمان ثبت"),
+                "Security assessment",
+                None,
+                None,
+            ),
+            (
+                "engagement_name",
+                "approved",
+                None,
+                "ارزیابی امنیت",
+                None,
+                None,
+            ),
+            (
+                "start_date",
+                "approved",
+                None,
+                "Security assessment",
+                Some("۱۴۰۵-۰۱-۰۱"),
+                None,
+            ),
+            (
+                "end_date",
+                "approved",
+                None,
+                "Security assessment",
+                None,
+                Some("۱۴۰۵-۱۲-۲۹"),
+            ),
         ];
 
         for (field, status, generated_at, engagement_name, start_date, end_date) in report_cases {
@@ -1229,19 +1479,24 @@ mod tests {
             start_date: Some("2026-01-01".into()),
             end_date: Some("2026-12-31".into()),
         };
-        let finding_with = |title: &str, description: &str, severity: &str, status: &str| {
-            PreviewFinding {
+        let finding_with =
+            |title: &str, description: &str, severity: &str, status: &str| PreviewFinding {
                 title: title.into(),
                 description: description.into(),
                 severity: severity.into(),
                 status: status.into(),
                 likelihood: Some(3),
                 impact: Some(4),
-            }
-        };
+            };
         let finding_cases = [
             ("title", "آسیب‌پذیری", "Description", "high", "open"),
-            ("description", "Weak access", "شرح آسیب‌پذیری", "high", "open"),
+            (
+                "description",
+                "Weak access",
+                "شرح آسیب‌پذیری",
+                "high",
+                "open",
+            ),
             ("severity", "Weak access", "Description", "شدید", "open"),
             ("status", "Weak access", "Description", "high", "باز"),
         ];
@@ -1321,22 +1576,29 @@ mod tests {
 
         let ascii_finding = finding_with("Weak access", "Description", "high", "open");
         let ascii_control = control_with("ISO", "A.5", "Access control", "implemented", "reviewed");
-        assert!(pdf_content_supported(&report, &[ascii_finding], &[ascii_control]));
+        assert!(pdf_content_supported(
+            &report,
+            &[ascii_finding],
+            &[ascii_control]
+        ));
     }
 
     #[test]
     fn pdf_text_is_safely_normalized_for_the_builtin_helvetica_font() {
         assert_eq!(pdf_printable("Report 2026 — آزمون"), "Report 2026 ? ?????");
-        assert_eq!(wrap_pdf_text("alpha beta gamma", 10), vec!["alpha beta", "gamma"]);
+        assert_eq!(
+            wrap_pdf_text("alpha beta gamma", 10),
+            vec!["alpha beta", "gamma"]
+        );
         assert_eq!(
             wrap_pdf_text("abcdefghijklmnop", 5),
             vec!["abcde", "fghij", "klmno", "p"]
         );
+        assert_eq!(wrap_pdf_text("سلامدنیا", 3), vec!["سلا", "مدن", "یا"]);
         assert_eq!(
-            wrap_pdf_text("سلامدنیا", 3),
-            vec!["سلا", "مدن", "یا"]
+            wrap_pdf_text("longword", 0),
+            vec!["l", "o", "n", "g", "w", "o", "r", "d"]
         );
-        assert_eq!(wrap_pdf_text("longword", 0), vec!["l", "o", "n", "g", "w", "o", "r", "d"]);
     }
 
     #[test]
@@ -1348,7 +1610,10 @@ mod tests {
         assert_eq!(headers.get("x-content-type-options").unwrap(), "nosniff");
         assert_eq!(headers.get("x-frame-options").unwrap(), "DENY");
         assert_eq!(headers.get("referrer-policy").unwrap(), "no-referrer");
-        assert_eq!(headers.get("cross-origin-resource-policy").unwrap(), "same-origin");
+        assert_eq!(
+            headers.get("cross-origin-resource-policy").unwrap(),
+            "same-origin"
+        );
         assert_eq!(
             headers.get("permissions-policy").unwrap(),
             "camera=(), microphone=(), geolocation=(), payment=(), usb=()"
@@ -1363,16 +1628,32 @@ mod tests {
         );
     }
 
-
     #[test]
     fn report_rejection_length_matches_zod_utf16_code_unit_semantics() {
-        let request = |reason: &str| RejectReportRequest { reason: reason.to_owned() };
+        let request = |reason: &str| RejectReportRequest {
+            reason: reason.to_owned(),
+        };
 
-        assert!(!valid_rejection(&request("😀😀")), "two emoji occupy four UTF-16 code units");
-        assert!(valid_rejection(&request("😀😀😀")), "three emoji occupy six UTF-16 code units");
-        assert!(valid_rejection(&request(&"😀".repeat(1000))), "2000 UTF-16 code units are accepted");
-        assert!(!valid_rejection(&request(&"😀".repeat(1001))), "2002 UTF-16 code units exceed the limit");
+        assert!(
+            !valid_rejection(&request("😀😀")),
+            "two emoji occupy four UTF-16 code units"
+        );
+        assert!(
+            valid_rejection(&request("😀😀😀")),
+            "three emoji occupy six UTF-16 code units"
+        );
+        assert!(
+            valid_rejection(&request(&"😀".repeat(1000))),
+            "2000 UTF-16 code units are accepted"
+        );
+        assert!(
+            !valid_rejection(&request(&"😀".repeat(1001))),
+            "2002 UTF-16 code units exceed the limit"
+        );
         assert!(valid_rejection(&request("  valid rejection reason  ")));
-        assert!(!valid_rejection(&request("    ")), "trimmed whitespace-only input is rejected");
+        assert!(
+            !valid_rejection(&request("    ")),
+            "trimmed whitespace-only input is rejected"
+        );
     }
 }
