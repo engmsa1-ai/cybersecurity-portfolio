@@ -1,6 +1,6 @@
 use std::{env, sync::Arc};
 
-use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine as _};
+use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
 use global_line_assessment_api::auth::{
     pkce,
     transaction_crypto::{TransactionCipher, TransactionKeyring},
@@ -17,10 +17,7 @@ fn test_keyring() -> Arc<TransactionKeyring> {
     let encoded_key = URL_SAFE_NO_PAD.encode([0x33_u8; 32]);
     let cipher = TransactionCipher::from_base64url("ci-key-v1", &encoded_key)
         .expect("valid ephemeral test key");
-    Arc::new(
-        TransactionKeyring::new("ci-key-v1", [cipher])
-            .expect("valid ephemeral test keyring"),
-    )
+    Arc::new(TransactionKeyring::new("ci-key-v1", [cipher]).expect("valid ephemeral test keyring"))
 }
 
 #[tokio::test]
@@ -30,12 +27,9 @@ async fn postgres_repository_enforces_pkce_nonce_single_use_and_concurrency() {
         return;
     };
 
-    let repository = OidcTransactionRepository::connect_runtime(
-        &database_url,
-        test_keyring(),
-    )
-    .await
-    .expect("connect using the restricted OIDC runtime role");
+    let repository = OidcTransactionRepository::connect_runtime(&database_url, test_keyring())
+        .await
+        .expect("connect using the restricted OIDC runtime role");
 
     let state = random_token();
     let nonce = random_token();
