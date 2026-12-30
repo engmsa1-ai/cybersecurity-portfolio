@@ -207,7 +207,7 @@ mod tests {
             format!("{valid}="),
             format!("{valid}."),
             format!("{}+", "a".repeat(42)),
-            "A".repeat(43),
+            format!("{}B", "A".repeat(42)),
         ] {
             assert!(
                 validate_token(&invalid).is_err(),
