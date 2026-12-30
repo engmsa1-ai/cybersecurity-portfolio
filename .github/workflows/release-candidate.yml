@@ -107,7 +107,12 @@ jobs:
             fi
             sleep 1
           done
-          test "$ready" = true
+          if [[ "$ready" != true ]]; then
+            echo "Portal container did not become healthy; collecting bounded diagnostics." >&2
+            docker inspect --format 'state={{.State.Status}} exit={{.State.ExitCode}} error={{.State.Error}}' "$container" >&2 || true
+            docker logs --tail 100 "$container" >&2 || true
+            exit 1
+          fi
           headers="$(curl --fail --silent --show-error --dump-header - http://127.0.0.1:18080/)"
           printf '%s' "$headers" | grep -qi "^content-security-policy:.*object-src 'none'.*frame-ancestors 'none'"
           printf '%s' "$headers" | grep -qi '^cache-control: no-store'
