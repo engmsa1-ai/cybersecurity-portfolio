@@ -5,7 +5,7 @@ use global_line_assessment_api::{
     build_router,
     config::Config,
     db,
-    state::AppState,
+    state::{AppState, OidcBrowserConfig},
 };
 use tokio::net::TcpListener;
 use tracing_subscriber::EnvFilter;
@@ -39,7 +39,14 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     let oidc = OidcVerifier::new(auth_config)?;
     let pool = db::connect(&config.database_url).await?;
-    let state = AppState::new(pool, oidc, config.cors_origin.clone());
+    let mut state = AppState::new(pool, oidc, config.cors_origin.clone());
+    if let Some(redirect_uri) = config.oidc_redirect_uri.clone() {
+        let browser_config = OidcBrowserConfig::new(
+            redirect_uri,
+            config.oidc_registered_redirect_uris.clone(),
+        ).ok_or("validated Entra redirect configuration could not be initialized")?;
+        state = state.with_oidc_browser_config(browser_config);
+    }
     let app = build_router(state);
 
     let address = tokio::net::lookup_host((config.bind_host.as_str(), config.port))
