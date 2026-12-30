@@ -7,7 +7,9 @@
 
 use std::collections::HashSet;
 
-use crate::session_tokens::token_digest;
+use crate::session_tokens::{
+    oidc_nonce_from_cookie_header, oidc_state_matches, token_digest,
+};
 
 const MAX_CALLBACK_QUERY_BYTES: usize = 8 * 1024;
 const MAX_CALLBACK_FIELDS: usize = 8;
@@ -31,6 +33,8 @@ pub enum CallbackQueryError {
     ProviderRejected,
     #[error("authorization code or state is invalid")]
     InvalidProtocolValue,
+    #[error("OIDC browser binding cookie is missing, malformed, or mismatched")]
+    InvalidBrowserBinding,
 }
 
 /// Parse an Entra response_mode=query callback without accepting duplicate
@@ -102,6 +106,25 @@ pub fn parse_authorization_callback(
     })
 }
 
+
+
+/// Parse the callback and bind it to the initiating browser before any
+/// database consume or token exchange operation is attempted.
+///
+/// The nonce cookie is returned only as a borrowed value for the caller to
+/// compare against the nonce transaction. It must never be logged or reflected.
+pub fn parse_and_validate_browser_binding<'a>(
+    raw_query: Option<&str>,
+    cookie_header: &'a str,
+) -> Result<(AuthorizationCallback, &'a str), CallbackQueryError> {
+    let callback = parse_authorization_callback(raw_query)?;
+    if !oidc_state_matches(&callback.state, cookie_header) {
+        return Err(CallbackQueryError::InvalidBrowserBinding);
+    }
+    let nonce = oidc_nonce_from_cookie_header(cookie_header)
+        .ok_or(CallbackQueryError::InvalidBrowserBinding)?;
+    Ok((callback, nonce))
+}
 
 /// Decode one application/x-www-form-urlencoded component while rejecting
 /// malformed percent escapes and invalid UTF-8.
