@@ -1,10 +1,10 @@
 ## Release candidate packaging
 
-The `.github/workflows/release-candidate.yml` workflow builds the backend and portal, validates the portal's required public OIDC configuration schema, audits backend and portal dependency trees, packages the backend container image, generated dependency lockfiles, CycloneDX SBOMs, and checksums into a release-candidate bundle on pull requests, manual dispatch, or a `v*` tag. It does not deploy or publish the image. The OIDC values remain placeholders until deployment administrators configure the identity provider. Follow [deployment readiness gates](docs/DEPLOYMENT-READINESS-GATES.md) and verify the artifact in staging before production promotion.
+The `.github/workflows/release-candidate.yml` workflow builds the Rust/Axum API and static browser portal, validates the portal's public OIDC configuration schema, audits portal dependencies, and packages the Rust container image, Cargo lockfile, CycloneDX SBOMs, and checksums into a release-candidate bundle. It does not deploy or publish the image. Rust/Axum is the sole backend implementation. Remaining release gates are tracked in the Rust API documentation. OIDC values remain placeholders until deployment administrators configure the identity provider. Follow [deployment readiness gates](docs/DEPLOYMENT-READINESS-GATES.md) and verify the artifact in staging before production promotion.
 
 ### Report export and publication safety
 
-The API now provides authenticated, on-demand PDF exports for authorized report viewers. Exports are generated in memory and audited; they are not digitally signed or archived. A licensed Unicode font can be configured server-side with `PDF_FONT_PATH`, but complex-script/RTL shaping must be validated before Persian PDF output is considered customer-ready. Report publication fails closed with `503 REPORT_ARCHIVE_NOT_CONFIGURED` until immutable snapshot generation and private archive storage are implemented. See [deployment readiness gates](docs/DEPLOYMENT-READINESS-GATES.md).
+The API provides authenticated, on-demand PDF exports for authorized report viewers. Exports are generated in memory and audited; they are not digitally signed or archived. The Rust PDF renderer currently supports ASCII content only and fails closed for non-ASCII content. Persian/RTL font shaping remains a release blocker. Report publication fails closed with `503 REPORT_ARCHIVE_NOT_CONFIGURED` until immutable snapshot generation and private archive storage are implemented.
 
 راهنمای فارسی استفاده و پیکربندی پورتال: [راهنمای کاربری پورتال Global Line](docs/PORTAL-USER-GUIDE-FA.md).
 
@@ -22,33 +22,33 @@ A non-root multi-stage Docker build and CI image-build check have been added. Th
 
 ## Evidence metadata and quarantine lifecycle
 
-The API can register tenant-scoped evidence metadata, enforce engagement and control-assessment ownership, apply filename/media-type/size allowlists, and record a quarantine-first state. Migration 002 adds upload and malware-scan lifecycle fields. The API intentionally issues no upload URL and does not claim a file was stored: private object storage, upload authorization, malware scanning, and release after a clean scan must be configured before file transfer is enabled.
+The API can register tenant-scoped evidence metadata, enforce engagement and control-assessment ownership, apply filename/media-type/size allowlists, and record a quarantine-first state. The API intentionally issues no upload URL and does not claim a file was stored: private object storage, upload authorization, malware scanning, and release after a clean scan must be configured before file transfer is enabled.
 
 ## Control assessment workflow API
 
-Control assessments can now be listed and created within an engagement. The API checks that optional scope items belong to that engagement and are in scope. Review decisions are restricted to reviewers and tenant administrators, and an assessor cannot review their own assessment. These endpoints are part of the TypeScript build and static validation suite; production readiness still depends on full authorization tests and operational controls.
+Control assessments can be listed and created within an engagement. The API checks that optional scope items belong to that engagement and are in scope. Review decisions are restricted to reviewers and tenant administrators, and an assessor cannot review their own assessment. These endpoints are implemented in the Rust/Axum API and covered by Rust unit and PostgreSQL authorization tests; full contract and operational release gates remain.
 
 ## Tenant administration and audit API
 
-The backend includes tenant-administrator member listing and role/status changes, with protection against demoting or suspending the last active tenant administrator. It also exposes tenant-scoped audit-event reads to administrators and reviewers. Member management applies to existing provisioned accounts; automated invitations and account provisioning are not implemented. Audit coverage is selective and is not yet a complete immutable audit service.
+The Rust backend includes tenant-administrator member listing and role/status changes, with protection against demoting or suspending the last active tenant administrator. It also exposes tenant-scoped audit-event reads to administrators and reviewers. Member management applies to existing provisioned accounts; automated invitations and account provisioning are not implemented. Audit coverage is selective and is not yet a complete immutable audit service.
 
 ## Assessment report review workflow
 
-The backend now contains report workflow records and state transitions for draft creation, submission for review, independent approval, and tenant-administrator publication. The approval route enforces separation of duties so the report creator cannot approve their own report. This is workflow metadata only: PDF rendering, report-content snapshots, secure evidence attachments, and delivery are not yet implemented. The report routes are included in the TypeScript CI and PostgreSQL RLS validation gates.
+The backend contains report workflow records and state transitions for draft creation, submission for review, independent approval, and tenant-administrator publication. The approval route enforces separation of duties so the report creator cannot approve their own report. The Rust API provides a live HTML preview and on-demand ASCII PDF export. Unicode PDF output and immutable archived publication remain disabled; report routes are covered by Rust tests and PostgreSQL RLS gates.
 
 ## Security findings and remediation API
 
-The backend now includes tenant-scoped read/create routes for security findings and remediation actions. Both use OIDC-authenticated principals, active tenant membership checks, transaction-local RLS context, role checks for creation, parameterized SQL, and audit-event insertion. These are initial endpoints only; evidence upload, workflow updates, and report approvals remain future work. The dependency-free backend validator checks for expected implementation markers but does not replace compilation, SQL parsing, or integration/security tests.
+The Rust backend includes tenant-scoped read/create/update routes for security findings and remediation actions. Both use OIDC-authenticated principals, active tenant membership checks, transaction-local RLS context, role checks, parameterized SQL, and audit-event insertion. Evidence file transfer remains disabled pending private storage and malware scanning.
 
 ## Backend API — tenant-scoped foundation
 
-The backend scaffold now includes OIDC token verification, PostgreSQL-backed current-user lookup, transaction-local user/tenant context, tenant-scoped engagement listing and creation, role checks, and audit-event insertion. The SQL migration includes a membership bootstrap RLS policy so the authenticated user's own active memberships can be resolved before a tenant context is selected.
+The Rust API includes OIDC token verification, PostgreSQL-backed current-user lookup, transaction-local user/tenant context, tenant-scoped engagement listing and creation, role checks, and audit-event insertion. The SQL migration includes a membership bootstrap RLS policy so the authenticated user's own active memberships can be resolved before a tenant context is selected.
 
-A dependency-free static validator runs in repository CI. It is not a TypeScript compiler, SQL parser, database integration test, or proof of runtime isolation. The API and migration remain unexecuted and require independent security review before deployment. See [backend implementation notes](backend/README.md) and [the migration](database/migrations/001_initial_schema.sql).
+The Rust workspace is compiled, linted, and tested in CI, and PostgreSQL migrations/RLS are exercised against disposable databases. Passing CI is not a production security certification. See [Rust API implementation notes](backend-rust/README.md) and [the database migration](database/migrations/001_initial_schema.sql).
 
-## Backend API foundation — initial scaffold
+## Backend API foundation
 
-The [backend service](backend/README.md) contains a strict TypeScript/Fastify foundation, OIDC JWT verification, PostgreSQL connection pooling, health endpoints, tenant-scoped routes, and report/evidence workflow foundations. CI installs dependencies, type-checks and builds the backend, builds its container image, and runs an isolated PostgreSQL migration/RLS integration check. It is not deployed, and these checks do not establish production authorization completeness. Review the backend README for security limitations and required release gates.
+The [Rust API](backend-rust/README.md) is the sole backend implementation. Differential API and authorization tests, Persian/RTL PDF validation, and staging checks remain release gates. The Rust candidate is not deployed.
 
 ## API contract and authorization baseline — draft
 
@@ -100,7 +100,7 @@ This repository presents a structured collection of defensive security designs, 
 
 Open the [interactive portfolio dashboard](docs/portfolio-dashboard.html) for a consolidated view of all five work packages, documented deliverables, and open evidence gates. The dashboard is documentation-only and does not represent live monitoring.
 
-See the [Executive Portfolio Overview](docs/PORTFOLIO-EXECUTIVE-OVERVIEW.md) for the consolidated five-project status, latest CI evidence, limitations, and next delivery priorities. The [GitHub repository governance review](docs/GITHUB-REPOSITORY-GOVERNANCE-REVIEW.md) records verified settings, inaccessible controls, and recommended protections. See the [portfolio delivery status](docs/PORTFOLIO-DELIVERY-STATUS.md) for the current state of all five project work packages. The [preliminary repository security review](docs/SECURITY-REVIEW-STATUS.md) records the checks performed, open risks, and evidence gates required before any security-approval claim. Each project now has a consolidated [PROJECT-PACK.md](projects/01-enterprise-network-security/PROJECT-PACK.md) or corresponding file in its project folder. These packs define architecture, build sequence, validation cases, evidence requirements, and completion gates. They do not claim unperformed tests.
+See the [Executive Portfolio Overview](docs/PORTFOLIO-EXECUTIVE-OVERVIEW.md) for the consolidated five-project status, latest CI evidence, limitations, and next delivery priorities. The [GitHub repository governance review](docs/GITHUB-REPOSITORY-GOVERNANCE-REVIEW.md) records verified settings, inaccessible controls, and recommended protections. See the [portfolio delivery status](docs/PORTFOLIO-DELIVERY-STATUS.md) for the current state of all five project work packages. The [preliminary repository security review](docs/SECURITY-REVIEW-STATUS.md) records the checks performed, open risks, and evidence gates required before any security-approval claim. Each project has a consolidated [PROJECT-PACK.md](projects/01-enterprise-network-security/PROJECT-PACK.md) or corresponding file in its project folder. These packs define architecture, build sequence, validation cases, evidence requirements, and completion gates. They do not claim unperformed tests.
 
 ## Risk assessment framework
 

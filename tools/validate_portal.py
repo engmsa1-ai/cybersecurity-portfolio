@@ -22,7 +22,9 @@ if main_path.is_file():
     for marker in [
         "response_type: \"code\"",
         "WebStorageStateStore({ store: window.sessionStorage })",
-        "extraQueryParams: { audience: cfg.apiAudience }",
+        "cfg.apiScope",
+        "cfg.tenantId",
+        "automaticSilentRenew: false",
         'api("/me")',
         "/control-assessments",
         "/control-definitions",
