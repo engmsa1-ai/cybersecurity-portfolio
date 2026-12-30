@@ -115,6 +115,7 @@ mod tests {
         assert!(!verify(&pair.verifier, "not-a-challenge"));
         assert!(challenge_for_verifier(&"a".repeat(129)).is_none());
         assert!(challenge_for_verifier(&"a".repeat(42)).is_none());
-        assert!(challenge_for_verifier(&"a".repeat(42) + " ").is_none());
+        let invalid_character = format!("{} ", "a".repeat(42));
+        assert!(challenge_for_verifier(&invalid_character).is_none());
     }
 }
