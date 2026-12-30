@@ -76,21 +76,36 @@ pub fn clear_oidc_nonce_cookie() -> &'static str {
 }
 
 /// Extract exactly one canonical OIDC nonce cookie. Duplicate names fail closed.
-pub fn oidc_nonce_from_cookie_header(cookie_header: &str) -> Option<&str> {
-    if cookie_header.len() > MAX_COOKIE_HEADER_BYTES { return None; }
-    let mut nonce = None;
+/// Parse one security-sensitive cookie, rejecting duplicate or valueless target names.
+/// Unrelated cookie pairs and browser extensions remain ignored.
+fn canonical_cookie_token<'a>(cookie_header: &'a str, target_name: &str) -> Option<&'a str> {
+    if cookie_header.len() > MAX_COOKIE_HEADER_BYTES {
+        return None;
+    }
+
+    let mut found = None;
     for part in cookie_header.split(';') {
-        let Some((name, value)) = part.trim().split_once('=') else {
-            continue;
-        };
-        if name == "__Host-gl_oidc_nonce" {
-            if nonce.is_some() || token_digest(value).is_none() {
+        let part = part.trim();
+        let Some((name, value)) = part.split_once('=') else {
+            if part == target_name {
                 return None;
             }
-            nonce = Some(value);
+            continue;
+        };
+
+        if name == target_name {
+            if found.is_some() || token_digest(value).is_none() {
+                return None;
+            }
+            found = Some(value);
         }
     }
-    nonce
+    found
+}
+
+/// Extract exactly one canonical OIDC nonce cookie. Duplicate names fail closed.
+pub fn oidc_nonce_from_cookie_header(cookie_header: &str) -> Option<&str> {
+    canonical_cookie_token(cookie_header, "__Host-gl_oidc_nonce")
 }
 
 /// Constant-time comparison between the nonce cookie and expected transaction nonce.
@@ -105,21 +120,9 @@ pub fn oidc_nonce_matches(expected_nonce: &str, cookie_header: &str) -> bool {
 }
 
 /// Extract exactly one canonical OIDC state cookie. Duplicate names fail closed.
+/// Extract exactly one canonical OIDC state cookie. Duplicate names fail closed.
 pub fn oidc_state_from_cookie_header(cookie_header: &str) -> Option<&str> {
-    if cookie_header.len() > MAX_COOKIE_HEADER_BYTES { return None; }
-    let mut state = None;
-    for part in cookie_header.split(';') {
-        let Some((name, value)) = part.trim().split_once('=') else {
-            continue;
-        };
-        if name == "__Host-gl_oidc_state" {
-            if state.is_some() || token_digest(value).is_none() {
-                return None;
-            }
-            state = Some(value);
-        }
-    }
-    state
+    canonical_cookie_token(cookie_header, "__Host-gl_oidc_state")
 }
 
 /// Constant-time comparison between the callback's state parameter and the
@@ -136,22 +139,10 @@ pub fn oidc_state_matches(query_state: &str, cookie_header: &str) -> bool {
 
 /// Read the opaque session token from a Cookie header without accepting
 /// malformed or non-canonical token encodings.
+/// Read the opaque session token from a Cookie header without accepting
+/// malformed or non-canonical token encodings.
 pub fn token_from_cookie_header(cookie_header: &str) -> Option<&str> {
-    if cookie_header.len() > MAX_COOKIE_HEADER_BYTES { return None; }
-    let mut session_token = None;
-    for part in cookie_header.split(';') {
-        let Some((name, value)) = part.trim().split_once('=') else {
-            continue;
-        };
-        if name == "__Host-gl_session" {
-            // Duplicate session-cookie names are ambiguous and must fail closed.
-            if session_token.is_some() || token_digest(value).is_none() {
-                return None;
-            }
-            session_token = Some(value);
-        }
-    }
-    session_token
+    canonical_cookie_token(cookie_header, "__Host-gl_session")
 }
 
 /// Accept only a canonical opaque token supplied through the CSRF request header.
@@ -320,6 +311,37 @@ mod tests {
             "__Host-gl_session=short; __Host-gl_session={token}"
         ))
         .is_none());
+    }
+
+    #[test]
+    fn security_cookie_parsers_reject_valueless_target_cookie_names() {
+        let token = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
+        assert!(token_from_cookie_header(&format!(
+            "__Host-gl_session; __Host-gl_session={token}"
+        )).is_none());
+        assert!(oidc_state_from_cookie_header(&format!(
+            "__Host-gl_oidc_state; __Host-gl_oidc_state={token}"
+        )).is_none());
+        assert!(oidc_nonce_from_cookie_header(&format!(
+            "__Host-gl_oidc_nonce; __Host-gl_oidc_nonce={token}"
+        )).is_none());
+    }
+
+    #[test]
+    fn security_cookie_parsers_ignore_unrelated_malformed_and_lookalike_names() {
+        let token = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
+        assert_eq!(
+            token_from_cookie_header(&format!("extension; __Host-gl_session_extra={token}; __Host-gl_session={token}")),
+            Some(token)
+        );
+        assert_eq!(
+            oidc_state_from_cookie_header(&format!("broken; __Host-gl_oidc_state_extra={token}; __Host-gl_oidc_state={token}")),
+            Some(token)
+        );
+        assert_eq!(
+            oidc_nonce_from_cookie_header(&format!("extension; __Host-gl_oidc_nonce_extra={token}; __Host-gl_oidc_nonce={token}")),
+            Some(token)
+        );
     }
 
     #[test]
