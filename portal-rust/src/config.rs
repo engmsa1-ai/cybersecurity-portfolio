@@ -51,7 +51,7 @@ impl PortalConfig {
             return Err(PortalConfigError::ProductionBindMustBeContainerAccessible);
         }
 
-        Ok(Self { bind_address, port })
+        Ok(Self { bind_address, port, api_base_url: None })
     }
 }
 
