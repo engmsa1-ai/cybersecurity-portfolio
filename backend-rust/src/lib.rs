@@ -468,6 +468,61 @@ mod security_header_tests {
     }
 
     #[tokio::test]
+    async fn cors_preflight_does_not_grant_unregistered_origins() {
+        use axum::http::header::{
+            ACCESS_CONTROL_ALLOW_ORIGIN, ACCESS_CONTROL_REQUEST_HEADERS,
+            ACCESS_CONTROL_REQUEST_METHOD, ORIGIN,
+        };
+
+        let response = test_app()
+            .oneshot(
+                Request::builder()
+                    .method(Method::OPTIONS)
+                    .uri("/api/v1/me")
+                    .header(ORIGIN, "https://untrusted.example")
+                    .header(ACCESS_CONTROL_REQUEST_METHOD, "POST")
+                    .header(ACCESS_CONTROL_REQUEST_HEADERS, "content-type, x-csrf-token")
+                    .body(Body::empty())
+                    .expect("valid preflight request"),
+            )
+            .await
+            .expect("preflight response");
+
+        assert_ne!(
+            response.headers().get(ACCESS_CONTROL_ALLOW_ORIGIN).and_then(|v| v.to_str().ok()),
+            Some("https://untrusted.example")
+        );
+    }
+
+    #[tokio::test]
+    async fn cors_preflight_does_not_grant_unregistered_methods() {
+        use axum::http::header::{
+            ACCESS_CONTROL_ALLOW_METHODS, ACCESS_CONTROL_REQUEST_METHOD, ORIGIN,
+        };
+
+        let response = test_app()
+            .oneshot(
+                Request::builder()
+                    .method(Method::OPTIONS)
+                    .uri("/api/v1/me")
+                    .header(ORIGIN, "http://localhost:5173")
+                    .header(ACCESS_CONTROL_REQUEST_METHOD, "PUT")
+                    .body(Body::empty())
+                    .expect("valid preflight request"),
+            )
+            .await
+            .expect("preflight response");
+
+        let allowed_methods = response
+            .headers()
+            .get(ACCESS_CONTROL_ALLOW_METHODS)
+            .and_then(|value| value.to_str().ok())
+            .unwrap_or_default()
+            .to_ascii_uppercase();
+        assert!(!allowed_methods.split(',').any(|method| method.trim() == "PUT"));
+    }
+
+    #[tokio::test]
     async fn rate_limit_rejects_the_101st_request_in_a_minute() {
         let app = test_app();
         for index in 0..101 {
