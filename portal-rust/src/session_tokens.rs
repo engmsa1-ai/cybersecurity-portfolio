@@ -54,6 +54,54 @@ pub fn clear_oidc_state_cookie() -> &'static str {
     "__Host-gl_oidc_state=; Path=/; Max-Age=0; Secure; HttpOnly; SameSite=Lax"
 }
 
+/// Build a short-lived HttpOnly cookie carrying the OIDC nonce.
+///
+/// The nonce is not an authentication credential; keeping it HttpOnly avoids
+/// exposing it to browser scripts while allowing the callback to compare it
+/// with the signed ID-token claim before accepting the identity.
+pub fn oidc_nonce_cookie(nonce: &str, max_age_seconds: u64) -> Option<String> {
+    if max_age_seconds == 0 || max_age_seconds > MAX_OIDC_STATE_AGE_SECONDS {
+        return None;
+    }
+    token_digest(nonce)?;
+    Some(format!(
+        "__Host-gl_oidc_nonce={nonce}; Path=/; Max-Age={max_age_seconds}; Secure; HttpOnly; SameSite=Lax"
+    ))
+}
+
+/// Expire the short-lived OIDC nonce cookie.
+pub fn clear_oidc_nonce_cookie() -> &'static str {
+    "__Host-gl_oidc_nonce=; Path=/; Max-Age=0; Secure; HttpOnly; SameSite=Lax"
+}
+
+/// Extract exactly one canonical OIDC nonce cookie. Duplicate names fail closed.
+pub fn oidc_nonce_from_cookie_header(cookie_header: &str) -> Option<&str> {
+    let mut nonce = None;
+    for part in cookie_header.split(';') {
+        let Some((name, value)) = part.trim().split_once('=') else {
+            continue;
+        };
+        if name == "__Host-gl_oidc_nonce" {
+            if nonce.is_some() || token_digest(value).is_none() {
+                return None;
+            }
+            nonce = Some(value);
+        }
+    }
+    nonce
+}
+
+/// Constant-time comparison between the nonce cookie and expected transaction nonce.
+pub fn oidc_nonce_matches(expected_nonce: &str, cookie_header: &str) -> bool {
+    if token_digest(expected_nonce).is_none() {
+        return false;
+    }
+    let Some(cookie_nonce) = oidc_nonce_from_cookie_header(cookie_header) else {
+        return false;
+    };
+    bool::from(expected_nonce.as_bytes().ct_eq(cookie_nonce.as_bytes()))
+}
+
 /// Extract exactly one canonical OIDC state cookie. Duplicate names fail closed.
 pub fn oidc_state_from_cookie_header(cookie_header: &str) -> Option<&str> {
     let mut state = None;
@@ -195,6 +243,35 @@ mod tests {
         );
         assert!(oidc_state_cookie(state, 0).is_none());
         assert!(oidc_state_cookie(state, MAX_OIDC_STATE_AGE_SECONDS + 1).is_none());
+    }
+
+    #[test]
+    fn oidc_nonce_cookie_is_short_lived_host_only_and_http_only() {
+        let nonce = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
+        assert_eq!(
+            oidc_nonce_cookie(nonce, 600).unwrap(),
+            format!("__Host-gl_oidc_nonce={nonce}; Path=/; Max-Age=600; Secure; HttpOnly; SameSite=Lax")
+        );
+        assert_eq!(
+            clear_oidc_nonce_cookie(),
+            "__Host-gl_oidc_nonce=; Path=/; Max-Age=0; Secure; HttpOnly; SameSite=Lax"
+        );
+        assert!(oidc_nonce_cookie(nonce, 0).is_none());
+        assert!(oidc_nonce_cookie(nonce, 601).is_none());
+    }
+
+    #[test]
+    fn oidc_nonce_parser_and_matcher_reject_missing_malformed_or_duplicate_values() {
+        let nonce = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
+        let header = format!("theme=dark; __Host-gl_oidc_nonce={nonce}");
+        assert_eq!(oidc_nonce_from_cookie_header(&header), Some(nonce));
+        assert!(oidc_nonce_matches(nonce, &header));
+        assert!(!oidc_nonce_matches("BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB", &header));
+        assert!(!oidc_nonce_matches(nonce, "other=value"));
+        assert!(oidc_nonce_from_cookie_header("__Host-gl_oidc_nonce=invalid").is_none());
+        assert!(oidc_nonce_from_cookie_header(&format!(
+            "__Host-gl_oidc_nonce={nonce}; __Host-gl_oidc_nonce={nonce}"
+        )).is_none());
     }
 
     #[test]
