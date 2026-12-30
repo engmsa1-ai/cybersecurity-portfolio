@@ -10,8 +10,9 @@ use sha2::{Digest, Sha256};
 use sqlx::{PgPool, postgres::PgPoolOptions};
 use zeroize::Zeroizing;
 
-use super::transaction_crypto::{
-    TransactionCryptoError, TransactionKeyring,
+use super::{
+    pkce::{self, PkceError},
+    transaction_crypto::{TransactionCryptoError, TransactionKeyring},
 };
 
 const MAX_TOKEN_BYTES: usize = 512;
@@ -24,10 +25,18 @@ pub enum OidcTransactionRepositoryError {
     InvalidToken,
     #[error("OIDC transaction lifetime must be between 1 and 600 seconds")]
     InvalidLifetime,
+    #[error("OIDC transaction PKCE generation failed")]
+    Pkce(#[from] PkceError),
     #[error("OIDC transaction cryptographic operation failed")]
     Crypto(#[from] TransactionCryptoError),
     #[error("OIDC transaction database operation failed")]
     Database(#[from] sqlx::Error),
+}
+
+#[derive(Debug)]
+pub struct CreatedOidcTransaction {
+    /// Public S256 challenge to include in the Entra authorization request.
+    pub pkce_challenge: String,
 }
 
 #[derive(Debug)]
@@ -53,7 +62,7 @@ impl OidcTransactionRepository {
         &self,
         state: &str,
         nonce: &str,
-    ) -> Result<(), OidcTransactionRepositoryError> {
+    ) -> Result<CreatedOidcTransaction, OidcTransactionRepositoryError> {
         self.create_with_lifetime(
             state,
             nonce,
@@ -67,7 +76,7 @@ impl OidcTransactionRepository {
         state: &str,
         nonce: &str,
         lifetime_seconds: i32,
-    ) -> Result<(), OidcTransactionRepositoryError> {
+    ) -> Result<CreatedOidcTransaction, OidcTransactionRepositoryError> {
         validate_token(state)?;
         validate_token(nonce)?;
         if !(1..=MAX_TRANSACTION_LIFETIME_SECONDS).contains(&lifetime_seconds) {
@@ -76,7 +85,8 @@ impl OidcTransactionRepository {
 
         let state_hash = digest(state);
         let nonce_hash = digest(nonce);
-        let verifier = generate_pkce_verifier()?;
+        let mut pair = pkce::generate()?;
+        let verifier = Zeroizing::new(std::mem::take(&mut pair.verifier));
         let (key_id, envelope) = self.keyring.encrypt(&state_hash, &verifier)?;
 
         sqlx::query(
@@ -90,7 +100,9 @@ impl OidcTransactionRepository {
         .execute(&self.pool)
         .await?;
 
-        Ok(())
+        Ok(CreatedOidcTransaction {
+            pkce_challenge: pair.challenge,
+        })
     }
 
     /// Atomically consume a transaction. A replay, expired transaction, or
@@ -165,17 +177,6 @@ fn digest(token: &str) -> [u8; 32] {
     Sha256::digest(token.as_bytes()).into()
 }
 
-fn generate_pkce_verifier() -> Result<Zeroizing<String>, TransactionCryptoError> {
-    use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine as _};
-
-    let mut random = [0_u8; 32];
-    getrandom::getrandom(&mut random)
-        .map_err(|_| TransactionCryptoError::RandomGenerationFailed)?;
-    let encoded = URL_SAFE_NO_PAD.encode(random);
-    random.zeroize();
-    Ok(Zeroizing::new(encoded))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -197,9 +198,9 @@ mod tests {
     }
 
     #[test]
-    fn generated_pkce_verifier_is_valid_and_zeroizing() {
-        let verifier = generate_pkce_verifier().expect("secure random verifier");
-        assert!((43..=128).contains(&verifier.len()));
-        assert!(super::super::pkce::challenge_for_verifier(&verifier).is_some());
+    fn generated_pkce_pair_has_valid_challenge() {
+        let pair = pkce::generate().expect("secure random PKCE pair");
+        assert!((43..=128).contains(&pair.verifier.len()));
+        assert!(pkce::verify(&pair.verifier, &pair.challenge));
     }
 }
