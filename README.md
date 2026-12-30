@@ -26,7 +26,7 @@ The API can register tenant-scoped evidence metadata, enforce engagement and con
 
 ## Control assessment workflow API
 
-Control assessments can now be listed and created within an engagement. The API checks that optional scope items belong to that engagement and are in scope. Review decisions are restricted to reviewers and tenant administrators, and an assessor cannot review their own assessment. These endpoints are part of the TypeScript build and static validation suite; production readiness still depends on full authorization tests and operational controls.
+Control assessments can now be listed and created within an engagement. The API checks that optional scope items belong to that engagement and are in scope. Review decisions are restricted to reviewers and tenant administrators, and an assessor cannot review their own assessment. These endpoints are implemented in the Rust workspace; production readiness still depends on full authorization tests and operational controls.
 
 ## Tenant administration and audit API
 
@@ -34,7 +34,7 @@ The backend includes tenant-administrator member listing and role/status changes
 
 ## Assessment report review workflow
 
-The backend now contains report workflow records and state transitions for draft creation, submission for review, independent approval, and tenant-administrator publication. The approval route enforces separation of duties so the report creator cannot approve their own report. This is workflow metadata only: PDF rendering, report-content snapshots, secure evidence attachments, and delivery are not yet implemented. The report routes are included in the TypeScript CI and PostgreSQL RLS validation gates.
+The backend now contains report workflow records and state transitions for draft creation, submission for review, independent approval, and tenant-administrator publication. The approval route enforces separation of duties so the report creator cannot approve their own report. This is workflow metadata only: PDF rendering, report-content snapshots, secure evidence attachments, and delivery are not yet implemented. The report routes are covered by the Rust workspace CI and PostgreSQL RLS validation gates.
 
 ## Security findings and remediation API
 
@@ -44,11 +44,11 @@ The backend now includes tenant-scoped read/create routes for security findings 
 
 The backend scaffold now includes OIDC token verification, PostgreSQL-backed current-user lookup, transaction-local user/tenant context, tenant-scoped engagement listing and creation, role checks, and audit-event insertion. The SQL migration includes a membership bootstrap RLS policy so the authenticated user's own active memberships can be resolved before a tenant context is selected.
 
-A dependency-free static validator runs in repository CI. It is not a TypeScript compiler, SQL parser, database integration test, or proof of runtime isolation. The API and migration remain unexecuted and require independent security review before deployment. See [backend implementation notes](backend/README.md) and [the migration](database/migrations/001_initial_schema.sql).
+A dependency-free static validator runs in repository CI. It is not a Rust compiler, SQL parser, database integration test, or proof of runtime isolation. The API and migration remain unexecuted and require independent security review before deployment. See [backend implementation notes](backend/README.md) and [the migration](database/migrations/001_initial_schema.sql).
 
 ## Backend API foundation — initial scaffold
 
-The [backend service](backend/README.md) contains a strict TypeScript/Fastify foundation, OIDC JWT verification, PostgreSQL connection pooling, health endpoints, tenant-scoped routes, and report/evidence workflow foundations. CI installs dependencies, type-checks and builds the backend, builds its container image, and runs an isolated PostgreSQL migration/RLS integration check. It is not deployed, and these checks do not establish production authorization completeness. Review the backend README for security limitations and required release gates.
+The canonical backend is the Rust/Axum workspace in [backend-rust](backend-rust/README.md), with OIDC verification, PostgreSQL connection pooling, health endpoints, and tenant-scoped API foundations. CI validates the Rust workspace and PostgreSQL migrations. The transitional browser portal still uses JavaScript and Vite; it has no TypeScript compiler dependency. It is not deployed, and these checks do not establish production authorization completeness. Review the backend README for security limitations and required release gates.
 
 ## API contract and authorization baseline — draft
 
