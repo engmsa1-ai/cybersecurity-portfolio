@@ -31,23 +31,8 @@ jobs:
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: "22"
-      - name: Verify exact portal dependency declarations
-        working-directory: portal
-        shell: bash
-        run: |
-          set -euo pipefail
-          node --input-type=module <<'NODE'
-          import fs from 'node:fs';
-          const file = 'package.json';
-          const pkg = JSON.parse(fs.readFileSync(file, 'utf8'));
-          for (const section of ['dependencies', 'devDependencies']) {
-            for (const [name, version] of Object.entries(pkg[section] ?? {})) {
-              if (!/^[0-9]+[.][0-9]+[.][0-9]+(?:[-+][0-9A-Za-z.-]+)?$/.test(version)) {
-                throw new Error(`${file}: ${name} must use an exact version, got ${version}`);
-              }
-            }
-          }
-          NODE
+      - name: Verify Rust production preflight validator
+        run: cargo run --locked -p global-line-assessment-api --bin production-preflight -- --self-test
       - name: Generate workspace lockfile
         run: cargo generate-lockfile
       - name: Format Rust workspace before compilation
