@@ -88,3 +88,28 @@ query, or fragment, a bounded length, and an exact parse/serialization match.
 The builder does not perform code exchange or callback validation and is not
 yet mounted on an HTTP route. Unit tests cover parameter construction and
 malformed/ambiguous redirect rejection.
+
+
+## Entra authorization-code token exchange
+
+`backend-rust/src/auth/token_exchange.rs` adds a tenant-pinned confidential
+client for the v2 token endpoint. The client secret is supplied by the caller
+as a zeroizing value; it is not loaded from a plain configuration file or
+logged. The HTTP client disables redirects, requires HTTPS, uses a ten-second
+timeout, and bounds the response body to 64 KiB and the ID token to 16 KiB.
+The exchange sends the exact configured redirect URI and the transaction's
+PKCE verifier. It returns only a zeroizing ID-token value for immediate
+validation. The client is not yet wired to a callback route or a production
+secret manager.
+
+## ID-token validation
+
+`OidcVerifier::verify_id_token` is separate from the existing access-token
+verifier. It uses the pinned tenant JWKS and RS256 key checks, validates the
+tenant-specific issuer, web-client audience, expiration, not-before and
+issued-at bounds, tenant ID, token version, and exact transaction nonce using
+constant-time comparison. It enforces `azp` when present and requires the
+configured client ID as `azp` for multiple audiences. It deliberately does
+not require delegated API scopes on an ID token. Tests cover a valid token,
+nonce mismatch/missing nonce, wrong audience, wrong `azp`, and multiple
+audiences without `azp`.
