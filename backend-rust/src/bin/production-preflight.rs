@@ -27,14 +27,21 @@ fn is_placeholder(value: &str) -> bool {
 }
 
 fn validate(values: &[(String, String)]) -> Vec<String> {
-    let get = |key: &str| values.iter().find(|(name, _)| name == key).map(|(_, value)| value.as_str());
+    let get = |key: &str| {
+        values
+            .iter()
+            .find(|(name, _)| name == key)
+            .map(|(_, value)| value.as_str())
+    };
     let mut errors = Vec::new();
 
     for key in REQUIRED {
         match get(key) {
             None => errors.push(format!("{key} is required")),
             Some(value) if value.trim().is_empty() => errors.push(format!("{key} is required")),
-            Some(value) if is_placeholder(value) => errors.push(format!("{key} contains a placeholder or local-only value")),
+            Some(value) if is_placeholder(value) => {
+                errors.push(format!("{key} contains a placeholder or local-only value"))
+            }
             Some(_) => {}
         }
     }
@@ -59,7 +66,13 @@ fn validate(values: &[(String, String)]) -> Vec<String> {
                 if database.host_str().is_none() {
                     errors.push("DATABASE_URL must include a database host".to_owned());
                 }
-                if database.query_pairs().find(|(key, _)| key == "sslmode").map(|(_, value)| value.into_owned()).as_deref() != Some("verify-full") {
+                if database
+                    .query_pairs()
+                    .find(|(key, _)| key == "sslmode")
+                    .map(|(_, value)| value.into_owned())
+                    .as_deref()
+                    != Some("verify-full")
+                {
                     errors.push("DATABASE_URL must set sslmode=verify-full".to_owned());
                 }
                 if database.path().trim_matches('/').is_empty() {
@@ -72,17 +85,25 @@ fn validate(values: &[(String, String)]) -> Vec<String> {
 
     for key in ["OIDC_ISSUER", "OIDC_JWKS_URL", "CORS_ORIGIN"] {
         let Some(value) = get(key) else { continue };
-        if value.trim().is_empty() { continue; }
+        if value.trim().is_empty() {
+            continue;
+        }
         match Url::parse(value) {
             Ok(url) => {
                 if url.scheme() != "https" {
                     errors.push(format!("{key} must use HTTPS"));
                 }
                 if key == "CORS_ORIGIN"
-                    && (url.path() != "/" || url.query().is_some() || url.fragment().is_some()
-                        || !url.username().is_empty() || url.password().is_some())
+                    && (url.path() != "/"
+                        || url.query().is_some()
+                        || url.fragment().is_some()
+                        || !url.username().is_empty()
+                        || url.password().is_some())
                 {
-                    errors.push("CORS_ORIGIN must be an origin only, without path, query, or fragment".to_owned());
+                    errors.push(
+                        "CORS_ORIGIN must be an origin only, without path, query, or fragment"
+                            .to_owned(),
+                    );
                 }
             }
             Err(_) => errors.push(format!("{key} must be a valid URL")),
@@ -117,12 +138,21 @@ fn run_self_tests() -> Result<(), String> {
     }
 
     let mut invalid = valid.clone();
-    invalid.iter_mut().find(|(key, _)| key == "DATABASE_URL").unwrap().1 =
-        "postgresql://app@localhost/db".into();
-    invalid.iter_mut().find(|(key, _)| key == "OIDC_ISSUER").unwrap().1 =
-        "http://identity.example.invalid/tenant".into();
-    invalid.iter_mut().find(|(key, _)| key == "CORS_ORIGIN").unwrap().1 =
-        "https://portal.customer-domain.net/path".into();
+    invalid
+        .iter_mut()
+        .find(|(key, _)| key == "DATABASE_URL")
+        .unwrap()
+        .1 = "postgresql://app@localhost/db".into();
+    invalid
+        .iter_mut()
+        .find(|(key, _)| key == "OIDC_ISSUER")
+        .unwrap()
+        .1 = "http://identity.example.invalid/tenant".into();
+    invalid
+        .iter_mut()
+        .find(|(key, _)| key == "CORS_ORIGIN")
+        .unwrap()
+        .1 = "https://portal.customer-domain.net/path".into();
     if validate(&invalid).len() < 3 {
         return Err("negative production preflight self-test failed".into());
     }
@@ -131,11 +161,21 @@ fn run_self_tests() -> Result<(), String> {
         ("OIDC_ISSUER", "https://identity.example.invalid/tenant"),
         ("OIDC_JWKS_URL", "https://identity.example.com/jwks.json"),
         ("OIDC_AUDIENCE", "your-client-id"),
-        ("DATABASE_URL", "postgresql://app@127.0.0.1:5432/assessment?sslmode=verify-full"),
+        (
+            "DATABASE_URL",
+            "postgresql://app@127.0.0.1:5432/assessment?sslmode=verify-full",
+        ),
     ] {
         let mut candidate = valid.clone();
-        candidate.iter_mut().find(|(name, _)| name == key).unwrap().1 = value.into();
-        if !validate(&candidate).iter().any(|error| error.contains("placeholder or local-only")) {
+        candidate
+            .iter_mut()
+            .find(|(name, _)| name == key)
+            .unwrap()
+            .1 = value.into();
+        if !validate(&candidate)
+            .iter()
+            .any(|error| error.contains("placeholder or local-only"))
+        {
             return Err(format!("placeholder rejection self-test failed for {key}"));
         }
     }
@@ -148,7 +188,9 @@ fn main() {
             eprintln!("Production preflight self-test failed: {error}");
             std::process::exit(1);
         }
-        println!("Production deployment preflight self-tests passed (positive and negative cases).");
+        println!(
+            "Production deployment preflight self-tests passed (positive and negative cases)."
+        );
         return;
     }
 
@@ -161,7 +203,9 @@ fn main() {
         }
         std::process::exit(1);
     }
-    println!("Production environment shape is valid. This does not test connectivity, identity-provider behavior, migrations, or security controls.");
+    println!(
+        "Production environment shape is valid. This does not test connectivity, identity-provider behavior, migrations, or security controls."
+    );
 }
 
 #[cfg(test)]
@@ -179,12 +223,25 @@ mod tests {
             ("NODE_ENV".into(), "production".into()),
             ("HOST".into(), "0.0.0.0".into()),
             ("PORT".into(), "3001".into()),
-            ("DATABASE_URL".into(), "postgresql://app@db.internal:5432/app?sslmode=verify-full".into()),
-            ("OIDC_ISSUER".into(), "https://identity.internal/tenant".into()),
+            (
+                "DATABASE_URL".into(),
+                "postgresql://app@db.internal:5432/app?sslmode=verify-full".into(),
+            ),
+            (
+                "OIDC_ISSUER".into(),
+                "https://identity.internal/tenant".into(),
+            ),
             ("OIDC_AUDIENCE".into(), "assessment-api".into()),
-            ("OIDC_JWKS_URL".into(), "https://identity.internal/keys".into()),
+            (
+                "OIDC_JWKS_URL".into(),
+                "https://identity.internal/keys".into(),
+            ),
             ("CORS_ORIGIN".into(), "https://portal.internal/path".into()),
         ];
-        assert!(validate(&values).iter().any(|error| error.contains("origin only")));
+        assert!(
+            validate(&values)
+                .iter()
+                .any(|error| error.contains("origin only"))
+        );
     }
 }
