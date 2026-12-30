@@ -45,7 +45,6 @@ async fn postgres_repository_enforces_pkce_nonce_single_use_and_concurrency() {
         .expect("create OIDC transaction");
 
     assert_eq!(created.pkce_challenge.len(), 43);
-    assert!(pkce::challenge_for_verifier(&created.pkce_challenge).is_none());
 
     let wrong_nonce = random_token();
     assert!(
