@@ -1905,11 +1905,11 @@ Zpim6auiQJPHRNmd7KexQAE=
         claims.exp = 1;
         cases.push(claims);
 
-        for claims in cases {
+        for (case_index, claims) in cases.into_iter().enumerate() {
             let token = signed_token("test-key", &claims);
             assert!(
                 matches!(verifier.verify(&token).await, Err(AuthError::InvalidToken)),
-                "invalid Entra claims must be rejected"
+                "invalid Entra claims case {case_index} must be rejected"
             );
         }
         server.abort();
