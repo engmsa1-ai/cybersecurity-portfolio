@@ -250,6 +250,25 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn authentication_method_mismatch_is_rejected_before_upstream_io() {
+        let state = BffState::new(Url::parse("http://127.0.0.1:1/").unwrap()).unwrap();
+
+        let start = Request::builder()
+            .method(Method::POST)
+            .uri("/auth/entra/start")
+            .body(Body::empty())
+            .unwrap();
+        assert_eq!(proxy(start, state.clone()).await.status(), StatusCode::METHOD_NOT_ALLOWED);
+
+        let logout = Request::builder()
+            .method(Method::GET)
+            .uri("/auth/entra/logout")
+            .body(Body::empty())
+            .unwrap();
+        assert_eq!(proxy(logout, state).await.status(), StatusCode::METHOD_NOT_ALLOWED);
+    }
+
+    #[tokio::test]
     async fn oversized_request_is_rejected_before_upstream_io() {
         let state = BffState::new(Url::parse("http://127.0.0.1:1/").unwrap()).unwrap();
         let request = Request::builder()
