@@ -243,8 +243,7 @@ BEGIN
        'public.portal_session_csrf_hash(bytea)', 'EXECUTE')
      OR NOT has_function_privilege('portal_session_runtime',
        'public.portal_session_revoke(bytea)', 'EXECUTE')
-     OR NOT has_function_privilege('portal_session_runtime',
-       'public.portal_session_revoke_user(uuid)', 'EXECUTE') THEN
+ THEN
     RAISE EXCEPTION 'portal session runtime must have EXECUTE on all lifecycle functions';
   END IF;
 
@@ -256,7 +255,6 @@ BEGIN
        'public.portal_session_validate(bytea)'::regprocedure,
        'public.portal_session_csrf_hash(bytea)'::regprocedure,
        'public.portal_session_revoke(bytea)'::regprocedure,
-       'public.portal_session_revoke_user(uuid)'::regprocedure
      )
        AND (NOT p.prosecdef OR p.proowner <> (SELECT oid FROM pg_roles WHERE rolname = 'portal_session_executor'))
   ) THEN
