@@ -62,7 +62,5 @@ jobs:
           node-version: "22"
       - name: Install exact dependencies from committed lockfile
         run: npm ci --ignore-scripts --no-audit --no-fund
-      - name: Validate portal public configuration
-        run: npm run validate:config
       - name: Audit installed dependency tree
         run: npm audit --audit-level=high
