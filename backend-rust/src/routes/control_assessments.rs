@@ -101,21 +101,34 @@ fn validate_create(request: &CreateControlAssessmentRequest) -> bool {
     is_uuid(&request.control_definition_id)
         && is_uuid(&request.assigned_reviewer_user_id)
         && request.scope_item_id.as_deref().is_none_or(is_uuid)
-        && request.maturity_level.is_none_or(|level| (0..=5).contains(&level))
+        && request
+            .maturity_level
+            .is_none_or(|level| (0..=5).contains(&level))
         && request.status.as_deref().is_none_or(valid_status)
-        && request.notes.as_deref().is_none_or(|notes| valid_text(notes, 5000))
+        && request
+            .notes
+            .as_deref()
+            .is_none_or(|notes| valid_text(notes, 5000))
 }
 
 fn validate_update(request: &UpdateControlAssessmentRequest) -> bool {
     (request.maturity_level.is_some() || request.status.is_some() || request.notes.is_some())
-        && request.maturity_level.is_none_or(|level| (0..=5).contains(&level))
+        && request
+            .maturity_level
+            .is_none_or(|level| (0..=5).contains(&level))
         && request.status.as_deref().is_none_or(valid_status)
-        && request.notes.as_deref().is_none_or(|notes| valid_text(notes, 5000))
+        && request
+            .notes
+            .as_deref()
+            .is_none_or(|notes| valid_text(notes, 5000))
 }
 
 fn validate_review(request: &ReviewControlAssessmentRequest) -> bool {
     matches!(request.decision.as_str(), "accepted" | "rejected")
-        && request.review_notes.as_deref().is_none_or(|notes| valid_text(notes, 5000))
+        && request
+            .review_notes
+            .as_deref()
+            .is_none_or(|notes| valid_text(notes, 5000))
 }
 
 fn map_database_error(error: sqlx::Error, operation: &'static str) -> StatusCode {
@@ -145,7 +158,10 @@ async fn begin_context(
             return Err(StatusCode::INTERNAL_SERVER_ERROR);
         }
     };
-    scoped.tenant.checked_role().map_err(|_| StatusCode::FORBIDDEN)?;
+    scoped
+        .tenant
+        .checked_role()
+        .map_err(|_| StatusCode::FORBIDDEN)?;
     let visible = sqlx::query_scalar::<_, String>(
         "SELECT id::text FROM engagements WHERE tenant_id = $1::uuid AND id = $2::uuid",
     )
@@ -201,7 +217,10 @@ pub async fn list_definitions(
             return Err(StatusCode::INTERNAL_SERVER_ERROR);
         }
     };
-    scoped.tenant.checked_role().map_err(|_| StatusCode::FORBIDDEN)?;
+    scoped
+        .tenant
+        .checked_role()
+        .map_err(|_| StatusCode::FORBIDDEN)?;
     let items = sqlx::query_as::<_, ControlDefinition>(
         r#"SELECT id::text AS id, framework, framework_version, control_code, title, description
              FROM control_definitions WHERE active = true
@@ -227,7 +246,12 @@ pub async fn list(
         return Err(StatusCode::BAD_REQUEST);
     }
     let mut scoped = begin_context(&state, &principal, &tenant_id, &engagement_id).await?;
-    if scoped.tenant.checked_role().map_err(|_| StatusCode::FORBIDDEN)? == TenantRole::ClientViewer {
+    if scoped
+        .tenant
+        .checked_role()
+        .map_err(|_| StatusCode::FORBIDDEN)?
+        == TenantRole::ClientViewer
+    {
         return Err(StatusCode::FORBIDDEN);
     }
     let items = sqlx::query_as::<_, ControlAssessment>(
@@ -281,7 +305,12 @@ pub async fn create(
         return Err(StatusCode::BAD_REQUEST);
     }
     let mut scoped = begin_context(&state, &principal, &tenant_id, &engagement_id).await?;
-    if !scoped.tenant.checked_role().map_err(|_| StatusCode::FORBIDDEN)?.can_assess() {
+    if !scoped
+        .tenant
+        .checked_role()
+        .map_err(|_| StatusCode::FORBIDDEN)?
+        .can_assess()
+    {
         return Err(StatusCode::FORBIDDEN);
     }
 
@@ -334,10 +363,7 @@ pub async fn create(
         }
     }
 
-    let insert = format!(
-        "{} WHERE false",
-        assessment_select()
-    );
+    let insert = format!("{} WHERE false", assessment_select());
     let _ = insert; // Keep the response projection centralized in assessment_select().
     let item = sqlx::query_as::<_, ControlAssessment>(
         r#"INSERT INTO control_assessments
@@ -378,7 +404,10 @@ pub async fn create(
         tracing::error!(%error, "control assessment create transaction commit failed");
         StatusCode::INTERNAL_SERVER_ERROR
     })?;
-    Ok((StatusCode::CREATED, Json(ControlAssessmentResponse { item })))
+    Ok((
+        StatusCode::CREATED,
+        Json(ControlAssessmentResponse { item }),
+    ))
 }
 
 /// Update assessor-owned fields while review is pending.
@@ -389,7 +418,11 @@ pub async fn update(
     payload: Result<Json<UpdateControlAssessmentRequest>, JsonRejection>,
 ) -> Result<Json<ControlAssessmentResponse>, StatusCode> {
     let Json(request) = payload.map_err(|_| StatusCode::BAD_REQUEST)?;
-    if !is_uuid(&tenant_id) || !is_uuid(&engagement_id) || !is_uuid(&assessment_id) || !validate_update(&request) {
+    if !is_uuid(&tenant_id)
+        || !is_uuid(&engagement_id)
+        || !is_uuid(&assessment_id)
+        || !validate_update(&request)
+    {
         return Err(StatusCode::BAD_REQUEST);
     }
     let mut scoped = begin_context(&state, &principal, &tenant_id, &engagement_id).await?;
@@ -445,11 +478,20 @@ pub async fn review(
     payload: Result<Json<ReviewControlAssessmentRequest>, JsonRejection>,
 ) -> Result<Json<ControlAssessmentResponse>, StatusCode> {
     let Json(request) = payload.map_err(|_| StatusCode::BAD_REQUEST)?;
-    if !is_uuid(&tenant_id) || !is_uuid(&engagement_id) || !is_uuid(&assessment_id) || !validate_review(&request) {
+    if !is_uuid(&tenant_id)
+        || !is_uuid(&engagement_id)
+        || !is_uuid(&assessment_id)
+        || !validate_review(&request)
+    {
         return Err(StatusCode::BAD_REQUEST);
     }
     let mut scoped = begin_context(&state, &principal, &tenant_id, &engagement_id).await?;
-    if !scoped.tenant.checked_role().map_err(|_| StatusCode::FORBIDDEN)?.can_review() {
+    if !scoped
+        .tenant
+        .checked_role()
+        .map_err(|_| StatusCode::FORBIDDEN)?
+        .can_review()
+    {
         return Err(StatusCode::FORBIDDEN);
     }
     let item = sqlx::query_as::<_, ControlAssessment>(
