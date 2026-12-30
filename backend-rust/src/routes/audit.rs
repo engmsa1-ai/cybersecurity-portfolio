@@ -1,7 +1,7 @@
 use axum::{
+    Json,
     extract::{Path, Query, State},
     http::StatusCode,
-    Json,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -58,7 +58,8 @@ fn valid_cursor(before: Option<&str>, before_id: Option<&str>) -> bool {
                 && time::OffsetDateTime::parse(
                     timestamp,
                     &time::format_description::well_known::Rfc3339,
-                ).is_ok()
+                )
+                .is_ok()
         }
         _ => false,
     }
@@ -86,7 +87,10 @@ pub async fn list(
             return Err(StatusCode::INTERNAL_SERVER_ERROR);
         }
     };
-    let role = scoped.tenant.checked_role().map_err(|_| StatusCode::FORBIDDEN)?;
+    let role = scoped
+        .tenant
+        .checked_role()
+        .map_err(|_| StatusCode::FORBIDDEN)?;
     // Keep the endpoint authorization aligned with the shared role capability
     // matrix so audit access cannot drift from other review permissions.
     if !role.can_review() {
@@ -136,7 +140,6 @@ mod tests {
     use super::*;
     use crate::tenant_context::TenantRole;
 
-
     #[test]
     fn audit_reader_role_matrix_allows_only_tenant_administrators_and_reviewers() {
         assert!(TenantRole::TenantAdministrator.can_review());
@@ -150,8 +153,14 @@ mod tests {
     #[test]
     fn unknown_database_roles_fail_closed_for_audit_access() {
         assert_eq!(TenantRole::from_database("unknown_role"), None);
-        assert_eq!(TenantRole::from_database("tenant_administrator"), Some(TenantRole::TenantAdministrator));
-        assert_eq!(TenantRole::from_database("reviewer"), Some(TenantRole::Reviewer));
+        assert_eq!(
+            TenantRole::from_database("tenant_administrator"),
+            Some(TenantRole::TenantAdministrator)
+        );
+        assert_eq!(
+            TenantRole::from_database("reviewer"),
+            Some(TenantRole::Reviewer)
+        );
     }
 
     #[test]
@@ -163,9 +172,18 @@ mod tests {
         assert!(!valid_cursor(Some("2026-12-26T10:00:00Z"), Some("4x")));
         assert!(!valid_cursor(Some("2026-12-26T10:00:00Z"), Some("0")));
         assert!(!valid_cursor(Some("2026-12-26T10:00:00Z"), Some("-1")));
-        assert!(!valid_cursor(Some("2026-12-26T10:00:00Z"), Some("9223372036854775808")));
-        assert!(!valid_cursor(Some("2026-12-26T10:00:00Z"), Some("999999999999999999999999999999")));
+        assert!(!valid_cursor(
+            Some("2026-12-26T10:00:00Z"),
+            Some("9223372036854775808")
+        ));
+        assert!(!valid_cursor(
+            Some("2026-12-26T10:00:00Z"),
+            Some("999999999999999999999999999999")
+        ));
         assert!(valid_cursor(Some("2026-12-26T10:00:00Z"), Some("1")));
-        assert!(valid_cursor(Some("2026-12-26T10:00:00Z"), Some("9223372036854775807")));
+        assert!(valid_cursor(
+            Some("2026-12-26T10:00:00Z"),
+            Some("9223372036854775807")
+        ));
     }
 }
