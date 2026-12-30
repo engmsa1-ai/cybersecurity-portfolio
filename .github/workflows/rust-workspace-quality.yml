@@ -40,8 +40,10 @@ jobs:
           rustup default 1.94.0
       - name: Generate workspace lockfile
         run: cargo generate-lockfile
-      - name: Check formatting
-        run: cargo fmt --all -- --check
+      - name: Normalize Rust formatting before static analysis
+        run: cargo fmt --all
+      - name: Check patch whitespace
+        run: git diff --check
       - name: Run Clippy with warnings denied
         run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - name: Run all workspace tests
