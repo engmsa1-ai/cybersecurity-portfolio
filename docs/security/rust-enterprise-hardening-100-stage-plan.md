@@ -150,3 +150,5 @@
 ## دروازه انتشار
 
 همه تست‌های Rust و PostgreSQL باید روی commit نهایی موفق باشند؛ RLS با نقش غیرمالک آزمایش شود؛ Entra Authorization Code + PKCE و CSRF و جداسازی tenant در staging تأیید شوند؛ برابری قابلیت‌ها، SBOM، backup/restore و rollback مستند شوند؛ سپس تأیید صریح برای merge و deploy گرفته شود.
+
+مرحله تکمیلی: کوکی مستقل HttpOnly برای nonce نیز افزوده شد تا callback بتواند nonce تراکنش را بدون افشای آن به JavaScript بازیابی و به repository تحویل دهد. مسیرهای HTTP هنوز متصل نشده‌اند.
