@@ -1,4 +1,5 @@
 mod entra;
+pub mod authorization_request;
 pub mod pkce;
 pub mod transaction_crypto;
 pub mod transaction_repository;
