@@ -65,10 +65,9 @@ fn route_method_allowed(path: &str, method: &Method) -> bool {
     match path {
         "/auth/entra/start" | "/auth/entra/callback" => method.as_str() == "GET",
         "/auth/entra/logout" => method.as_str() == "POST",
-        path if path.starts_with("/api/v1/") => matches!(
-            method.as_str(),
-            "GET" | "POST" | "PATCH" | "PUT" | "DELETE"
-        ),
+        path if path.starts_with("/api/v1/") => {
+            matches!(method.as_str(), "GET" | "POST" | "PATCH" | "PUT" | "DELETE")
+        },
         _ => false,
     }
 }
@@ -258,14 +257,20 @@ mod tests {
             .uri("/auth/entra/start")
             .body(Body::empty())
             .unwrap();
-        assert_eq!(proxy(start, state.clone()).await.status(), StatusCode::METHOD_NOT_ALLOWED);
+        assert_eq!(
+            proxy(start, state.clone()).await.status(),
+            StatusCode::METHOD_NOT_ALLOWED
+        );
 
         let logout = Request::builder()
             .method(Method::GET)
             .uri("/auth/entra/logout")
             .body(Body::empty())
             .unwrap();
-        assert_eq!(proxy(logout, state).await.status(), StatusCode::METHOD_NOT_ALLOWED);
+        assert_eq!(
+            proxy(logout, state).await.status(),
+            StatusCode::METHOD_NOT_ALLOWED
+        );
     }
 
     #[tokio::test]
