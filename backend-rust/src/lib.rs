@@ -124,7 +124,14 @@ pub fn build_router(state: AppState) -> Router {
     let cors = CorsLayer::new()
         .allow_origin(state.cors_origin.clone())
         .allow_methods([Method::GET, Method::POST, Method::PATCH, Method::DELETE])
-        .allow_headers([AUTHORIZATION, CONTENT_TYPE]);
+        // The browser must be able to send the synchronizer token on
+        // cross-origin API mutations; accepting the header is not itself
+        // CSRF validation (that remains enforced by the route middleware).
+        .allow_headers([
+            AUTHORIZATION,
+            CONTENT_TYPE,
+            axum::http::header::HeaderName::from_static("x-csrf-token"),
+        ]);
 
     Router::new()
         .route("/health/live", get(health::live))
@@ -427,7 +434,10 @@ mod security_header_tests {
 
     #[tokio::test]
     async fn cors_preflight_allows_only_the_configured_origin_and_methods() {
-        use axum::http::header::{ACCESS_CONTROL_ALLOW_ORIGIN, ACCESS_CONTROL_REQUEST_METHOD, ORIGIN};
+        use axum::http::header::{
+            ACCESS_CONTROL_ALLOW_HEADERS, ACCESS_CONTROL_ALLOW_ORIGIN,
+            ACCESS_CONTROL_REQUEST_HEADERS, ACCESS_CONTROL_REQUEST_METHOD, ORIGIN,
+        };
 
         let response = test_app()
             .oneshot(
@@ -436,6 +446,7 @@ mod security_header_tests {
                     .uri("/api/v1/me")
                     .header(ORIGIN, "http://localhost:5173")
                     .header(ACCESS_CONTROL_REQUEST_METHOD, "POST")
+                    .header(ACCESS_CONTROL_REQUEST_HEADERS, "content-type, x-csrf-token")
                     .body(Body::empty())
                     .expect("valid preflight request"),
             )
@@ -447,6 +458,13 @@ mod security_header_tests {
             response.headers().get(ACCESS_CONTROL_ALLOW_ORIGIN).and_then(|v| v.to_str().ok()),
             Some("http://localhost:5173")
         );
+        let allowed_headers = response
+            .headers()
+            .get(ACCESS_CONTROL_ALLOW_HEADERS)
+            .and_then(|value| value.to_str().ok())
+            .unwrap_or_default()
+            .to_ascii_lowercase();
+        assert!(allowed_headers.split(',').any(|header| header.trim() == "x-csrf-token"));
     }
 
     #[tokio::test]
