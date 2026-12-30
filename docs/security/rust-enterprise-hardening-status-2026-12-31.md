@@ -5,6 +5,14 @@ Branch: `migration/remove-typescript-rust-backend`
 Pull request: #61 — open, Draft, not merged  
 Reviewed head: `2a3360ef60f2e65b91995b8a0418dcbe4a543889`
 
+## Latest review correction — PR head 4ccddaa78e7c11a63751e3ba982dc3ce525ec692
+
+- Verified in `backend-rust/src/auth/entra.rs`: `AuthenticatedPrincipal` already accepts a single opaque session cookie, validates it with the dedicated portal session pool, resolves the active local account to its Entra issuer/subject pair, and constructs the shared API principal. Duplicate Cookie headers and mixed cookie/Bearer credentials fail closed.
+- Verified in `backend-rust/src/lib.rs`: mutating API requests carrying the session cookie are additionally protected by exact-Origin and database-backed double-submit CSRF checks.
+- Correction to earlier snapshots: API-side session-to-principal authentication is implemented. The remaining gap is the standalone `portal-rust` application, which is still a placeholder shell and is not yet wired to the API's Entra routes, protected API requests, or operational tenant workflows.
+- The 50-stage plan was corrected in commit `4ccddaa78e7c11a63751e3ba982dc3ce525ec692` to reflect this verified architecture.
+- PR #61 remains open, Draft, and unmerged. A workflow lookup for this exact documentation-only head returned no runs at inspection; no all-green CI claim is made for this SHA.
+
 ## Newly verified facts
 
 - `Cargo.lock` is present on the migration branch. Its Git blob is `b47cc3d76deff7fa4d5608c8db3d6e050b033e11`; it begins with Cargo's generated-file header and lockfile format version 4.
