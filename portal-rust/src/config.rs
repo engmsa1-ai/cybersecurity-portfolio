@@ -82,11 +82,26 @@ mod tests {
 
     #[test]
     fn rejects_invalid_environment_address_and_port() {
-        assert_eq!(PortalConfig::parse(None, None, Some("staging")), Err(PortalConfigError::InvalidEnvironment));
-        assert_eq!(PortalConfig::parse(Some(""), None, None), Err(PortalConfigError::InvalidBindAddress));
-        assert_eq!(PortalConfig::parse(Some("0.0.0.0/0"), None, None), Err(PortalConfigError::InvalidBindAddress));
-        assert_eq!(PortalConfig::parse(None, Some("not-a-port"), None), Err(PortalConfigError::InvalidPort));
-        assert_eq!(PortalConfig::parse(None, Some("0"), None), Err(PortalConfigError::InvalidPort));
+        assert_eq!(
+            PortalConfig::parse(None, None, Some("staging")),
+            Err(PortalConfigError::InvalidEnvironment)
+        );
+        assert_eq!(
+            PortalConfig::parse(Some(""), None, None),
+            Err(PortalConfigError::InvalidBindAddress)
+        );
+        assert_eq!(
+            PortalConfig::parse(Some("0.0.0.0/0"), None, None),
+            Err(PortalConfigError::InvalidBindAddress)
+        );
+        assert_eq!(
+            PortalConfig::parse(None, Some("not-a-port"), None),
+            Err(PortalConfigError::InvalidPort)
+        );
+        assert_eq!(
+            PortalConfig::parse(None, Some("0"), None),
+            Err(PortalConfigError::InvalidPort)
+        );
     }
 
     #[test]
@@ -95,6 +110,8 @@ mod tests {
             PortalConfig::parse(Some("127.0.0.1"), Some("8080"), Some("production")),
             Err(PortalConfigError::ProductionBindMustBeContainerAccessible)
         );
-        assert!(PortalConfig::parse(Some("0.0.0.0"), Some("8080"), Some("production")).is_ok());
+        assert!(
+            PortalConfig::parse(Some("0.0.0.0"), Some("8080"), Some("production")).is_ok()
+        );
     }
 }
