@@ -125,8 +125,8 @@ async fn enforce_cookie_session_csrf(
         .iter()
         .collect();
     let mentions_session_cookie = cookie_headers.iter().any(|value| {
-        value.to_str().is_ok_and(
-            global_line_assessment_portal::session_tokens::has_session_cookie_name,
+        global_line_assessment_portal::session_tokens::has_session_cookie_name(
+            value.as_bytes(),
         )
     });
 
