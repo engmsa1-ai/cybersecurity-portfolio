@@ -93,7 +93,7 @@ pub async fn proxy(request: Request<Body>, state: BffState) -> Response {
     }
     let target = match state.target(path) {
         Ok(url) => url,
-        Err(()) => return StatusCode::BAD_GATEWAY.into_response(),
+        Err(_) => return StatusCode::BAD_GATEWAY.into_response(),
     };
     let (parts, body) = request.into_parts();
     let body = match to_bytes(body, REQUEST_LIMIT).await {
