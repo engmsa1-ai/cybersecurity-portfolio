@@ -116,17 +116,6 @@ pub async fn proxy(request: Request<Body>, state: BffState) -> Response {
     };
     let status = StatusCode::from_u16(response.status().as_u16())
         .unwrap_or(StatusCode::BAD_GATEWAY);
-    let declared_length = response.content_length();
-    if status != StatusCode::NO_CONTENT
-        && status != StatusCode::NOT_MODIFIED
-        && declared_length.is_none()
-    {
-        return StatusCode::BAD_GATEWAY.into_response();
-    }
-    if declared_length.is_some_and(|length| length > RESPONSE_LIMIT as u64) {
-        return StatusCode::BAD_GATEWAY.into_response();
-    }
-
     let mut response_headers = HeaderMap::new();
     copy_response_headers(response.headers(), &mut response_headers);
     if status.is_server_error() {
@@ -141,10 +130,26 @@ pub async fn proxy(request: Request<Body>, state: BffState) -> Response {
         return output;
     }
 
+    // OIDC redirects and bodyless statuses are relayed without reading a body.
+    if status.is_redirection()
+        || status == StatusCode::NO_CONTENT
+        || status == StatusCode::NOT_MODIFIED
+    {
+        let mut output = Response::new(Body::empty());
+        *output.status_mut() = status;
+        *output.headers_mut() = response_headers;
+        return output;
+    }
+
+    let Some(declared_length) = response.content_length() else {
+        return StatusCode::BAD_GATEWAY.into_response();
+    };
+    if declared_length > RESPONSE_LIMIT as u64 {
+        return StatusCode::BAD_GATEWAY.into_response();
+    }
     let response_body = match response.bytes().await {
         Ok(bytes)
-            if bytes.len() <= RESPONSE_LIMIT
-                && declared_length.map_or(true, |length| length == bytes.len() as u64) =>
+            if bytes.len() <= RESPONSE_LIMIT && declared_length == bytes.len() as u64 =>
         {
             bytes
         }
