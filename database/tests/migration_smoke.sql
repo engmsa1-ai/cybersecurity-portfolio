@@ -311,6 +311,22 @@ BEGIN
     RAISE EXCEPTION 'unrestricted account-wide portal session revocation must not be exposed';
   END IF;
 
+  IF position(
+       'session_created_at' IN pg_get_functiondef(
+         'public.portal_session_create(bytea,uuid,bytea,integer)'::regprocedure
+       )
+     ) = 0 THEN
+    RAISE EXCEPTION 'portal session creation must use one captured timestamp for all lifecycle timestamps';
+  END IF;
+
+  IF position(
+       'LEAST' IN upper(pg_get_functiondef(
+         'public.portal_session_validate(bytea)'::regprocedure
+       ))
+     ) = 0 THEN
+    RAISE EXCEPTION 'portal session validation must clamp last_seen_at below absolute expiry';
+  END IF;
+
   IF NOT has_table_privilege('portal_session_executor', 'public.app_users', 'SELECT')
      OR NOT has_table_privilege('portal_session_executor', 'public.portal_sessions', 'SELECT')
      OR NOT has_table_privilege('portal_session_executor', 'public.portal_sessions', 'INSERT')
