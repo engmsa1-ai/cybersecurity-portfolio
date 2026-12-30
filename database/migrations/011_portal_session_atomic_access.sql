@@ -132,42 +132,20 @@ BEGIN
 END
 $function$;
 
-CREATE OR REPLACE FUNCTION public.portal_session_revoke_user(p_user_id uuid)
-RETURNS bigint
-LANGUAGE plpgsql
-SECURITY DEFINER
-SET search_path = pg_catalog, public
-AS $function$
-DECLARE changed_rows bigint;
-BEGIN
-  IF p_user_id IS NULL THEN
-    RETURN 0;
-  END IF;
-  UPDATE public.portal_sessions
-     SET revoked_at = clock_timestamp()
-   WHERE user_id = p_user_id AND revoked_at IS NULL;
-  GET DIAGNOSTICS changed_rows = ROW_COUNT;
-  RETURN changed_rows;
-END
-$function$;
-
 ALTER FUNCTION public.portal_session_create(bytea,uuid,bytea,integer) OWNER TO portal_session_executor;
 ALTER FUNCTION public.portal_session_validate(bytea) OWNER TO portal_session_executor;
 ALTER FUNCTION public.portal_session_csrf_hash(bytea) OWNER TO portal_session_executor;
 ALTER FUNCTION public.portal_session_revoke(bytea) OWNER TO portal_session_executor;
-ALTER FUNCTION public.portal_session_revoke_user(uuid) OWNER TO portal_session_executor;
 
 REVOKE ALL ON FUNCTION public.portal_session_create(bytea,uuid,bytea,integer) FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.portal_session_validate(bytea) FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.portal_session_csrf_hash(bytea) FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.portal_session_revoke(bytea) FROM PUBLIC;
-REVOKE ALL ON FUNCTION public.portal_session_revoke_user(uuid) FROM PUBLIC;
 
 GRANT EXECUTE ON FUNCTION public.portal_session_create(bytea,uuid,bytea,integer) TO portal_session_runtime;
 GRANT EXECUTE ON FUNCTION public.portal_session_validate(bytea) TO portal_session_runtime;
 GRANT EXECUTE ON FUNCTION public.portal_session_csrf_hash(bytea) TO portal_session_runtime;
 GRANT EXECUTE ON FUNCTION public.portal_session_revoke(bytea) TO portal_session_runtime;
-GRANT EXECUTE ON FUNCTION public.portal_session_revoke_user(uuid) TO portal_session_runtime;
 
 COMMENT ON TABLE public.portal_sessions IS
   'Server-side portal sessions. Runtime access is restricted to five SECURITY DEFINER functions; raw session and CSRF tokens are never stored.';
