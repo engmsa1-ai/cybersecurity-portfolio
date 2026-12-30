@@ -235,6 +235,22 @@ BEGIN
     RAISE EXCEPTION 'portal session runtime must not have direct table privileges';
   END IF;
 
+  IF has_schema_privilege('portal_session_executor', 'public', 'CREATE')
+     OR has_schema_privilege('portal_session_runtime', 'public', 'CREATE') THEN
+    RAISE EXCEPTION 'portal session roles must not retain CREATE on public schema';
+  END IF;
+
+  IF EXISTS (
+    SELECT 1
+      FROM pg_auth_members membership
+      JOIN pg_roles granted_role ON granted_role.oid = membership.roleid
+      JOIN pg_roles member_role ON member_role.oid = membership.member
+     WHERE granted_role.rolname = 'portal_session_executor'
+       AND member_role.rolname = 'portal_session_runtime'
+  ) THEN
+    RAISE EXCEPTION 'portal session runtime must not inherit executor role';
+  END IF;
+
   IF NOT has_function_privilege('portal_session_runtime',
        'public.portal_session_create(bytea,uuid,bytea,integer)', 'EXECUTE')
      OR NOT has_function_privilege('portal_session_runtime',
