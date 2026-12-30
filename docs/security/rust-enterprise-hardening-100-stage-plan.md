@@ -60,12 +60,12 @@
 
 ## 41–50. OIDC و PKCE
 
-- **41.** تعریف مدل state، nonce، verifier و expiry — اسکیمای ذخیره‌سازی PostgreSQL در Migration 009 و توابع محدود دسترسی در Migration 010 اضافه شد؛ مدل Rust و اتصال runtime باقی است.
+- **41.** تعریف مدل state، nonce، verifier و expiry — اسکیمای ذخیره‌سازی PostgreSQL در Migration 009 و توابع محدود دسترسی در Migration 010 اضافه شد؛ مدل Rust و Repository SQLx برای ایجاد/مصرف با نقش runtime نوشته شد.
 - **42.** تولید PKCE verifier با CSPRNG.
 - **43.** پیاده‌سازی S256 challenge.
 - **44.** تست‌بردارهای PKCE — پیاده‌سازی شده؛ تست مثبت، منفی و ورودی بدشکل پاس شده است.
-- **45.** ذخیره و مصرف اتمیک تراکنش OIDC — Migration 010 دو تابع محدود SECURITY DEFINER برای ایجاد و مصرف اتمیک تراکنش اضافه کرد؛ مصرف با State و Nonce hash، شرط انقضا و شرط consumed_at IS NULL انجام می‌شود. آزمون یک‌بارمصرفی نوشته شده و CI هنوز اجرا/تأیید نشده است.
-- **46.** حفاظت رمزنگاری verifier در حالت سکون — primitive رمزنگاری ChaCha20-Poly1305 با AAD متصل به key ID و State hash، اعتبارسنجی PKCE، zeroization و keyring با encrypt روی کلید فعال/decrypt روی نسخه‌های نگهداری‌شده پیاده‌سازی شد؛ secret-manager integration و اتصال runtime باقی است.
+- **45.** ذخیره و مصرف اتمیک تراکنش OIDC — Migration 010 دو تابع محدود SECURITY DEFINER برای ایجاد و مصرف اتمیک تراکنش اضافه کرد؛ Repository در Rust به این توابع متصل شد. آزمون PostgreSQL/Rust برای Nonce اشتباه، PKCE، Replay و مصرف هم‌زمان اضافه شد؛ نتیجه CI در انتظار است.
+- **46.** حفاظت رمزنگاری verifier در حالت سکون — primitive رمزنگاری ChaCha20-Poly1305 با AAD متصل به key ID و State hash، اعتبارسنجی PKCE، zeroization و keyring با encrypt روی کلید فعال/decrypt روی نسخه‌های نگهداری‌شده پیاده‌سازی شد؛ secret-manager integration، cookie مرورگر و اتصال به مسیرهای Authorization/Callback باقی است.
 - **47.** اتصال تراکنش به مرورگر با cookie موقت.
 - **48.** اعتبارسنجی redirect URI ثبت‌شده.
 - **49.** ساخت authorization URL امن.
