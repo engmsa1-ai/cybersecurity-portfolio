@@ -204,6 +204,54 @@ mod tests {
         assert_eq!(target.get_all(SET_COOKIE).iter().count(), 2);
     }
 
+
+    #[test]
+    fn duplicate_security_headers_are_preserved_for_api_rejection() {
+        let mut source = HeaderMap::new();
+        source.append(COOKIE, HeaderValue::from_static("__Host-gl_session=first"));
+        source.append(COOKIE, HeaderValue::from_static("__Host-gl_session=second"));
+        let mut target = reqwest::header::HeaderMap::new();
+        copy_request_headers(&source, &mut target);
+        assert_eq!(target.get_all(COOKIE).iter().count(), 2);
+    }
+
+    #[tokio::test]
+    async fn oversized_request_is_rejected_before_upstream_io() {
+        let state = BffState::new(Url::parse("http://127.0.0.1:1/").unwrap()).unwrap();
+        let request = Request::builder()
+            .uri("/api/v1/me")
+            .body(Body::from(vec![b'x'; REQUEST_LIMIT + 1]))
+            .unwrap();
+        let response = proxy(request, state).await;
+        assert_eq!(response.status(), StatusCode::PAYLOAD_TOO_LARGE);
+    }
+
+    async fn mock_internal_error() -> Response {
+        (StatusCode::INTERNAL_SERVER_ERROR, "internal host and database details").into_response()
+    }
+
+    #[tokio::test]
+    async fn upstream_server_error_body_is_not_exposed() {
+        use axum::body::to_bytes;
+
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        let server = tokio::spawn(async move {
+            let app = Router::new().route("/api/v1/error", get(mock_internal_error));
+            axum::serve(listener, app).await.unwrap();
+        });
+        let state = BffState::new(Url::parse(&format!("http://{address}/")).unwrap()).unwrap();
+        let request = Request::builder()
+            .uri("/api/v1/error")
+            .body(Body::empty())
+            .unwrap();
+        let response = proxy(request, state).await;
+        assert_eq!(response.status(), StatusCode::INTERNAL_SERVER_ERROR);
+        let body = to_bytes(response.into_body(), 1024).await.unwrap();
+        assert_eq!(body, "Upstream service failed.");
+        server.abort();
+    }
+
     async fn mock_start() -> Response {
         let mut response = StatusCode::FOUND.into_response();
         response.headers_mut().insert(
