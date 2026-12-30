@@ -66,16 +66,16 @@ impl TransactionCipher {
             return Err(TransactionCryptoError::InvalidKey);
         }
 
-        let decoded = URL_SAFE_NO_PAD
+        let mut decoded = URL_SAFE_NO_PAD
             .decode(encoded_key)
             .map_err(|_| TransactionCryptoError::InvalidKey)?;
         if decoded.len() != KEY_BYTES || URL_SAFE_NO_PAD.encode(&decoded) != encoded_key {
+            decoded.zeroize();
             return Err(TransactionCryptoError::InvalidKey);
         }
 
         let mut key = [0_u8; KEY_BYTES];
         key.copy_from_slice(&decoded);
-        let mut decoded = decoded;
         decoded.zeroize();
 
         Ok(Self { key_id, key })
