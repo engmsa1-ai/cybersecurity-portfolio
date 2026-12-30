@@ -87,7 +87,7 @@
 ## 61–70. ورود و حفاظت HTTP
 
 - **61.** route آغاز ورود Rust.
-- **62.** route callback با state یک‌بارمصرف — parser مستقل Rust برای query پاسخ Entra اضافه شد؛ پارامترهای تکراری/ناشناخته، پاسخ خطای Provider، کد نامعتبر، state غیر canonical، query بزرگ و percent-encoding معیوب را fail-closed رد می‌کند. helper تکمیلی، State cookie را constant-time تطبیق می‌دهد و وجود دقیقاً یک Nonce cookie canonical را الزامی می‌کند؛ اتصال به HTTP route، مصرف repository و تطبیق Nonce با تراکنش هنوز باقی است.
+- **62.** route callback با state یک‌بارمصرف — parser مستقل Rust برای query پاسخ Entra اضافه شد؛ پارامترهای تکراری/ناشناخته، پاسخ خطای Provider، کد نامعتبر، state غیر canonical، query بزرگ و percent-encoding معیوب را fail-closed رد می‌کند. helper مرورگر State cookie را constant-time تطبیق می‌دهد و دقیقاً یک Nonce cookie canonical می‌خواهد؛ تست‌های مثبت/منفی برای تطبیق، فقدان، تکرار و مقدار نامعتبر State/Nonce افزوده شدند. اتصال HTTP و مصرف تراکنش هنوز باقی است.
 - **63.** ایجاد نشست پس از OIDC موفق.
 - **64.** cookie امن host-only و Secure.
 - **65.** چرخش شناسه نشست پس از ورود.
