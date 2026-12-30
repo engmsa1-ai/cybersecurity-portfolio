@@ -20,6 +20,9 @@ const REQUEST_LIMIT: usize = 1024 * 1024;
 const RESPONSE_LIMIT: usize = 4 * 1024 * 1024;
 const CSRF: HeaderName = HeaderName::from_static("x-csrf-token");
 
+#[derive(Debug)]
+struct InvalidUpstreamTarget;
+
 #[derive(Clone)]
 pub struct BffState {
     client: Client,
@@ -35,15 +38,18 @@ impl BffState {
         Ok(Self { client, api_base })
     }
 
-    fn target(&self, path_and_query: &str) -> Result<Url, ()> {
-        let target = self.api_base.join(path_and_query).map_err(|_| ())?;
+    fn target(&self, path_and_query: &str) -> Result<Url, InvalidUpstreamTarget> {
+        let target = self
+            .api_base
+            .join(path_and_query)
+            .map_err(|_| InvalidUpstreamTarget)?;
         if target.scheme() != self.api_base.scheme()
             || target.host_str() != self.api_base.host_str()
             || target.port_or_known_default() != self.api_base.port_or_known_default()
             || !target.username().is_empty()
             || target.password().is_some()
         {
-            return Err(());
+            return Err(InvalidUpstreamTarget);
         }
         Ok(target)
     }
@@ -104,11 +110,16 @@ pub async fn proxy(request: Request<Body>, state: BffState) -> Response {
 
     let response = match upstream.send().await {
         Ok(response) => response,
-        Err(_) => return (StatusCode::BAD_GATEWAY, "Upstream service unavailable.").into_response(),
+        Err(_) => {
+            return (StatusCode::BAD_GATEWAY, "Upstream service unavailable.").into_response();
+        }
     };
     let status = StatusCode::from_u16(response.status().as_u16())
         .unwrap_or(StatusCode::BAD_GATEWAY);
-    if response.content_length().is_some_and(|length| length > RESPONSE_LIMIT as u64) {
+    if response
+        .content_length()
+        .is_some_and(|length| length > RESPONSE_LIMIT as u64)
+    {
         return StatusCode::BAD_GATEWAY.into_response();
     }
 
@@ -176,8 +187,14 @@ mod tests {
     #[test]
     fn response_cookie_headers_remain_separate() {
         let mut source = reqwest::header::HeaderMap::new();
-        source.append(SET_COOKIE, HeaderValue::from_static("__Host-a=one; Secure; HttpOnly"));
-        source.append(SET_COOKIE, HeaderValue::from_static("__Host-b=two; Secure"));
+        source.append(
+            SET_COOKIE,
+            HeaderValue::from_static("__Host-a=one; Secure; HttpOnly"),
+        );
+        source.append(
+            SET_COOKIE,
+            HeaderValue::from_static("__Host-b=two; Secure"),
+        );
         let mut target = HeaderMap::new();
         copy_response_headers(&source, &mut target);
         assert_eq!(target.get_all(SET_COOKIE).iter().count(), 2);
@@ -205,12 +222,14 @@ mod tests {
         );
         response
     }
-
-
     async fn mock_authenticated_api(headers: HeaderMap) -> StatusCode {
-        if headers.get(COOKIE).and_then(|v| v.to_str().ok()) == Some("__Host-gl_session=session")
-            && headers.get(ORIGIN).and_then(|v| v.to_str().ok()) == Some("https://portal.example.org")
-            && headers.get("x-csrf-token").and_then(|v| v.to_str().ok()) == Some("csrf-value") {
+        if headers.get(COOKIE).and_then(|value| value.to_str().ok())
+            == Some("__Host-gl_session=session")
+            && headers.get(ORIGIN).and_then(|value| value.to_str().ok())
+                == Some("https://portal.example.org")
+            && headers.get("x-csrf-token").and_then(|value| value.to_str().ok())
+                == Some("csrf-value")
+        {
             StatusCode::NO_CONTENT
         } else {
             StatusCode::FORBIDDEN
@@ -222,9 +241,8 @@ mod tests {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let address = listener.local_addr().unwrap();
         let server = tokio::spawn(async move {
-            axum::serve(listener, Router::new().route("/api/v1/me", get(mock_authenticated_api)))
-                .await
-                .unwrap();
+            let app = Router::new().route("/api/v1/me", get(mock_authenticated_api));
+            axum::serve(listener, app).await.unwrap();
         });
         let state = BffState::new(Url::parse(&format!("http://{address}/")).unwrap()).unwrap();
         let request = Request::builder()
@@ -244,9 +262,8 @@ mod tests {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let address = listener.local_addr().unwrap();
         let server = tokio::spawn(async move {
-            axum::serve(listener, Router::new().route("/auth/entra/start", get(mock_start)))
-                .await
-                .unwrap();
+            let app = Router::new().route("/auth/entra/start", get(mock_start));
+            axum::serve(listener, app).await.unwrap();
         });
 
         let state = BffState::new(Url::parse(&format!("http://{address}/")).unwrap()).unwrap();
