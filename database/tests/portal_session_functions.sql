@@ -33,6 +33,9 @@ DECLARE
   created_user uuid;
   validated_user uuid;
   returned_csrf_hash bytea;
+  created_at timestamptz;
+  last_seen_at timestamptz;
+  expires_at timestamptz;
   first_revoke boolean;
   second_revoke boolean;
 BEGIN
@@ -44,9 +47,29 @@ BEGIN
     RAISE EXCEPTION 'maximum-lifetime session was not created for the active user';
   END IF;
 
+  SELECT sessions.created_at, sessions.last_seen_at, sessions.expires_at
+    INTO created_at, last_seen_at, expires_at
+    FROM public.portal_sessions AS sessions
+   WHERE sessions.session_token_hash = session_hash;
+
+  IF created_at IS NULL
+     OR last_seen_at IS DISTINCT FROM created_at
+     OR expires_at IS DISTINCT FROM created_at + interval '12 hours' THEN
+    RAISE EXCEPTION 'session creation timestamps do not share one exact 12-hour boundary';
+  END IF;
+
   validated_user := public.portal_session_validate(session_hash);
   IF validated_user IS DISTINCT FROM user_id THEN
     RAISE EXCEPTION 'newly created session did not validate';
+  END IF;
+
+  SELECT sessions.last_seen_at, sessions.expires_at
+    INTO last_seen_at, expires_at
+    FROM public.portal_sessions AS sessions
+   WHERE sessions.session_token_hash = session_hash;
+
+  IF last_seen_at IS NULL OR last_seen_at >= expires_at THEN
+    RAISE EXCEPTION 'session validation moved last_seen_at to or beyond expires_at';
   END IF;
 
   returned_csrf_hash := public.portal_session_csrf_hash(session_hash);
