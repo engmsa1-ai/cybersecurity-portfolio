@@ -71,6 +71,7 @@ All callback and authentication responses must use `Cache-Control: no-store`. Er
 - The Rust workspace has a reviewed and committed `Cargo.lock`; release and audit workflows use that exact lockfile without resolving a fresh dependency graph during each run.
 - Portal startup configuration rejects invalid addresses, zero/invalid ports, unsupported environments, and non-container-accessible production binds; SIGTERM and SIGINT complete graceful shutdown.
 - Every portal route and static asset is verified to receive the restrictive CSP and anti-cache/security headers.
+- The Rust portal container builds from the committed Dockerfile, runs as UID/GID `10001:10001` in a `scratch` image, and passes an HTTP smoke test for liveness, RTL rendering, CSP, and frame protection.
 - Staging validation confirms real Entra registration, HTTPS cookie behavior, database migrations, backups, monitoring, and incident procedures.
 
 Until every gate is evidenced, retain the existing portal and keep the Rust portal clearly labelled as an incomplete migration foundation. No production deployment is authorized by this document.
