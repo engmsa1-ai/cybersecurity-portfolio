@@ -102,10 +102,9 @@ async fn enforce_cookie_session_csrf(
     next: Next,
 ) -> Response {
     let is_api_mutation = request.uri().path().starts_with("/api/v1/")
-        && matches!(
-            *request.method(),
-            Method::POST | Method::PATCH | Method::PUT | Method::DELETE
-        );
+        && [Method::POST, Method::PATCH, Method::PUT, Method::DELETE]
+            .iter()
+            .any(|method| request.method() == method);
     if !is_api_mutation {
         return next.run(request).await;
     }
