@@ -65,8 +65,8 @@
 - **43.** پیاده‌سازی S256 challenge.
 - **44.** تست‌بردارهای PKCE — پیاده‌سازی شده؛ تست مثبت، منفی و ورودی بدشکل پاس شده است.
 - **45.** ذخیره و مصرف اتمیک تراکنش OIDC — Migration 010 دو تابع محدود SECURITY DEFINER برای ایجاد و مصرف اتمیک تراکنش اضافه کرد؛ Repository در Rust به این توابع متصل شد. آزمون PostgreSQL/Rust برای Nonce اشتباه، PKCE، Replay و مصرف هم‌زمان اضافه شد؛ نتیجه CI در انتظار است.
-- **46.** حفاظت رمزنگاری verifier در حالت سکون — primitive رمزنگاری ChaCha20-Poly1305 با AAD متصل به key ID و State hash، اعتبارسنجی PKCE، zeroization و keyring با encrypt روی کلید فعال/decrypt روی نسخه‌های نگهداری‌شده پیاده‌سازی شد؛ secret-manager integration، cookie مرورگر و اتصال به مسیرهای Authorization/Callback باقی است.
-- **47.** اتصال تراکنش به مرورگر با cookie موقت.
+- **46.** حفاظت رمزنگاری verifier در حالت سکون — primitive رمزنگاری ChaCha20-Poly1305 با AAD متصل به key ID و State hash، اعتبارسنجی PKCE، zeroization و keyring با encrypt روی کلید فعال/decrypt روی نسخه‌های نگهداری‌شده پیاده‌سازی شد؛ secret-manager integration و اتصال کامل به مسیرهای Authorization/Callback باقی است؛ primitive cookie مرورگر جداگانه در مرحله ۴۷ افزوده شده است.
+- **47.** اتصال تراکنش به مرورگر با cookie موقت — primitiveهای ساخت/پاک‌سازی `__Host-gl_oidc_state` با `Secure; HttpOnly; SameSite=Lax; Path=/`، محدودیت ۱۰ دقیقه، رد cookie تکراری و مقایسه constant-time state اضافه شد؛ اتصال به routeهای OIDC هنوز باقی است.
 - **48.** اعتبارسنجی redirect URI ثبت‌شده.
 - **49.** ساخت authorization URL امن.
 - **50.** تعریف timeout و محدودیت پاسخ OIDC — زمان عمر تراکنش در دیتابیس به ۱ تا ۶۰۰ ثانیه محدود شده است.
@@ -141,7 +141,7 @@
 - PKCE S256 primitive در Rust اضافه شده و سه آزمون اختصاصی آن روی commit `2f8c5b5` موفق بوده‌اند. رمزنگاری envelope با ChaCha20-Poly1305 و keyring چرخش کلید اضافه شده و آزمون‌های round-trip، tamper، state-binding، key-id، unknown-key و duplicate-key نیز نوشته شده‌اند؛ اجرای CI این تغییرات هنوز تأیید نشده است. Migration 009 نیز جدول تراکنش OIDC را با digestهای State/Nonce، envelope رمز‌شدهٔ verifier، محدودیت عمر ۱۰ دقیقه، RLS اجباری و دسترسی پیش‌فرض مسدود اضافه می‌کند؛ اجرای CI این Migration هنوز تأیید نشده است.
 
 
-- ۱۰ مورد نخست دارای artifact ثبت‌شده‌اند؛ اما اجرای موفق CI و PostgreSQL هنوز تأیید نشده است.
+- Migrationها، SQL smoke test و Rust/PostgreSQL repository integration test روی commit پیشین اجرا شدند؛ Rust Clippy روی همان commit شکست کامپایل در یک assertion آزمایشی داشت و اصلاح آن در commit بعدی ثبت شده است. CI باید روی HEAD جدید دوباره تأیید شود.
 - workflow پایگاه داده هشت migration را روی PostgreSQL 16 موقت اجرا و SQL smoke test را بررسی می‌کند.
 - پورتال Rust هنوز پوسته server-rendered است؛ ورود Entra، اتصال CSRF به routeها، API چندمستاجری و برابری workflowها کامل نیست.
 - verifier سخت‌گیرانه OIDC نباید تضعیف شود.
