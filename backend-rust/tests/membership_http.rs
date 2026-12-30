@@ -33,8 +33,14 @@ async fn app() -> axum::Router {
 #[tokio::test]
 async fn every_membership_route_rejects_requests_without_bearer_token() {
     let cases = [
-        (Method::GET, format!("/api/v1/tenants/{TENANT_ID}/memberships")),
-        (Method::POST, format!("/api/v1/tenants/{TENANT_ID}/memberships")),
+        (
+            Method::GET,
+            format!("/api/v1/tenants/{TENANT_ID}/memberships"),
+        ),
+        (
+            Method::POST,
+            format!("/api/v1/tenants/{TENANT_ID}/memberships"),
+        ),
         (
             Method::PATCH,
             format!("/api/v1/tenants/{TENANT_ID}/memberships/{MEMBERSHIP_ID}"),
@@ -55,10 +61,19 @@ async fn every_membership_route_rejects_requests_without_bearer_token() {
             .expect("router response");
 
         assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
-        assert_eq!(response.headers()[axum::http::header::CACHE_CONTROL], "no-store");
+        assert_eq!(
+            response.headers()[axum::http::header::CACHE_CONTROL],
+            "no-store"
+        );
         assert_eq!(response.headers()[axum::http::header::PRAGMA], "no-cache");
-        assert_eq!(response.headers()[axum::http::header::X_CONTENT_TYPE_OPTIONS], "nosniff");
-        assert_eq!(response.headers()[axum::http::header::REFERRER_POLICY], "no-referrer");
+        assert_eq!(
+            response.headers()[axum::http::header::X_CONTENT_TYPE_OPTIONS],
+            "nosniff"
+        );
+        assert_eq!(
+            response.headers()[axum::http::header::REFERRER_POLICY],
+            "no-referrer"
+        );
     }
 }
 
@@ -88,8 +103,8 @@ async fn membership_directory_rejects_malformed_and_ambiguous_authorization_head
     ];
 
     for headers in malformed {
-        let mut request = Request::builder()
-            .uri(format!("/api/v1/tenants/{TENANT_ID}/memberships"));
+        let mut request =
+            Request::builder().uri(format!("/api/v1/tenants/{TENANT_ID}/memberships"));
         for (name, value) in headers {
             request = request.header(name, value);
         }
@@ -100,7 +115,10 @@ async fn membership_directory_rejects_malformed_and_ambiguous_authorization_head
             .expect("router response");
 
         assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
-        assert_eq!(response.headers()[axum::http::header::CACHE_CONTROL], "no-store");
+        assert_eq!(
+            response.headers()[axum::http::header::CACHE_CONTROL],
+            "no-store"
+        );
     }
 
     let response = app()
@@ -117,5 +135,8 @@ async fn membership_directory_rejects_malformed_and_ambiguous_authorization_head
         .expect("router response");
 
     assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
-    assert_eq!(response.headers()[axum::http::header::CACHE_CONTROL], "no-store");
+    assert_eq!(
+        response.headers()[axum::http::header::CACHE_CONTROL],
+        "no-store"
+    );
 }
