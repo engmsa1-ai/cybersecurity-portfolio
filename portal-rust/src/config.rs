@@ -118,8 +118,6 @@ mod tests {
             PortalConfig::parse(Some("127.0.0.1"), Some("8080"), Some("production")),
             Err(PortalConfigError::ProductionBindMustBeContainerAccessible)
         );
-        assert!(
-            PortalConfig::parse(Some("0.0.0.0"), Some("8080"), Some("production")).is_ok()
-        );
+        assert!(PortalConfig::parse(Some("0.0.0.0"), Some("8080"), Some("production")).is_ok());
     }
 }
