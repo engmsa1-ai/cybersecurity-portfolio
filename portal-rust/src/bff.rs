@@ -43,6 +43,34 @@ impl BffState {
         }
         Ok(target)
     }
+
+    #[tokio::test]
+    async fn proxy_relays_redirect_and_multiple_set_cookie_without_following_it() {
+        use axum::{Router, routing::get};
+        use axum::http::{HeaderValue, StatusCode, header::{LOCATION, SET_COOKIE}};
+        use tokio::net::TcpListener;
+
+        async fn mock_start() -> Response {
+            let mut response = StatusCode::FOUND.into_response();
+            response.headers_mut().insert(LOCATION, HeaderValue::from_static("https://login.microsoftonline.com/tenant/oauth2/v2.0/authorize"));
+            response.headers_mut().append(SET_COOKIE, HeaderValue::from_static("__Host-gl_oidc_state=s; Secure; HttpOnly; Path=/; SameSite=Lax"));
+            response.headers_mut().append(SET_COOKIE, HeaderValue::from_static("__Host-gl_oidc_nonce=n; Secure; HttpOnly; Path=/; SameSite=Lax"));
+            response
+        }
+
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        let server = tokio::spawn(async move {
+            axum::serve(listener, Router::new().route("/auth/entra/start", get(mock_start))).await.unwrap();
+        });
+        let state = BffState::new(Url::parse(&format!("http://{address}/")).unwrap()).unwrap();
+        let request = Request::builder().uri("/auth/entra/start").body(Body::empty()).unwrap();
+        let response = proxy(request, state).await;
+        assert_eq!(response.status(), StatusCode::FOUND);
+        assert_eq!(response.headers().get(LOCATION).unwrap(), "https://login.microsoftonline.com/tenant/oauth2/v2.0/authorize");
+        assert_eq!(response.headers().get_all(SET_COOKIE).iter().count(), 2);
+        server.abort();
+    }
 }
 
 fn copy_request_headers(source: &HeaderMap, target: &mut reqwest::header::HeaderMap) {
@@ -101,6 +129,14 @@ pub async fn proxy(request: Request<Body>, state: BffState) -> Response {
     }
     let mut response_headers = HeaderMap::new();
     copy_response_headers(response.headers(), &mut response_headers);
+    if status.is_server_error() {
+        response_headers.remove(CONTENT_TYPE);
+        response_headers.insert(CONTENT_TYPE, HeaderValue::from_static("text/plain; charset=utf-8"));
+        let mut output = Response::new(Body::from("Upstream service failed."));
+        *output.status_mut() = status;
+        *output.headers_mut() = response_headers;
+        return output;
+    }
     let mut response_body = Vec::new();
     let mut upstream = response;
     loop {
