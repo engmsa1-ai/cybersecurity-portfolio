@@ -668,7 +668,6 @@ mod tests {
         server.abort();
     }
 
-
     async fn mock_not_modified() -> Response {
         (
             StatusCode::NOT_MODIFIED,
@@ -696,7 +695,12 @@ mod tests {
         let response = proxy(request, state).await;
         assert_eq!(response.status(), StatusCode::NOT_MODIFIED);
         assert_eq!(response.headers().get(CACHE_CONTROL).unwrap(), "no-cache");
-        assert!(to_bytes(response.into_body(), 1024).await.unwrap().is_empty());
+        assert!(
+            to_bytes(response.into_body(), 1024)
+                .await
+                .unwrap()
+                .is_empty()
+        );
         server.abort();
     }
 
@@ -727,14 +731,22 @@ mod tests {
         let response = proxy(request, state).await;
         assert_eq!(response.status(), StatusCode::NO_CONTENT);
         assert_eq!(response.headers().get(CACHE_CONTROL).unwrap(), "no-store");
-        assert!(to_bytes(response.into_body(), 1024).await.unwrap().is_empty());
+        assert!(
+            to_bytes(response.into_body(), 1024)
+                .await
+                .unwrap()
+                .is_empty()
+        );
         server.abort();
     }
 
     async fn mock_oversized_response() -> Response {
         (
             StatusCode::OK,
-            [(CONTENT_TYPE, HeaderValue::from_static("application/octet-stream"))],
+            [(
+                CONTENT_TYPE,
+                HeaderValue::from_static("application/octet-stream"),
+            )],
             Body::from(vec![b'x'; RESPONSE_LIMIT + 1]),
         )
             .into_response()
@@ -758,5 +770,4 @@ mod tests {
         assert_eq!(response.status(), StatusCode::BAD_GATEWAY);
         server.abort();
     }
-
 }
