@@ -473,4 +473,75 @@ mod security_header_tests {
             }
         }
     }
+
+    #[tokio::test]
+    async fn rate_limit_buckets_are_isolated_by_transport_peer_ip() {
+        use axum::extract::ConnectInfo;
+        use std::net::SocketAddr;
+
+        let app = test_app();
+        let first_client = SocketAddr::from(([192, 0, 2, 10], 40000));
+        let second_client = SocketAddr::from(([192, 0, 2, 11], 40001));
+
+        for index in 0..100 {
+            let response = app
+                .clone()
+                .oneshot(
+                    Request::builder()
+                        .method(Method::GET)
+                        .uri("/health/live")
+                        .extension(ConnectInfo(first_client))
+                        .body(Body::empty())
+                        .expect("valid request"),
+                )
+                .await
+                .expect("router response");
+            assert_eq!(response.status(), StatusCode::OK, "first client request {index}");
+        }
+
+        let second_response = app
+            .oneshot(
+                Request::builder()
+                    .method(Method::GET)
+                    .uri("/health/live")
+                    .extension(ConnectInfo(second_client))
+                    .body(Body::empty())
+                    .expect("valid request"),
+            )
+            .await
+            .expect("router response");
+
+        assert_eq!(second_response.status(), StatusCode::OK);
+    }
+
+    #[tokio::test]
+    async fn forwarded_for_headers_cannot_bypass_peer_ip_rate_limit() {
+        use axum::extract::ConnectInfo;
+        use std::net::SocketAddr;
+
+        let app = test_app();
+        let peer = SocketAddr::from(([192, 0, 2, 20], 40000));
+
+        for index in 0..101 {
+            let response = app
+                .clone()
+                .oneshot(
+                    Request::builder()
+                        .method(Method::GET)
+                        .uri("/health/live")
+                        .header("x-forwarded-for", format!("198.51.100.{index}"))
+                        .extension(ConnectInfo(peer))
+                        .body(Body::empty())
+                        .expect("valid request"),
+                )
+                .await
+                .expect("router response");
+
+            if index < 100 {
+                assert_eq!(response.status(), StatusCode::OK, "request {index}");
+            } else {
+                assert_eq!(response.status(), StatusCode::TOO_MANY_REQUESTS);
+            }
+        }
+    }
 }
