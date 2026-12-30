@@ -36,6 +36,24 @@ pub fn clear_session_cookie() -> &'static str {
     "__Host-gl_session=; Path=/; Max-Age=0; Secure; HttpOnly; SameSite=Strict"
 }
 
+
+/// Build the readable double-submit CSRF cookie. The raw token is intentionally
+/// available to same-origin browser code, but is never an authentication credential.
+pub fn csrf_cookie(token: &str, max_age_seconds: u64) -> Option<String> {
+    if max_age_seconds == 0 || max_age_seconds > MAX_SESSION_AGE_SECONDS {
+        return None;
+    }
+    token_digest(token)?;
+    Some(format!(
+        "__Host-gl_csrf={token}; Path=/; Max-Age={max_age_seconds}; Secure; SameSite=Strict"
+    ))
+}
+
+/// Expire the CSRF cookie using the same host-only and SameSite attributes.
+pub fn clear_csrf_cookie() -> &'static str {
+    "__Host-gl_csrf=; Path=/; Max-Age=0; Secure; SameSite=Strict"
+}
+
 /// Build the short-lived browser-binding cookie for an Entra OIDC request.
 ///
 /// SameSite=Lax is intentional: the identity provider returns through a
@@ -239,6 +257,23 @@ mod tests {
         assert!(session_cookie(token, 0).is_none());
         assert!(session_cookie(token, MAX_SESSION_AGE_SECONDS).is_some());
         assert!(session_cookie(token, MAX_SESSION_AGE_SECONDS + 1).is_none());
+    }
+
+    #[test]
+    fn csrf_cookie_is_canonical_host_only_and_readable_by_same_origin_code() {
+        let token = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
+        let cookie = csrf_cookie(token, 3600).unwrap();
+        assert_eq!(
+            cookie,
+            format!("__Host-gl_csrf={token}; Path=/; Max-Age=3600; Secure; SameSite=Strict")
+        );
+        assert_eq!(
+            clear_csrf_cookie(),
+            "__Host-gl_csrf=; Path=/; Max-Age=0; Secure; SameSite=Strict"
+        );
+        assert!(csrf_cookie("short", 60).is_none());
+        assert!(csrf_cookie(token, 0).is_none());
+        assert!(csrf_cookie(token, MAX_SESSION_AGE_SECONDS + 1).is_none());
     }
 
     #[test]
