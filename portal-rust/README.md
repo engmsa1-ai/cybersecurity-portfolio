@@ -4,6 +4,7 @@ This crate is the server-rendered Rust replacement foundation for the former bro
 
 ## Runtime
 - Rust 2024 / Axum.
+- The package exposes `src/lib.rs` as a shared library for `backend-rust`; the portal executable and API use the same `session_store` and `session_tokens` modules rather than duplicating their implementation.
 - HTML rendered on the server; styles are served as CSS.
 - No Node.js, npm, Vite, browser JavaScript, or WebAssembly runtime.
 - Default bind: 127.0.0.1:8080. Configure with PORTAL_BIND_ADDRESS and PORTAL_PORT.
