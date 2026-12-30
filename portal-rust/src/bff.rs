@@ -186,6 +186,39 @@ mod tests {
         response
     }
 
+
+    async fn mock_authenticated_api(headers: HeaderMap) -> StatusCode {
+        if headers.get(COOKIE).and_then(|v| v.to_str().ok()) == Some("__Host-gl_session=session")
+            && headers.get(ORIGIN).and_then(|v| v.to_str().ok()) == Some("https://portal.example.org")
+            && headers.get("x-csrf-token").and_then(|v| v.to_str().ok()) == Some("csrf-value") {
+            StatusCode::NO_CONTENT
+        } else {
+            StatusCode::FORBIDDEN
+        }
+    }
+
+    #[tokio::test]
+    async fn proxy_forwards_session_origin_and_csrf_headers_unchanged() {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        let server = tokio::spawn(async move {
+            axum::serve(listener, Router::new().route("/api/v1/me", get(mock_authenticated_api)))
+                .await
+                .unwrap();
+        });
+        let state = BffState::new(Url::parse(&format!("http://{address}/")).unwrap()).unwrap();
+        let request = Request::builder()
+            .uri("/api/v1/me")
+            .header(COOKIE, "__Host-gl_session=session")
+            .header(ORIGIN, "https://portal.example.org")
+            .header("x-csrf-token", "csrf-value")
+            .body(Body::empty())
+            .unwrap();
+        let response = proxy(request, state).await;
+        assert_eq!(response.status(), StatusCode::NO_CONTENT);
+        server.abort();
+    }
+
     #[tokio::test]
     async fn proxy_relays_oidc_redirect_and_cookies_without_following_redirect() {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
