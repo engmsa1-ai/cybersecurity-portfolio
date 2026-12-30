@@ -1,8 +1,8 @@
 //! PostgreSQL-backed lifecycle operations for opaque portal sessions.
 //!
-//! This module stores only SHA-256 digests of random session and CSRF tokens.
-//! It does not authenticate users: callers must supply a locally provisioned,
-//! active application user ID obtained from a trusted identity flow.
+//! All database access goes through narrowly scoped SECURITY DEFINER functions.
+//! Runtime credentials never receive direct table privileges. Only SHA-256
+//! digests of random session and CSRF tokens are persisted.
 
 use sqlx::PgPool;
 use subtle::ConstantTimeEq;
@@ -52,20 +52,14 @@ pub async fn create_session(
     let csrf_hash =
         token_digest(&csrf_token).ok_or(SessionStoreError::RandomGenerationFailed)?;
 
-    let inserted_user = sqlx::query_scalar::<_, String>(
-        "INSERT INTO portal_sessions
-             (session_token_hash, user_id, csrf_token_hash, expires_at)
-         SELECT $1, id, $3, now() + ($4::bigint * interval '1 second')
-           FROM app_users
-          WHERE id = $2::uuid
-            AND status = 'active'
-         RETURNING user_id::text",
+    let inserted_user = sqlx::query_scalar::<_, Option<String>>(
+        "SELECT public.portal_session_create($1, $2::uuid, $3, $4)",
     )
     .bind(session_hash.to_vec())
     .bind(user_id)
     .bind(csrf_hash.to_vec())
-    .bind(max_age_seconds as i64)
-    .fetch_optional(pool)
+    .bind(max_age_seconds as i32)
+    .fetch_one(pool)
     .await?;
 
     if inserted_user.is_none() {
@@ -89,19 +83,11 @@ pub async fn validate_session(
         return Ok(None);
     };
 
-    let user_id = sqlx::query_scalar::<_, String>(
-        "UPDATE portal_sessions AS s
-            SET last_seen_at = GREATEST(s.last_seen_at, now())
-           FROM app_users AS u
-          WHERE s.session_token_hash = $1
-            AND s.user_id = u.id
-            AND s.revoked_at IS NULL
-            AND s.expires_at > now()
-            AND u.status = 'active'
-         RETURNING s.user_id::text",
+    let user_id = sqlx::query_scalar::<_, Option<String>>(
+        "SELECT public.portal_session_validate($1)::text",
     )
     .bind(session_hash.to_vec())
-    .fetch_optional(pool)
+    .fetch_one(pool)
     .await?;
 
     Ok(user_id)
@@ -120,17 +106,11 @@ pub async fn verify_csrf_token(
         return Ok(false);
     };
 
-    let stored_hash = sqlx::query_scalar::<_, Vec<u8>>(
-        "SELECT s.csrf_token_hash
-           FROM portal_sessions AS s
-           JOIN app_users AS u ON u.id = s.user_id
-          WHERE s.session_token_hash = $1
-            AND s.revoked_at IS NULL
-            AND s.expires_at > now()
-            AND u.status = 'active'",
+    let stored_hash = sqlx::query_scalar::<_, Option<Vec<u8>>>(
+        "SELECT public.portal_session_csrf_hash($1)",
     )
     .bind(session_hash.to_vec())
-    .fetch_optional(pool)
+    .fetch_one(pool)
     .await?;
 
     Ok(stored_hash.is_some_and(|stored| {
@@ -148,17 +128,14 @@ pub async fn revoke_session(
         return Ok(false);
     };
 
-    let result = sqlx::query(
-        "UPDATE portal_sessions
-            SET revoked_at = now()
-          WHERE session_token_hash = $1
-            AND revoked_at IS NULL",
+    let revoked = sqlx::query_scalar::<_, bool>(
+        "SELECT public.portal_session_revoke($1)",
     )
     .bind(session_hash.to_vec())
-    .execute(pool)
+    .fetch_one(pool)
     .await?;
 
-    Ok(result.rows_affected() == 1)
+    Ok(revoked)
 }
 
 /// Revoke all active sessions belonging to a local user account.
@@ -166,17 +143,14 @@ pub async fn revoke_all_user_sessions(
     pool: &PgPool,
     user_id: &str,
 ) -> Result<u64, SessionStoreError> {
-    let result = sqlx::query(
-        "UPDATE portal_sessions
-            SET revoked_at = now()
-          WHERE user_id = $1::uuid
-            AND revoked_at IS NULL",
+    let revoked = sqlx::query_scalar::<_, i64>(
+        "SELECT public.portal_session_revoke_user($1::uuid)",
     )
     .bind(user_id)
-    .execute(pool)
+    .fetch_one(pool)
     .await?;
 
-    Ok(result.rows_affected())
+    Ok(u64::try_from(revoked).unwrap_or_default())
 }
 
 #[cfg(test)]
@@ -216,9 +190,7 @@ mod tests {
     async fn malformed_session_and_csrf_values_fail_without_database_access() {
         let pool = disconnected_pool();
         assert_eq!(validate_session(&pool, "malformed").await.unwrap(), None);
-        assert!(!verify_csrf_token(&pool, "malformed", "malformed")
-            .await
-            .unwrap());
+        assert!(!verify_csrf_token(&pool, "malformed", "malformed").await.unwrap());
         assert!(!revoke_session(&pool, "malformed").await.unwrap());
     }
 
