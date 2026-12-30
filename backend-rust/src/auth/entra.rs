@@ -641,10 +641,12 @@ fn extract_session_cookie(headers: &axum::http::HeaderMap) -> Result<Option<&str
     let cookie_headers: Vec<_> = headers.get_all(axum::http::header::COOKIE).iter().collect();
     let cookie_name = b"__Host-gl_session";
     let mentions_session = cookie_headers.iter().any(|value| {
-        value
-            .as_bytes()
-            .windows(cookie_name.len())
-            .any(|window| window == cookie_name)
+        value.as_bytes().split(|byte| *byte == b';').any(|pair| {
+            let pair = pair.trim_ascii();
+            pair.iter()
+                .position(|byte| *byte == b'=')
+                .is_some_and(|separator| pair[..separator].trim_ascii() == cookie_name)
+        })
     });
     if !mentions_session {
         return Ok(None);
