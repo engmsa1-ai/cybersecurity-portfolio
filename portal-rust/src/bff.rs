@@ -142,7 +142,12 @@ pub async fn proxy(request: Request<Body>, state: BffState) -> Response {
     }
 
     let response_body = match response.bytes().await {
-        Ok(bytes) if bytes.len() <= RESPONSE_LIMIT => bytes,
+        Ok(bytes)
+            if bytes.len() <= RESPONSE_LIMIT
+                && declared_length.map_or(true, |length| length == bytes.len() as u64) =>
+        {
+            bytes
+        }
         _ => return StatusCode::BAD_GATEWAY.into_response(),
     };
     let mut output = Response::new(Body::from(response_body));
