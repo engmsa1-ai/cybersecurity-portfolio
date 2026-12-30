@@ -48,8 +48,8 @@ pub async fn start(State(state): State<AppState>) -> Response {
         .map(String::as_str)
         .collect();
     let authorization_url = match build_authorization_url_for_registered_redirect(
-        &state.oidc.tenant_id(),
-        &state.oidc.client_id(),
+        state.oidc.tenant_id(),
+        state.oidc.client_id(),
         &browser.redirect_uri,
         &registered,
         &state_token,
