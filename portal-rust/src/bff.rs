@@ -382,11 +382,8 @@ mod tests {
     }
 
     async fn mock_server_error_with_cookie() -> Response {
-        let mut response = (
-            StatusCode::BAD_GATEWAY,
-            "private upstream diagnostics",
-        )
-            .into_response();
+        let mut response =
+            (StatusCode::BAD_GATEWAY, "private upstream diagnostics").into_response();
         response.headers_mut().append(
             SET_COOKIE,
             HeaderValue::from_static("__Host-gl_session=; Secure; HttpOnly; Path=/; Max-Age=0"),
@@ -401,10 +398,7 @@ mod tests {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let address = listener.local_addr().unwrap();
         let server = tokio::spawn(async move {
-            let app = Router::new().route(
-            "/api/v1/failure",
-            get(mock_server_error_with_cookie),
-        );
+            let app = Router::new().route("/api/v1/failure", get(mock_server_error_with_cookie));
             axum::serve(listener, app).await.unwrap();
         });
         let state = BffState::new(Url::parse(&format!("http://{address}/")).unwrap()).unwrap();
