@@ -521,6 +521,10 @@ mod tests {
                 format!("__Host-gl_oidc_nonce={token}; x="),
                 oidc_nonce_from_cookie_header as fn(&str) -> Option<&str>,
             ),
+            (
+                format!("__Host-gl_csrf={token}; x="),
+                csrf_token_from_cookie_header as fn(&str) -> Option<&str>,
+            ),
         ];
 
         for (prefix, parser) in cases {
