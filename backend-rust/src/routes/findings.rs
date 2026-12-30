@@ -1,11 +1,17 @@
-use axum::{Json, extract::{Path, State, rejection::JsonRejection}, http::StatusCode};
+use axum::{
+    Json,
+    extract::{Path, State, rejection::JsonRejection},
+    http::StatusCode,
+};
 use serde::{Deserialize, Serialize};
 use sqlx::FromRow;
 
 use crate::{
     auth::{AuthenticatedPrincipal, Principal},
     state::AppState,
-    tenant_context::{TenantContextError, TenantRole, TenantScopedTransaction, begin_for_tenant, is_uuid},
+    tenant_context::{
+        TenantContextError, TenantRole, TenantScopedTransaction, begin_for_tenant, is_uuid,
+    },
 };
 
 #[derive(Debug, Serialize, FromRow)]
@@ -25,9 +31,13 @@ pub struct Finding {
 }
 
 #[derive(Debug, Serialize)]
-pub struct FindingList { pub items: Vec<Finding> }
+pub struct FindingList {
+    pub items: Vec<Finding>,
+}
 #[derive(Debug, Serialize)]
-pub struct FindingResponse { pub item: Finding }
+pub struct FindingResponse {
+    pub item: Finding,
+}
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -35,40 +45,79 @@ pub struct CreateFindingRequest {
     pub title: String,
     pub description: String,
     pub severity: String,
-    #[serde(default, deserialize_with = "crate::request_deserialization::deserialize_non_null_optional")]
+    #[serde(
+        default,
+        deserialize_with = "crate::request_deserialization::deserialize_non_null_optional"
+    )]
     pub likelihood: Option<i16>,
-    #[serde(default, deserialize_with = "crate::request_deserialization::deserialize_non_null_optional")]
+    #[serde(
+        default,
+        deserialize_with = "crate::request_deserialization::deserialize_non_null_optional"
+    )]
     pub impact: Option<i16>,
-    #[serde(default, deserialize_with = "crate::request_deserialization::deserialize_non_null_optional")]
+    #[serde(
+        default,
+        deserialize_with = "crate::request_deserialization::deserialize_non_null_optional"
+    )]
     pub control_assessment_id: Option<String>,
-    #[serde(default, deserialize_with = "crate::request_deserialization::deserialize_non_null_optional")]
+    #[serde(
+        default,
+        deserialize_with = "crate::request_deserialization::deserialize_non_null_optional"
+    )]
     pub owner_user_id: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct UpdateFindingRequest {
-    #[serde(default, deserialize_with = "crate::request_deserialization::deserialize_non_null_optional")]
+    #[serde(
+        default,
+        deserialize_with = "crate::request_deserialization::deserialize_non_null_optional"
+    )]
     pub title: Option<String>,
-    #[serde(default, deserialize_with = "crate::request_deserialization::deserialize_non_null_optional")]
+    #[serde(
+        default,
+        deserialize_with = "crate::request_deserialization::deserialize_non_null_optional"
+    )]
     pub description: Option<String>,
-    #[serde(default, deserialize_with = "crate::request_deserialization::deserialize_non_null_optional")]
+    #[serde(
+        default,
+        deserialize_with = "crate::request_deserialization::deserialize_non_null_optional"
+    )]
     pub severity: Option<String>,
-    #[serde(default, deserialize_with = "crate::request_deserialization::deserialize_non_null_optional")]
+    #[serde(
+        default,
+        deserialize_with = "crate::request_deserialization::deserialize_non_null_optional"
+    )]
     pub status: Option<String>,
-    #[serde(default, deserialize_with = "crate::request_deserialization::deserialize_non_null_optional")]
+    #[serde(
+        default,
+        deserialize_with = "crate::request_deserialization::deserialize_non_null_optional"
+    )]
     pub likelihood: Option<i16>,
-    #[serde(default, deserialize_with = "crate::request_deserialization::deserialize_non_null_optional")]
+    #[serde(
+        default,
+        deserialize_with = "crate::request_deserialization::deserialize_non_null_optional"
+    )]
     pub impact: Option<i16>,
-    #[serde(default, deserialize_with = "crate::request_deserialization::deserialize_non_null_optional")]
+    #[serde(
+        default,
+        deserialize_with = "crate::request_deserialization::deserialize_non_null_optional"
+    )]
     pub owner_user_id: Option<String>,
 }
 
 fn valid_severity(value: &str) -> bool {
-    matches!(value, "informational" | "low" | "moderate" | "high" | "critical")
+    matches!(
+        value,
+        "informational" | "low" | "moderate" | "high" | "critical"
+    )
 }
 fn valid_status(value: &str) -> bool {
-    matches!(value, "open" | "accepted" | "in_remediation" | "resolved" | "closed")
+    matches!(
+        value,
+        "open" | "accepted" | "in_remediation" | "resolved" | "closed"
+    )
 }
 fn valid_create(value: &CreateFindingRequest) -> bool {
     (3..=200).contains(&value.title.trim().encode_utf16().count())
@@ -80,11 +129,21 @@ fn valid_create(value: &CreateFindingRequest) -> bool {
         && value.owner_user_id.as_deref().is_none_or(is_uuid)
 }
 fn valid_update(value: &UpdateFindingRequest) -> bool {
-    (value.title.is_some() || value.description.is_some() || value.severity.is_some()
-        || value.status.is_some() || value.likelihood.is_some() || value.impact.is_some()
+    (value.title.is_some()
+        || value.description.is_some()
+        || value.severity.is_some()
+        || value.status.is_some()
+        || value.likelihood.is_some()
+        || value.impact.is_some()
         || value.owner_user_id.is_some())
-        && value.title.as_deref().is_none_or(|v| (3..=200).contains(&v.trim().encode_utf16().count()))
-        && value.description.as_deref().is_none_or(|v| (10..=10_000).contains(&v.trim().encode_utf16().count()))
+        && value
+            .title
+            .as_deref()
+            .is_none_or(|v| (3..=200).contains(&v.trim().encode_utf16().count()))
+        && value
+            .description
+            .as_deref()
+            .is_none_or(|v| (10..=10_000).contains(&v.trim().encode_utf16().count()))
         && value.severity.as_deref().is_none_or(valid_severity)
         && value.status.as_deref().is_none_or(valid_status)
         && value.likelihood.is_none_or(|v| (1..=5).contains(&v))
@@ -94,7 +153,9 @@ fn valid_update(value: &UpdateFindingRequest) -> bool {
 fn map_error(error: sqlx::Error, operation: &'static str) -> StatusCode {
     if let Some(db) = error.as_database_error() {
         match db.code().as_deref() {
-            Some("23503") | Some("23514") | Some("22P02") | Some("22007") => return StatusCode::BAD_REQUEST,
+            Some("23503") | Some("23514") | Some("22P02") | Some("22007") => {
+                return StatusCode::BAD_REQUEST;
+            }
             Some("42501") => return StatusCode::FORBIDDEN,
             _ => {}
         }
@@ -103,7 +164,10 @@ fn map_error(error: sqlx::Error, operation: &'static str) -> StatusCode {
     StatusCode::INTERNAL_SERVER_ERROR
 }
 async fn context(
-    state: &AppState, principal: &Principal, tenant_id: &str, engagement_id: &str,
+    state: &AppState,
+    principal: &Principal,
+    tenant_id: &str,
+    engagement_id: &str,
 ) -> Result<TenantScopedTransaction, StatusCode> {
     let mut scoped = match begin_for_tenant(&state.db, principal, tenant_id).await {
         Ok(value) => value,
@@ -115,17 +179,29 @@ async fn context(
     };
     let visible = sqlx::query_scalar::<_, String>(
         "SELECT id::text FROM engagements WHERE tenant_id=$1::uuid AND id=$2::uuid",
-    ).bind(&scoped.tenant.tenant_id).bind(engagement_id)
-        .fetch_optional(&mut *scoped.tx).await
-        .map_err(|e| map_error(e, "finding engagement visibility"))?;
-    if visible.is_none() { return Err(StatusCode::NOT_FOUND); }
-    if scoped.tenant.checked_role().map_err(|_| StatusCode::FORBIDDEN)? == TenantRole::ClientViewer {
+    )
+    .bind(&scoped.tenant.tenant_id)
+    .bind(engagement_id)
+    .fetch_optional(&mut *scoped.tx)
+    .await
+    .map_err(|e| map_error(e, "finding engagement visibility"))?;
+    if visible.is_none() {
+        return Err(StatusCode::NOT_FOUND);
+    }
+    if scoped
+        .tenant
+        .checked_role()
+        .map_err(|_| StatusCode::FORBIDDEN)?
+        == TenantRole::ClientViewer
+    {
         return Err(StatusCode::FORBIDDEN);
     }
     Ok(scoped)
 }
 async fn validate_owner(
-    scoped: &mut TenantScopedTransaction, engagement_id: &str, owner_id: &str,
+    scoped: &mut TenantScopedTransaction,
+    engagement_id: &str,
+    owner_id: &str,
 ) -> Result<bool, StatusCode> {
     let exists = sqlx::query_scalar::<_, bool>(
         r#"SELECT EXISTS (
@@ -135,16 +211,23 @@ async fn validate_owner(
             WHERE m.tenant_id=$1::uuid AND m.user_id=$2::uuid
               AND m.status='active' AND ea.engagement_id=$3::uuid AND ea.status='active'
            )"#,
-    ).bind(&scoped.tenant.tenant_id).bind(owner_id).bind(engagement_id)
-        .fetch_one(&mut *scoped.tx).await
-        .map_err(|e| map_error(e, "finding owner assignment validation"))?;
+    )
+    .bind(&scoped.tenant.tenant_id)
+    .bind(owner_id)
+    .bind(engagement_id)
+    .fetch_one(&mut *scoped.tx)
+    .await
+    .map_err(|e| map_error(e, "finding owner assignment validation"))?;
     Ok(exists)
 }
 pub async fn list(
-    State(state): State<AppState>, AuthenticatedPrincipal(principal): AuthenticatedPrincipal,
+    State(state): State<AppState>,
+    AuthenticatedPrincipal(principal): AuthenticatedPrincipal,
     Path((tenant_id, engagement_id)): Path<(String, String)>,
 ) -> Result<Json<FindingList>, StatusCode> {
-    if !is_uuid(&tenant_id) || !is_uuid(&engagement_id) { return Err(StatusCode::BAD_REQUEST); }
+    if !is_uuid(&tenant_id) || !is_uuid(&engagement_id) {
+        return Err(StatusCode::BAD_REQUEST);
+    }
     let mut scoped = context(&state, &principal, &tenant_id, &engagement_id).await?;
     let items = sqlx::query_as::<_, Finding>(
         r#"SELECT id::text AS id, tenant_id::text AS tenant_id, engagement_id::text AS engagement_id,
@@ -155,12 +238,17 @@ pub async fn list(
             ORDER BY created_at DESC, id DESC LIMIT 200"#,
     ).bind(&scoped.tenant.tenant_id).bind(&engagement_id)
         .fetch_all(&mut *scoped.tx).await.map_err(|e| map_error(e, "finding list"))?;
-    scoped.tx.commit().await.map_err(|e| map_error(e, "finding list commit"))?;
+    scoped
+        .tx
+        .commit()
+        .await
+        .map_err(|e| map_error(e, "finding list commit"))?;
     Ok(Json(FindingList { items }))
 }
 
 pub async fn create(
-    State(state): State<AppState>, AuthenticatedPrincipal(principal): AuthenticatedPrincipal,
+    State(state): State<AppState>,
+    AuthenticatedPrincipal(principal): AuthenticatedPrincipal,
     Path((tenant_id, engagement_id)): Path<(String, String)>,
     payload: Result<Json<CreateFindingRequest>, JsonRejection>,
 ) -> Result<(StatusCode, Json<FindingResponse>), StatusCode> {
@@ -169,28 +257,43 @@ pub async fn create(
         return Err(StatusCode::BAD_REQUEST);
     }
     let mut scoped = context(&state, &principal, &tenant_id, &engagement_id).await?;
-    if !scoped.tenant.checked_role().map_err(|_| StatusCode::FORBIDDEN)?.can_assess() {
+    if !scoped
+        .tenant
+        .checked_role()
+        .map_err(|_| StatusCode::FORBIDDEN)?
+        .can_assess()
+    {
         return Err(StatusCode::FORBIDDEN);
     }
     let active = sqlx::query_scalar::<_, bool>(
         "SELECT EXISTS(SELECT 1 FROM engagements WHERE tenant_id=$1::uuid AND id=$2::uuid AND status IN ('draft','active','in_review'))",
     ).bind(&scoped.tenant.tenant_id).bind(&engagement_id)
         .fetch_one(&mut *scoped.tx).await.map_err(|e| map_error(e, "finding engagement status"))?;
-    if !active { return Err(StatusCode::NOT_FOUND); }
+    if !active {
+        return Err(StatusCode::NOT_FOUND);
+    }
 
     if let Some(control_id) = request.control_assessment_id.as_deref() {
         let found = sqlx::query_scalar::<_, bool>(
             "SELECT EXISTS(SELECT 1 FROM control_assessments WHERE tenant_id=$1::uuid AND engagement_id=$2::uuid AND id=$3::uuid)",
         ).bind(&scoped.tenant.tenant_id).bind(&engagement_id).bind(control_id)
             .fetch_one(&mut *scoped.tx).await.map_err(|e| map_error(e, "finding control assessment validation"))?;
-        if !found { return Err(StatusCode::BAD_REQUEST); }
+        if !found {
+            return Err(StatusCode::BAD_REQUEST);
+        }
     }
     let owner = if let Some(owner) = request.owner_user_id.as_deref() {
-        if !validate_owner(&mut scoped, &engagement_id, owner).await? { return Err(StatusCode::BAD_REQUEST); }
+        if !validate_owner(&mut scoped, &engagement_id, owner).await? {
+            return Err(StatusCode::BAD_REQUEST);
+        }
         Some(owner.to_owned())
     } else {
         let actor_id = scoped.tenant.user_id.clone();
-        if validate_owner(&mut scoped, &engagement_id, &actor_id).await? { Some(actor_id) } else { None }
+        if validate_owner(&mut scoped, &engagement_id, &actor_id).await? {
+            Some(actor_id)
+        } else {
+            None
+        }
     };
 
     let item = sqlx::query_as::<_, Finding>(
@@ -207,21 +310,35 @@ pub async fn create(
         .bind(request.impact).bind(owner.as_deref())
         .fetch_one(&mut *scoped.tx).await.map_err(|e| map_error(e, "finding create"))?;
 
-    scoped.tx.commit().await.map_err(|e| map_error(e, "finding create commit"))?;
+    scoped
+        .tx
+        .commit()
+        .await
+        .map_err(|e| map_error(e, "finding create commit"))?;
     Ok((StatusCode::CREATED, Json(FindingResponse { item })))
 }
 
 pub async fn update(
-    State(state): State<AppState>, AuthenticatedPrincipal(principal): AuthenticatedPrincipal,
+    State(state): State<AppState>,
+    AuthenticatedPrincipal(principal): AuthenticatedPrincipal,
     Path((tenant_id, engagement_id, finding_id)): Path<(String, String, String)>,
     payload: Result<Json<UpdateFindingRequest>, JsonRejection>,
 ) -> Result<Json<FindingResponse>, StatusCode> {
     let Json(request) = payload.map_err(|_| StatusCode::BAD_REQUEST)?;
-    if !is_uuid(&tenant_id) || !is_uuid(&engagement_id) || !is_uuid(&finding_id) || !valid_update(&request) {
+    if !is_uuid(&tenant_id)
+        || !is_uuid(&engagement_id)
+        || !is_uuid(&finding_id)
+        || !valid_update(&request)
+    {
         return Err(StatusCode::BAD_REQUEST);
     }
     let mut scoped = context(&state, &principal, &tenant_id, &engagement_id).await?;
-    if !scoped.tenant.checked_role().map_err(|_| StatusCode::FORBIDDEN)?.can_assess() {
+    if !scoped
+        .tenant
+        .checked_role()
+        .map_err(|_| StatusCode::FORBIDDEN)?
+        .can_assess()
+    {
         return Err(StatusCode::FORBIDDEN);
     }
     if let Some(owner) = request.owner_user_id.as_deref()
@@ -246,7 +363,11 @@ pub async fn update(
         .fetch_optional(&mut *scoped.tx).await.map_err(|e| map_error(e, "finding update"))?
         .ok_or(StatusCode::NOT_FOUND)?;
 
-    scoped.tx.commit().await.map_err(|e| map_error(e, "finding update commit"))?;
+    scoped
+        .tx
+        .commit()
+        .await
+        .map_err(|e| map_error(e, "finding update commit"))?;
     Ok(Json(FindingResponse { item }))
 }
 
@@ -298,16 +419,31 @@ mod tests {
     #[test]
     fn finding_patch_requires_a_valid_change() {
         assert!(!valid_update(&UpdateFindingRequest {
-            title: None, description: None, severity: None, status: None,
-            likelihood: None, impact: None, owner_user_id: None,
+            title: None,
+            description: None,
+            severity: None,
+            status: None,
+            likelihood: None,
+            impact: None,
+            owner_user_id: None,
         }));
         assert!(valid_update(&UpdateFindingRequest {
-            title: None, description: None, severity: None, status: Some("resolved".into()),
-            likelihood: None, impact: None, owner_user_id: None,
+            title: None,
+            description: None,
+            severity: None,
+            status: Some("resolved".into()),
+            likelihood: None,
+            impact: None,
+            owner_user_id: None,
         }));
         assert!(!valid_update(&UpdateFindingRequest {
-            title: None, description: None, severity: None, status: Some("unknown".into()),
-            likelihood: None, impact: None, owner_user_id: None,
+            title: None,
+            description: None,
+            severity: None,
+            status: Some("unknown".into()),
+            likelihood: None,
+            impact: None,
+            owner_user_id: None,
         }));
     }
 
@@ -320,9 +456,16 @@ mod tests {
             "controlAssessmentId":"11111111-1111-4111-8111-111111111111",
             "ownerUserId":"22222222-2222-4222-8222-222222222222"
         }"#;
-        let request = serde_json::from_str::<CreateFindingRequest>(payload).expect("portal payload");
-        assert_eq!(request.control_assessment_id.as_deref(), Some("11111111-1111-4111-8111-111111111111"));
-        assert_eq!(request.owner_user_id.as_deref(), Some("22222222-2222-4222-8222-222222222222"));
+        let request =
+            serde_json::from_str::<CreateFindingRequest>(payload).expect("portal payload");
+        assert_eq!(
+            request.control_assessment_id.as_deref(),
+            Some("11111111-1111-4111-8111-111111111111")
+        );
+        assert_eq!(
+            request.owner_user_id.as_deref(),
+            Some("22222222-2222-4222-8222-222222222222")
+        );
     }
 
     #[test]
@@ -355,7 +498,15 @@ mod tests {
 
         let empty_patch = serde_json::json!({"status": "resolved"});
         assert!(serde_json::from_value::<UpdateFindingRequest>(empty_patch).is_ok());
-        for field in ["title", "description", "severity", "status", "likelihood", "impact", "ownerUserId"] {
+        for field in [
+            "title",
+            "description",
+            "severity",
+            "status",
+            "likelihood",
+            "impact",
+            "ownerUserId",
+        ] {
             let mut payload = serde_json::json!({"status": "resolved"});
             payload[field] = serde_json::Value::Null;
             assert!(
@@ -365,26 +516,42 @@ mod tests {
         }
     }
 
-
-
     #[test]
     fn finding_text_lengths_match_zod_utf16_code_unit_semantics() {
         let mut finding = valid_finding();
         finding.title = "😀😀".into();
-        assert!(valid_create(&finding), "four UTF-16 units satisfy the title minimum");
+        assert!(
+            valid_create(&finding),
+            "four UTF-16 units satisfy the title minimum"
+        );
         finding.title = "😀".into();
-        assert!(!valid_create(&finding), "one emoji is two UTF-16 units and is too short");
+        assert!(
+            !valid_create(&finding),
+            "one emoji is two UTF-16 units and is too short"
+        );
 
         finding = valid_finding();
         finding.description = "😀".repeat(5);
-        assert!(valid_create(&finding), "ten UTF-16 units satisfy the description minimum");
+        assert!(
+            valid_create(&finding),
+            "ten UTF-16 units satisfy the description minimum"
+        );
         finding.description = "😀".repeat(4);
-        assert!(!valid_create(&finding), "eight UTF-16 units are below the description minimum");
+        assert!(
+            !valid_create(&finding),
+            "eight UTF-16 units are below the description minimum"
+        );
 
         finding = valid_finding();
         finding.title = "😀".repeat(100);
-        assert!(valid_create(&finding), "200 UTF-16 units are accepted for a title");
+        assert!(
+            valid_create(&finding),
+            "200 UTF-16 units are accepted for a title"
+        );
         finding.title = "😀".repeat(101);
-        assert!(!valid_create(&finding), "202 UTF-16 units exceed the title maximum");
+        assert!(
+            !valid_create(&finding),
+            "202 UTF-16 units exceed the title maximum"
+        );
     }
 }
