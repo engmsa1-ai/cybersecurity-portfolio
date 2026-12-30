@@ -14,6 +14,17 @@
 
 At the latest reviewed revision, `Cargo.lock` is not committed. The release-candidate workflow intentionally fails closed until a reviewed lockfile is generated and committed. The latest completed CI run passed Rust workspace quality/security, PostgreSQL migration validation, repository quality, dependency/supply-chain checks, and full-history secret scanning; release packaging remains blocked by the missing reviewed lockfile. Subsequent cookie-parser hardening commits require a fresh exact-head CI run.
 
+## Latest verified engineering update — 2026-12-31
+
+This section supersedes older historical notes below where they describe the lockfile as absent or CI as not yet started.
+
+- The reviewed branch now contains a non-empty, Cargo-generated `Cargo.lock` (Git blob `b47cc3d76deff7fa4d5608c8db3d6e050b033e11`). The release-candidate workflow accepted it and advanced beyond the lockfile gate on commit `800d66cb0f8fe235b88227ceee458885b4cd359b`.
+- On that commit, documentation/defensive-artifact validation, PostgreSQL migration and tenant-RLS validation, and the existing portal frontend build completed successfully. Rust workspace tests, the PostgreSQL OIDC repository integration test, dependency audit, and release-candidate packaging were still running when inspected; no success is claimed for those in-progress jobs.
+- The full Git-history secret scan completed successfully.
+- CI hardening follow-up: the Rust workspace quality workflow's dependency-audit job previously regenerated the lockfile unconditionally. It now prefers `cargo metadata --locked` against the committed lockfile and only generates a temporary lockfile when none exists. Change committed as `00efee2c85293a503624ae713b178bca2f38ab2b`; exact-head workflow results are pending.
+- PR #61 remains open, Draft, and unmerged. No Production release/deployment or legacy portal deletion is authorized or performed.
+- The Rust portal remains a migration shell, not a feature-complete authenticated replacement. Session-cookie authentication and CSRF enforcement across the full portal/BFF, tenant-aware business workflows, parity, staging and rollback gates remain outstanding.
+
 ## 50-stage status
 
 ### Database and session hardening
