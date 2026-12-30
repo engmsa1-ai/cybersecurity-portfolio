@@ -1,5 +1,6 @@
 mod entra;
 pub mod pkce;
+pub mod transaction_crypto;
 
 pub use entra::{
     AuthConfig, AuthError, AuthenticatedPrincipal, EntraClaims, OidcVerifier, Principal,
