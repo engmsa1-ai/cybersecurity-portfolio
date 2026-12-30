@@ -25,6 +25,7 @@ This avoids exposing API credentials to browser JavaScript and makes the API's h
 - Parse and validate the base URL at startup. Reject credentials, query, fragment, unsupported schemes, and unexpected path components. Require HTTPS in production; permit loopback HTTP only in development/test.
 - Disable automatic redirect following in the upstream HTTP client. Redirects are part of the OIDC browser protocol and must be relayed to the browser.
 - Expose only `/auth/entra/start`, `/auth/entra/callback`, `/auth/entra/logout`, and the known `/api/v1/*` API prefix. Never create a general-purpose URL proxy.
+- Enforce protocol methods at the BFF boundary: GET for Entra start/callback, POST for logout, and only GET/POST/PATCH/PUT/DELETE for `/api/v1/*`; reject method mismatches before upstream I/O.
 - Forward only an explicit header allowlist: Cookie, Origin, Accept, Content-Type, Authorization (only if the API contract requires bearer clients), and x-csrf-token. Do not forward Host, Connection, Transfer-Encoding, arbitrary Forwarded headers, or hop-by-hop headers.
 - Preserve multiple Set-Cookie response headers as distinct values. Never join them with commas.
 - Bound request and response body sizes and upstream connect/overall timeouts. Do not buffer unbounded bodies.
@@ -60,7 +61,7 @@ This avoids exposing API credentials to browser JavaScript and makes the API's h
 
 ## Current implementation state
 
-The Rust portal now contains a bounded `reqwest` BFF transport with automatic redirects disabled, an explicit request-header allowlist, response-header allowlisting, separate `Set-Cookie` relay, request/response size limits, connection/overall timeouts, and generic upstream 5xx bodies. The four same-origin route handlers are mounted by the portal executable. The API remains responsible for OIDC, session validation, CSRF, tenant authorization, and RLS. Unit tests cover trusted-origin enforcement, multiple cookie preservation, Entra redirect relay, and session/Origin/CSRF forwarding.
+The Rust portal now contains a bounded `reqwest` BFF transport with automatic redirects disabled, an explicit request-header allowlist, response-header allowlisting, separate `Set-Cookie` relay, request/response size limits, connection/overall timeouts, and generic upstream 5xx bodies. The BFF also enforces exact Entra route/method combinations and a normalized-path allowlist for upstream targets. The four same-origin route handlers are mounted by the portal executable. The API remains responsible for OIDC, session validation, CSRF, tenant authorization, and RLS. Unit tests cover trusted-origin enforcement, multiple cookie preservation, Entra redirect relay, and session/Origin/CSRF forwarding.
 
 The portal reads `PORTAL_API_BASE_URL` at startup. Production requires HTTPS; development/test permits HTTP only for loopback hosts. The release-candidate container smoke test supplies a non-routable HTTPS URL solely to validate startup and static routes. Production requires a real private API origin and the API's `CORS_ORIGIN` to equal the public portal origin. The API's `OIDC_REDIRECT_URI` and Entra app registration must use the public portal callback URL `/auth/entra/callback`, which the BFF forwards to the API callback. This arrangement is required for host-only `__Host-` cookies to be set for the browser-visible portal host.
 
