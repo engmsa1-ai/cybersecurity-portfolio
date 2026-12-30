@@ -12,18 +12,26 @@ use subtle::ConstantTimeEq;
 fn token_digest(token: &str) -> Option<[u8; 32]> {
     use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
     use sha2::{Digest, Sha256};
-    if token.len() != 43 || !token.is_ascii() { return None; }
+    if token.len() != 43 || !token.is_ascii() {
+        return None;
+    }
     let decoded = URL_SAFE_NO_PAD.decode(token).ok()?;
-    if decoded.len() != 32 || URL_SAFE_NO_PAD.encode(&decoded) != token { return None; }
+    if decoded.len() != 32 || URL_SAFE_NO_PAD.encode(&decoded) != token {
+        return None;
+    }
     Some(Sha256::digest(token.as_bytes()).into())
 }
 
 fn cookie_value<'a>(header: &'a str, name: &str) -> Option<&'a str> {
     let mut found = None;
     for part in header.split(';') {
-        let Some((key, value)) = part.trim().split_once('=') else { continue };
+        let Some((key, value)) = part.trim().split_once('=') else {
+            continue;
+        };
         if key == name {
-            if found.is_some() || token_digest(value).is_none() { return None; }
+            if found.is_some() || token_digest(value).is_none() {
+                return None;
+            }
             found = Some(value);
         }
     }
@@ -31,9 +39,8 @@ fn cookie_value<'a>(header: &'a str, name: &str) -> Option<&'a str> {
 }
 
 fn oidc_state_matches(state: &str, cookies: &str) -> bool {
-    cookie_value(cookies, "__Host-gl_oidc_state").is_some_and(|value| {
-        bool::from(value.as_bytes().ct_eq(state.as_bytes()))
-    })
+    cookie_value(cookies, "__Host-gl_oidc_state")
+        .is_some_and(|value| bool::from(value.as_bytes().ct_eq(state.as_bytes())))
 }
 
 fn oidc_nonce_from_cookie_header(cookies: &str) -> Option<&str> {
@@ -89,10 +96,8 @@ pub fn parse_authorization_callback(
             return Err(CallbackQueryError::DuplicateOrUnsupportedParameter);
         }
         let (raw_key, raw_value) = field.split_once('=').unwrap_or((field, ""));
-        let key = decode_form_component(raw_key)
-            .ok_or(CallbackQueryError::InvalidQuery)?;
-        let value = decode_form_component(raw_value)
-            .ok_or(CallbackQueryError::InvalidQuery)?;
+        let key = decode_form_component(raw_key).ok_or(CallbackQueryError::InvalidQuery)?;
+        let value = decode_form_component(raw_value).ok_or(CallbackQueryError::InvalidQuery)?;
         if !seen.insert(key.clone()) {
             return Err(CallbackQueryError::DuplicateOrUnsupportedParameter);
         }
@@ -114,7 +119,9 @@ pub fn parse_authorization_callback(
     if code.is_empty()
         || code.len() > MAX_AUTHORIZATION_CODE_BYTES
         || !code.is_ascii()
-        || code.bytes().any(|byte| byte.is_ascii_control() || byte.is_ascii_whitespace())
+        || code
+            .bytes()
+            .any(|byte| byte.is_ascii_control() || byte.is_ascii_whitespace())
         || token_digest(&state).is_none()
     {
         return Err(CallbackQueryError::InvalidProtocolValue);
@@ -135,8 +142,6 @@ pub fn parse_authorization_callback(
         session_state,
     })
 }
-
-
 
 /// Parse the callback and bind it to the initiating browser before any
 /// database consume or token exchange operation is attempted.
@@ -204,11 +209,15 @@ mod tests {
     #[test]
     fn rejects_malformed_percent_encoding_and_invalid_utf8() {
         assert_eq!(
-            parse_authorization_callback(Some("code=%GG&state=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA")),
+            parse_authorization_callback(Some(
+                "code=%GG&state=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+            )),
             Err(CallbackQueryError::InvalidQuery)
         );
         assert_eq!(
-            parse_authorization_callback(Some("code=%FF&state=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA")),
+            parse_authorization_callback(Some(
+                "code=%FF&state=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+            )),
             Err(CallbackQueryError::InvalidQuery)
         );
     }
@@ -227,8 +236,14 @@ mod tests {
 
     #[test]
     fn rejects_missing_empty_and_oversized_queries() {
-        assert_eq!(parse_authorization_callback(None), Err(CallbackQueryError::InvalidQuery));
-        assert_eq!(parse_authorization_callback(Some("")), Err(CallbackQueryError::InvalidQuery));
+        assert_eq!(
+            parse_authorization_callback(None),
+            Err(CallbackQueryError::InvalidQuery)
+        );
+        assert_eq!(
+            parse_authorization_callback(Some("")),
+            Err(CallbackQueryError::InvalidQuery)
+        );
         assert_eq!(
             parse_authorization_callback(Some(&"x".repeat(MAX_CALLBACK_QUERY_BYTES + 1))),
             Err(CallbackQueryError::InvalidQuery)
@@ -238,15 +253,11 @@ mod tests {
     #[test]
     fn rejects_duplicate_parameters_even_when_values_match() {
         assert_eq!(
-            parse_authorization_callback(Some(&format!(
-                "code=first&code=second&state={STATE}"
-            ))),
+            parse_authorization_callback(Some(&format!("code=first&code=second&state={STATE}"))),
             Err(CallbackQueryError::DuplicateOrUnsupportedParameter)
         );
         assert_eq!(
-            parse_authorization_callback(Some(&format!(
-                "code=first&state={STATE}&state={STATE}"
-            ))),
+            parse_authorization_callback(Some(&format!("code=first&state={STATE}&state={STATE}"))),
             Err(CallbackQueryError::DuplicateOrUnsupportedParameter)
         );
     }
@@ -254,7 +265,9 @@ mod tests {
     #[test]
     fn rejects_provider_error_responses_without_echoing_provider_text() {
         assert_eq!(
-            parse_authorization_callback(Some("error=access_denied&error_description=private+details")),
+            parse_authorization_callback(Some(
+                "error=access_denied&error_description=private+details"
+            )),
             Err(CallbackQueryError::ProviderRejected)
         );
     }
@@ -272,15 +285,11 @@ mod tests {
             Err(CallbackQueryError::InvalidProtocolValue)
         );
         assert_eq!(
-            parse_authorization_callback(Some(&format!(
-                "code=contains%20space&state={STATE}"
-            ))),
+            parse_authorization_callback(Some(&format!("code=contains%20space&state={STATE}"))),
             Err(CallbackQueryError::InvalidProtocolValue)
         );
         assert_eq!(
-            parse_authorization_callback(Some(&format!(
-                "code=abc&state={STATE}&session_state="
-            ))),
+            parse_authorization_callback(Some(&format!("code=abc&state={STATE}&session_state="))),
             Err(CallbackQueryError::InvalidProtocolValue)
         );
     }
@@ -298,9 +307,7 @@ mod tests {
     fn callback_requires_matching_state_and_one_canonical_nonce_cookie() {
         let nonce = "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE";
         let query = format!("code=authorization-code-123&state={STATE}");
-        let cookies = format!(
-            "__Host-gl_oidc_state={STATE}; __Host-gl_oidc_nonce={nonce}"
-        );
+        let cookies = format!("__Host-gl_oidc_state={STATE}; __Host-gl_oidc_nonce={nonce}");
 
         let (callback, returned_nonce) =
             parse_and_validate_browser_binding(Some(&query), &cookies).unwrap();
@@ -337,14 +344,18 @@ mod tests {
         assert_eq!(
             parse_and_validate_browser_binding(
                 Some(&query),
-                &format!("__Host-gl_oidc_state={STATE}; __Host-gl_oidc_nonce={nonce}; __Host-gl_oidc_nonce={nonce}")
+                &format!(
+                    "__Host-gl_oidc_state={STATE}; __Host-gl_oidc_nonce={nonce}; __Host-gl_oidc_nonce={nonce}"
+                )
             ),
             Err(CallbackQueryError::InvalidBrowserBinding)
         );
         assert_eq!(
             parse_and_validate_browser_binding(
                 Some(&query),
-                &format!("__Host-gl_oidc_state={STATE}; __Host-gl_oidc_state={STATE}; __Host-gl_oidc_nonce={nonce}")
+                &format!(
+                    "__Host-gl_oidc_state={STATE}; __Host-gl_oidc_state={STATE}; __Host-gl_oidc_nonce={nonce}"
+                )
             ),
             Err(CallbackQueryError::InvalidBrowserBinding)
         );
@@ -357,13 +368,10 @@ mod tests {
         );
     }
 
-
     #[test]
     fn rejects_duplicate_parameter_names_after_form_decoding() {
         assert_eq!(
-            parse_authorization_callback(Some(&format!(
-                "code=first&%63ode=second&state={STATE}"
-            ))),
+            parse_authorization_callback(Some(&format!("code=first&%63ode=second&state={STATE}"))),
             Err(CallbackQueryError::DuplicateOrUnsupportedParameter)
         );
         assert_eq!(
@@ -377,9 +385,7 @@ mod tests {
     #[test]
     fn rejects_encoded_control_characters_in_protocol_values() {
         assert_eq!(
-            parse_authorization_callback(Some(&format!(
-                "code=abc%0Ddef&state={STATE}"
-            ))),
+            parse_authorization_callback(Some(&format!("code=abc%0Ddef&state={STATE}"))),
             Err(CallbackQueryError::InvalidProtocolValue)
         );
         assert_eq!(
@@ -419,5 +425,4 @@ mod tests {
             Err(CallbackQueryError::InvalidBrowserBinding)
         );
     }
-
 }
