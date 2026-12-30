@@ -58,7 +58,7 @@ pub fn parse_registered_redirect_uris(
         return Err(AuthorizationRequestError::InvalidRedirectUri);
     }
 
-    let mut redirects = Vec::new();
+    let mut redirects: Vec<String> = Vec::new();
     for entry in value.split(',') {
         let redirect = entry.trim();
         validate_redirect_uri(redirect)?;
