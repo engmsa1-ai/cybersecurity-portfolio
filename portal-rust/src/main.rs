@@ -370,6 +370,36 @@ mod tests {
         assert_eq!(response.headers().get(CACHE_CONTROL).unwrap(), "no-store");
     }
 
+    #[tokio::test]
+    async fn noindex_policy_covers_every_portal_response_class() {
+        use axum::http::Request;
+        use tower::ServiceExt;
+
+        for path in [
+            "/",
+            "/portal/findings",
+            "/assets/app.css",
+            "/health/live",
+            "/portal/unknown-section",
+        ] {
+            let response = build_app()
+                .oneshot(
+                    Request::builder()
+                        .uri(path)
+                        .body(axum::body::Body::empty())
+                        .unwrap(),
+                )
+                .await
+                .unwrap();
+
+            assert_eq!(
+                response.headers().get("x-robots-tag").unwrap(),
+                "noindex, nofollow, noarchive",
+                "missing noindex policy for {path}"
+            );
+        }
+    }
+
     #[test]
     fn escaping_encodes_markup() {
         assert_eq!(escape_html("<script>&"), "&lt;script&gt;&amp;");
