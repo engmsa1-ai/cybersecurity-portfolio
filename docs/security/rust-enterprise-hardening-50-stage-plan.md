@@ -126,3 +126,13 @@ At the latest reviewed revision, `Cargo.lock` is not committed. The release-cand
 - Commits: `bd09b986a38c416bf72bcdc40ab408eea3ec9da9`, `acfea3bd48f818e18ef26040117fae45ea3502b9`, `5c85188cb51db1618d5b3da8dcd40066bfff3e3f`, `02a0948ca3292b5ec73f1839cc2aa8ffdef212e2`, `35a5e46586ef180bb659c2caf449d9fca0c4d27b`, and `e361e446e1c2e0a0d5e7a9901be277bf9b04832a`. The first two were superseded by the byte-safe refinement; the latest parser commit includes Unicode-whitespace boundary coverage.
 - CI has not yet been observed on this exact head. The GitHub connector returned no workflow runs for the latest commit under either `pull_request` or `push`; the only current commit statuses are external Vercel build-rate-limit failures. Do not infer test success from the earlier passing runs.
 - The release-candidate failure was inspected: it is an intentional fail-closed gate because `Cargo.lock` is absent; no compiler or packaging failure was reached.
+
+
+## Engineering iteration — tenant authorization race and cookie-auth regressions
+
+- Tenant membership authorization now takes PostgreSQL `FOR SHARE` locks on both the active membership and tenant rows before installing `app.tenant_id`. Concurrent suspension, revocation, role changes, or tenant-state changes must wait for the scoped transaction to finish, preventing authorization decisions from racing those state transitions.
+- `TenantScopedTransaction` is marked `must_use` so callers receive a compiler warning if they discard a transaction whose tenant identity and RLS context must be explicitly committed or rolled back.
+- Added tests proving malformed tenant selectors are rejected before database access and database outages remain distinguishable from an absent membership (fail closed, without misreporting an infrastructure error as a 403/404).
+- Added session-cookie extractor regressions for invalid UTF-8 values, oversized headers, valueless exact-name cookies, and lookalike cookie names.
+- Commits: `fd59334ea1d0db75f32d502dd1c31a14f6187384` (tenant membership row locks and tests) and `10b0cc7aba000c4b182922753384388b1e82720d` (cookie authentication regressions).
+- These changes have not yet been verified by a new exact-head CI run or a live PostgreSQL concurrency test. The earlier missing reviewed `Cargo.lock` release gate remains unresolved.
