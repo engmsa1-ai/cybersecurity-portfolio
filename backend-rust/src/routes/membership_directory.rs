@@ -160,7 +160,10 @@ pub async fn list(
         }
     };
 
-    if !matches!(scoped.tenant.checked_role(), Ok(TenantRole::TenantAdministrator)) {
+    if !matches!(
+        scoped.tenant.checked_role(),
+        Ok(TenantRole::TenantAdministrator)
+    ) {
         return Err(StatusCode::FORBIDDEN);
     }
 
@@ -235,7 +238,10 @@ pub async fn list_legacy(
         }
     };
 
-    if !matches!(scoped.tenant.checked_role(), Ok(TenantRole::TenantAdministrator)) {
+    if !matches!(
+        scoped.tenant.checked_role(),
+        Ok(TenantRole::TenantAdministrator)
+    ) {
         return Err(StatusCode::FORBIDDEN);
     }
 
