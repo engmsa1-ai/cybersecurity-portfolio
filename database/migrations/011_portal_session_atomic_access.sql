@@ -31,6 +31,8 @@ BEGIN
 END
 $$;
 
+GRANT CREATE ON SCHEMA public TO portal_session_executor;
+
 ALTER TABLE public.portal_sessions OWNER TO portal_session_executor;
 GRANT USAGE ON SCHEMA public TO portal_session_executor, portal_session_runtime;
 GRANT SELECT ON TABLE public.app_users TO portal_session_executor;
@@ -137,6 +139,8 @@ ALTER FUNCTION public.portal_session_validate(bytea) OWNER TO portal_session_exe
 ALTER FUNCTION public.portal_session_csrf_hash(bytea) OWNER TO portal_session_executor;
 ALTER FUNCTION public.portal_session_revoke(bytea) OWNER TO portal_session_executor;
 
+REVOKE CREATE ON SCHEMA public FROM portal_session_executor;
+
 REVOKE ALL ON FUNCTION public.portal_session_create(bytea,uuid,bytea,integer) FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.portal_session_validate(bytea) FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.portal_session_csrf_hash(bytea) FROM PUBLIC;
@@ -148,7 +152,7 @@ GRANT EXECUTE ON FUNCTION public.portal_session_csrf_hash(bytea) TO portal_sessi
 GRANT EXECUTE ON FUNCTION public.portal_session_revoke(bytea) TO portal_session_runtime;
 
 COMMENT ON TABLE public.portal_sessions IS
-  'Server-side portal sessions. Runtime access is restricted to five SECURITY DEFINER functions; raw session and CSRF tokens are never stored.';
+  'Server-side portal sessions. Runtime access is restricted to four SECURITY DEFINER functions; raw session and CSRF tokens are never stored.';
 COMMENT ON FUNCTION public.portal_session_validate(bytea) IS
   'Validates active, unexpired, unrevoked sessions and advances last_seen_at atomically.';
 COMMENT ON FUNCTION public.portal_session_revoke(bytea) IS
