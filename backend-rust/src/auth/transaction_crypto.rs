@@ -4,10 +4,10 @@
 //! unpadded base64url-encoded 256-bit key. This module does not read process
 //! environment variables and never persists key material.
 
-use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine as _};
+use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
 use chacha20poly1305::{
-    aead::{Aead, KeyInit, Payload},
     ChaCha20Poly1305, Nonce,
+    aead::{Aead, KeyInit, Payload},
 };
 use std::collections::HashMap;
 
@@ -66,9 +66,7 @@ impl TransactionCipher {
             return Err(TransactionCryptoError::InvalidKeyId);
         }
 
-        if encoded_key.len() != 43
-            || !encoded_key.bytes().all(is_base64url_ascii)
-        {
+        if encoded_key.len() != 43 || !encoded_key.bytes().all(is_base64url_ascii) {
             return Err(TransactionCryptoError::InvalidKey);
         }
 
@@ -170,7 +168,8 @@ impl TransactionCipher {
     }
 
     fn aad(&self, state_hash: &[u8]) -> Vec<u8> {
-        let mut aad = Vec::with_capacity(AAD_DOMAIN.len() + self.key_id.len() + 1 + state_hash.len());
+        let mut aad =
+            Vec::with_capacity(AAD_DOMAIN.len() + self.key_id.len() + 1 + state_hash.len());
         aad.extend_from_slice(AAD_DOMAIN);
         aad.extend_from_slice(self.key_id.as_bytes());
         aad.push(b':');
@@ -209,9 +208,11 @@ impl TransactionKeyring {
             return Err(TransactionCryptoError::InvalidKeyring);
         }
 
-        Ok(Self { active_key_id, keys })
+        Ok(Self {
+            active_key_id,
+            keys,
+        })
     }
-
 
     /// Load an explicitly provisioned keyring from process environment.
     ///
@@ -341,13 +342,17 @@ mod tests {
         let last = tampered.len() - 1;
         tampered[last] ^= 0x01;
         assert_eq!(
-            cipher.decrypt(cipher.key_id(), &state_hash, &tampered).err(),
+            cipher
+                .decrypt(cipher.key_id(), &state_hash, &tampered)
+                .err(),
             Some(TransactionCryptoError::DecryptionFailed)
         );
 
         let other_state = [0x23_u8; 32];
         assert_eq!(
-            cipher.decrypt(cipher.key_id(), &other_state, &envelope).err(),
+            cipher
+                .decrypt(cipher.key_id(), &other_state, &envelope)
+                .err(),
             Some(TransactionCryptoError::DecryptionFailed)
         );
     }
@@ -363,7 +368,9 @@ mod tests {
             Some(TransactionCryptoError::DecryptionFailed)
         );
         assert_eq!(
-            cipher.decrypt(cipher.key_id(), &state_hash, &[0_u8; 70]).err(),
+            cipher
+                .decrypt(cipher.key_id(), &state_hash, &[0_u8; 70])
+                .err(),
             Some(TransactionCryptoError::DecryptionFailed)
         );
         assert_eq!(
@@ -376,18 +383,12 @@ mod tests {
     fn keyring_encrypts_with_active_key_and_decrypts_retained_key_versions() {
         let old = test_cipher();
         let new_key = [0x24_u8; KEY_BYTES];
-        let new_cipher = TransactionCipher::from_base64url(
-            "test-key-v2",
-            &URL_SAFE_NO_PAD.encode(new_key),
-        )
-        .expect("valid rotated key");
-        let old_keyring = TransactionKeyring::new("test-key-v1", [old])
-            .expect("valid old keyring");
-        let new_keyring = TransactionKeyring::new("test-key-v2", [
-            test_cipher(),
-            new_cipher,
-        ])
-        .expect("valid rotated keyring");
+        let new_cipher =
+            TransactionCipher::from_base64url("test-key-v2", &URL_SAFE_NO_PAD.encode(new_key))
+                .expect("valid rotated key");
+        let old_keyring = TransactionKeyring::new("test-key-v1", [old]).expect("valid old keyring");
+        let new_keyring = TransactionKeyring::new("test-key-v2", [test_cipher(), new_cipher])
+            .expect("valid rotated keyring");
 
         let state_hash = [0x55_u8; 32];
         let (old_id, old_envelope) = old_keyring
@@ -400,19 +401,24 @@ mod tests {
         assert_eq!(old_id, "test-key-v1");
         assert_eq!(new_id, "test-key-v2");
         assert_eq!(
-            &*new_keyring.decrypt(&old_id, &state_hash, &old_envelope).expect("decrypt retained key"),
+            &*new_keyring
+                .decrypt(&old_id, &state_hash, &old_envelope)
+                .expect("decrypt retained key"),
             verifier()
         );
         assert_eq!(
-            &*new_keyring.decrypt(&new_id, &state_hash, &new_envelope).expect("decrypt active key"),
+            &*new_keyring
+                .decrypt(&new_id, &state_hash, &new_envelope)
+                .expect("decrypt active key"),
             verifier()
         );
         assert_eq!(
-            new_keyring.decrypt("unknown-key", &state_hash, &new_envelope).err(),
+            new_keyring
+                .decrypt("unknown-key", &state_hash, &new_envelope)
+                .err(),
             Some(TransactionCryptoError::UnknownKeyId)
         );
     }
-
 
     #[test]
     fn encoded_keyring_parser_requires_unique_keys_and_active_key() {
@@ -428,11 +434,16 @@ mod tests {
             Some(TransactionCryptoError::InvalidKeyring)
         );
         assert_eq!(
-            TransactionKeyring::from_encoded_keys("key-v1", &format!("key-v1:{key_one},key-v1:{key_two}")).err(),
+            TransactionKeyring::from_encoded_keys(
+                "key-v1",
+                &format!("key-v1:{key_one},key-v1:{key_two}")
+            )
+            .err(),
             Some(TransactionCryptoError::InvalidKeyring)
         );
         assert_eq!(
-            TransactionKeyring::from_encoded_keys("key-v1", &format!("key-v1:{key_one},broken")).err(),
+            TransactionKeyring::from_encoded_keys("key-v1", &format!("key-v1:{key_one},broken"))
+                .err(),
             Some(TransactionCryptoError::InvalidKeyring)
         );
         assert_eq!(
