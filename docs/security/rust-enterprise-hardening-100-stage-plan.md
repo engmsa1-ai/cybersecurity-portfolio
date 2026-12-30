@@ -67,8 +67,8 @@
 - **45.** ذخیره و مصرف اتمیک تراکنش OIDC — Migration 010 دو تابع محدود SECURITY DEFINER برای ایجاد و مصرف اتمیک تراکنش اضافه کرد؛ Repository در Rust به این توابع متصل شد. آزمون PostgreSQL/Rust برای Nonce اشتباه، PKCE، Replay و مصرف هم‌زمان اضافه شد؛ نتیجه CI در انتظار است.
 - **46.** حفاظت رمزنگاری verifier در حالت سکون — primitive رمزنگاری ChaCha20-Poly1305 با AAD متصل به key ID و State hash، اعتبارسنجی PKCE، zeroization و keyring با encrypt روی کلید فعال/decrypt روی نسخه‌های نگهداری‌شده پیاده‌سازی شد؛ secret-manager integration و اتصال کامل به مسیرهای Authorization/Callback باقی است؛ primitive cookie مرورگر جداگانه در مرحله ۴۷ افزوده شده است.
 - **47.** اتصال تراکنش به مرورگر با cookie موقت — primitiveهای ساخت/پاک‌سازی `__Host-gl_oidc_state` با `Secure; HttpOnly; SameSite=Lax; Path=/`، محدودیت ۱۰ دقیقه، رد cookie تکراری و مقایسه constant-time state اضافه شد؛ اتصال به routeهای OIDC هنوز باقی است.
-- **48.** اعتبارسنجی redirect URI ثبت‌شده.
-- **49.** ساخت authorization URL امن.
+- **48.** اعتبارسنجی redirect URI ثبت‌شده — سازندهٔ درخواست Entra فقط HTTPS، میزبان معتبر، بدون credential/query/fragment و رشتهٔ URI دقیق را می‌پذیرد؛ تست‌های منفی URI اضافه شد.
+- **49.** ساخت authorization URL امن — ماژول Rust برای Entra v2، response_type=code، response_mode=query، scope محدود OIDC و PKCE S256 اضافه شد؛ هنوز به route آغاز ورود متصل نیست.
 - **50.** تعریف timeout و محدودیت پاسخ OIDC — زمان عمر تراکنش در دیتابیس به ۱ تا ۶۰۰ ثانیه محدود شده است.
 
 ## 51–60. Microsoft Entra
