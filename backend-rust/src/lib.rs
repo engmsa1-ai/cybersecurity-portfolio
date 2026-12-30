@@ -3,8 +3,8 @@ pub mod config;
 pub mod db;
 pub mod error;
 pub mod identity;
-pub mod routes;
 pub mod request_deserialization;
+pub mod routes;
 pub mod state;
 pub mod tenant_context;
 
@@ -17,28 +17,28 @@ use std::{
 };
 
 use axum::{
-    Router,
+    Json, Router,
     body::Body,
     extract::{ConnectInfo, DefaultBodyLimit, Request, State},
     http::{
         HeaderValue, Method, StatusCode,
         header::{
-            AUTHORIZATION, CACHE_CONTROL, CONTENT_TYPE, PRAGMA, REFERRER_POLICY,
-            RETRY_AFTER, X_CONTENT_TYPE_OPTIONS,
+            AUTHORIZATION, CACHE_CONTROL, CONTENT_TYPE, PRAGMA, REFERRER_POLICY, RETRY_AFTER,
+            X_CONTENT_TYPE_OPTIONS,
         },
     },
     middleware::{Next, from_fn, from_fn_with_state},
     response::{IntoResponse, Response},
     routing::get,
-    Json,
 };
-use tower_http::{
-    cors::CorsLayer,
-    trace::TraceLayer,
-};
+use tower_http::{cors::CorsLayer, trace::TraceLayer};
 
 use crate::{
-    routes::{assignments, audit, control_assessments, engagements, entra, evidence, findings, health, identity as identity_routes, remediation, reports, scope_items, tenants, memberships, membership_directory},
+    routes::{
+        assignments, audit, control_assessments, engagements, entra, evidence, findings, health,
+        identity as identity_routes, membership_directory, memberships, remediation, reports,
+        scope_items, tenants,
+    },
     state::AppState,
 };
 
@@ -53,9 +53,18 @@ async fn apply_security_headers(request: Request<Body>, next: Next) -> Response 
     headers.insert("x-xss-protection", HeaderValue::from_static("0"));
     headers.insert("x-dns-prefetch-control", HeaderValue::from_static("off"));
     headers.insert("x-download-options", HeaderValue::from_static("noopen"));
-    headers.insert("x-permitted-cross-domain-policies", HeaderValue::from_static("none"));
-    headers.insert("cross-origin-opener-policy", HeaderValue::from_static("same-origin"));
-    headers.insert("cross-origin-resource-policy", HeaderValue::from_static("same-origin"));
+    headers.insert(
+        "x-permitted-cross-domain-policies",
+        HeaderValue::from_static("none"),
+    );
+    headers.insert(
+        "cross-origin-opener-policy",
+        HeaderValue::from_static("same-origin"),
+    );
+    headers.insert(
+        "cross-origin-resource-policy",
+        HeaderValue::from_static("same-origin"),
+    );
     headers.insert(
         "content-security-policy",
         HeaderValue::from_static("default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'"),
@@ -85,13 +94,14 @@ async fn enforce_rate_limit(
             })),
         )
             .into_response();
-        response.headers_mut().insert(RETRY_AFTER, HeaderValue::from_static("60"));
+        response
+            .headers_mut()
+            .insert(RETRY_AFTER, HeaderValue::from_static("60"));
         return response;
     }
 
     next.run(request).await
 }
-
 
 /// Enforce the session-bound double-submit CSRF contract for every mutating
 /// API request that carries the browser session cookie. Bearer-only clients
@@ -175,7 +185,9 @@ async fn enforce_cookie_session_csrf(
     .await
     {
         Ok(Some(_)) => {}
-        Ok(None) => return (StatusCode::UNAUTHORIZED, "A valid session is required.").into_response(),
+        Ok(None) => {
+            return (StatusCode::UNAUTHORIZED, "A valid session is required.").into_response();
+        }
         Err(error) => {
             tracing::error!(%error, "cookie session validation failed for API mutation");
             return StatusCode::SERVICE_UNAVAILABLE.into_response();
@@ -369,7 +381,10 @@ pub fn build_router(state: AppState) -> Router {
 
 #[cfg(test)]
 mod security_header_tests {
-    use axum::{body::Body, http::{Method, Request, StatusCode}};
+    use axum::{
+        body::Body,
+        http::{Method, Request, StatusCode},
+    };
     use sqlx::postgres::PgPoolOptions;
     use tower::ServiceExt;
 
@@ -387,19 +402,32 @@ mod security_header_tests {
             tenant_id: "11111111-1111-4111-8111-111111111111".into(),
             spa_client_id: "22222222-2222-4222-8222-222222222222".into(),
             audience: "33333333-3333-4333-8333-333333333333".into(),
-            issuer: "https://login.microsoftonline.com/11111111-1111-4111-8111-111111111111/v2.0".into(),
+            issuer: "https://login.microsoftonline.com/11111111-1111-4111-8111-111111111111/v2.0"
+                .into(),
             required_scope: "access_as_user".into(),
         })
         .expect("test OIDC verifier");
-        build_router(AppState::new(db, oidc, axum::http::HeaderValue::from_static("http://localhost:5173")))
+        build_router(AppState::new(
+            db,
+            oidc,
+            axum::http::HeaderValue::from_static("http://localhost:5173"),
+        ))
     }
 
     #[tokio::test]
     async fn security_headers_are_present_on_success_and_error_responses() {
         for (method, path, expected_status) in [
             (Method::GET, "/health/live", StatusCode::OK),
-            (Method::GET, "/auth/entra/start", StatusCode::SERVICE_UNAVAILABLE),
-            (Method::POST, "/auth/entra/logout", StatusCode::SERVICE_UNAVAILABLE),
+            (
+                Method::GET,
+                "/auth/entra/start",
+                StatusCode::SERVICE_UNAVAILABLE,
+            ),
+            (
+                Method::POST,
+                "/auth/entra/logout",
+                StatusCode::SERVICE_UNAVAILABLE,
+            ),
             (Method::GET, "/api/v1/me", StatusCode::UNAUTHORIZED),
             (Method::GET, "/api/v1/tenants", StatusCode::UNAUTHORIZED),
             (
@@ -512,7 +540,11 @@ mod security_header_tests {
                 "/api/v1/tenants/11111111-1111-4111-8111-111111111111/reports/33333333-3333-4333-8333-333333333333/reject",
                 StatusCode::UNAUTHORIZED,
             ),
-            (Method::GET, "/route-that-does-not-exist", StatusCode::NOT_FOUND),
+            (
+                Method::GET,
+                "/route-that-does-not-exist",
+                StatusCode::NOT_FOUND,
+            ),
         ] {
             let response = test_app()
                 .oneshot(
@@ -527,16 +559,47 @@ mod security_header_tests {
 
             assert_eq!(response.status(), expected_status, "{path}");
             let headers = response.headers();
-            assert_eq!(headers.get("cache-control").and_then(|v| v.to_str().ok()), Some("no-store"));
-            assert_eq!(headers.get("pragma").and_then(|v| v.to_str().ok()), Some("no-cache"));
-            assert_eq!(headers.get("x-content-type-options").and_then(|v| v.to_str().ok()), Some("nosniff"));
-            assert_eq!(headers.get("referrer-policy").and_then(|v| v.to_str().ok()), Some("no-referrer"));
-            assert_eq!(headers.get("x-frame-options").and_then(|v| v.to_str().ok()), Some("DENY"));
-            assert_eq!(headers.get("x-xss-protection").and_then(|v| v.to_str().ok()), Some("0"));
-            assert_eq!(headers.get("x-dns-prefetch-control").and_then(|v| v.to_str().ok()), Some("off"));
             assert_eq!(
-                headers.get("content-security-policy").and_then(|v| v.to_str().ok()),
-                Some("default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'")
+                headers.get("cache-control").and_then(|v| v.to_str().ok()),
+                Some("no-store")
+            );
+            assert_eq!(
+                headers.get("pragma").and_then(|v| v.to_str().ok()),
+                Some("no-cache")
+            );
+            assert_eq!(
+                headers
+                    .get("x-content-type-options")
+                    .and_then(|v| v.to_str().ok()),
+                Some("nosniff")
+            );
+            assert_eq!(
+                headers.get("referrer-policy").and_then(|v| v.to_str().ok()),
+                Some("no-referrer")
+            );
+            assert_eq!(
+                headers.get("x-frame-options").and_then(|v| v.to_str().ok()),
+                Some("DENY")
+            );
+            assert_eq!(
+                headers
+                    .get("x-xss-protection")
+                    .and_then(|v| v.to_str().ok()),
+                Some("0")
+            );
+            assert_eq!(
+                headers
+                    .get("x-dns-prefetch-control")
+                    .and_then(|v| v.to_str().ok()),
+                Some("off")
+            );
+            assert_eq!(
+                headers
+                    .get("content-security-policy")
+                    .and_then(|v| v.to_str().ok()),
+                Some(
+                    "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'"
+                )
             );
         }
     }
@@ -564,7 +627,10 @@ mod security_header_tests {
 
         assert_eq!(response.status(), StatusCode::OK);
         assert_eq!(
-            response.headers().get(ACCESS_CONTROL_ALLOW_ORIGIN).and_then(|v| v.to_str().ok()),
+            response
+                .headers()
+                .get(ACCESS_CONTROL_ALLOW_ORIGIN)
+                .and_then(|v| v.to_str().ok()),
             Some("http://localhost:5173")
         );
         let allowed_headers = response
@@ -573,7 +639,11 @@ mod security_header_tests {
             .and_then(|value| value.to_str().ok())
             .unwrap_or_default()
             .to_ascii_lowercase();
-        assert!(allowed_headers.split(',').any(|header| header.trim() == "x-csrf-token"));
+        assert!(
+            allowed_headers
+                .split(',')
+                .any(|header| header.trim() == "x-csrf-token")
+        );
     }
 
     #[tokio::test]
@@ -598,7 +668,10 @@ mod security_header_tests {
             .expect("preflight response");
 
         assert_ne!(
-            response.headers().get(ACCESS_CONTROL_ALLOW_ORIGIN).and_then(|v| v.to_str().ok()),
+            response
+                .headers()
+                .get(ACCESS_CONTROL_ALLOW_ORIGIN)
+                .and_then(|v| v.to_str().ok()),
             Some("https://untrusted.example")
         );
     }
@@ -630,7 +703,11 @@ mod security_header_tests {
             .and_then(|value| value.to_str().ok())
             .unwrap_or_default()
             .to_ascii_lowercase();
-        assert!(!allowed_headers.split(',').any(|header| header.trim() == "x-evil-token"));
+        assert!(
+            !allowed_headers
+                .split(',')
+                .any(|header| header.trim() == "x-evil-token")
+        );
     }
 
     #[tokio::test]
@@ -658,7 +735,11 @@ mod security_header_tests {
             .and_then(|value| value.to_str().ok())
             .unwrap_or_default()
             .to_ascii_uppercase();
-        assert!(!allowed_methods.split(',').any(|method| method.trim() == "PUT"));
+        assert!(
+            !allowed_methods
+                .split(',')
+                .any(|method| method.trim() == "PUT")
+        );
     }
 
     #[tokio::test]
@@ -682,7 +763,10 @@ mod security_header_tests {
             } else {
                 assert_eq!(response.status(), StatusCode::TOO_MANY_REQUESTS);
                 assert_eq!(
-                    response.headers().get("retry-after").and_then(|v| v.to_str().ok()),
+                    response
+                        .headers()
+                        .get("retry-after")
+                        .and_then(|v| v.to_str().ok()),
                     Some("60")
                 );
             }
@@ -711,7 +795,11 @@ mod security_header_tests {
                 )
                 .await
                 .expect("router response");
-            assert_eq!(response.status(), StatusCode::OK, "first client request {index}");
+            assert_eq!(
+                response.status(),
+                StatusCode::OK,
+                "first client request {index}"
+            );
         }
 
         let second_response = app
