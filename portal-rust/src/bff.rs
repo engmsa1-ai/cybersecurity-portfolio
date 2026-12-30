@@ -348,6 +348,44 @@ mod tests {
         }
     }
 
+    async fn mock_callback_session(uri: axum::extract::OriginalUri) -> Response {
+        if uri.0.query() != Some("code=auth-code&state=state-token") {
+            return StatusCode::BAD_REQUEST.into_response();
+        }
+        let mut response = StatusCode::FOUND.into_response();
+        response.headers_mut().insert(
+            LOCATION,
+            HeaderValue::from_static("https://portal.example.org/"),
+        );
+        response.headers_mut().append(
+            SET_COOKIE,
+            HeaderValue::from_static(
+                "__Host-gl_session=session-value; Secure; HttpOnly; Path=/; SameSite=Lax",
+            ),
+        );
+        response.headers_mut().append(
+            SET_COOKIE,
+            HeaderValue::from_static(
+                "__Host-gl_csrf=csrf-value; Secure; Path=/; SameSite=Lax",
+            ),
+        );
+        response
+    }
+
+    async fn mock_logout(headers: HeaderMap) -> StatusCode {
+        if headers.get(COOKIE).and_then(|value| value.to_str().ok())
+            == Some("__Host-gl_session=session-value; __Host-gl_csrf=csrf-value")
+            && headers.get(ORIGIN).and_then(|value| value.to_str().ok())
+                == Some("https://portal.example.org")
+            && headers.get("x-csrf-token").and_then(|value| value.to_str().ok())
+                == Some("csrf-value")
+        {
+            StatusCode::NO_CONTENT
+        } else {
+            StatusCode::FORBIDDEN
+        }
+    }
+
     async fn mock_unauthorized() -> Response {
         (
             StatusCode::UNAUTHORIZED,
@@ -355,6 +393,56 @@ mod tests {
             "authentication required",
         )
             .into_response()
+    }
+
+    #[tokio::test]
+    async fn callback_relays_session_and_csrf_cookies_separately() {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        let server = tokio::spawn(async move {
+            let app = Router::new().route("/auth/entra/callback", get(mock_callback_session));
+            axum::serve(listener, app).await.unwrap();
+        });
+        let state = BffState::new(Url::parse(&format!("http://{address}/")).unwrap()).unwrap();
+        let request = Request::builder()
+            .uri("/auth/entra/callback?code=auth-code&state=state-token")
+            .body(Body::empty())
+            .unwrap();
+        let response = proxy(request, state).await;
+        assert_eq!(response.status(), StatusCode::FOUND);
+        assert_eq!(
+            response.headers().get(LOCATION).unwrap(),
+            "https://portal.example.org/"
+        );
+        let cookies = response.headers().get_all(SET_COOKIE).iter().collect::<Vec<_>>();
+        assert_eq!(cookies.len(), 2);
+        assert!(cookies[0].to_str().unwrap().contains("__Host-gl_session=session-value"));
+        assert!(cookies[0].to_str().unwrap().contains("HttpOnly"));
+        assert!(cookies[1].to_str().unwrap().contains("__Host-gl_csrf=csrf-value"));
+        assert!(!cookies[1].to_str().unwrap().contains("HttpOnly"));
+        server.abort();
+    }
+
+    #[tokio::test]
+    async fn logout_forwards_session_origin_and_csrf_and_relays_cookie_expiration() {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        let server = tokio::spawn(async move {
+            let app = Router::new().route("/auth/entra/logout", axum::routing::post(mock_logout));
+            axum::serve(listener, app).await.unwrap();
+        });
+        let state = BffState::new(Url::parse(&format!("http://{address}/")).unwrap()).unwrap();
+        let request = Request::builder()
+            .method(Method::POST)
+            .uri("/auth/entra/logout")
+            .header(COOKIE, "__Host-gl_session=session-value; __Host-gl_csrf=csrf-value")
+            .header(ORIGIN, "https://portal.example.org")
+            .header("x-csrf-token", "csrf-value")
+            .body(Body::empty())
+            .unwrap();
+        let response = proxy(request, state).await;
+        assert_eq!(response.status(), StatusCode::NO_CONTENT);
+        server.abort();
     }
 
     #[tokio::test]
