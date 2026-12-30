@@ -68,6 +68,9 @@ All callback and authentication responses must use `Cache-Control: no-store`. Er
 - End-to-end tests cover all rows in the feature-parity table, including failure and empty states.
 - Accessibility checks include keyboard-only operation and automated semantic checks.
 - Release candidate scans, Rust lint/tests, PostgreSQL/RLS integration tests, dependency audits, and artifact checks all pass on the exact candidate commit.
+- The Rust workspace has a reviewed and committed `Cargo.lock`; release and audit workflows use that exact lockfile without resolving a fresh dependency graph during each run.
+- Portal startup configuration rejects invalid addresses, zero/invalid ports, unsupported environments, and non-container-accessible production binds; SIGTERM and SIGINT complete graceful shutdown.
+- Every portal route and static asset is verified to receive the restrictive CSP and anti-cache/security headers.
 - Staging validation confirms real Entra registration, HTTPS cookie behavior, database migrations, backups, monitoring, and incident procedures.
 
 Until every gate is evidenced, retain the existing portal and keep the Rust portal clearly labelled as an incomplete migration foundation. No production deployment is authorized by this document.
