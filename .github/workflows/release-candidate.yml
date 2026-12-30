@@ -59,7 +59,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          image_user="$(docker image inspect --format '{{.Config.User}}' "global-line-assessment-portal:${GITHUB_SHA}")"
+          image="global-line-assessment-portal:${GITHUB_SHA}"
+          image_user="$(docker image inspect --format '{{.Config.User}}' "$image")"
           test "$image_user" = "10001:10001"
       - name: Smoke-test Rust portal container
         shell: bash
@@ -99,7 +100,8 @@ jobs:
           cargo metadata --locked --format-version 1 > release/cargo-metadata.json
           npm --prefix portal sbom --sbom-format=cyclonedx > release/portal-sbom.cdx.json
           cp -R portal/dist/. release/portal/
-          docker save "global-line-assessment-api:${GITHUB_SHA}" -o release/backend-image.tar\n          docker save "global-line-assessment-portal:${GITHUB_SHA}" -o release/portal-image.tar
+          docker save "global-line-assessment-api:${GITHUB_SHA}" -o release/backend-image.tar
+          docker save "global-line-assessment-portal:${GITHUB_SHA}" -o release/portal-image.tar
           cat > release/RELEASE-METADATA.txt <<EOF
           project=Global Line Enterprise Assessment Platform
           source_commit=${GITHUB_SHA}
@@ -107,7 +109,8 @@ jobs:
           workflow_run=${GITHUB_RUN_ID}
           built_at_utc=$(date -u +%Y-%m-%dT%H:%M:%SZ)
           backend_runtime=Rust_Axum
-          portal_runtime=Rust_Axum_server_rendered_candidate\n          legacy_portal_assets=transitional_validation_only
+          portal_runtime=Rust_Axum_server_rendered_candidate
+          legacy_portal_assets=transitional_validation_only
           deployment_status=not_deployed
           production_release_authorized=false
           EOF
