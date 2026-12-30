@@ -16,6 +16,14 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
+      - name: Refuse protected/default branch lockfile writes
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "${GITHUB_REF_TYPE}" != "branch" || "${GITHUB_REF_NAME}" == "main" ]]; then
+            echo "::error::Lockfile refresh is allowed only on a non-main branch."
+            exit 1
+          fi
       - name: Check out selected branch
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -28,6 +36,17 @@ jobs:
           rustc --version | grep -q '^rustc 1.94.1 '
           cargo --version | grep -q '^cargo 1.94.1 '
 
+      - name: Verify clean checkout and preserve manifest inputs
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -z "$(git status --porcelain)"
+          if git check-ignore -q Cargo.lock; then
+            echo "::error::Cargo.lock must not be ignored by Git."
+            exit 1
+          fi
+          sha256sum Cargo.toml backend-rust/Cargo.toml portal-rust/Cargo.toml > /tmp/cargo-manifests.sha256
+
       - name: Generate workspace lockfile
         run: cargo generate-lockfile
 
@@ -39,6 +58,7 @@ jobs:
           rm Cargo.lock
           cargo generate-lockfile
           cmp --silent /tmp/Cargo.lock.first Cargo.lock
+          sha256sum --check /tmp/cargo-manifests.sha256
 
       - name: Validate locked workspace metadata and dependency graph
         run: cargo metadata --locked --format-version 1 > /tmp/cargo-metadata.json
