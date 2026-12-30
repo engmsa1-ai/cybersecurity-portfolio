@@ -29,7 +29,9 @@ fn validate(source: &str) -> Result<(), String> {
         .iter()
         .any(|field| source.contains(field))
     {
-        return Err("A private credential field must never be shipped in browser configuration.".to_owned());
+        return Err(
+            "A private credential field must never be shipped in browser configuration.".to_owned(),
+        );
     }
     Ok(())
 }
