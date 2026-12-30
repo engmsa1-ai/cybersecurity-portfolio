@@ -154,6 +154,28 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn stylesheet_is_same_origin_nocache_and_protected_by_security_headers() {
+        use axum::http::Request;
+        use tower::ServiceExt;
+
+        let response = build_app()
+            .oneshot(Request::builder().uri("/assets/app.css").body(axum::body::Body::empty()).unwrap())
+            .await
+            .unwrap();
+
+        assert_eq!(response.status(), StatusCode::OK);
+        assert_eq!(
+            response.headers().get(axum::http::header::CONTENT_TYPE).unwrap(),
+            "text/css; charset=utf-8"
+        );
+        assert_eq!(response.headers().get(CACHE_CONTROL).unwrap(), "no-store");
+        assert_eq!(response.headers().get(REFERRER_POLICY).unwrap(), "no-referrer");
+        assert_eq!(response.headers().get(X_CONTENT_TYPE_OPTIONS).unwrap(), "nosniff");
+        assert_eq!(response.headers().get("x-frame-options").unwrap(), "DENY");
+        assert_eq!(response.headers().get("cross-origin-resource-policy").unwrap(), "same-origin");
+    }
+
+    #[tokio::test]
     async fn known_sections_render_and_unknown_sections_return_404() {
         use axum::{body::to_bytes, http::Request};
         use tower::ServiceExt;
