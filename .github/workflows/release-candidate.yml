@@ -53,6 +53,41 @@ jobs:
           npm run build
       - name: Build hardened Rust API container
         run: docker build --pull --file backend-rust/Dockerfile --tag global-line-assessment-api:${GITHUB_SHA} .
+      - name: Build hardened Rust portal container
+        run: docker build --pull --file portal-rust/Dockerfile --tag global-line-assessment-portal:${GITHUB_SHA} .
+      - name: Verify portal container runs as non-root
+        shell: bash
+        run: |
+          set -euo pipefail
+          image_user="$(docker image inspect --format '{{.Config.User}}' "global-line-assessment-portal:${GITHUB_SHA}")"
+          test "$image_user" = "10001:10001"
+      - name: Smoke-test Rust portal container
+        shell: bash
+        run: |
+          set -euo pipefail
+          image="global-line-assessment-portal:${GITHUB_SHA}"
+          container="gl-portal-smoke-${GITHUB_RUN_ID}"
+          cleanup() { docker rm --force "$container" >/dev/null 2>&1 || true; }
+          trap cleanup EXIT
+          docker run --detach --name "$container" --publish 127.0.0.1:18080:8080 "$image"
+          ready=false
+          for attempt in $(seq 1 30); do
+            if curl --fail --silent http://127.0.0.1:18080/health/live >/dev/null; then
+              ready=true
+              break
+            fi
+            sleep 1
+          done
+          test "$ready" = true
+          headers="$(curl --fail --silent --show-error --dump-header - http://127.0.0.1:18080/)"
+          printf '%s' "$headers" | grep -qi '^content-security-policy:'
+          printf '%s' "$headers" | grep -qi '^x-frame-options: DENY'
+          html="$(curl --fail --silent --show-error http://127.0.0.1:18080/)"
+          printf '%s' "$html" | grep -q 'lang="fa" dir="rtl"'
+          if printf '%s' "$html" | grep -qi '<script'; then
+            echo "Unexpected browser script found in Rust portal response" >&2
+            exit 1
+          fi
       - name: Assemble release candidate bundle
         shell: bash
         run: |
@@ -64,7 +99,7 @@ jobs:
           cargo metadata --locked --format-version 1 > release/cargo-metadata.json
           npm --prefix portal sbom --sbom-format=cyclonedx > release/portal-sbom.cdx.json
           cp -R portal/dist/. release/portal/
-          docker save "global-line-assessment-api:${GITHUB_SHA}" -o release/backend-image.tar
+          docker save "global-line-assessment-api:${GITHUB_SHA}" -o release/backend-image.tar\n          docker save "global-line-assessment-portal:${GITHUB_SHA}" -o release/portal-image.tar
           cat > release/RELEASE-METADATA.txt <<EOF
           project=Global Line Enterprise Assessment Platform
           source_commit=${GITHUB_SHA}
@@ -72,7 +107,7 @@ jobs:
           workflow_run=${GITHUB_RUN_ID}
           built_at_utc=$(date -u +%Y-%m-%dT%H:%M:%SZ)
           backend_runtime=Rust_Axum
-          portal_runtime=transitional_static_frontend
+          portal_runtime=Rust_Axum_server_rendered_candidate\n          legacy_portal_assets=transitional_validation_only
           deployment_status=not_deployed
           production_release_authorized=false
           EOF
