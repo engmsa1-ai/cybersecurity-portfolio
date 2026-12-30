@@ -15,7 +15,7 @@ use axum::{
     routing::{any, get, post},
 };
 use tokio::net::TcpListener;
-use tower_http::{limit::RequestBodyLimitLayer, timeout::TimeoutLayer, trace::TraceLayer};
+use tower_http::{limit::RequestBodyLimitLayer, timeout::TimeoutLayer};
 use tracing_subscriber::EnvFilter;
 
 const STYLE: &str = include_str!("../assets/app.css");
