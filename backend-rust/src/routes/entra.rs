@@ -6,7 +6,7 @@
 
 use axum::{
     extract::{RawQuery, State},
-    http::{HeaderMap, HeaderValue, StatusCode, header::{CACHE_CONTROL, COOKIE, PRAGMA, SET_COOKIE}},
+    http::{HeaderMap, HeaderValue, StatusCode, header::{CACHE_CONTROL, COOKIE, ORIGIN, PRAGMA, SET_COOKIE}},
     response::{IntoResponse, Redirect, Response},
 };
 use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
@@ -20,10 +20,14 @@ use crate::{
     state::AppState,
 };
 use global_line_assessment_portal::{
-    session_store::{create_session, MAX_SESSION_AGE_SECONDS},
+    session_store::{
+        create_session, revoke_session, validate_session, verify_csrf_token,
+        MAX_SESSION_AGE_SECONDS,
+    },
     session_tokens::{
-        clear_oidc_nonce_cookie, clear_oidc_state_cookie, csrf_cookie, oidc_nonce_cookie,
-        oidc_state_cookie, session_cookie,
+        clear_csrf_cookie, clear_oidc_nonce_cookie, clear_oidc_state_cookie,
+        clear_session_cookie, csrf_cookie, csrf_token_matches, oidc_nonce_cookie,
+        oidc_state_cookie, session_cookie, token_from_cookie_header, CSRF_HEADER_NAME,
     },
 };
 
@@ -182,6 +186,80 @@ pub async fn callback(
         SET_COOKIE,
         HeaderValue::from_static(clear_oidc_nonce_cookie()),
     );
+    response.headers_mut().insert(CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    response.headers_mut().insert(PRAGMA, HeaderValue::from_static("no-cache"));
+    response
+}
+
+
+/// Revoke the current browser session. This endpoint deliberately requires an
+/// exact same-origin request and a valid double-submit token before touching
+/// the session store. Missing or ambiguous security headers fail closed.
+pub async fn logout(State(state): State<AppState>, headers: HeaderMap) -> Response {
+    let Some(session_pool) = state.portal_session_pool.as_ref() else {
+        return unavailable();
+    };
+
+    let Some(origin) = exactly_one_header(&headers, ORIGIN.as_str()) else {
+        return (StatusCode::FORBIDDEN, "Logout request is not permitted.").into_response();
+    };
+    if state.cors_origin.to_str().ok() != Some(origin) {
+        return (StatusCode::FORBIDDEN, "Logout request is not permitted.").into_response();
+    }
+
+    let Some(cookie_header) = exactly_one_header(&headers, COOKIE.as_str()) else {
+        return (StatusCode::UNAUTHORIZED, "A valid session is required.").into_response();
+    };
+    let Some(session_token) = token_from_cookie_header(cookie_header) else {
+        return (StatusCode::UNAUTHORIZED, "A valid session is required.").into_response();
+    };
+    let Some(csrf_header) = exactly_one_header(&headers, CSRF_HEADER_NAME) else {
+        return (StatusCode::FORBIDDEN, "Logout request is not permitted.").into_response();
+    };
+    if !csrf_token_matches(&[csrf_header], cookie_header) {
+        return (StatusCode::FORBIDDEN, "Logout request is not permitted.").into_response();
+    }
+
+    match validate_session(session_pool, session_token).await {
+        Ok(Some(_user_id)) => {}
+        Ok(None) => return clear_auth_cookies(StatusCode::UNAUTHORIZED),
+        Err(error) => {
+            tracing::error!(%error, "portal session validation failed during logout");
+            return unavailable();
+        }
+    }
+
+    match verify_csrf_token(session_pool, session_token, csrf_header).await {
+        Ok(true) => {}
+        Ok(false) => return (StatusCode::FORBIDDEN, "Logout request is not permitted.").into_response(),
+        Err(error) => {
+            tracing::error!(%error, "portal CSRF verification failed during logout");
+            return unavailable();
+        }
+    }
+
+    match revoke_session(session_pool, session_token).await {
+        Ok(_) => clear_auth_cookies(StatusCode::NO_CONTENT),
+        Err(error) => {
+            tracing::error!(%error, "portal session revocation failed during logout");
+            unavailable()
+        }
+    }
+}
+
+fn exactly_one_header<'a>(headers: &'a HeaderMap, name: &str) -> Option<&'a str> {
+    let mut values = headers.get_all(name).iter();
+    let value = values.next()?;
+    if values.next().is_some() {
+        return None;
+    }
+    value.to_str().ok()
+}
+
+fn clear_auth_cookies(status: StatusCode) -> Response {
+    let mut response = status.into_response();
+    response.headers_mut().append(SET_COOKIE, HeaderValue::from_static(clear_session_cookie()));
+    response.headers_mut().append(SET_COOKIE, HeaderValue::from_static(clear_csrf_cookie()));
     response.headers_mut().insert(CACHE_CONTROL, HeaderValue::from_static("no-store"));
     response.headers_mut().insert(PRAGMA, HeaderValue::from_static("no-cache"));
     response
