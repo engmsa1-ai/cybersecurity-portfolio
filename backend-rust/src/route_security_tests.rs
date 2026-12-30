@@ -147,3 +147,87 @@ async fn every_remaining_tenant_route_rejects_requests_without_authentication() 
         );
     }
 }
+
+
+#[cfg(test)]
+mod cookie_csrf_middleware_tests {
+    use super::*;
+
+    const TOKEN: &str = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
+    const MUTATION_PATH: &str =
+        "/api/v1/tenants/11111111-1111-4111-8111-111111111111/memberships";
+
+    #[tokio::test]
+    async fn cookie_authenticated_mutation_requires_origin_and_csrf_header() {
+        let response = test_app()
+            .oneshot(
+                Request::builder()
+                    .method(Method::POST)
+                    .uri(MUTATION_PATH)
+                    .header("cookie", format!("__Host-gl_session={TOKEN}; __Host-gl_csrf={TOKEN}"))
+                    .header("origin", "http://localhost:5173")
+                    .body(Body::empty())
+                    .expect("valid request"),
+            )
+            .await
+            .expect("router response");
+        assert_eq!(response.status(), StatusCode::FORBIDDEN);
+    }
+
+    #[tokio::test]
+    async fn cookie_authenticated_mutation_fails_closed_without_session_database() {
+        let response = test_app()
+            .oneshot(
+                Request::builder()
+                    .method(Method::POST)
+                    .uri(MUTATION_PATH)
+                    .header("cookie", format!("__Host-gl_session={TOKEN}; __Host-gl_csrf={TOKEN}"))
+                    .header("origin", "http://localhost:5173")
+                    .header("x-csrf-token", TOKEN)
+                    .body(Body::empty())
+                    .expect("valid request"),
+            )
+            .await
+            .expect("router response");
+        assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
+    }
+
+    #[tokio::test]
+    async fn duplicate_session_cookie_headers_are_rejected_before_handler() {
+        let mut request = Request::builder()
+            .method(Method::POST)
+            .uri(MUTATION_PATH)
+            .header("cookie", format!("__Host-gl_session={TOKEN}; __Host-gl_csrf={TOKEN}"))
+            .header("origin", "http://localhost:5173")
+            .header("x-csrf-token", TOKEN)
+            .body(Body::empty())
+            .expect("valid request");
+        request.headers_mut().append(
+            axum::http::header::COOKIE,
+            axum::http::HeaderValue::from_static("__Host-gl_session=BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB"),
+        );
+        let response = test_app()
+            .oneshot(request)
+            .await
+            .expect("router response");
+        assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+    }
+
+    #[tokio::test]
+    async fn cookie_authenticated_mutation_rejects_untrusted_origin() {
+        let response = test_app()
+            .oneshot(
+                Request::builder()
+                    .method(Method::POST)
+                    .uri(MUTATION_PATH)
+                    .header("cookie", format!("__Host-gl_session={TOKEN}; __Host-gl_csrf={TOKEN}"))
+                    .header("origin", "https://attacker.example")
+                    .header("x-csrf-token", TOKEN)
+                    .body(Body::empty())
+                    .expect("valid request"),
+            )
+            .await
+            .expect("router response");
+        assert_eq!(response.status(), StatusCode::FORBIDDEN);
+    }
+}
