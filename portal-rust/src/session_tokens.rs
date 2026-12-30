@@ -229,6 +229,15 @@ mod tests {
     }
 
     #[test]
+    fn session_and_oidc_cookie_builders_reject_noncanonical_tokens() {
+        for invalid in ["", "short", "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA!"] {
+            assert!(session_cookie(invalid, 60).is_none());
+            assert!(oidc_state_cookie(invalid, 60).is_none());
+            assert!(oidc_nonce_cookie(invalid, 60).is_none());
+        }
+    }
+
+    #[test]
     fn session_cookie_rejects_zero_or_excessive_lifetimes() {
         let token = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
         assert!(session_cookie(token, 0).is_none());
