@@ -22,7 +22,7 @@ RUN cargo build --locked --release --package global-line-assessment-api \
     && test -s target/x86_64-unknown-linux-musl/release/global-line-assessment-api \
     && ldd target/x86_64-unknown-linux-musl/release/global-line-assessment-api 2>&1 | grep -q "statically linked"
 
-FROM scratch AS runtime
+FROM alpine:3.25.1@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e AS runtime
 
 ARG VCS_REF=unknown
 LABEL org.opencontainers.image.title="Global Line Assessment API" \
@@ -31,7 +31,7 @@ LABEL org.opencontainers.image.title="Global Line Assessment API" \
       org.opencontainers.image.source="https://github.com/engmsa1-ai/cybersecurity-portfolio" \
       org.opencontainers.image.vendor="Global Line LTD"
 
-COPY --from=builder /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
+RUN apk add --no-cache ca-certificates
 COPY --from=builder --chown=10001:10001 \
     /workspace/target/x86_64-unknown-linux-musl/release/global-line-assessment-api \
     /usr/local/bin/global-line-assessment-api
