@@ -133,7 +133,8 @@ pub async fn begin_for_tenant(
            FROM app_users
           WHERE oidc_issuer = $1
             AND oidc_subject = $2
-            AND status = 'active'",
+            AND status = 'active'
+          FOR SHARE",
     )
     .bind(&principal.issuer)
     .bind(&principal.subject)
