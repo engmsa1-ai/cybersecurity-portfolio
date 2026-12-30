@@ -7,7 +7,7 @@ use axum::{
         HeaderMap, HeaderName, HeaderValue, Method, Request, StatusCode,
         header::{
             ACCEPT, AUTHORIZATION, CACHE_CONTROL, CONTENT_TYPE, COOKIE, LOCATION, ORIGIN,
-            RETRY_AFTER, SET_COOKIE, WWW_AUTHENTICATE,
+            RETRY_AFTER, SET_COOKIE, WWW_AUTHENTICATE, HOST,
         },
     },
     response::{IntoResponse, Response},
