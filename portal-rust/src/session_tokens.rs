@@ -156,17 +156,26 @@ pub fn oidc_state_matches(query_state: &str, cookie_header: &str) -> bool {
 
 /// Detect the exact session-cookie name, including malformed or valueless pairs.
 /// Lookalike names and cookie values containing the name do not count.
-pub fn has_session_cookie_name(cookie_header: &str) -> bool {
-    if cookie_header.len() > MAX_COOKIE_HEADER_BYTES {
-        return false;
-    }
-    cookie_header.split(';').any(|part| {
-        let part = part.trim();
-        match part.split_once('=') {
-            Some((name, _)) => name.trim() == "__Host-gl_session",
-            None => part == "__Host-gl_session",
+pub fn has_session_cookie_name(cookie_header: &[u8]) -> bool {
+    cookie_header.split(|byte| *byte == b';').any(|part| {
+        let part = trim_ascii_whitespace(part);
+        match part.iter().position(|byte| *byte == b'=') {
+            Some(separator) => {
+                trim_ascii_whitespace(&part[..separator]) == b"__Host-gl_session"
+            }
+            None => part == b"__Host-gl_session",
         }
     })
+}
+
+fn trim_ascii_whitespace(mut value: &[u8]) -> &[u8] {
+    while value.first().is_some_and(u8::is_ascii_whitespace) {
+        value = &value[1..];
+    }
+    while value.last().is_some_and(u8::is_ascii_whitespace) {
+        value = &value[..value.len() - 1];
+    }
+    value
 }
 
 /// Read the opaque session token from a Cookie header without accepting
@@ -400,13 +409,16 @@ mod tests {
     #[test]
     fn session_cookie_name_detection_uses_exact_cookie_pair_names() {
         let token = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
-        assert!(has_session_cookie_name(&format!("__Host-gl_session={token}")));
-        assert!(has_session_cookie_name("__Host-gl_session=short"));
-        assert!(has_session_cookie_name("__Host-gl_session"));
-        assert!(has_session_cookie_name("__Host-gl_session =short"));
-        assert!(!has_session_cookie_name(&format!("__Host-gl_session_extra={token}")));
-        assert!(!has_session_cookie_name(&format!("other=__Host-gl_session={token}")));
-        assert!(!has_session_cookie_name("theme=dark"));
+        assert!(has_session_cookie_name(format!("__Host-gl_session={token}").as_bytes()));
+        assert!(has_session_cookie_name(b"__Host-gl_session=short"));
+        assert!(has_session_cookie_name(b"__Host-gl_session"));
+        assert!(has_session_cookie_name(b"__Host-gl_session =short"));
+        assert!(!has_session_cookie_name(format!("__Host-gl_session_extra={token}").as_bytes()));
+        assert!(!has_session_cookie_name(format!("other=__Host-gl_session={token}").as_bytes()));
+        assert!(!has_session_cookie_name(b"theme=dark"));
+        assert!(has_session_cookie_name(b"__Host-gl_session=\xff"));
+        let oversized = format!("__Host-gl_session={token}; x={}", "a".repeat(9000));
+        assert!(has_session_cookie_name(oversized.as_bytes()));
     }
 
     #[test]
