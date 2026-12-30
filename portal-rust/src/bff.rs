@@ -239,6 +239,29 @@ mod tests {
     }
 
     #[test]
+    fn request_header_allowlist_drops_host_forwarding_and_unknown_headers() {
+        let mut source = HeaderMap::new();
+        source.insert(HOST, HeaderValue::from_static("attacker.example"));
+        source.insert(
+            HeaderName::from_static("x-forwarded-for"),
+            HeaderValue::from_static("203.0.113.10"),
+        );
+        source.insert(
+            HeaderName::from_static("x-untrusted-custom"),
+            HeaderValue::from_static("untrusted"),
+        );
+        source.insert(ACCEPT, HeaderValue::from_static("application/json"));
+
+        let mut target = reqwest::header::HeaderMap::new();
+        copy_request_headers(&source, &mut target);
+
+        assert!(!target.contains_key(HOST));
+        assert!(!target.contains_key("x-forwarded-for"));
+        assert!(!target.contains_key("x-untrusted-custom"));
+        assert_eq!(target.get(ACCEPT).unwrap(), "application/json");
+    }
+
+    #[test]
     fn duplicate_security_headers_are_preserved_for_api_rejection() {
         let mut source = HeaderMap::new();
         source.append(COOKIE, HeaderValue::from_static("__Host-gl_session=first"));
