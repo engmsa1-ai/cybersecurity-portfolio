@@ -22,7 +22,7 @@ use crate::{
 use global_line_assessment_portal::{
     session_store::{create_session, MAX_SESSION_AGE_SECONDS},
     session_tokens::{
-        clear_oidc_nonce_cookie, clear_oidc_state_cookie, oidc_nonce_cookie,
+        clear_oidc_nonce_cookie, clear_oidc_state_cookie, csrf_cookie, oidc_nonce_cookie,
         oidc_state_cookie, session_cookie,
     },
 };
@@ -160,11 +160,9 @@ pub async fn callback(
     let Some(session_cookie_value) = session_cookie(&issued.session_token, issued.max_age_seconds) else {
         return callback_failure(StatusCode::INTERNAL_SERVER_ERROR);
     };
-    let csrf_cookie_value = format!(
-        "__Host-gl_csrf={}; Path=/; Max-Age={}; Secure; SameSite=Strict",
-        issued.csrf_token,
-        issued.max_age_seconds,
-    );
+    let Some(csrf_cookie_value) = csrf_cookie(&issued.csrf_token, issued.max_age_seconds) else {
+        return callback_failure(StatusCode::INTERNAL_SERVER_ERROR);
+    };
     let (Ok(session_header), Ok(csrf_header), Ok(origin)) = (
         HeaderValue::from_str(&session_cookie_value),
         HeaderValue::from_str(&csrf_cookie_value),
