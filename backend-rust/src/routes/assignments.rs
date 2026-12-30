@@ -206,8 +206,7 @@ pub async fn create(
         .tenant
         .checked_role()
         .map_err(|_| StatusCode::FORBIDDEN)?;
-    if !actor_role.can_manage_engagements()
-        || !can_grant_role(actor_role, &request.assignment_role)
+    if !actor_role.can_manage_engagements() || !can_grant_role(actor_role, &request.assignment_role)
     {
         return Err(StatusCode::FORBIDDEN);
     }
@@ -344,23 +343,46 @@ mod tests {
 
     #[test]
     fn tenant_administrator_can_grant_every_supported_assignment_role() {
-        for role in ["engagement_manager", "assessor", "reviewer", "client_viewer"] {
-            assert!(can_grant_role(TenantRole::TenantAdministrator, role), "{role}");
+        for role in [
+            "engagement_manager",
+            "assessor",
+            "reviewer",
+            "client_viewer",
+        ] {
+            assert!(
+                can_grant_role(TenantRole::TenantAdministrator, role),
+                "{role}"
+            );
         }
     }
 
     #[test]
     fn engagement_manager_can_only_grant_assessor_and_client_viewer() {
         assert!(can_grant_role(TenantRole::EngagementManager, "assessor"));
-        assert!(can_grant_role(TenantRole::EngagementManager, "client_viewer"));
-        assert!(!can_grant_role(TenantRole::EngagementManager, "engagement_manager"));
+        assert!(can_grant_role(
+            TenantRole::EngagementManager,
+            "client_viewer"
+        ));
+        assert!(!can_grant_role(
+            TenantRole::EngagementManager,
+            "engagement_manager"
+        ));
         assert!(!can_grant_role(TenantRole::EngagementManager, "reviewer"));
     }
 
     #[test]
     fn non_manager_roles_cannot_grant_assignments() {
-        for actor in [TenantRole::Assessor, TenantRole::Reviewer, TenantRole::ClientViewer] {
-            for target in ["engagement_manager", "assessor", "reviewer", "client_viewer"] {
+        for actor in [
+            TenantRole::Assessor,
+            TenantRole::Reviewer,
+            TenantRole::ClientViewer,
+        ] {
+            for target in [
+                "engagement_manager",
+                "assessor",
+                "reviewer",
+                "client_viewer",
+            ] {
                 assert!(!can_grant_role(actor, target), "{actor:?} -> {target}");
             }
         }
