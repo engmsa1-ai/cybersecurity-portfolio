@@ -197,8 +197,7 @@ pub async fn create(
         return Err(StatusCode::BAD_REQUEST);
     }
 
-    let mut scoped =
-        begin_scope_context(&state, &principal, &tenant_id, &engagement_id).await?;
+    let mut scoped = begin_scope_context(&state, &principal, &tenant_id, &engagement_id).await?;
     if scoped.tenant.require_engagement_management().is_err()
         || !matches!(
             scoped.tenant.checked_role(),
@@ -254,8 +253,7 @@ pub async fn update(
         return Err(StatusCode::BAD_REQUEST);
     }
 
-    let mut scoped =
-        begin_scope_context(&state, &principal, &tenant_id, &engagement_id).await?;
+    let mut scoped = begin_scope_context(&state, &principal, &tenant_id, &engagement_id).await?;
     if scoped.tenant.require_engagement_management().is_err()
         || !matches!(
             scoped.tenant.checked_role(),
