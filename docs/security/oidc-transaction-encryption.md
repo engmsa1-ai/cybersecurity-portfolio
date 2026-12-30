@@ -76,3 +76,15 @@ callback parameter to the cookie using constant-time equality.
 These are primitives only. The start-login and callback HTTP routes must still
 set and clear the cookie, consume the transaction, validate the complete OIDC
 response, and create the server-side session.
+
+
+## Entra authorization URL builder
+
+`backend-rust/src/auth/authorization_request.rs` builds the Microsoft Entra
+v2 authorization-code URL with `response_mode=query`, a fixed OIDC scope set,
+state, nonce, and PKCE S256 challenge. Tenant and client identifiers must be
+UUID-shaped. Redirect URI validation requires HTTPS, a host, no userinfo,
+query, or fragment, a bounded length, and an exact parse/serialization match.
+The builder does not perform code exchange or callback validation and is not
+yet mounted on an HTTP route. Unit tests cover parameter construction and
+malformed/ambiguous redirect rejection.
