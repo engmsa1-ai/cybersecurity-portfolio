@@ -2,7 +2,17 @@ pub mod config;
 pub mod session_store;
 pub mod session_tokens;
 
-use axum::{Router, extract::Path, http::{HeaderValue, StatusCode, header::{CACHE_CONTROL, CONTENT_SECURITY_POLICY, REFERRER_POLICY, X_CONTENT_TYPE_OPTIONS}}, middleware::{self, Next}, response::{Html, IntoResponse, Response}, routing::get};
+use axum::{
+    Router,
+    extract::Path,
+    http::{
+        HeaderValue, StatusCode,
+        header::{CACHE_CONTROL, CONTENT_SECURITY_POLICY, REFERRER_POLICY, X_CONTENT_TYPE_OPTIONS},
+    },
+    middleware::{self, Next},
+    response::{Html, IntoResponse, Response},
+    routing::get,
+};
 use tokio::net::TcpListener;
 use tower_http::{limit::RequestBodyLimitLayer, timeout::TimeoutLayer, trace::TraceLayer};
 use tracing_subscriber::EnvFilter;
@@ -28,18 +38,37 @@ async fn security_headers(request: axum::extract::Request, next: Next) -> Respon
     headers.insert(X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff"));
     headers.insert("x-frame-options", HeaderValue::from_static("DENY"));
     headers.insert(CONTENT_SECURITY_POLICY, HeaderValue::from_static("default-src 'none'; style-src 'self'; img-src 'self'; connect-src 'self'; font-src 'self'; frame-src 'none'; object-src 'none'; worker-src 'none'; manifest-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"));
-    headers.insert("permissions-policy", HeaderValue::from_static("camera=(), microphone=(), geolocation=(), payment=(), usb=()"));
-    headers.insert("cross-origin-opener-policy", HeaderValue::from_static("same-origin"));
-    headers.insert("cross-origin-resource-policy", HeaderValue::from_static("same-origin"));
-    headers.insert("x-permitted-cross-domain-policies", HeaderValue::from_static("none"));
+    headers.insert(
+        "permissions-policy",
+        HeaderValue::from_static("camera=(), microphone=(), geolocation=(), payment=(), usb=()"),
+    );
+    headers.insert(
+        "cross-origin-opener-policy",
+        HeaderValue::from_static("same-origin"),
+    );
+    headers.insert(
+        "cross-origin-resource-policy",
+        HeaderValue::from_static("same-origin"),
+    );
+    headers.insert(
+        "x-permitted-cross-domain-policies",
+        HeaderValue::from_static("none"),
+    );
     headers.insert("origin-agent-cluster", HeaderValue::from_static("?1"));
     response
 }
 async fn stylesheet() -> impl IntoResponse {
-    ([(axum::http::header::CONTENT_TYPE, "text/css; charset=utf-8")], STYLE)
+    (
+        [(axum::http::header::CONTENT_TYPE, "text/css; charset=utf-8")],
+        STYLE,
+    )
 }
-async fn live() -> impl IntoResponse { (StatusCode::OK, "live") }
-async fn home() -> Html<String> { Html(render_page("overview")) }
+async fn live() -> impl IntoResponse {
+    (StatusCode::OK, "live")
+}
+async fn home() -> Html<String> {
+    Html(render_page("overview"))
+}
 async fn section(Path(section): Path<String>) -> impl IntoResponse {
     if SECTIONS.iter().any(|(key, _, _)| *key == section) {
         Html(render_page(&section)).into_response()
@@ -48,27 +77,52 @@ async fn section(Path(section): Path<String>) -> impl IntoResponse {
     }
 }
 fn escape_html(value: &str) -> String {
-    value.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;").replace('\'', "&#39;")
+    value
+        .replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+        .replace('"', "&quot;")
+        .replace('\'', "&#39;")
 }
 fn render_page(active: &str) -> String {
-    let current = SECTIONS.iter().find(|(key, _, _)| *key == active).unwrap_or(&SECTIONS[0]);
-    let navigation = SECTIONS.iter().map(|(key, label, _)| {
-        let class = if *key == active { "nav active" } else { "nav" };
-        let current = if *key == active { " aria-current=\"page\"" } else { "" };
-        format!("<a class=\"{class}\" href=\"/portal/{key}\"{current}>{}</a>", escape_html(label))
-    }).collect::<Vec<_>>().join("\n");
+    let current = SECTIONS
+        .iter()
+        .find(|(key, _, _)| *key == active)
+        .unwrap_or(&SECTIONS[0]);
+    let navigation = SECTIONS
+        .iter()
+        .map(|(key, label, _)| {
+            let class = if *key == active { "nav active" } else { "nav" };
+            let current = if *key == active {
+                " aria-current=\"page\""
+            } else {
+                ""
+            };
+            format!(
+                "<a class=\"{class}\" href=\"/portal/{key}\"{current}>{}</a>",
+                escape_html(label)
+            )
+        })
+        .collect::<Vec<_>>()
+        .join("\n");
     let notice = if active == "overview" {
         "پوستهٔ Rust آماده است؛ اتصال امن به هویت سازمانی و API هنوز در دست پیاده‌سازی است. این نسخه دادهٔ عملیاتی یا ورود کاربر را شبیه‌سازی نمی‌کند."
     } else {
         "این بخش در پوستهٔ Rust ایجاد شده است؛ احراز هویت، مجوزهای سازمانی و عملیات API باید پیش از جایگزینی نسخهٔ فعلی تکمیل و آزموده شود."
     };
-    format!(r##"<!doctype html>
+    format!(
+        r##"<!doctype html>
 <html lang="fa" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#101d35"><title>Global Line | {}</title><link rel="stylesheet" href="/assets/app.css"></head>
 <body><a class="skip-link" href="#main-content">رفتن به محتوای اصلی</a><div class="shell"><aside class="sidebar"><a class="brand" href="/"><span class="brand-mark">GL</span><span><b>GLOBAL LINE</b><small>RUST ENTERPRISE PORTAL</small></span></a><nav aria-label="ناوبری اصلی">{navigation}</nav><div class="side-bottom"><span class="status-dot"></span>سرویس Rust فعال</div></aside>
 <main class="main" id="main-content" tabindex="-1"><header class="topbar"><div><div class="eyebrow">GLOBAL LINE LTD · RUST / AXUM</div><h1>{}</h1></div><span class="tag">SERVER-RENDERED · NO BROWSER JS</span></header>
 <section class="hero"><span class="hero-kicker">ENTERPRISE SECURITY GOVERNANCE</span><h2>{}</h2><p>{}</p></section>
 <section class="panel"><h2>وضعیت مهاجرت</h2><p>{}</p><ul><li>رندر صفحات در سمت سرور با Rust و Axum</li><li>بدون Node.js، npm، Vite یا JavaScript در مرورگر</li><li>احراز هویت Entra ID و نشست امن هنوز باید پیاده‌سازی و اعتبارسنجی شود</li><li>تا تأیید برابری قابلیت‌ها، نسخهٔ فعلی حذف یا جایگزین نمی‌شود</li></ul></section><footer>© 2026 Global Line LTD · Enterprise Security Assessment Platform</footer></main></div></body></html>"##,
-        escape_html(current.1), escape_html(current.1), escape_html(current.2), escape_html(current.2), escape_html(notice))
+        escape_html(current.1),
+        escape_html(current.1),
+        escape_html(current.2),
+        escape_html(current.2),
+        escape_html(notice)
+    )
 }
 fn build_app() -> Router {
     Router::new()
@@ -76,7 +130,10 @@ fn build_app() -> Router {
         .route("/portal/{section}", get(section))
         .route("/assets/app.css", get(stylesheet))
         .route("/health/live", get(live))
-        .layer(TimeoutLayer::with_status_code(StatusCode::REQUEST_TIMEOUT, std::time::Duration::from_secs(15)))
+        .layer(TimeoutLayer::with_status_code(
+            StatusCode::REQUEST_TIMEOUT,
+            std::time::Duration::from_secs(15),
+        ))
         .layer(RequestBodyLimitLayer::new(1024 * 1024))
         .layer(TraceLayer::new_for_http())
         .layer(middleware::from_fn(security_headers))
@@ -89,10 +146,8 @@ async fn shutdown_signal() {
 
     #[cfg(unix)]
     let terminate = async {
-        let mut signal = tokio::signal::unix::signal(
-            tokio::signal::unix::SignalKind::terminate(),
-        )
-        .expect("install SIGTERM handler");
+        let mut signal = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())
+            .expect("install SIGTERM handler");
         let _ = signal.recv().await;
     };
 
@@ -108,18 +163,31 @@ async fn shutdown_signal() {
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let filter = EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info"));
-    tracing_subscriber::fmt().with_env_filter(filter).with_target(false).init();
+    tracing_subscriber::fmt()
+        .with_env_filter(filter)
+        .with_target(false)
+        .init();
     let config = config::PortalConfig::from_env()?;
     let listener = TcpListener::bind((config.bind_address, config.port)).await?;
     let app = build_app();
     tracing::info!(bind_address = %config.bind_address, port = config.port, "Rust portal listening");
-    axum::serve(listener, app).with_graceful_shutdown(shutdown_signal()).await?;
+    axum::serve(listener, app)
+        .with_graceful_shutdown(shutdown_signal())
+        .await?;
     Ok(())
 }
 #[cfg(test)]
 mod tests {
     use super::*;
-    #[test] fn output_is_rtl_and_has_no_script() { let html=render_page("overview"); assert!(html.contains("lang=\"fa\" dir=\"rtl\"")); assert!(!html.contains("<script")); assert!(html.contains("RUST / AXUM")); assert!(html.contains("href=\"#main-content\"")); assert!(html.contains("id=\"main-content\" tabindex=\"-1\"")); }
+    #[test]
+    fn output_is_rtl_and_has_no_script() {
+        let html = render_page("overview");
+        assert!(html.contains("lang=\"fa\" dir=\"rtl\""));
+        assert!(!html.contains("<script"));
+        assert!(html.contains("RUST / AXUM"));
+        assert!(html.contains("href=\"#main-content\""));
+        assert!(html.contains("id=\"main-content\" tabindex=\"-1\""));
+    }
 
     #[tokio::test]
     async fn root_returns_rtl_portal_and_security_headers() {
@@ -127,25 +195,73 @@ mod tests {
         use tower::ServiceExt;
 
         let response = build_app()
-            .oneshot(Request::builder().uri("/").body(axum::body::Body::empty()).unwrap())
+            .oneshot(
+                Request::builder()
+                    .uri("/")
+                    .body(axum::body::Body::empty())
+                    .unwrap(),
+            )
             .await
             .unwrap();
 
         assert_eq!(response.status(), StatusCode::OK);
         assert_eq!(response.headers().get(CACHE_CONTROL).unwrap(), "no-store");
-        assert_eq!(response.headers().get(REFERRER_POLICY).unwrap(), "no-referrer");
-        assert_eq!(response.headers().get(X_CONTENT_TYPE_OPTIONS).unwrap(), "nosniff");
+        assert_eq!(
+            response.headers().get(REFERRER_POLICY).unwrap(),
+            "no-referrer"
+        );
+        assert_eq!(
+            response.headers().get(X_CONTENT_TYPE_OPTIONS).unwrap(),
+            "nosniff"
+        );
         assert_eq!(response.headers().get("x-frame-options").unwrap(), "DENY");
-        assert!(response.headers().get(CONTENT_SECURITY_POLICY).unwrap().to_str().unwrap().contains("default-src 'none'"));
-        let csp = response.headers().get(CONTENT_SECURITY_POLICY).unwrap().to_str().unwrap();
+        assert!(
+            response
+                .headers()
+                .get(CONTENT_SECURITY_POLICY)
+                .unwrap()
+                .to_str()
+                .unwrap()
+                .contains("default-src 'none'")
+        );
+        let csp = response
+            .headers()
+            .get(CONTENT_SECURITY_POLICY)
+            .unwrap()
+            .to_str()
+            .unwrap();
         assert!(csp.contains("object-src 'none'"));
         assert!(csp.contains("frame-src 'none'"));
         assert!(csp.contains("connect-src 'self'"));
-        assert_eq!(response.headers().get("permissions-policy").unwrap(), "camera=(), microphone=(), geolocation=(), payment=(), usb=()");
-        assert_eq!(response.headers().get("cross-origin-opener-policy").unwrap(), "same-origin");
-        assert_eq!(response.headers().get("cross-origin-resource-policy").unwrap(), "same-origin");
-        assert_eq!(response.headers().get("x-permitted-cross-domain-policies").unwrap(), "none");
-        assert_eq!(response.headers().get("origin-agent-cluster").unwrap(), "?1");
+        assert_eq!(
+            response.headers().get("permissions-policy").unwrap(),
+            "camera=(), microphone=(), geolocation=(), payment=(), usb=()"
+        );
+        assert_eq!(
+            response
+                .headers()
+                .get("cross-origin-opener-policy")
+                .unwrap(),
+            "same-origin"
+        );
+        assert_eq!(
+            response
+                .headers()
+                .get("cross-origin-resource-policy")
+                .unwrap(),
+            "same-origin"
+        );
+        assert_eq!(
+            response
+                .headers()
+                .get("x-permitted-cross-domain-policies")
+                .unwrap(),
+            "none"
+        );
+        assert_eq!(
+            response.headers().get("origin-agent-cluster").unwrap(),
+            "?1"
+        );
 
         let body = to_bytes(response.into_body(), 64 * 1024).await.unwrap();
         let html = String::from_utf8(body.to_vec()).unwrap();
@@ -159,20 +275,40 @@ mod tests {
         use tower::ServiceExt;
 
         let response = build_app()
-            .oneshot(Request::builder().uri("/assets/app.css").body(axum::body::Body::empty()).unwrap())
+            .oneshot(
+                Request::builder()
+                    .uri("/assets/app.css")
+                    .body(axum::body::Body::empty())
+                    .unwrap(),
+            )
             .await
             .unwrap();
 
         assert_eq!(response.status(), StatusCode::OK);
         assert_eq!(
-            response.headers().get(axum::http::header::CONTENT_TYPE).unwrap(),
+            response
+                .headers()
+                .get(axum::http::header::CONTENT_TYPE)
+                .unwrap(),
             "text/css; charset=utf-8"
         );
         assert_eq!(response.headers().get(CACHE_CONTROL).unwrap(), "no-store");
-        assert_eq!(response.headers().get(REFERRER_POLICY).unwrap(), "no-referrer");
-        assert_eq!(response.headers().get(X_CONTENT_TYPE_OPTIONS).unwrap(), "nosniff");
+        assert_eq!(
+            response.headers().get(REFERRER_POLICY).unwrap(),
+            "no-referrer"
+        );
+        assert_eq!(
+            response.headers().get(X_CONTENT_TYPE_OPTIONS).unwrap(),
+            "nosniff"
+        );
         assert_eq!(response.headers().get("x-frame-options").unwrap(), "DENY");
-        assert_eq!(response.headers().get("cross-origin-resource-policy").unwrap(), "same-origin");
+        assert_eq!(
+            response
+                .headers()
+                .get("cross-origin-resource-policy")
+                .unwrap(),
+            "same-origin"
+        );
     }
 
     #[tokio::test]
@@ -181,7 +317,12 @@ mod tests {
         use tower::ServiceExt;
 
         let valid = build_app()
-            .oneshot(Request::builder().uri("/portal/findings").body(axum::body::Body::empty()).unwrap())
+            .oneshot(
+                Request::builder()
+                    .uri("/portal/findings")
+                    .body(axum::body::Body::empty())
+                    .unwrap(),
+            )
             .await
             .unwrap();
         assert_eq!(valid.status(), StatusCode::OK);
@@ -192,13 +333,21 @@ mod tests {
         assert!(!valid_html.contains("href=\"/portal/overview\" aria-current=\"page\""));
 
         let invalid = build_app()
-            .oneshot(Request::builder().uri("/portal/not-a-section").body(axum::body::Body::empty()).unwrap())
+            .oneshot(
+                Request::builder()
+                    .uri("/portal/not-a-section")
+                    .body(axum::body::Body::empty())
+                    .unwrap(),
+            )
             .await
             .unwrap();
         assert_eq!(invalid.status(), StatusCode::NOT_FOUND);
         assert_eq!(invalid.headers().get(CACHE_CONTROL).unwrap(), "no-store");
         assert_eq!(invalid.headers().get("x-frame-options").unwrap(), "DENY");
-        assert_eq!(invalid.headers().get("permissions-policy").unwrap(), "camera=(), microphone=(), geolocation=(), payment=(), usb=()");
+        assert_eq!(
+            invalid.headers().get("permissions-policy").unwrap(),
+            "camera=(), microphone=(), geolocation=(), payment=(), usb=()"
+        );
     }
 
     #[tokio::test]
@@ -207,12 +356,20 @@ mod tests {
         use tower::ServiceExt;
 
         let response = build_app()
-            .oneshot(Request::builder().uri("/health/live").body(axum::body::Body::empty()).unwrap())
+            .oneshot(
+                Request::builder()
+                    .uri("/health/live")
+                    .body(axum::body::Body::empty())
+                    .unwrap(),
+            )
             .await
             .unwrap();
         assert_eq!(response.status(), StatusCode::OK);
         assert_eq!(response.headers().get(CACHE_CONTROL).unwrap(), "no-store");
     }
 
-    #[test] fn escaping_encodes_markup() { assert_eq!(escape_html("<script>&"), "&lt;script&gt;&amp;"); }
+    #[test]
+    fn escaping_encodes_markup() {
+        assert_eq!(escape_html("<script>&"), "&lt;script&gt;&amp;");
+    }
 }
