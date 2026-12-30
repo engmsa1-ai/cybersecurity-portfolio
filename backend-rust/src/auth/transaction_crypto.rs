@@ -228,14 +228,14 @@ mod tests {
         let last = tampered.len() - 1;
         tampered[last] ^= 0x01;
         assert_eq!(
-            cipher.decrypt(cipher.key_id(), &state_hash, &tampered),
-            Err(TransactionCryptoError::DecryptionFailed)
+            cipher.decrypt(cipher.key_id(), &state_hash, &tampered).err(),
+            Some(TransactionCryptoError::DecryptionFailed)
         );
 
         let other_state = [0x23_u8; 32];
         assert_eq!(
-            cipher.decrypt(cipher.key_id(), &other_state, &envelope),
-            Err(TransactionCryptoError::DecryptionFailed)
+            cipher.decrypt(cipher.key_id(), &other_state, &envelope).err(),
+            Some(TransactionCryptoError::DecryptionFailed)
         );
     }
 
@@ -246,12 +246,12 @@ mod tests {
         let envelope = cipher.encrypt(&state_hash, verifier()).expect("encrypt");
 
         assert_eq!(
-            cipher.decrypt("retired-key", &state_hash, &envelope),
-            Err(TransactionCryptoError::DecryptionFailed)
+            cipher.decrypt("retired-key", &state_hash, &envelope).err(),
+            Some(TransactionCryptoError::DecryptionFailed)
         );
         assert_eq!(
-            cipher.decrypt(cipher.key_id(), &state_hash, &[0_u8; 70]),
-            Err(TransactionCryptoError::DecryptionFailed)
+            cipher.decrypt(cipher.key_id(), &state_hash, &[0_u8; 70]).err(),
+            Some(TransactionCryptoError::DecryptionFailed)
         );
         assert_eq!(
             cipher.encrypt(&[0_u8; 31], verifier()),
