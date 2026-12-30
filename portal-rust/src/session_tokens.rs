@@ -29,14 +29,20 @@ pub fn clear_session_cookie() -> &'static str {
 /// Read the opaque session token from a Cookie header without accepting
 /// malformed or non-canonical token encodings.
 pub fn token_from_cookie_header(cookie_header: &str) -> Option<&str> {
-    cookie_header.split(';').find_map(|part| {
-        let (name, value) = part.trim().split_once('=')?;
-        if name == "__Host-gl_session" && token_digest(value).is_some() {
-            Some(value)
-        } else {
-            None
+    let mut session_token = None;
+    for part in cookie_header.split(';') {
+        let Some((name, value)) = part.trim().split_once('=') else {
+            continue;
+        };
+        if name == "__Host-gl_session" {
+            // Duplicate session-cookie names are ambiguous and must fail closed.
+            if session_token.is_some() || token_digest(value).is_none() {
+                return None;
+            }
+            session_token = Some(value);
         }
-    })
+    }
+    session_token
 }
 
 
@@ -109,6 +115,8 @@ mod tests {
         assert!(token_from_cookie_header("theme=dark").is_none());
         assert!(token_from_cookie_header("__Host-gl_session=short").is_none());
         assert!(token_from_cookie_header("__Host-gl_session=bad!").is_none());
+        assert!(token_from_cookie_header(&format!("__Host-gl_session={token}; __Host-gl_session={token}")).is_none());
+        assert!(token_from_cookie_header(&format!("__Host-gl_session=short; __Host-gl_session={token}")).is_none());
     }
 
     fn rejects_malformed_tokens() {
