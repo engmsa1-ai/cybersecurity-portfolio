@@ -135,6 +135,12 @@ fn bff_routes(state: bff::BffState) -> Router {
         .route("/auth/entra/callback", get(bff::entra_callback))
         .route("/auth/entra/logout", post(bff::entra_logout))
         .route("/api/v1/{*path}", any(bff::api_request))
+        .layer(TimeoutLayer::with_status_code(
+            StatusCode::REQUEST_TIMEOUT,
+            std::time::Duration::from_secs(15),
+        ))
+        .layer(RequestBodyLimitLayer::new(1024 * 1024))
+        .layer(middleware::from_fn(security_headers))
         .with_state(state)
 }
 fn build_app() -> Router {
