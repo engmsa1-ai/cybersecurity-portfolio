@@ -241,7 +241,10 @@ mod tests {
             "https://user:pass@portal.company.net/auth/entra/callback",
             "https://portal.company.net/auth/entra/callback?next=/",
         ] {
-            assert!(parse_registered_redirect_uris(invalid).is_err(), "accepted: {invalid}");
+            assert!(
+                parse_registered_redirect_uris(invalid).is_err(),
+                "accepted: {invalid}"
+            );
         }
     }
 
