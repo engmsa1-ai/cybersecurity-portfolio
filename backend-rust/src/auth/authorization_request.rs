@@ -72,6 +72,7 @@ fn validate_redirect_uri(value: &str) -> Result<(), AuthorizationRequestError> {
         || parsed.password().is_some()
         || parsed.query().is_some()
         || parsed.fragment().is_some()
+        || (parsed.path().len() > 1 && parsed.path().ends_with('/'))
         || parsed.as_str() != value
     {
         return Err(AuthorizationRequestError::InvalidRedirectUri);
