@@ -91,6 +91,7 @@ jobs:
             --pids-limit=128 \
             --memory=128m \
             --cpus=1 \
+            --env PORTAL_API_BASE_URL=https://api.example.invalid \
             --publish 127.0.0.1:18080:8080 "$image"
           readonly_root="$(docker inspect --format '{{.HostConfig.ReadonlyRootfs}}' "$container")"
           cap_drop="$(docker inspect --format '{{join .HostConfig.CapDrop ","}}' "$container")"
