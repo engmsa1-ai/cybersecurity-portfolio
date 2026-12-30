@@ -65,7 +65,7 @@
 - **43.** پیاده‌سازی S256 challenge.
 - **44.** تست‌بردارهای PKCE — پیاده‌سازی شده؛ تست مثبت، منفی و ورودی بدشکل پاس شده است.
 - **45.** ذخیره و مصرف اتمیک تراکنش OIDC — جدول کوتاه‌عمر و یک‌بارمصرف در Migration 009 ایجاد شد؛ عملیات consume اتمیک هنوز پیاده‌سازی نشده است.
-- **46.** حفاظت رمزنگاری verifier در حالت سکون — primitive رمزنگاری ChaCha20-Poly1305 با AAD متصل به key ID و State hash، اعتبارسنجی PKCE و zeroization پیاده‌سازی شد؛ keyring/rotation و اتصال runtime باقی است.
+- **46.** حفاظت رمزنگاری verifier در حالت سکون — primitive رمزنگاری ChaCha20-Poly1305 با AAD متصل به key ID و State hash، اعتبارسنجی PKCE، zeroization و keyring با encrypt روی کلید فعال/decrypt روی نسخه‌های نگهداری‌شده پیاده‌سازی شد؛ secret-manager integration و اتصال runtime باقی است.
 - **47.** اتصال تراکنش به مرورگر با cookie موقت.
 - **48.** اعتبارسنجی redirect URI ثبت‌شده.
 - **49.** ساخت authorization URL امن.
@@ -138,7 +138,7 @@
 
 ## وضعیت شواهد
 
-- PKCE S256 primitive در Rust اضافه شده و سه آزمون اختصاصی آن روی commit `2f8c5b5` موفق بوده‌اند. رمزنگاری envelope با ChaCha20-Poly1305 و آزمون‌های round-trip، tamper، state-binding و key-id نیز اضافه شده است؛ اجرای CI این تغییرات هنوز تأیید نشده است. Migration 009 نیز جدول تراکنش OIDC را با digestهای State/Nonce، envelope رمز‌شدهٔ verifier، محدودیت عمر ۱۰ دقیقه، RLS اجباری و دسترسی پیش‌فرض مسدود اضافه می‌کند؛ اجرای CI این Migration هنوز تأیید نشده است.
+- PKCE S256 primitive در Rust اضافه شده و سه آزمون اختصاصی آن روی commit `2f8c5b5` موفق بوده‌اند. رمزنگاری envelope با ChaCha20-Poly1305 و keyring چرخش کلید اضافه شده و آزمون‌های round-trip، tamper، state-binding، key-id، unknown-key و duplicate-key نیز نوشته شده‌اند؛ اجرای CI این تغییرات هنوز تأیید نشده است. Migration 009 نیز جدول تراکنش OIDC را با digestهای State/Nonce، envelope رمز‌شدهٔ verifier، محدودیت عمر ۱۰ دقیقه، RLS اجباری و دسترسی پیش‌فرض مسدود اضافه می‌کند؛ اجرای CI این Migration هنوز تأیید نشده است.
 
 
 - ۱۰ مورد نخست دارای artifact ثبت‌شده‌اند؛ اما اجرای موفق CI و PostgreSQL هنوز تأیید نشده است.
