@@ -161,6 +161,24 @@ pub fn token_from_cookie_header(cookie_header: &str) -> Option<&str> {
     canonical_cookie_token(cookie_header, "__Host-gl_session")
 }
 
+/// Extract exactly one canonical CSRF cookie token. Duplicate names fail closed.
+pub fn csrf_token_from_cookie_header(cookie_header: &str) -> Option<&str> {
+    canonical_cookie_token(cookie_header, "__Host-gl_csrf")
+}
+
+/// Compare the one CSRF header value with the readable CSRF cookie in constant time.
+/// This helper does not establish authentication; the caller must first validate
+/// the server-side session and then enforce this check on state-changing requests.
+pub fn csrf_token_matches(header_values: &[&str], cookie_header: &str) -> bool {
+    let Some(header_token) = csrf_token_from_header_values(header_values) else {
+        return false;
+    };
+    let Some(cookie_token) = csrf_token_from_cookie_header(cookie_header) else {
+        return false;
+    };
+    bool::from(header_token.as_bytes().ct_eq(cookie_token.as_bytes()))
+}
+
 /// Accept only a canonical opaque token supplied through the CSRF request header.
 /// The caller must still verify it against the active server-side session.
 pub fn csrf_token_from_header(value: &str) -> Option<&str> {
@@ -428,6 +446,33 @@ mod tests {
         assert!(oidc_nonce_from_cookie_header(&oversized).is_none());
         assert!(oidc_state_from_cookie_header(&oversized).is_none());
         assert!(token_from_cookie_header(&oversized).is_none());
+    }
+
+    #[test]
+    fn csrf_cookie_parser_rejects_missing_malformed_duplicate_and_mutated_names() {
+        let token = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
+        assert_eq!(
+            csrf_token_from_cookie_header(&format!("theme=dark; __Host-gl_csrf={token}")),
+            Some(token)
+        );
+        assert!(csrf_token_from_cookie_header("theme=dark").is_none());
+        assert!(csrf_token_from_cookie_header("__Host-gl_csrf=short").is_none());
+        assert!(csrf_token_from_cookie_header(&format!(
+            "__Host-gl_csrf={token}; __Host-gl_csrf={token}"
+        )).is_none());
+        assert!(csrf_token_from_cookie_header(&format!("__Host-gl_csrf ={token}")).is_none());
+    }
+
+    #[test]
+    fn csrf_double_submit_requires_one_matching_canonical_header_and_cookie() {
+        let token = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
+        let cookie = format!("__Host-gl_csrf={token}");
+        assert!(csrf_token_matches(&[token], &cookie));
+        assert!(!csrf_token_matches(&[], &cookie));
+        assert!(!csrf_token_matches(&[token, token], &cookie));
+        assert!(!csrf_token_matches(&["BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB"], &cookie));
+        assert!(!csrf_token_matches(&[token], "__Host-gl_csrf=short"));
+        assert!(!csrf_token_matches(&[token], "theme=dark"));
     }
 
     #[test]
