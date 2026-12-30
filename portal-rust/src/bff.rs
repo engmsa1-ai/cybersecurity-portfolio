@@ -259,6 +259,33 @@ mod tests {
         server.abort();
     }
 
+    async fn mock_callback(uri: axum::extract::OriginalUri) -> StatusCode {
+        if uri.0.query() == Some("code=auth-code&state=state-token") {
+            StatusCode::NO_CONTENT
+        } else {
+            StatusCode::BAD_REQUEST
+        }
+    }
+
+    #[tokio::test]
+    async fn proxy_preserves_entra_callback_code_and_state_query() {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        let server = tokio::spawn(async move {
+            let app = Router::new().route("/auth/entra/callback", get(mock_callback));
+            axum::serve(listener, app).await.unwrap();
+        });
+
+        let state = BffState::new(Url::parse(&format!("http://{address}/")).unwrap()).unwrap();
+        let request = Request::builder()
+            .uri("/auth/entra/callback?code=auth-code&state=state-token")
+            .body(Body::empty())
+            .unwrap();
+        let response = proxy(request, state).await;
+        assert_eq!(response.status(), StatusCode::NO_CONTENT);
+        server.abort();
+    }
+
     async fn mock_start() -> Response {
         let mut response = StatusCode::FOUND.into_response();
         response.headers_mut().insert(
