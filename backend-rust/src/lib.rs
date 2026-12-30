@@ -637,10 +637,7 @@ mod security_header_tests {
                 HeaderValue::from_bytes(&[0xff]).expect("opaque header value"),
             );
 
-            let response = test_app()
-                .oneshot(request)
-                .await
-                .expect("router response");
+            let response = test_app().oneshot(request).await.expect("router response");
             assert_eq!(response.status(), StatusCode::FORBIDDEN);
         }
     }
