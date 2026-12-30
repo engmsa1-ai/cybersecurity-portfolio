@@ -401,7 +401,10 @@ mod tests {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let address = listener.local_addr().unwrap();
         let server = tokio::spawn(async move {
-            let app = Router::new().route("/api/v1/failure", get(mock_server_error_with_cookie));
+            let app = Router::new().route(
+            "/api/v1/failure",
+            get(mock_server_error_with_cookie),
+        );
             axum::serve(listener, app).await.unwrap();
         });
         let state = BffState::new(Url::parse(&format!("http://{address}/")).unwrap()).unwrap();
@@ -413,7 +416,15 @@ mod tests {
 
         assert_eq!(response.status(), StatusCode::BAD_GATEWAY);
         assert_eq!(response.headers().get_all(SET_COOKIE).iter().count(), 1);
-        assert!(response.headers().get(SET_COOKIE).unwrap().to_str().unwrap().contains("Max-Age=0"));
+        assert!(
+            response
+                .headers()
+                .get(SET_COOKIE)
+                .unwrap()
+                .to_str()
+                .unwrap()
+                .contains("Max-Age=0")
+        );
         let body = to_bytes(response.into_body(), 1024).await.unwrap();
         assert_eq!(body.as_ref(), b"Upstream service failed.");
         server.abort();
