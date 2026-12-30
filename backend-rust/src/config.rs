@@ -138,14 +138,18 @@ fn validate_production_environment(
     }
 
     let database = Url::parse(database_url).map_err(|_| ConfigError::InvalidProductionDatabaseUrl)?;
-    let sslmode = database
+    // Reject duplicate sslmode parameters: different URL consumers may
+    // interpret first/last values differently, which could silently weaken TLS.
+    let sslmodes: Vec<String> = database
         .query_pairs()
-        .find(|(key, _)| key == "sslmode")
-        .map(|(_, value)| value.into_owned());
+        .filter(|(key, _)| key == "sslmode")
+        .map(|(_, value)| value.into_owned())
+        .collect();
     if !matches!(database.scheme(), "postgres" | "postgresql")
         || database.host_str().is_none()
         || database.path().trim_matches('/').is_empty()
-        || sslmode.as_deref() != Some("verify-full")
+        || sslmodes.len() != 1
+        || sslmodes[0] != "verify-full"
         || is_placeholder(database_url)
     {
         return Err(ConfigError::ProductionDatabaseRequiresVerifiedTls);
@@ -232,6 +236,20 @@ mod tests {
             &cors,
         )
         .is_err());
+    }
+
+    #[test]
+    fn production_preflight_rejects_duplicate_or_conflicting_sslmode_parameters() {
+        let cors = HeaderValue::from_static("https://portal.company.net");
+        for database_url in [
+            "postgresql://app_user:password@db.company.net:5432/assessment?sslmode=verify-full&sslmode=disable",
+            "postgresql://app_user:password@db.company.net:5432/assessment?sslmode=disable&sslmode=verify-full",
+        ] {
+            assert!(
+                validate_production_environment(database_url, "0.0.0.0", &cors).is_err(),
+                "conflicting sslmode parameters must be rejected"
+            );
+        }
     }
 
     #[test]
