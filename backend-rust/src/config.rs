@@ -1,7 +1,7 @@
 use std::env;
 
-use axum::http::HeaderValue;
 use crate::auth::authorization_request::parse_registered_redirect_uris;
+use axum::http::HeaderValue;
 use url::Url;
 
 #[derive(Clone, Debug)]
@@ -91,11 +91,7 @@ impl Config {
             .map_err(|_| ConfigError::InvalidCorsOrigin)?;
 
         if node_env == "production" {
-            validate_production_environment(
-                &database_url,
-                &bind_host,
-                &cors_origin,
-            )?;
+            validate_production_environment(&database_url, &bind_host, &cors_origin)?;
         }
 
         Ok(Self {
@@ -137,7 +133,8 @@ fn validate_production_environment(
         return Err(ConfigError::ProductionBindMustBeContainerAccessible);
     }
 
-    let database = Url::parse(database_url).map_err(|_| ConfigError::InvalidProductionDatabaseUrl)?;
+    let database =
+        Url::parse(database_url).map_err(|_| ConfigError::InvalidProductionDatabaseUrl)?;
     // Reject duplicate sslmode parameters: different URL consumers may
     // interpret first/last values differently, which could silently weaken TLS.
     let sslmodes: Vec<String> = database
@@ -155,7 +152,9 @@ fn validate_production_environment(
         return Err(ConfigError::ProductionDatabaseRequiresVerifiedTls);
     }
 
-    let origin = cors_origin.to_str().map_err(|_| ConfigError::InvalidCorsOrigin)?;
+    let origin = cors_origin
+        .to_str()
+        .map_err(|_| ConfigError::InvalidCorsOrigin)?;
     let parsed_origin = Url::parse(origin).map_err(|_| ConfigError::InvalidCorsOrigin)?;
     if parsed_origin.scheme() != "https" || is_placeholder(origin) {
         return Err(ConfigError::ProductionOriginMustUseHttps);
@@ -174,9 +173,13 @@ pub enum ConfigError {
     InvalidNodeEnvironment,
     #[error("LOG_LEVEL must be a supported tracing level")]
     InvalidLogLevel,
-    #[error("PDF_FONT_PATH is not supported by the Rust PDF renderer; Unicode PDF output remains disabled")]
+    #[error(
+        "PDF_FONT_PATH is not supported by the Rust PDF renderer; Unicode PDF output remains disabled"
+    )]
     PdfFontPathUnsupported,
-    #[error("OIDC_REDIRECT_URI and OIDC_REGISTERED_REDIRECT_URIS must be configured together, and the selected HTTPS URI must exactly match one unique allowlist entry")]
+    #[error(
+        "OIDC_REDIRECT_URI and OIDC_REGISTERED_REDIRECT_URIS must be configured together, and the selected HTTPS URI must exactly match one unique allowlist entry"
+    )]
     InvalidOidcRedirectConfiguration,
     #[error("API_BIND_ADDRESS or HOST must be a valid hostname or IP address")]
     InvalidBindAddress,
@@ -184,13 +187,17 @@ pub enum ConfigError {
     InvalidPort,
     #[error("CORS_ORIGIN is required")]
     MissingCorsOrigin,
-    #[error("CORS_ORIGIN must be a valid HTTP(S) origin without credentials, path, query, or fragment")]
+    #[error(
+        "CORS_ORIGIN must be a valid HTTP(S) origin without credentials, path, query, or fragment"
+    )]
     InvalidCorsOrigin,
     #[error("Production HOST must be 0.0.0.0")]
     ProductionBindMustBeContainerAccessible,
     #[error("Production DATABASE_URL must be a valid PostgreSQL URL")]
     InvalidProductionDatabaseUrl,
-    #[error("Production DATABASE_URL must use sslmode=verify-full and a non-placeholder remote host")]
+    #[error(
+        "Production DATABASE_URL must use sslmode=verify-full and a non-placeholder remote host"
+    )]
     ProductionDatabaseRequiresVerifiedTls,
     #[error("Production CORS_ORIGIN must be HTTPS and non-placeholder")]
     ProductionOriginMustUseHttps,
@@ -207,7 +214,11 @@ mod tests {
             "https://portal.company.net/auth/entra/callback,https://admin.company.net/auth/entra/callback",
         ).unwrap();
         assert!(registered.iter().any(|uri| uri == selected));
-        assert!(!registered.iter().any(|uri| uri == "https://attacker.example/callback"));
+        assert!(
+            !registered
+                .iter()
+                .any(|uri| uri == "https://attacker.example/callback")
+        );
     }
 
     #[test]
