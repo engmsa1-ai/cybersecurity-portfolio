@@ -34,16 +34,10 @@ The in-memory encryption key is zeroized when the cipher is dropped.
 
 ## Current limitations / release gates
 
-This is a tested cryptographic primitive, not an activated login flow. It is
-not yet wired to a secret manager, keyring/rotation provider, PostgreSQL
-transaction repository, atomic consume operation, browser binding cookie,
-authorization URL, or Entra callback. No runtime database privileges or RLS
+The cipher and an in-memory keyring are implemented as cryptographic primitives, not an activated login flow. The keyring encrypts with the configured active key and decrypts only with the exact retained key ID. Neither is yet wired to a deployment secret manager, PostgreSQL transaction repository, atomic consume operation, browser binding cookie, authorization URL, or Entra callback. No runtime database privileges or RLS
 policies have been added for the transaction table. Login must remain disabled
 until those components and their integration tests are complete.
 
-Before enabling the flow, add a keyring that selects the exact stored key ID,
-test key rotation and unknown-key rejection, and perform create/consume in a
-single PostgreSQL transaction with row locking or an atomic conditional
-UPDATE ... RETURNING. The callback must validate state, expiry, single-use
+Before enabling the flow, wire key loading from the deployment secret manager, test operational rotation and retirement, and perform create/consume in a single PostgreSQL transaction with row locking or an atomic conditional UPDATE ... RETURNING. The callback must validate state, expiry, single-use
 consumption, PKCE, nonce, issuer, audience, and signature before creating a
 session.
