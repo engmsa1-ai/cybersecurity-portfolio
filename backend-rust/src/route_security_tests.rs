@@ -29,7 +29,11 @@ fn test_app() -> axum::Router {
     })
     .expect("test OIDC verifier");
 
-    build_router(AppState::new(db, oidc, axum::http::HeaderValue::from_static("http://localhost:5173")))
+    build_router(AppState::new(
+        db,
+        oidc,
+        axum::http::HeaderValue::from_static("http://localhost:5173"),
+    ))
 }
 
 #[tokio::test]
@@ -38,27 +42,18 @@ async fn every_remaining_tenant_route_rejects_requests_without_authentication() 
     let finding_path = format!("/api/v1/tenants/{TENANT}/findings/{RESOURCE}");
     let routes = [
         (Method::GET, format!("/api/v1/tenants/{TENANT}/engagements")),
-        (Method::POST, format!("/api/v1/tenants/{TENANT}/engagements")),
-        (
-            Method::GET,
-            format!("{engagement_path}/assignments"),
-        ),
         (
             Method::POST,
-            format!("{engagement_path}/assignments"),
+            format!("/api/v1/tenants/{TENANT}/engagements"),
         ),
+        (Method::GET, format!("{engagement_path}/assignments")),
+        (Method::POST, format!("{engagement_path}/assignments")),
         (
             Method::DELETE,
             format!("{engagement_path}/assignments/{RESOURCE}"),
         ),
-        (
-            Method::GET,
-            format!("{engagement_path}/scope-items"),
-        ),
-        (
-            Method::POST,
-            format!("{engagement_path}/scope-items"),
-        ),
+        (Method::GET, format!("{engagement_path}/scope-items")),
+        (Method::POST, format!("{engagement_path}/scope-items")),
         (
             Method::PATCH,
             format!("{engagement_path}/scope-items/{RESOURCE}"),
@@ -91,41 +86,50 @@ async fn every_remaining_tenant_route_rejects_requests_without_authentication() 
             Method::GET,
             format!("/api/v1/tenants/{TENANT}/audit-events"),
         ),
-        (
-            Method::GET,
-            format!("{engagement_path}/findings"),
-        ),
-        (
-            Method::POST,
-            format!("{engagement_path}/findings"),
-        ),
+        (Method::GET, format!("{engagement_path}/findings")),
+        (Method::POST, format!("{engagement_path}/findings")),
         (
             Method::PATCH,
             format!("{engagement_path}/findings/{RESOURCE}"),
         ),
-        (
-            Method::GET,
-            format!("{finding_path}/remediation-actions"),
-        ),
-        (
-            Method::POST,
-            format!("{finding_path}/remediation-actions"),
-        ),
+        (Method::GET, format!("{finding_path}/remediation-actions")),
+        (Method::POST, format!("{finding_path}/remediation-actions")),
         (
             Method::PATCH,
             format!("{finding_path}/remediation-actions/{SECOND_RESOURCE}"),
         ),
         (Method::GET, format!("{engagement_path}/evidence")),
         (Method::POST, format!("{engagement_path}/evidence")),
-        (Method::GET, format!("{engagement_path}/evidence/{RESOURCE}")),
+        (
+            Method::GET,
+            format!("{engagement_path}/evidence/{RESOURCE}"),
+        ),
         (Method::GET, format!("{engagement_path}/reports")),
         (Method::POST, format!("{engagement_path}/reports")),
-        (Method::POST, format!("/api/v1/tenants/{TENANT}/reports/{RESOURCE}/submit")),
-        (Method::GET, format!("/api/v1/tenants/{TENANT}/reports/{RESOURCE}/preview")),
-        (Method::POST, format!("/api/v1/tenants/{TENANT}/reports/{RESOURCE}/approve")),
-        (Method::POST, format!("/api/v1/tenants/{TENANT}/reports/{RESOURCE}/reject")),
-        (Method::POST, format!("/api/v1/tenants/{TENANT}/reports/{RESOURCE}/publish")),
-        (Method::GET, format!("/api/v1/tenants/{TENANT}/reports/{RESOURCE}/pdf")),
+        (
+            Method::POST,
+            format!("/api/v1/tenants/{TENANT}/reports/{RESOURCE}/submit"),
+        ),
+        (
+            Method::GET,
+            format!("/api/v1/tenants/{TENANT}/reports/{RESOURCE}/preview"),
+        ),
+        (
+            Method::POST,
+            format!("/api/v1/tenants/{TENANT}/reports/{RESOURCE}/approve"),
+        ),
+        (
+            Method::POST,
+            format!("/api/v1/tenants/{TENANT}/reports/{RESOURCE}/reject"),
+        ),
+        (
+            Method::POST,
+            format!("/api/v1/tenants/{TENANT}/reports/{RESOURCE}/publish"),
+        ),
+        (
+            Method::GET,
+            format!("/api/v1/tenants/{TENANT}/reports/{RESOURCE}/pdf"),
+        ),
     ];
 
     for (method, path) in routes {
@@ -148,14 +152,12 @@ async fn every_remaining_tenant_route_rejects_requests_without_authentication() 
     }
 }
 
-
 #[cfg(test)]
 mod cookie_csrf_middleware_tests {
     use super::*;
 
     const TOKEN: &str = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
-    const MUTATION_PATH: &str =
-        "/api/v1/tenants/11111111-1111-4111-8111-111111111111/memberships";
+    const MUTATION_PATH: &str = "/api/v1/tenants/11111111-1111-4111-8111-111111111111/memberships";
 
     #[tokio::test]
     async fn cookie_authenticated_mutation_requires_origin_and_csrf_header() {
@@ -164,7 +166,10 @@ mod cookie_csrf_middleware_tests {
                 Request::builder()
                     .method(Method::POST)
                     .uri(MUTATION_PATH)
-                    .header("cookie", format!("__Host-gl_session={TOKEN}; __Host-gl_csrf={TOKEN}"))
+                    .header(
+                        "cookie",
+                        format!("__Host-gl_session={TOKEN}; __Host-gl_csrf={TOKEN}"),
+                    )
                     .header("origin", "http://localhost:5173")
                     .body(Body::empty())
                     .expect("valid request"),
@@ -181,7 +186,10 @@ mod cookie_csrf_middleware_tests {
                 Request::builder()
                     .method(Method::POST)
                     .uri(MUTATION_PATH)
-                    .header("cookie", format!("__Host-gl_session={TOKEN}; __Host-gl_csrf={TOKEN}"))
+                    .header(
+                        "cookie",
+                        format!("__Host-gl_session={TOKEN}; __Host-gl_csrf={TOKEN}"),
+                    )
                     .header("origin", "http://localhost:5173")
                     .header("x-csrf-token", TOKEN)
                     .body(Body::empty())
@@ -197,19 +205,21 @@ mod cookie_csrf_middleware_tests {
         let mut request = Request::builder()
             .method(Method::POST)
             .uri(MUTATION_PATH)
-            .header("cookie", format!("__Host-gl_session={TOKEN}; __Host-gl_csrf={TOKEN}"))
+            .header(
+                "cookie",
+                format!("__Host-gl_session={TOKEN}; __Host-gl_csrf={TOKEN}"),
+            )
             .header("origin", "http://localhost:5173")
             .header("x-csrf-token", TOKEN)
             .body(Body::empty())
             .expect("valid request");
         request.headers_mut().append(
             axum::http::header::COOKIE,
-            axum::http::HeaderValue::from_static("__Host-gl_session=BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB"),
+            axum::http::HeaderValue::from_static(
+                "__Host-gl_session=BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB",
+            ),
         );
-        let response = test_app()
-            .oneshot(request)
-            .await
-            .expect("router response");
+        let response = test_app().oneshot(request).await.expect("router response");
         assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
     }
 
@@ -220,7 +230,10 @@ mod cookie_csrf_middleware_tests {
                 Request::builder()
                     .method(Method::POST)
                     .uri(MUTATION_PATH)
-                    .header("cookie", format!("__Host-gl_session={TOKEN}; __Host-gl_csrf={TOKEN}"))
+                    .header(
+                        "cookie",
+                        format!("__Host-gl_session={TOKEN}; __Host-gl_csrf={TOKEN}"),
+                    )
                     .header("origin", "https://attacker.example")
                     .header("x-csrf-token", TOKEN)
                     .body(Body::empty())
