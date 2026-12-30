@@ -13,6 +13,7 @@ use crate::auth::{
     OidcVerifier,
     authorization_request::parse_registered_redirect_uris,
     transaction_repository::OidcTransactionRepository,
+    token_exchange::TokenExchangeClient,
 };
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -47,6 +48,10 @@ pub struct AppState {
     /// Present only when the complete server-owned Entra browser redirect configuration is supplied.
     pub oidc_browser: Option<OidcBrowserConfig>,
     pub oidc_transactions: Option<OidcTransactionRepository>,
+    /// Confidential Entra code-exchange client; absent until secret-manager configuration is complete.
+    pub oidc_token_exchange: Option<Arc<TokenExchangeClient>>,
+    /// Separate pool authenticated as portal_session_runtime.
+    pub portal_session_pool: Option<PgPool>,
 }
 
 impl AppState {
@@ -58,11 +63,23 @@ impl AppState {
             rate_limit: RateLimitStore::default(),
             oidc_browser: None,
             oidc_transactions: None,
+            oidc_token_exchange: None,
+            portal_session_pool: None,
         }
     }
 
     pub fn with_oidc_browser_config(mut self, config: OidcBrowserConfig) -> Self {
         self.oidc_browser = Some(config);
+        self
+    }
+
+    pub fn with_oidc_token_exchange(mut self, client: TokenExchangeClient) -> Self {
+        self.oidc_token_exchange = Some(Arc::new(client));
+        self
+    }
+
+    pub fn with_portal_session_pool(mut self, pool: PgPool) -> Self {
+        self.portal_session_pool = Some(pool);
         self
     }
 
