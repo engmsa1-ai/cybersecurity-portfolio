@@ -138,6 +138,7 @@ pub fn build_router(state: AppState) -> Router {
         .route("/health/ready", get(health::ready))
         .route("/auth/entra/start", get(entra::start))
         .route("/auth/entra/callback", get(entra::callback))
+        .route("/auth/entra/logout", axum::routing::post(entra::logout))
         .route("/api/v1/me", get(identity_routes::me))
         .route("/api/v1/tenants", get(tenants::list))
         .route(
