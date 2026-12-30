@@ -59,8 +59,8 @@ At the latest reviewed revision, `Cargo.lock` is not committed. The release-cand
 
 34. **Partial** — Entra login start/callback and a CSRF/origin-protected session logout endpoint exist. Full browser session lifecycle, global middleware, and portal integration remain incomplete.
 35. **Implemented; integration pending** — Callback issues host-only Secure/HttpOnly session cookie and a separate CSRF token cookie, then clears OIDC transaction cookies. HTTPS deployment behavior still requires staging verification.
-36. **Pending** — Enforce session validation and CSRF token checks on every state-changing browser route.
-37. **Partial** — Exact configured CORS origin and method allowlists exist. Explicit Origin/Referer enforcement for cookie-authenticated mutations remains pending.
+36. **Partial** — Global API middleware now enforces Origin, CSRF double-submit, active session validation, and stored CSRF digest on POST/PATCH/PUT/DELETE `/api/v1/` requests carrying the session cookie. Session-cookie authentication and complete portal/browser route integration remain pending.
+37. **Partial** — Exact configured CORS origin/method allowlists and exact-Origin enforcement for cookie-session API mutations exist. Referer fallback policy and full browser/BFF integration remain pending.
 38. **Partial** — The Entra logout endpoint validates the active server-side session, verifies the double-submit CSRF token, revokes the session, and clears session/CSRF cookies. Fixed-allowlist identity-provider logout and full portal lifecycle wiring remain pending.
 39. **Partial** — API tenant handlers resolve and check membership/role. A Rust portal BFF must derive tenant context from the validated session and re-check membership for every request.
 40. **Partial** — API handlers apply role and membership checks. Complete documented role matrix and per-role negative tests remain pending.
@@ -87,8 +87,10 @@ At the latest reviewed revision, `Cargo.lock` is not committed. The release-cand
 - Updated API CORS to allow the explicit `x-csrf-token` request header and expanded preflight tests to cover the allowed header plus rejection of unregistered origins, methods, and request headers. The CSRF cookie parser is included in the same exact-size/oversize boundary regression suite. CORS allowance does not replace server-side CSRF validation.
 
 
+- Added global cookie-session CSRF middleware to the Rust API. For mutating `/api/v1/` requests carrying `__Host-gl_session`, it requires exactly one valid session Cookie header, one exact configured Origin, one matching CSRF header/cookie pair, a live server-side session, and a matching stored CSRF digest. Duplicate or malformed session-cookie headers fail closed. Bearer-only requests without the session cookie retain their existing auth path. This does not yet make session cookies an accepted authentication mechanism; handlers still require the Entra bearer principal.
+- Added regression tests for missing CSRF header, untrusted Origin, duplicate session-cookie headers, and fail-closed behavior when the session database pool is unavailable. Test definitions are committed; execution is still pending CI.
 - Added POST /auth/entra/logout to the Rust API. It rejects missing/duplicate Origin, Cookie, or CSRF headers; requires an exact configured Origin; validates the opaque session; requires the CSRF header to match the host-only CSRF cookie; verifies the CSRF digest against the active server-side session; revokes the session; and expires both session and CSRF cookies.
-- Added regression tests for duplicate/missing security-header rejection, logout cookie expiry, and the logout route's fail-closed behavior when session infrastructure is not configured. These test definitions are committed; execution is still pending CI.
+- Added logout regression tests for duplicate/missing security-header rejection, cookie expiry, and fail-closed behavior when session infrastructure is not configured. These test definitions are committed; execution is still pending CI.
 - This endpoint does not complete stage 36: all state-changing routes still need centralized session and CSRF enforcement. The portal shell remains a migration foundation, not a production-authenticated application.
 
 ## Verification and release blockers
@@ -97,5 +99,5 @@ At the latest reviewed revision, `Cargo.lock` is not committed. The release-cand
 - The previous GitHub Actions runs recorded for commit `22b4e1d` were queued; no GitHub Actions run is currently associated with the new logout implementation head. The latest combined commit status reports Vercel build-rate-limit failures for both project checks (`upgradeToPro=build-rate-limit`); these are external build-capacity failures, not evidence of a passing build or a Rust test failure. No CI pass is claimed.
 - `Cargo.lock` is absent. The manual refresh workflow is defined, but this environment has no GitHub workflow-dispatch action; do not fabricate a lockfile or claim that workflow ran.
 - The branch is more than 300 commits ahead and 6 commits behind `main`; inspect the six base-only commits before any synchronization. Inspect the six base-only commits before any synchronization; do not merge blindly.
-- The Rust portal remains an incomplete migration foundation. It does not yet validate the new session cookie on page/API requests, enforce CSRF on mutations, implement logout, or provide full feature parity.
+- The Rust portal remains an incomplete migration foundation. API mutation middleware now validates a supplied browser session and CSRF token, and the API has a protected logout endpoint; however, API handlers still require the existing bearer principal, the portal does not yet authenticate requests from the session cookie, and full feature parity is not complete.
 - Keep the existing portal and production application unchanged until all mandatory stages are complete.
