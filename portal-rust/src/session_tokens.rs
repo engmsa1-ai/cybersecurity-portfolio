@@ -350,4 +350,21 @@ mod tests {
         assert!(token_digest("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA!").is_none());
         assert!(token_digest("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAB").is_none());
     }
+
+    #[test]
+    fn cookie_header_size_limit_accepts_exact_boundary_and_rejects_one_byte_over() {
+        let token = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
+        let prefix = format!("__Host-gl_session={token}; x=");
+        let exact = format!(
+            "{prefix}{}",
+            "a".repeat(MAX_COOKIE_HEADER_BYTES - prefix.len())
+        );
+        assert_eq!(exact.len(), MAX_COOKIE_HEADER_BYTES);
+        assert_eq!(token_from_cookie_header(&exact), Some(token));
+
+        let oversized = format!("{exact}a");
+        assert_eq!(oversized.len(), MAX_COOKIE_HEADER_BYTES + 1);
+        assert!(token_from_cookie_header(&oversized).is_none());
+    }
+
 }
