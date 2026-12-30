@@ -59,14 +59,11 @@ pub async fn create_session(
         return Err(SessionStoreError::InvalidUserId);
     }
 
-    let session_token =
-        generate_token().map_err(|_| SessionStoreError::RandomGenerationFailed)?;
-    let csrf_token =
-        generate_token().map_err(|_| SessionStoreError::RandomGenerationFailed)?;
-    let session_hash = token_digest(&session_token)
-        .ok_or(SessionStoreError::RandomGenerationFailed)?;
-    let csrf_hash =
-        token_digest(&csrf_token).ok_or(SessionStoreError::RandomGenerationFailed)?;
+    let session_token = generate_token().map_err(|_| SessionStoreError::RandomGenerationFailed)?;
+    let csrf_token = generate_token().map_err(|_| SessionStoreError::RandomGenerationFailed)?;
+    let session_hash =
+        token_digest(&session_token).ok_or(SessionStoreError::RandomGenerationFailed)?;
+    let csrf_hash = token_digest(&csrf_token).ok_or(SessionStoreError::RandomGenerationFailed)?;
 
     let inserted_user = sqlx::query_scalar::<_, Option<String>>(
         "SELECT public.portal_session_create($1, $2::uuid, $3, $4)::text",
@@ -99,12 +96,11 @@ pub async fn validate_session(
         return Ok(None);
     };
 
-    let user_id = sqlx::query_scalar::<_, Option<String>>(
-        "SELECT public.portal_session_validate($1)::text",
-    )
-    .bind(session_hash.to_vec())
-    .fetch_one(pool)
-    .await?;
+    let user_id =
+        sqlx::query_scalar::<_, Option<String>>("SELECT public.portal_session_validate($1)::text")
+            .bind(session_hash.to_vec())
+            .fetch_one(pool)
+            .await?;
 
     Ok(user_id)
 }
@@ -122,34 +118,27 @@ pub async fn verify_csrf_token(
         return Ok(false);
     };
 
-    let stored_hash = sqlx::query_scalar::<_, Option<Vec<u8>>>(
-        "SELECT public.portal_session_csrf_hash($1)",
-    )
-    .bind(session_hash.to_vec())
-    .fetch_one(pool)
-    .await?;
+    let stored_hash =
+        sqlx::query_scalar::<_, Option<Vec<u8>>>("SELECT public.portal_session_csrf_hash($1)")
+            .bind(session_hash.to_vec())
+            .fetch_one(pool)
+            .await?;
 
     Ok(stored_hash.is_some_and(|stored| {
-        stored.len() == csrf_hash.len()
-            && bool::from(stored.as_slice().ct_eq(csrf_hash.as_slice()))
+        stored.len() == csrf_hash.len() && bool::from(stored.as_slice().ct_eq(csrf_hash.as_slice()))
     }))
 }
 
 /// Revoke one session. Repeated revocation is harmless and returns false.
-pub async fn revoke_session(
-    pool: &PgPool,
-    session_token: &str,
-) -> Result<bool, SessionStoreError> {
+pub async fn revoke_session(pool: &PgPool, session_token: &str) -> Result<bool, SessionStoreError> {
     let Some(session_hash) = token_digest(session_token) else {
         return Ok(false);
     };
 
-    let revoked = sqlx::query_scalar::<_, bool>(
-        "SELECT public.portal_session_revoke($1)",
-    )
-    .bind(session_hash.to_vec())
-    .fetch_one(pool)
-    .await?;
+    let revoked = sqlx::query_scalar::<_, bool>("SELECT public.portal_session_revoke($1)")
+        .bind(session_hash.to_vec())
+        .fetch_one(pool)
+        .await?;
 
     Ok(revoked)
 }
@@ -171,7 +160,10 @@ mod tests {
             "00000000-0000-0000-0000-00000000001",
             "00000000-0000-0000-0000-000000000001 ",
         ] {
-            assert!(!is_canonical_uuid(invalid), "unexpectedly accepted {invalid:?}");
+            assert!(
+                !is_canonical_uuid(invalid),
+                "unexpectedly accepted {invalid:?}"
+            );
         }
     }
 
@@ -217,7 +209,11 @@ mod tests {
     async fn malformed_session_and_csrf_values_fail_without_database_access() {
         let pool = disconnected_pool();
         assert_eq!(validate_session(&pool, "malformed").await.unwrap(), None);
-        assert!(!verify_csrf_token(&pool, "malformed", "malformed").await.unwrap());
+        assert!(
+            !verify_csrf_token(&pool, "malformed", "malformed")
+                .await
+                .unwrap()
+        );
         assert!(!revoke_session(&pool, "malformed").await.unwrap());
     }
 
