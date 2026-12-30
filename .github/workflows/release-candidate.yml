@@ -31,10 +31,10 @@ jobs:
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: "22"
-      - name: Verify Rust production preflight validator
-        run: cargo run --locked -p global-line-assessment-api --bin production-preflight -- --self-test
       - name: Generate workspace lockfile
         run: cargo generate-lockfile
+      - name: Verify Rust production preflight validator
+        run: cargo run --locked -p global-line-assessment-api --bin production-preflight -- --self-test
       - name: Format Rust workspace before compilation
         run: cargo fmt --all
       - name: Run Rust static analysis
