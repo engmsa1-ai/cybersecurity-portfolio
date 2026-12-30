@@ -1,7 +1,7 @@
-use std::time::Duration;
+use std::{sync::Arc, time::Duration};
 
 use global_line_assessment_api::{
-    auth::{AuthConfig, OidcVerifier},
+    auth::{AuthConfig, OidcVerifier, transaction_crypto::TransactionKeyring, transaction_repository::OidcTransactionRepository},
     build_router,
     config::Config,
     db,
