@@ -26,7 +26,7 @@ pub fn token_digest(token: &str) -> Option<[u8; 32]> {
         return None;
     }
     let decoded = URL_SAFE_NO_PAD.decode(token).ok()?;
-    if decoded.len() != TOKEN_BYTES {
+    if decoded.len() != TOKEN_BYTES || URL_SAFE_NO_PAD.encode(&decoded) != token {
         return None;
     }
     Some(Sha256::digest(token.as_bytes()).into())
@@ -65,5 +65,6 @@ mod tests {
         assert!(token_digest(&"a".repeat(43)).is_none());
         assert!(token_digest(&"x".repeat(44)).is_none());
         assert!(token_digest("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA!").is_none());
+        assert!(token_digest("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAB").is_none());
     }
 }
