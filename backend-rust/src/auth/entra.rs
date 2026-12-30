@@ -639,14 +639,13 @@ fn extract_bearer(headers: &axum::http::HeaderMap) -> Result<&str, ApiError> {
 /// principal ambiguity across browser and API authentication paths.
 fn extract_session_cookie(headers: &axum::http::HeaderMap) -> Result<Option<&str>, ApiError> {
     let cookie_headers: Vec<_> = headers.get_all(axum::http::header::COOKIE).iter().collect();
-    let cookie_name = b"__Host-gl_session";
+    // Detect the exact cookie name even when its value is missing or malformed.
+    // Otherwise a valueless session-cookie pair could be mistaken for an absent
+    // browser credential and fall through to the bearer-token authentication path.
     let mentions_session = cookie_headers.iter().any(|value| {
-        value.as_bytes().split(|byte| *byte == b';').any(|pair| {
-            let pair = pair.trim_ascii();
-            pair.iter()
-                .position(|byte| *byte == b'=')
-                .is_some_and(|separator| pair[..separator].trim_ascii() == cookie_name)
-        })
+        global_line_assessment_portal::session_tokens::has_session_cookie_name(
+            value.as_bytes(),
+        )
     });
     if !mentions_session {
         return Ok(None);
