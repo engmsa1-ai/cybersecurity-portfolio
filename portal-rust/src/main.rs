@@ -1,3 +1,4 @@
+pub mod config;
 pub mod session_store;
 pub mod session_tokens;
 
@@ -26,7 +27,7 @@ async fn security_headers(request: axum::extract::Request, next: Next) -> Respon
     headers.insert(REFERRER_POLICY, HeaderValue::from_static("no-referrer"));
     headers.insert(X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff"));
     headers.insert("x-frame-options", HeaderValue::from_static("DENY"));
-    headers.insert(CONTENT_SECURITY_POLICY, HeaderValue::from_static("default-src 'none'; style-src 'self'; img-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"));
+    headers.insert(CONTENT_SECURITY_POLICY, HeaderValue::from_static("default-src 'none'; style-src 'self'; img-src 'self'; connect-src 'self'; font-src 'self'; frame-src 'none'; object-src 'none'; worker-src 'none'; manifest-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"));
     headers.insert("permissions-policy", HeaderValue::from_static("camera=(), microphone=(), geolocation=(), payment=(), usb=()"));
     headers.insert("cross-origin-opener-policy", HeaderValue::from_static("same-origin"));
     headers.insert("cross-origin-resource-policy", HeaderValue::from_static("same-origin"));
@@ -85,11 +86,10 @@ fn build_app() -> Router {
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let filter = EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info"));
     tracing_subscriber::fmt().with_env_filter(filter).with_target(false).init();
-    let host = std::env::var("PORTAL_BIND_ADDRESS").unwrap_or_else(|_| "127.0.0.1".to_owned());
-    let port: u16 = std::env::var("PORTAL_PORT").unwrap_or_else(|_| "8080".to_owned()).parse()?;
-    let listener = TcpListener::bind((host.as_str(), port)).await?;
+    let config = config::PortalConfig::from_env()?;
+    let listener = TcpListener::bind((config.bind_address, config.port)).await?;
     let app = build_app();
-    tracing::info!(%host, port, "Rust portal listening");
+    tracing::info!(bind_address = %config.bind_address, port = config.port, "Rust portal listening");
     axum::serve(listener, app).with_graceful_shutdown(async { let _ = tokio::signal::ctrl_c().await; }).await?;
     Ok(())
 }
@@ -114,6 +114,10 @@ mod tests {
         assert_eq!(response.headers().get(X_CONTENT_TYPE_OPTIONS).unwrap(), "nosniff");
         assert_eq!(response.headers().get("x-frame-options").unwrap(), "DENY");
         assert!(response.headers().get(CONTENT_SECURITY_POLICY).unwrap().to_str().unwrap().contains("default-src 'none'"));
+        let csp = response.headers().get(CONTENT_SECURITY_POLICY).unwrap().to_str().unwrap();
+        assert!(csp.contains("object-src 'none'"));
+        assert!(csp.contains("frame-src 'none'"));
+        assert!(csp.contains("connect-src 'self'"));
         assert_eq!(response.headers().get("permissions-policy").unwrap(), "camera=(), microphone=(), geolocation=(), payment=(), usb=()");
         assert_eq!(response.headers().get("cross-origin-opener-policy").unwrap(), "same-origin");
         assert_eq!(response.headers().get("cross-origin-resource-policy").unwrap(), "same-origin");
