@@ -87,7 +87,7 @@
 ## 61–70. ورود و حفاظت HTTP
 
 - **61.** route آغاز ورود Rust.
-- **62.** route callback با state یک‌بارمصرف — parser مستقل Rust برای query پاسخ Entra اضافه شد؛ پارامترهای تکراری/ناشناخته، پاسخ خطای Provider، کد نامعتبر، state غیر canonical، query بزرگ و percent-encoding معیوب را fail-closed رد می‌کند؛ هنوز به HTTP route و repository متصل نشده است.
+- **62.** route callback با state یک‌بارمصرف — parser مستقل Rust برای query پاسخ Entra اضافه شد؛ پارامترهای تکراری/ناشناخته، پاسخ خطای Provider، کد نامعتبر، state غیر canonical، query بزرگ و percent-encoding معیوب را fail-closed رد می‌کند. helper تکمیلی، State cookie را constant-time تطبیق می‌دهد و وجود دقیقاً یک Nonce cookie canonical را الزامی می‌کند؛ اتصال به HTTP route، مصرف repository و تطبیق Nonce با تراکنش هنوز باقی است.
 - **63.** ایجاد نشست پس از OIDC موفق.
 - **64.** cookie امن host-only و Secure.
 - **65.** چرخش شناسه نشست پس از ورود.
@@ -151,4 +151,4 @@
 
 همه تست‌های Rust و PostgreSQL باید روی commit نهایی موفق باشند؛ RLS با نقش غیرمالک آزمایش شود؛ Entra Authorization Code + PKCE و CSRF و جداسازی tenant در staging تأیید شوند؛ برابری قابلیت‌ها، SBOM، backup/restore و rollback مستند شوند؛ سپس تأیید صریح برای merge و deploy گرفته شود.
 
-مرحله تکمیلی: parser مستقل query callback در `portal-rust/src/oidc_callback.rs` اضافه و در crate پورتال export شد. این parser فقط ورودی غیرقابل‌اعتماد را اعتبارسنجی می‌کند و به‌تنهایی احراز هویت محسوب نمی‌شود.
+مرحله تکمیلی: parser مستقل query callback در `portal-rust/src/oidc_callback.rs` اضافه و در crate پورتال export شد. helper مرورگر نیز تطبیق State cookie و حضور یک Nonce cookie canonical را پیش از هر عملیات DB/Token Exchange الزام می‌کند. تطبیق Nonce با مقدار ذخیره‌شده در تراکنش و مسیرهای HTTP هنوز باقی است. این لایه به‌تنهایی احراز هویت محسوب نمی‌شود.
