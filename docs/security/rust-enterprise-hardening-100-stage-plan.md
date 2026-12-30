@@ -69,16 +69,16 @@
 - **47.** اتصال تراکنش به مرورگر با cookie موقت — primitiveهای ساخت/پاک‌سازی `__Host-gl_oidc_state` با `Secure; HttpOnly; SameSite=Lax; Path=/`، محدودیت ۱۰ دقیقه، رد cookie تکراری و مقایسه constant-time state اضافه شد؛ اتصال به routeهای OIDC هنوز باقی است.
 - **48.** اعتبارسنجی redirect URI ثبت‌شده — سازندهٔ درخواست Entra فقط HTTPS، میزبان معتبر، بدون credential/query/fragment و رشتهٔ URI دقیق را می‌پذیرد؛ تست‌های منفی URI اضافه شد.
 - **49.** ساخت authorization URL امن — ماژول Rust برای Entra v2، response_type=code، response_mode=query، scope محدود OIDC و PKCE S256 اضافه شد؛ هنوز به route آغاز ورود متصل نیست.
-- **50.** تعریف timeout و محدودیت پاسخ OIDC — زمان عمر تراکنش در دیتابیس به ۱ تا ۶۰۰ ثانیه محدود شده است.
+- **50.** تعریف timeout و محدودیت پاسخ OIDC — تبادل token با timeout ده‌ثانیه‌ای، بدون redirect و سقف پاسخ ۶۴ کیلوبایت پیاده‌سازی شد؛ ID token با سقف ۱۶ کیلوبایت پذیرفته می‌شود.
 
 ## 51–60. Microsoft Entra
 
 - **51.** دریافت discovery فقط HTTPS و بدون redirect.
 - **52.** اعتبارسنجی issuer و origin endpointها.
 - **53.** تست cache و چرخش JWKS.
-- **54.** تبادل authorization code با محدودیت زمانی.
+- **54.** تبادل authorization code با محدودیت زمانی — کلاینت confidential Entra با redirect URI ثابت، secret صفرسازی‌شونده، PKCE verifier و پاسخ محدودشده اضافه شد؛ اتصال به callback route و تست endpoint واقعی Entra باقی است.
 - **55.** جلوگیری از callback و code replay.
-- **56.** اتصال verifier ID Token به nonce.
+- **56.** اتصال verifier ID Token به nonce — متد مستقل `verify_id_token` با امضای RS256/JWKS، audience وب‌کلاینت، tenant/issuer/version، زمان صدور، nonce یک‌بارمصرف و قواعد `azp` اضافه شد؛ تست‌های منفی امضا/nonce/audience ثبت شدند.
 - **57.** اعتبارسنجی issuer، audience، tenant و زمان.
 - **58.** رد الگوریتم و کلید ضعیف.
 - **59.** اتصال حساب با issuer و subject تغییرناپذیر.
