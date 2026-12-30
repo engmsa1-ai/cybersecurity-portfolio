@@ -140,7 +140,6 @@
 
 - PKCE S256 primitive در Rust اضافه شده و سه آزمون اختصاصی آن روی commit `2f8c5b5` موفق بوده‌اند. رمزنگاری envelope با ChaCha20-Poly1305 و keyring چرخش کلید اضافه شده و آزمون‌های round-trip، tamper، state-binding، key-id، unknown-key و duplicate-key نیز نوشته شده‌اند؛ اجرای CI این تغییرات هنوز تأیید نشده است. Migration 009 نیز جدول تراکنش OIDC را با digestهای State/Nonce، envelope رمز‌شدهٔ verifier، محدودیت عمر ۱۰ دقیقه، RLS اجباری و دسترسی پیش‌فرض مسدود اضافه می‌کند؛ اجرای CI این Migration هنوز تأیید نشده است.
 
-
 - Migrationها، SQL smoke test و Rust/PostgreSQL repository integration test روی commit پیشین اجرا شدند؛ Rust Clippy روی همان commit شکست کامپایل در یک assertion آزمایشی داشت و اصلاح آن در commit بعدی ثبت شده است. CI باید روی HEAD جدید دوباره تأیید شود.
 - workflow پایگاه داده هشت migration را روی PostgreSQL 16 موقت اجرا و SQL smoke test را بررسی می‌کند.
 - پورتال Rust هنوز پوسته server-rendered است؛ ورود Entra، اتصال CSRF به routeها، API چندمستاجری و برابری workflowها کامل نیست.
