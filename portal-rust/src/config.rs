@@ -31,11 +31,13 @@ impl PortalConfig {
         if address.trim().is_empty() || address.chars().any(char::is_whitespace) {
             return Err(PortalConfigError::InvalidBindAddress);
         }
-        let bind_address = IpAddr::from_str(address)
-            .map_err(|_| PortalConfigError::InvalidBindAddress)?;
+        let bind_address =
+            IpAddr::from_str(address).map_err(|_| PortalConfigError::InvalidBindAddress)?;
 
         let port = port.unwrap_or("8080");
-        let port = port.parse::<u16>().map_err(|_| PortalConfigError::InvalidPort)?;
+        let port = port
+            .parse::<u16>()
+            .map_err(|_| PortalConfigError::InvalidPort)?;
         if port == 0 {
             return Err(PortalConfigError::InvalidPort);
         }
@@ -68,7 +70,10 @@ mod tests {
     fn defaults_to_loopback_and_expected_port() {
         assert_eq!(
             PortalConfig::parse(None, None, None).unwrap(),
-            PortalConfig { bind_address: IpAddr::from([127, 0, 0, 1]), port: 8080 }
+            PortalConfig {
+                bind_address: IpAddr::from([127, 0, 0, 1]),
+                port: 8080,
+            }
         );
     }
 
@@ -76,7 +81,10 @@ mod tests {
     fn accepts_valid_nonzero_port_and_ip_address() {
         assert_eq!(
             PortalConfig::parse(Some("192.0.2.10"), Some("9090"), Some("test")).unwrap(),
-            PortalConfig { bind_address: IpAddr::from([192, 0, 2, 10]), port: 9090 }
+            PortalConfig {
+                bind_address: IpAddr::from([192, 0, 2, 10]),
+                port: 9090,
+            }
         );
     }
 
