@@ -1,3 +1,4 @@
+pub mod entra;
 pub mod memberships;
 pub mod assignments;
 pub mod engagements;
