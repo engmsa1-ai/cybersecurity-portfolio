@@ -58,6 +58,16 @@ This section supersedes older historical notes below where they describe the loc
 
 PR #61 remains Draft, open, and unmerged. No production release or deployment was performed.
  
+## Engineering update — Entra callback header hardening
+
+**Commit:** `8cd6682634c5ffb5746e29640787ce93bf47b917`
+
+- Entra callback now requires exactly one Cookie header via the same strict helper used by logout. Missing, malformed, or duplicate Cookie headers fail closed with an unauthorized callback response.
+- Extended the header-boundary unit test to verify one Cookie header is accepted and duplicate Cookie headers are rejected.
+- The updated source was fetched again from the branch and both the strict lookup and duplicate-header regression test were confirmed present.
+- No Rust compiler was available through the GitHub connector in this session. Exact-head workflow lookup returned no runs at the time of inspection; therefore formatting, Clippy, unit tests, integration tests, and release packaging for this commit remain **unverified**.
+- No bearer-authentication bypass, route-guard weakening, merge, or Production deployment was made.
+
 ## 50-stage status
 
 ### Database and session hardening
