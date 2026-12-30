@@ -37,7 +37,7 @@ impl Config {
                 (Some(selected), Some(allowlist)) => {
                     let registered = parse_registered_redirect_uris(&allowlist)
                         .map_err(|_| ConfigError::InvalidOidcRedirectConfiguration)?;
-                    if !registered.iter().any(|uri| uri == &selected) {
+                    if !registered.contains(&selected) {
                         return Err(ConfigError::InvalidOidcRedirectConfiguration);
                     }
                     (Some(selected), registered)
@@ -197,7 +197,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn oidc_redirect_allowlist_is_loaded_only_as_a_complete_server_configuration() {
+    fn validates_selected_oidc_redirect_against_server_allowlist() {
         let selected = "https://portal.company.net/auth/entra/callback";
         let registered = parse_registered_redirect_uris(
             "https://portal.company.net/auth/entra/callback,https://admin.company.net/auth/entra/callback",
