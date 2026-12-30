@@ -124,12 +124,10 @@ async fn enforce_cookie_session_csrf(
         .get_all(axum::http::header::COOKIE)
         .iter()
         .collect();
-    let session_cookie_name = b"__Host-gl_session";
     let mentions_session_cookie = cookie_headers.iter().any(|value| {
-        value
-            .as_bytes()
-            .windows(session_cookie_name.len())
-            .any(|window| window == session_cookie_name)
+        value.to_str().is_ok_and(
+            global_line_assessment_portal::session_tokens::has_session_cookie_name,
+        )
     });
 
     if !mentions_session_cookie {
