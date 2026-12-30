@@ -31,7 +31,7 @@ pub async fn start(State(state): State<AppState>) -> Response {
     };
     let nonce_token = match generate_token() {
         Ok(token) => token,
-        Err(()) => return unavailable(),
+        Err(_) => return unavailable(),
     };
 
     let transaction = match transactions.create(&state_token, &nonce_token).await {
