@@ -160,12 +160,17 @@ pub fn has_session_cookie_name(cookie_header: &[u8]) -> bool {
     cookie_header.split(|byte| *byte == b';').any(|part| {
         let part = trim_ascii_whitespace(part);
         match part.iter().position(|byte| *byte == b'=') {
-            Some(separator) => {
-                trim_ascii_whitespace(&part[..separator]) == b"__Host-gl_session"
-            }
-            None => part == b"__Host-gl_session",
+            Some(separator) => cookie_name_matches(&part[..separator]),
+            None => cookie_name_matches(part),
         }
     })
+}
+
+fn cookie_name_matches(name: &[u8]) -> bool {
+    if let Ok(name) = std::str::from_utf8(name) {
+        return name.trim() == "__Host-gl_session";
+    }
+    trim_ascii_whitespace(name) == b"__Host-gl_session"
 }
 
 fn trim_ascii_whitespace(mut value: &[u8]) -> &[u8] {
@@ -413,6 +418,7 @@ mod tests {
         assert!(has_session_cookie_name(b"__Host-gl_session=short"));
         assert!(has_session_cookie_name(b"__Host-gl_session"));
         assert!(has_session_cookie_name(b"__Host-gl_session =short"));
+        assert!(has_session_cookie_name("\u{00a0}__Host-gl_session=short".as_bytes()));
         assert!(!has_session_cookie_name(format!("__Host-gl_session_extra={token}").as_bytes()));
         assert!(!has_session_cookie_name(format!("other=__Host-gl_session={token}").as_bytes()));
         assert!(!has_session_cookie_name(b"theme=dark"));
