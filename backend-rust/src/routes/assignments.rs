@@ -217,7 +217,7 @@ pub async fn create(
     let target_role = sqlx::query_scalar::<_, String>(
         "SELECT role FROM memberships
           WHERE tenant_id = $1::uuid AND id = $2::uuid AND status = 'active'
-          FOR KEY SHARE",
+          FOR SHARE",
     )
     .bind(&scoped.tenant.tenant_id)
     .bind(&request.membership_id)
