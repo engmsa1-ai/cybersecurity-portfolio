@@ -5,6 +5,16 @@
 **PR:** #61 — draft, open, not merged
 **Release rule:** No merge, production deployment, or retirement of the existing application until mandatory gates are evidenced and explicitly approved.
 
+## Latest engineering correction — 2026-12-31 (PR head 239ee5ce89707f7b245637c3a4321dd5044a5eba)
+
+This section supersedes earlier statements below where they conflict.
+
+- Source review confirms `AuthenticatedPrincipal` already supports browser-session authentication: it rejects duplicate or mixed session-cookie/Bearer credentials, validates the opaque session through the dedicated session pool, resolves the active local account to its immutable Entra issuer/subject pair, and constructs the same principal used by the existing API handlers.
+- The global API middleware separately enforces exact Origin, double-submit CSRF, active session, and stored CSRF digest for mutating `/api/v1/*` requests carrying the session cookie. The API-side session-to-principal bridge is therefore implemented; it must not be duplicated or described as absent.
+- The remaining integration blocker is the standalone `portal-rust` executable: it still renders a placeholder shell and does not yet invoke the API Entra start/callback/logout flow, call protected API routes, or render tenant-scoped operational data. Browser-to-portal-to-API end-to-end coverage remains required.
+- Exact-head workflow snapshot: repository quality had PostgreSQL/RLS, documentation/defensive-artifact, and existing portal frontend-build jobs successful; Rust workspace validation was still in progress. PostgreSQL migration validation was successful. The full-history secret scan and existing portal npm audit were successful. Rust dependency audit was still in progress and release-candidate packaging was pending. These are not all-green release gates.
+- PR #61 remains open, Draft, and unmerged. No Production deployment, merge, or legacy portal retirement was performed.
+
 ## Status semantics
 
 - **Implemented:** code, migration, test, or workflow definition is committed.
@@ -34,7 +44,7 @@ This section supersedes older historical notes below where they describe the loc
 - Session cookies are Secure, HttpOnly, host-only; CSRF cookies are Secure and host-only. Session and CSRF token digests are stored server-side; session lifetime is capped at 12 hours.
 - Mutating `/api/v1/*` requests that carry the session cookie are checked for one Cookie header, exact allowed Origin, one CSRF header, double-submit equality, active server-side session, and database-backed CSRF digest.
 - The Rust portal binary (`portal-rust/src/main.rs`) is still a server-rendered placeholder shell. It does not yet invoke the API's Entra login flow, expose a browser BFF, or render operational tenant data.
-- The API's business handlers use `AuthenticatedPrincipal` bearer-token authentication. The cookie CSRF middleware is an additional mutation guard, not a completed browser-session authentication bridge. This is a concrete feature-parity blocker: the browser portal needs an explicit, tested session-to-principal/BFF design before claiming end-to-end session login.
+- `AuthenticatedPrincipal` accepts either a validated browser session cookie or a verified Entra bearer token. For cookie sessions it validates the opaque server-side session, resolves the active local account to its immutable Entra issuer/subject pair, and constructs the same principal used by API handlers. The remaining blocker is wiring the standalone Rust portal to this API flow and proving the full browser-to-API lifecycle in integration tests.
 - Existing API route-security tests assert unauthenticated requests are rejected and that cookie mutations fail closed when session infrastructure is absent. These tests do not establish full browser login-to-business-operation parity.
 - No code change was made to bypass bearer authentication or weaken route guards. That would be unsafe without a reviewed BFF/session principal design.
 
@@ -141,7 +151,7 @@ PR #61 remains Draft, open, and unmerged. No production release or deployment wa
 - Updated API CORS to allow the explicit `x-csrf-token` request header and expanded preflight tests to cover the allowed header plus rejection of unregistered origins, methods, and request headers. The CSRF cookie parser is included in the same exact-size/oversize boundary regression suite. CORS allowance does not replace server-side CSRF validation.
 
 - Added `portal-rust/src/lib.rs` as the shared library target exporting the canonical session store and token modules. This makes the existing backend dependency explicit and prevents the portal executable from being the only crate target.
-- Added global cookie-session CSRF middleware to the Rust API. For mutating `/api/v1/` requests carrying `__Host-gl_session`, it requires exactly one valid session Cookie header, one exact configured Origin, one matching CSRF header/cookie pair, a live server-side session, and a matching stored CSRF digest. Duplicate or malformed session-cookie headers fail closed. Bearer-only requests without the session cookie retain their existing auth path. This does not yet make session cookies an accepted authentication mechanism; handlers still require the Entra bearer principal.
+- Added global cookie-session CSRF middleware to the Rust API. For mutating `/api/v1/` requests carrying `__Host-gl_session`, it requires exactly one valid session Cookie header, one exact configured Origin, one matching CSRF header/cookie pair, a live server-side session, and a matching stored CSRF digest. Duplicate or malformed session-cookie headers fail closed. The `AuthenticatedPrincipal` extractor also accepts validated session cookies and maps the session's active local account to the same Entra principal contract as bearer authentication.
 - Added regression tests for missing CSRF header, untrusted Origin, duplicate session-cookie headers, and fail-closed behavior when the session database pool is unavailable. Test definitions are committed; execution is still pending CI.
 - Added POST /auth/entra/logout to the Rust API. It rejects missing/duplicate Origin, Cookie, or CSRF headers; requires an exact configured Origin; validates the opaque session; requires the CSRF header to match the host-only CSRF cookie; verifies the CSRF digest against the active server-side session; revokes the session; and expires both session and CSRF cookies.
 - Added logout regression tests for duplicate/missing security-header rejection, cookie expiry, and fail-closed behavior when session infrastructure is not configured. These test definitions are committed; execution is still pending CI.
