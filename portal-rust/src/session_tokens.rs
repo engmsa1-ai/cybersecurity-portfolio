@@ -45,7 +45,6 @@ pub fn token_from_cookie_header(cookie_header: &str) -> Option<&str> {
     session_token
 }
 
-
 /// Generate a cryptographically random 256-bit opaque token.
 pub fn generate_token() -> Result<String, getrandom::Error> {
     let mut bytes = [0_u8; TOKEN_BYTES];
@@ -95,7 +94,6 @@ mod tests {
     }
 
     #[test]
-    #[test]
     fn session_cookie_has_host_only_security_attributes() {
         let token = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
         let cookie = session_cookie(token, 3600).unwrap();
@@ -105,20 +103,33 @@ mod tests {
         assert!(cookie.contains("; Secure"));
         assert!(cookie.contains("; HttpOnly"));
         assert!(cookie.contains("; SameSite=Strict"));
-        assert_eq!(clear_session_cookie(), "__Host-gl_session=; Path=/; Max-Age=0; Secure; HttpOnly; SameSite=Strict");
+        assert_eq!(
+            clear_session_cookie(),
+            "__Host-gl_session=; Path=/; Max-Age=0; Secure; HttpOnly; SameSite=Strict"
+        );
     }
 
     #[test]
     fn cookie_parser_only_accepts_canonical_session_tokens() {
         let token = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
-        assert_eq!(token_from_cookie_header(&format!("theme=dark; __Host-gl_session={token}")), Some(token));
+        assert_eq!(
+            token_from_cookie_header(&format!("theme=dark; __Host-gl_session={token}")),
+            Some(token)
+        );
         assert!(token_from_cookie_header("theme=dark").is_none());
         assert!(token_from_cookie_header("__Host-gl_session=short").is_none());
         assert!(token_from_cookie_header("__Host-gl_session=bad!").is_none());
-        assert!(token_from_cookie_header(&format!("__Host-gl_session={token}; __Host-gl_session={token}")).is_none());
-        assert!(token_from_cookie_header(&format!("__Host-gl_session=short; __Host-gl_session={token}")).is_none());
+        assert!(token_from_cookie_header(&format!(
+            "__Host-gl_session={token}; __Host-gl_session={token}"
+        ))
+        .is_none());
+        assert!(token_from_cookie_header(&format!(
+            "__Host-gl_session=short; __Host-gl_session={token}"
+        ))
+        .is_none());
     }
 
+    #[test]
     fn rejects_malformed_tokens() {
         assert!(token_digest("").is_none());
         assert!(token_digest("short").is_none());
