@@ -208,8 +208,8 @@ mod tests {
         assert!(html.contains("lang=\"fa\" dir=\"rtl\""));
         assert!(!html.contains("<script"));
         assert!(html.contains("RUST / AXUM"));
-        assert!(html.contains("جریان ورود Entra و احراز هویت نشست در API Rust پیاده‌سازی شده است"));
-        assert!(html.contains("اتصال این پوستهٔ مستقل"));
+        assert!(html.contains("اتصال انتقالی ورود Entra و درخواست‌های API از طریق BFF"));
+        assert!(!html.contains("اتصال این پوستهٔ مستقل"));
         assert!(html.contains("ورود سازمانی با Microsoft Entra ID"));
         assert!(html.contains("BFF سمت سرور مسیرهای ورود Entra و API را به API Rust متصل می‌کند"));
         assert!(!html.contains("اتصال امن به هویت سازمانی و API هنوز در دست پیاده‌سازی است"));
