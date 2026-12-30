@@ -69,7 +69,7 @@ pub async fn create_session(
         token_digest(&csrf_token).ok_or(SessionStoreError::RandomGenerationFailed)?;
 
     let inserted_user = sqlx::query_scalar::<_, Option<String>>(
-        "SELECT public.portal_session_create($1, $2::uuid, $3, $4)",
+        "SELECT public.portal_session_create($1, $2::uuid, $3, $4)::text",
     )
     .bind(session_hash.to_vec())
     .bind(user_id)
@@ -154,25 +154,6 @@ pub async fn revoke_session(
     Ok(revoked)
 }
 
-/// Revoke all active sessions belonging to a local user account.
-pub async fn revoke_all_user_sessions(
-    pool: &PgPool,
-    user_id: &str,
-) -> Result<u64, SessionStoreError> {
-    if !is_canonical_uuid(user_id) {
-        return Err(SessionStoreError::InvalidUserId);
-    }
-
-    let revoked = sqlx::query_scalar::<_, i64>(
-        "SELECT public.portal_session_revoke_user($1::uuid)",
-    )
-    .bind(user_id)
-    .fetch_one(pool)
-    .await?;
-
-    Ok(u64::try_from(revoked).unwrap_or_default())
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -211,10 +192,6 @@ mod tests {
         let pool = disconnected_pool();
         assert!(matches!(
             create_session(&pool, "not-a-uuid", 3600).await,
-            Err(SessionStoreError::InvalidUserId)
-        ));
-        assert!(matches!(
-            revoke_all_user_sessions(&pool, "not-a-uuid").await,
             Err(SessionStoreError::InvalidUserId)
         ));
     }
