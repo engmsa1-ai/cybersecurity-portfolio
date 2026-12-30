@@ -3,7 +3,7 @@
 //! The verifier is a secret: callers must keep it only in the short-lived
 //! server-side login transaction and must never log or expose it to the browser.
 
-use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine as _};
+use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
 use sha2::{Digest, Sha256};
 use subtle::ConstantTimeEq;
 
@@ -26,8 +26,7 @@ pub fn generate() -> Result<PkcePair, PkceError> {
     let mut random = [0_u8; 32];
     getrandom::getrandom(&mut random).map_err(|_| PkceError::RandomGenerationFailed)?;
     let verifier = URL_SAFE_NO_PAD.encode(random);
-    let challenge = challenge_for_verifier(&verifier)
-        .ok_or(PkceError::RandomGenerationFailed)?;
+    let challenge = challenge_for_verifier(&verifier).ok_or(PkceError::RandomGenerationFailed)?;
 
     Ok(PkcePair {
         verifier,
@@ -37,9 +36,7 @@ pub fn generate() -> Result<PkcePair, PkceError> {
 
 /// Return the S256 challenge for a syntactically valid RFC 7636 verifier.
 pub fn challenge_for_verifier(verifier: &str) -> Option<String> {
-    if !(43..=128).contains(&verifier.len())
-        || !verifier.bytes().all(is_unreserved_ascii)
-    {
+    if !(43..=128).contains(&verifier.len()) || !verifier.bytes().all(is_unreserved_ascii) {
         return None;
     }
 
@@ -50,9 +47,7 @@ pub fn challenge_for_verifier(verifier: &str) -> Option<String> {
 /// Validate a callback verifier against the challenge stored in the login transaction.
 /// Both values are syntax-checked before a constant-time comparison.
 pub fn verify(verifier: &str, expected_challenge: &str) -> bool {
-    if expected_challenge.len() != 43
-        || !expected_challenge.bytes().all(is_base64url_ascii)
-    {
+    if expected_challenge.len() != 43 || !expected_challenge.bytes().all(is_base64url_ascii) {
         return false;
     }
 
