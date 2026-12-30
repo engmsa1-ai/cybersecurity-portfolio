@@ -352,19 +352,35 @@ mod tests {
     }
 
     #[test]
-    fn cookie_header_size_limit_accepts_exact_boundary_and_rejects_one_byte_over() {
+    fn cookie_header_size_limit_is_consistent_for_session_state_and_nonce() {
         let token = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
-        let prefix = format!("__Host-gl_session={token}; x=");
-        let exact = format!(
-            "{prefix}{}",
-            "a".repeat(MAX_COOKIE_HEADER_BYTES - prefix.len())
-        );
-        assert_eq!(exact.len(), MAX_COOKIE_HEADER_BYTES);
-        assert_eq!(token_from_cookie_header(&exact), Some(token));
+        let cases = [
+            (
+                format!("__Host-gl_session={token}; x="),
+                token_from_cookie_header as fn(&str) -> Option<&str>,
+            ),
+            (
+                format!("__Host-gl_oidc_state={token}; x="),
+                oidc_state_from_cookie_header as fn(&str) -> Option<&str>,
+            ),
+            (
+                format!("__Host-gl_oidc_nonce={token}; x="),
+                oidc_nonce_from_cookie_header as fn(&str) -> Option<&str>,
+            ),
+        ];
 
-        let oversized = format!("{exact}a");
-        assert_eq!(oversized.len(), MAX_COOKIE_HEADER_BYTES + 1);
-        assert!(token_from_cookie_header(&oversized).is_none());
+        for (prefix, parser) in cases {
+            let exact = format!(
+                "{prefix}{}",
+                "a".repeat(MAX_COOKIE_HEADER_BYTES - prefix.len())
+            );
+            assert_eq!(exact.len(), MAX_COOKIE_HEADER_BYTES);
+            assert_eq!(parser(&exact), Some(token));
+
+            let oversized = format!("{exact}a");
+            assert_eq!(oversized.len(), MAX_COOKIE_HEADER_BYTES + 1);
+            assert!(parser(&oversized).is_none());
+        }
     }
 
 }
