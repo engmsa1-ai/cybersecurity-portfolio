@@ -52,16 +52,20 @@ jobs:
           npm audit --audit-level=high
           npm run build
       - name: Build hardened Rust API container
-        run: docker build --pull --file backend-rust/Dockerfile --tag global-line-assessment-api:${GITHUB_SHA} .
+        run: docker build --pull --build-arg VCS_REF=${GITHUB_SHA} --file backend-rust/Dockerfile --tag global-line-assessment-api:${GITHUB_SHA} .
       - name: Build hardened Rust portal container
-        run: docker build --pull --file portal-rust/Dockerfile --tag global-line-assessment-portal:${GITHUB_SHA} .
+        run: docker build --pull --build-arg VCS_REF=${GITHUB_SHA} --file portal-rust/Dockerfile --tag global-line-assessment-portal:${GITHUB_SHA} .
       - name: Verify portal container runs as non-root
         shell: bash
         run: |
           set -euo pipefail
           image="global-line-assessment-portal:${GITHUB_SHA}"
           image_user="$(docker image inspect --format '{{.Config.User}}' "$image")"
+          image_revision="$(docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$image")"
+          image_stop_signal="$(docker image inspect --format '{{.Config.StopSignal}}' "$image")"
           test "$image_user" = "10001:10001"
+          test "$image_revision" = "$GITHUB_SHA"
+          test "$image_stop_signal" = "SIGTERM"
       - name: Smoke-test Rust portal container
         shell: bash
         run: |
@@ -93,6 +97,12 @@ jobs:
             echo "Unexpected browser script found in Rust portal response" >&2
             exit 1
           fi
+          css_headers="$(curl --fail --silent --show-error --dump-header - http://127.0.0.1:18080/assets/app.css --output /dev/null)"
+          printf '%s' "$css_headers" | grep -qi '^content-type: text/css; charset=utf-8'
+          printf '%s' "$css_headers" | grep -qi '^content-security-policy:'
+          printf '%s' "$css_headers" | grep -qi '^x-content-type-options: nosniff'
+          missing_status="$(curl --silent --output /dev/null --write-out '%{http_code}' http://127.0.0.1:18080/portal/not-a-real-section)"
+          test "$missing_status" = "404"
       - name: Assemble release candidate bundle
         shell: bash
         run: |
