@@ -25,6 +25,8 @@ jobs:
         run: |
           rustup toolchain install 1.94.1 --profile minimal --component rustfmt
           rustup default 1.94.1
+          rustc --version | grep -q '^rustc 1.94.1 '
+          cargo --version | grep -q '^cargo 1.94.1 '
 
       - name: Generate workspace lockfile
         run: cargo generate-lockfile
