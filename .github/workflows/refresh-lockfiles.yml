@@ -29,7 +29,19 @@ jobs:
       - name: Generate workspace lockfile
         run: cargo generate-lockfile
 
-      - name: Verify workspace dependency resolution
+      - name: Verify lockfile regeneration is stable in the same registry snapshot
+        shell: bash
+        run: |
+          set -euo pipefail
+          cp Cargo.lock /tmp/Cargo.lock.first
+          rm Cargo.lock
+          cargo generate-lockfile
+          cmp --silent /tmp/Cargo.lock.first Cargo.lock
+
+      - name: Validate locked workspace metadata and dependency graph
+        run: cargo metadata --locked --format-version 1 > /tmp/cargo-metadata.json
+
+      - name: Compile every workspace package with the generated lockfile
         run: cargo check --workspace --locked
 
       - name: Commit Cargo.lock when changed
