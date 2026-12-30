@@ -6,6 +6,7 @@ on:
     paths:
       - "Cargo.toml"
       - "Cargo.lock"
+      - "rust-toolchain.toml"
       - "backend-rust/**"
       - "portal-rust/**"
       - "portal/package.json"
@@ -16,6 +17,7 @@ on:
     paths:
       - "Cargo.toml"
       - "Cargo.lock"
+      - "rust-toolchain.toml"
       - "backend-rust/**"
       - "portal-rust/**"
       - "portal/package.json"
