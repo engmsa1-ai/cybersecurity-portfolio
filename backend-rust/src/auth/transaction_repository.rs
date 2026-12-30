@@ -1,0 +1,205 @@
+//! PostgreSQL-backed storage for one-time OIDC authorization transactions.
+//!
+//! This repository calls only the narrowly granted database functions from
+//! migration 010. The configured database connection must authenticate as a
+//! member of `oidc_transaction_runtime`; it must not own or bypass RLS.
+
+use std::sync::Arc;
+
+use sha2::{Digest, Sha256};
+use sqlx::{PgPool, postgres::PgPoolOptions};
+use zeroize::Zeroizing;
+
+use super::transaction_crypto::{
+    TransactionCryptoError, TransactionKeyring,
+};
+
+const MAX_TOKEN_BYTES: usize = 512;
+const DEFAULT_TRANSACTION_LIFETIME_SECONDS: i32 = 300;
+const MAX_TRANSACTION_LIFETIME_SECONDS: i32 = 600;
+
+#[derive(Debug, thiserror::Error)]
+pub enum OidcTransactionRepositoryError {
+    #[error("invalid OIDC state or nonce")]
+    InvalidToken,
+    #[error("OIDC transaction lifetime must be between 1 and 600 seconds")]
+    InvalidLifetime,
+    #[error("OIDC transaction cryptographic operation failed")]
+    Crypto(#[from] TransactionCryptoError),
+    #[error("OIDC transaction database operation failed")]
+    Database(#[from] sqlx::Error),
+}
+
+#[derive(Debug)]
+pub struct ConsumedOidcTransaction {
+    pub key_id: String,
+    pub verifier: Zeroizing<String>,
+}
+
+#[derive(Clone)]
+pub struct OidcTransactionRepository {
+    pool: PgPool,
+    keyring: Arc<TransactionKeyring>,
+}
+
+impl OidcTransactionRepository {
+    pub fn new(pool: PgPool, keyring: Arc<TransactionKeyring>) -> Self {
+        Self { pool, keyring }
+    }
+
+    /// Persist a short-lived transaction. Only SHA-256 digests of state and
+    /// nonce are sent to PostgreSQL; the PKCE verifier is AEAD-encrypted first.
+    pub async fn create(
+        &self,
+        state: &str,
+        nonce: &str,
+    ) -> Result<(), OidcTransactionRepositoryError> {
+        self.create_with_lifetime(
+            state,
+            nonce,
+            DEFAULT_TRANSACTION_LIFETIME_SECONDS,
+        )
+        .await
+    }
+
+    pub async fn create_with_lifetime(
+        &self,
+        state: &str,
+        nonce: &str,
+        lifetime_seconds: i32,
+    ) -> Result<(), OidcTransactionRepositoryError> {
+        validate_token(state)?;
+        validate_token(nonce)?;
+        if !(1..=MAX_TRANSACTION_LIFETIME_SECONDS).contains(&lifetime_seconds) {
+            return Err(OidcTransactionRepositoryError::InvalidLifetime);
+        }
+
+        let state_hash = digest(state);
+        let nonce_hash = digest(nonce);
+        let verifier = generate_pkce_verifier()?;
+        let (key_id, envelope) = self.keyring.encrypt(&state_hash, &verifier)?;
+
+        sqlx::query(
+            "SELECT public.oidc_create_login_transaction($1, $2, $3, $4, $5)",
+        )
+        .bind(state_hash.as_slice())
+        .bind(nonce_hash.as_slice())
+        .bind(envelope)
+        .bind(key_id)
+        .bind(lifetime_seconds)
+        .execute(&self.pool)
+        .await?;
+
+        Ok(())
+    }
+
+    /// Atomically consume a transaction. A replay, expired transaction, or
+    /// mismatched nonce returns Ok(None). Decryption failure is fail-closed:
+    /// the database transaction remains consumed and no verifier is returned.
+    pub async fn consume(
+        &self,
+        state: &str,
+        nonce: &str,
+    ) -> Result<Option<ConsumedOidcTransaction>, OidcTransactionRepositoryError> {
+        validate_token(state)?;
+        validate_token(nonce)?;
+
+        let state_hash = digest(state);
+        let nonce_hash = digest(nonce);
+
+        let stored = sqlx::query_as::<_, (String, Vec<u8>)>(
+            "SELECT encryption_key_id, pkce_verifier_envelope \
+             FROM public.oidc_consume_login_transaction($1, $2)",
+        )
+        .bind(state_hash.as_slice())
+        .bind(nonce_hash.as_slice())
+        .fetch_optional(&self.pool)
+        .await?;
+
+        let Some((key_id, envelope)) = stored else {
+            return Ok(None);
+        };
+
+        let verifier = self.keyring.decrypt(&key_id, &state_hash, &envelope)?;
+        Ok(Some(ConsumedOidcTransaction { key_id, verifier }))
+    }
+
+    /// Build a bounded pool that sets the runtime role for every connection.
+    /// The login role must be explicitly granted membership in
+    /// oidc_transaction_runtime by database provisioning.
+    pub async fn connect_runtime(
+        database_url: &str,
+        keyring: Arc<TransactionKeyring>,
+    ) -> Result<Self, OidcTransactionRepositoryError> {
+        let pool = PgPoolOptions::new()
+            .max_connections(5)
+            .min_connections(0)
+            .acquire_timeout(std::time::Duration::from_secs(5))
+            .after_connect(|connection, _meta| {
+                Box::pin(async move {
+                    sqlx::query("SET ROLE oidc_transaction_runtime")
+                        .execute(connection)
+                        .await?;
+                    Ok(())
+                })
+            })
+            .connect(database_url)
+            .await?;
+
+        Ok(Self::new(pool, keyring))
+    }
+}
+
+fn validate_token(token: &str) -> Result<(), OidcTransactionRepositoryError> {
+    if !(32..=MAX_TOKEN_BYTES).contains(&token.len())
+        || !token
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.' | b'~'))
+    {
+        return Err(OidcTransactionRepositoryError::InvalidToken);
+    }
+    Ok(())
+}
+
+fn digest(token: &str) -> [u8; 32] {
+    Sha256::digest(token.as_bytes()).into()
+}
+
+fn generate_pkce_verifier() -> Result<Zeroizing<String>, TransactionCryptoError> {
+    use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine as _};
+
+    let mut random = [0_u8; 32];
+    getrandom::getrandom(&mut random)
+        .map_err(|_| TransactionCryptoError::RandomGenerationFailed)?;
+    let encoded = URL_SAFE_NO_PAD.encode(random);
+    random.zeroize();
+    Ok(Zeroizing::new(encoded))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn hashes_tokens_without_retaining_plaintext() {
+        let token = "a".repeat(43);
+        let hash = digest(&token);
+        assert_eq!(hash.len(), 32);
+        assert_ne!(hash.as_slice(), token.as_bytes());
+    }
+
+    #[test]
+    fn rejects_short_long_and_non_url_safe_tokens() {
+        assert!(validate_token("too-short").is_err());
+        assert!(validate_token(&"a".repeat(MAX_TOKEN_BYTES + 1)).is_err());
+        assert!(validate_token(&"a".repeat(43) + " ").is_err());
+        assert!(validate_token(&"a".repeat(43)).is_ok());
+    }
+
+    #[test]
+    fn generated_pkce_verifier_is_valid_and_zeroizing() {
+        let verifier = generate_pkce_verifier().expect("secure random verifier");
+        assert!((43..=128).contains(&verifier.len()));
+        assert!(super::super::pkce::challenge_for_verifier(&verifier).is_some());
+    }
+}
