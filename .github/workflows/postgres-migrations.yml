@@ -70,3 +70,19 @@ jobs:
           PGPASSWORD: postgres
         run: |
           psql --host=127.0.0.1 --username=postgres --dbname=global_line_migration_test --set=ON_ERROR_STOP=1 --file=database/tests/oidc_transaction_functions.sql
+      - name: Provision a restricted application login for Rust integration tests
+        env:
+          PGPASSWORD: postgres
+        run: |
+          psql --host=127.0.0.1 --username=postgres --dbname=global_line_migration_test --set=ON_ERROR_STOP=1 --command="CREATE ROLE oidc_ci_login LOGIN PASSWORD 'ci-only-oidc-password' NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOBYPASSRLS"
+          psql --host=127.0.0.1 --username=postgres --dbname=global_line_migration_test --set=ON_ERROR_STOP=1 --command="GRANT oidc_transaction_runtime TO oidc_ci_login"
+      - name: Install pinned Rust toolchain for PostgreSQL integration test
+        run: |
+          rustup toolchain install 1.94.0 --profile minimal
+          rustup default 1.94.0
+      - name: Run Rust OIDC repository integration test against PostgreSQL
+        env:
+          OIDC_TEST_DATABASE_URL: postgresql://oidc_ci_login:ci-only-oidc-password@127.0.0.1:5432/global_line_migration_test
+        run: |
+          cargo generate-lockfile
+          cargo test -p global-line-assessment-api --test oidc_transaction_repository --locked
