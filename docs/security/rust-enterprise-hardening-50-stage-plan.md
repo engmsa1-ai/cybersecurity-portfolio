@@ -148,3 +148,11 @@ At the latest reviewed revision, `Cargo.lock` is not committed. The release-cand
 - The tenant authorization path now locks the active user, membership, and tenant records; assignment grants also lock the target membership using a mode that conflicts with role/status updates. This closes a time-of-check/time-of-use gap at the assignment boundary.
 - Change: `ed343243501a084d4279ca9f1d12c5b1de115ee9`.
 - Exact-head CI is pending; no test success is claimed for this commit yet.
+
+
+## Engineering iteration — reviewer assignment lifecycle locking
+
+- During control-assessment creation, the reviewer lookup now takes PostgreSQL `FOR SHARE OF m, ea` locks over both the active reviewer membership and its active engagement assignment. This prevents concurrent role/status changes or assignment revocation from invalidating the reviewer between validation and assessment creation.
+- The lock is transaction-scoped and released with the same transaction that creates the assessment. It complements tenant/user locks and the target-membership lock added in the prior iteration.
+- Change: `e54efef1bdf948567316151f33bdc70fd178a202`.
+- Exact-head CI is pending; no test success is claimed for this change.
