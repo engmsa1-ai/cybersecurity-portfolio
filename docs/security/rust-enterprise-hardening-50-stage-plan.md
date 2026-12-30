@@ -135,14 +135,12 @@ At the latest reviewed revision, `Cargo.lock` is not committed. The release-cand
 - Commits: `fd59334ea1d0db75f32d502dd1c31a14f6187384` (tenant membership row locks and tests) and `10b0cc7aba000c4b182922753384388b1e82720d` (cookie authentication regressions).
 - These changes have not yet been verified by a new exact-head CI run or a live PostgreSQL concurrency test. The earlier missing reviewed `Cargo.lock` release gate remains unresolved.
 
-
 ## Engineering iteration — active identity revocation race
 
 - Extended the tenant-scoped authorization transaction to take a PostgreSQL `FOR SHARE` lock on the active `app_users` identity row before resolving active tenant membership. Account disablement now conflicts with the authorization lock and cannot race past the active-account check while a scoped transaction is being established.
 - Together with the existing membership and tenant row locks, the transaction now serializes authorization against account disablement, membership suspension/revocation/role changes, and tenant suspension/closure. Locks are released with the scoped transaction commit or rollback.
 - Change: `a7f595918672a95ae4f540e4b3ffc9fe1507ff0a`.
 - Exact-head CI is pending. The latest PostgreSQL migration validation passed before this final Rust-only change; the exact-head Rust tests and dependency checks were still running at last inspection. The release-candidate workflow remains blocked at its reviewed-lockfile gate because `Cargo.lock` is not committed.
-
 
 ## Engineering iteration — assignment grant race closure
 
