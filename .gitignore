@@ -31,3 +31,6 @@ coverage/
 *.pcapng
 *.har
 *.dump
+
+# Rust build output
+/target/
