@@ -56,7 +56,7 @@ impl TokenExchangeClient {
         registered_redirect_uris: &[&str],
         client_secret: Zeroizing<String>,
     ) -> Result<Self, TokenExchangeError> {
-        if !registered_redirect_uris.iter().any(|registered| *registered == redirect_uri) {
+        if !registered_redirect_uris.contains(&redirect_uri) {
             return Err(TokenExchangeError::InvalidConfiguration);
         }
         if !is_uuid(tenant_id)
