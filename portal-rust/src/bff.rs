@@ -227,7 +227,11 @@ mod tests {
     }
 
     async fn mock_internal_error() -> Response {
-        (StatusCode::INTERNAL_SERVER_ERROR, "internal host and database details").into_response()
+        (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "internal host and database details",
+        )
+            .into_response()
     }
 
     #[tokio::test]
@@ -248,7 +252,10 @@ mod tests {
         let response = proxy(request, state).await;
         assert_eq!(response.status(), StatusCode::INTERNAL_SERVER_ERROR);
         let body = to_bytes(response.into_body(), 1024).await.unwrap();
-        assert_eq!(body, "Upstream service failed.");
+        assert_eq!(
+            std::str::from_utf8(&body).unwrap(),
+            "Upstream service failed."
+        );
         server.abort();
     }
 
