@@ -1,0 +1,68 @@
+name: Rust workspace quality and security
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "Cargo.toml"
+      - "backend-rust/**"
+      - "portal-rust/**"
+      - "database/migrations/**"
+      - ".github/workflows/rust-workspace-quality.yml"
+  push:
+    branches: [main]
+    paths:
+      - "Cargo.toml"
+      - "backend-rust/**"
+      - "portal-rust/**"
+      - "database/migrations/**"
+      - ".github/workflows/rust-workspace-quality.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rust-quality-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  quality:
+    name: Format, lint, test, and build Rust workspace
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Install pinned Rust toolchain
+        run: |
+          rustup toolchain install 1.94.0 --profile minimal --component rustfmt --component clippy
+          rustup default 1.94.0
+      - name: Generate workspace lockfile
+        run: cargo generate-lockfile
+      - name: Check formatting
+        run: cargo fmt --all -- --check
+      - name: Run Clippy with warnings denied
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - name: Run all workspace tests
+        run: cargo test --workspace --locked
+      - name: Build all workspace targets
+        run: cargo build --workspace --locked
+
+  dependency-audit:
+    name: Audit Rust dependencies
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Install pinned Rust toolchain
+        run: |
+          rustup toolchain install 1.94.0 --profile minimal
+          rustup default 1.94.0
+      - name: Generate workspace lockfile
+        run: cargo generate-lockfile
+      - name: Install cargo-audit
+        run: cargo install cargo-audit --locked --version 0.23.0
+      - name: Audit dependency advisories
+        run: cargo audit --deny warnings
