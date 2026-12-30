@@ -226,7 +226,10 @@ pub async fn create(
         StatusCode::INTERNAL_SERVER_ERROR
     })?;
 
-    Ok((StatusCode::CREATED, Json(EngagementCreated { item: created })))
+    Ok((
+        StatusCode::CREATED,
+        Json(EngagementCreated { item: created }),
+    ))
 }
 
 #[cfg(test)]
