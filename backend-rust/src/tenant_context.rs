@@ -250,7 +250,11 @@ mod tests {
 
         for (role, manage, assess, review, view) in cases {
             let tenant = authorized(role);
-            assert_eq!(tenant.require_engagement_management().is_ok(), manage, "{role}");
+            assert_eq!(
+                tenant.require_engagement_management().is_ok(),
+                manage,
+                "{role}"
+            );
             assert_eq!(tenant.require_assessment().is_ok(), assess, "{role}");
             assert_eq!(tenant.require_review().is_ok(), review, "{role}");
             assert_eq!(tenant.require_view().is_ok(), view, "{role}");
