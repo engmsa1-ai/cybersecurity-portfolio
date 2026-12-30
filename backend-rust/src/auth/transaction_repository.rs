@@ -193,7 +193,9 @@ mod tests {
     fn rejects_short_long_and_non_url_safe_tokens() {
         assert!(validate_token("too-short").is_err());
         assert!(validate_token(&"a".repeat(MAX_TOKEN_BYTES + 1)).is_err());
-        assert!(validate_token(&"a".repeat(43) + " ").is_err());
+        let mut invalid = "a".repeat(43);
+        invalid.push(' ');
+        assert!(validate_token(&invalid).is_err());
         assert!(validate_token(&"a".repeat(43)).is_ok());
     }
 
