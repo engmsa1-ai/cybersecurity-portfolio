@@ -75,6 +75,7 @@ All callback and authentication responses must use `Cache-Control: no-store`. Er
 - Both runtime images expose OCI source and exact source-revision labels and declare SIGTERM as their stop signal; the release workflow verifies portal image provenance against the candidate commit.
 - Docker build contexts exclude local secrets, private keys/certificates, Git metadata, and generated build/dependency directories.
 - Portal container smoke tests cover the static CSS content type/security headers and an explicit HTTP 404 for unknown routes.
+- Portal container smoke tests run with a read-only root filesystem, all Linux capabilities dropped, `no-new-privileges`, and explicit PID, memory, and CPU limits; CI inspects and verifies those runtime settings.
 - Staging validation confirms real Entra registration, HTTPS cookie behavior, database migrations, backups, monitoring, and incident procedures.
 
 Until every gate is evidenced, retain the existing portal and keep the Rust portal clearly labelled as an incomplete migration foundation. No production deployment is authorized by this document.
