@@ -105,12 +105,82 @@ BEGIN
     END IF;
   END LOOP;
 
-  IF EXISTS (
+  IF NOT EXISTS (
     SELECT 1 FROM pg_policies
      WHERE schemaname = 'public'
        AND tablename = 'oidc_login_transactions'
+       AND policyname = 'oidc_transaction_executor_only'
+       AND roles = ARRAY['oidc_transaction_executor']::name[]
+       AND cmd = 'ALL'
   ) THEN
-    RAISE EXCEPTION 'OIDC login transaction table must remain deny-by-default until reviewed access functions exist';
+    RAISE EXCEPTION 'OIDC transaction table must have only the narrowly scoped executor policy';
+  END IF;
+
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_roles
+     WHERE rolname = 'oidc_transaction_executor'
+       AND NOT rolcanlogin AND NOT rolsuper AND NOT rolbypassrls
+       AND NOT rolcreatedb AND NOT rolcreaterole AND NOT rolinherit
+  ) OR NOT EXISTS (
+    SELECT 1 FROM pg_roles
+     WHERE rolname = 'oidc_transaction_runtime'
+       AND NOT rolcanlogin AND NOT rolsuper AND NOT rolbypassrls
+       AND NOT rolcreatedb AND NOT rolcreaterole AND NOT rolinherit
+  ) THEN
+    RAISE EXCEPTION 'OIDC transaction roles must be restricted NOLOGIN roles';
+  END IF;
+
+  IF has_table_privilege('oidc_transaction_runtime',
+                         'public.oidc_login_transactions', 'SELECT')
+     OR has_table_privilege('oidc_transaction_runtime',
+                            'public.oidc_login_transactions', 'INSERT')
+     OR has_table_privilege('oidc_transaction_runtime',
+                            'public.oidc_login_transactions', 'UPDATE')
+     OR has_table_privilege('oidc_transaction_runtime',
+                            'public.oidc_login_transactions', 'DELETE') THEN
+    RAISE EXCEPTION 'OIDC runtime role must not have direct table privileges';
+  END IF;
+
+  IF NOT has_function_privilege(
+       'oidc_transaction_runtime',
+       'public.oidc_create_login_transaction(bytea,bytea,bytea,text,integer)',
+       'EXECUTE'
+     ) OR NOT has_function_privilege(
+       'oidc_transaction_runtime',
+       'public.oidc_consume_login_transaction(bytea,bytea)',
+       'EXECUTE'
+     ) THEN
+    RAISE EXCEPTION 'OIDC runtime role must have EXECUTE on both transaction functions';
+  END IF;
+
+  IF EXISTS (
+    SELECT 1
+      FROM pg_proc p
+      CROSS JOIN LATERAL aclexplode(
+        COALESCE(p.proacl, acldefault('f', p.proowner))
+      ) acl_entry
+     WHERE p.oid IN (
+       'public.oidc_create_login_transaction(bytea,bytea,bytea,text,integer)'::regprocedure,
+       'public.oidc_consume_login_transaction(bytea,bytea)'::regprocedure
+     )
+       AND acl_entry.grantee = 0
+       AND acl_entry.privilege_type = 'EXECUTE'
+  ) THEN
+    RAISE EXCEPTION 'PUBLIC must not execute OIDC transaction functions';
+  END IF;
+
+  IF EXISTS (
+    SELECT 1
+      FROM pg_proc p
+     WHERE p.oid IN (
+       'public.oidc_create_login_transaction(bytea,bytea,bytea,text,integer)'::regprocedure,
+       'public.oidc_consume_login_transaction(bytea,bytea)'::regprocedure
+     )
+       AND (NOT p.prosecdef
+         OR p.proowner <> 'oidc_transaction_executor'::regrole
+         OR NOT ('search_path=pg_catalog, public' = ANY(p.proconfig)))
+  ) THEN
+    RAISE EXCEPTION 'OIDC transaction functions must be SECURITY DEFINER with fixed search_path and restricted owner';
   END IF;
 
   IF EXISTS (
