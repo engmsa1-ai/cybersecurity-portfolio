@@ -1,8 +1,8 @@
 # Rust Enterprise Hardening — 50-Stage Delivery Tracker
 
-**Repository:** `engmsa1-ai/cybersecurity-portfolio`  
-**Branch:** `migration/remove-typescript-rust-backend`  
-**PR:** #61 — draft, open, not merged  
+**Repository:** `engmsa1-ai/cybersecurity-portfolio`
+**Branch:** `migration/remove-typescript-rust-backend`
+**PR:** #61 — draft, open, not merged
 **Release rule:** No merge, production deployment, or retirement of the existing application until mandatory gates are evidenced and explicitly approved.
 
 ## Status semantics
@@ -57,7 +57,7 @@ This section supersedes older historical notes below where they describe the loc
 7. Re-run all CI on the exact final head, then perform staging, backup/rollback, and independent security review.
 
 PR #61 remains Draft, open, and unmerged. No production release or deployment was performed.
- 
+
 ## Engineering update — Entra callback header hardening
 
 **Commit:** `8cd6682634c5ffb5746e29640787ce93bf47b917`
