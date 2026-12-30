@@ -1,3 +1,4 @@
+pub mod bff;
 pub mod config;
 pub mod session_store;
 pub mod session_tokens;
@@ -11,7 +12,7 @@ use axum::{
     },
     middleware::{self, Next},
     response::{Html, IntoResponse, Response},
-    routing::get,
+    routing::{any, get, post},
 };
 use tokio::net::TcpListener;
 use tower_http::{limit::RequestBodyLimitLayer, timeout::TimeoutLayer, trace::TraceLayer};
@@ -128,6 +129,14 @@ fn render_page(active: &str) -> String {
         escape_html(notice)
     )
 }
+fn bff_routes(state: bff::BffState) -> Router {
+    Router::new()
+        .route("/auth/entra/start", get(bff::entra_start))
+        .route("/auth/entra/callback", get(bff::entra_callback))
+        .route("/auth/entra/logout", post(bff::entra_logout))
+        .route("/api/v1/{*path}", any(bff::api_request))
+        .with_state(state)
+}
 fn build_app() -> Router {
     Router::new()
         .route("/", get(home))
@@ -139,7 +148,7 @@ fn build_app() -> Router {
             std::time::Duration::from_secs(15),
         ))
         .layer(RequestBodyLimitLayer::new(1024 * 1024))
-        .layer(TraceLayer::new_for_http())
+        // Avoid logging authentication callback query strings (code/state).
         .layer(middleware::from_fn(security_headers))
 }
 
@@ -173,7 +182,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .init();
     let config = config::PortalConfig::from_env()?;
     let listener = TcpListener::bind((config.bind_address, config.port)).await?;
-    let app = build_app();
+    let api_base_url = config.api_base_url.ok_or("PORTAL_API_BASE_URL is required to enable the API BFF")?;
+    let bff_state = bff::BffState::new(api_base_url)?;
+    let app = build_app().merge(bff_routes(bff_state));
     tracing::info!(bind_address = %config.bind_address, port = config.port, "Rust portal listening");
     axum::serve(listener, app)
         .with_graceful_shutdown(shutdown_signal())
