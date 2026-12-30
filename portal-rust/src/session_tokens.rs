@@ -10,6 +10,36 @@ use sha2::{Digest, Sha256};
 const TOKEN_BYTES: usize = 32;
 const TOKEN_ENCODED_LEN: usize = 43;
 
+/// Build a production cookie for an already-generated opaque session token.
+///
+/// The __Host- prefix requires Secure, Path=/, and no Domain attribute.
+/// HTTPS termination must be configured before this cookie is used in production.
+pub fn session_cookie(token: &str, max_age_seconds: u64) -> Option<String> {
+    token_digest(token)?;
+    Some(format!(
+        "__Host-gl_session={token}; Path=/; Max-Age={max_age_seconds}; Secure; HttpOnly; SameSite=Strict"
+    ))
+}
+
+/// Expire the host-only session cookie using the same security attributes.
+pub fn clear_session_cookie() -> &'static str {
+    "__Host-gl_session=; Path=/; Max-Age=0; Secure; HttpOnly; SameSite=Strict"
+}
+
+/// Read the opaque session token from a Cookie header without accepting
+/// malformed or non-canonical token encodings.
+pub fn token_from_cookie_header(cookie_header: &str) -> Option<&str> {
+    cookie_header.split(';').find_map(|part| {
+        let (name, value) = part.trim().split_once('=')?;
+        if name == "__Host-gl_session" && token_digest(value).is_some() {
+            Some(value)
+        } else {
+            None
+        }
+    })
+}
+
+
 /// Generate a cryptographically random 256-bit opaque token.
 pub fn generate_token() -> Result<String, getrandom::Error> {
     let mut bytes = [0_u8; TOKEN_BYTES];
@@ -59,6 +89,28 @@ mod tests {
     }
 
     #[test]
+    #[test]
+    fn session_cookie_has_host_only_security_attributes() {
+        let token = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
+        let cookie = session_cookie(token, 3600).unwrap();
+        assert!(cookie.starts_with("__Host-gl_session="));
+        assert!(cookie.contains("; Path=/"));
+        assert!(cookie.contains("; Max-Age=3600"));
+        assert!(cookie.contains("; Secure"));
+        assert!(cookie.contains("; HttpOnly"));
+        assert!(cookie.contains("; SameSite=Strict"));
+        assert_eq!(clear_session_cookie(), "__Host-gl_session=; Path=/; Max-Age=0; Secure; HttpOnly; SameSite=Strict");
+    }
+
+    #[test]
+    fn cookie_parser_only_accepts_canonical_session_tokens() {
+        let token = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
+        assert_eq!(token_from_cookie_header(&format!("theme=dark; __Host-gl_session={token}")), Some(token));
+        assert!(token_from_cookie_header("theme=dark").is_none());
+        assert!(token_from_cookie_header("__Host-gl_session=short").is_none());
+        assert!(token_from_cookie_header("__Host-gl_session=bad!").is_none());
+    }
+
     fn rejects_malformed_tokens() {
         assert!(token_digest("").is_none());
         assert!(token_digest("short").is_none());
