@@ -155,8 +155,7 @@ pub async fn list(
     if !is_uuid(&tenant_id) || !is_uuid(&engagement_id) {
         return Err(StatusCode::BAD_REQUEST);
     }
-    let mut scoped =
-        begin_scope_context(&state, &principal, &tenant_id, &engagement_id).await?;
+    let mut scoped = begin_scope_context(&state, &principal, &tenant_id, &engagement_id).await?;
 
     let items = sqlx::query_as::<_, ScopeItem>(
         r#"SELECT id::text AS id,
@@ -194,10 +193,7 @@ pub async fn create(
     payload: Result<Json<CreateScopeItemRequest>, JsonRejection>,
 ) -> Result<(StatusCode, Json<ScopeItemResponse>), StatusCode> {
     let Json(request) = payload.map_err(|_| StatusCode::BAD_REQUEST)?;
-    if !is_uuid(&tenant_id)
-        || !is_uuid(&engagement_id)
-        || !validate_create(&request)
-    {
+    if !is_uuid(&tenant_id) || !is_uuid(&engagement_id) || !validate_create(&request) {
         return Err(StatusCode::BAD_REQUEST);
     }
 
@@ -315,8 +311,7 @@ pub async fn exclude(
     if !is_uuid(&tenant_id) || !is_uuid(&engagement_id) || !is_uuid(&scope_item_id) {
         return Err(StatusCode::BAD_REQUEST);
     }
-    let mut scoped =
-        begin_scope_context(&state, &principal, &tenant_id, &engagement_id).await?;
+    let mut scoped = begin_scope_context(&state, &principal, &tenant_id, &engagement_id).await?;
     if scoped.tenant.require_engagement_management().is_err()
         || !matches!(
             scoped.tenant.checked_role(),
