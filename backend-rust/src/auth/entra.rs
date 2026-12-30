@@ -818,8 +818,7 @@ mod tests {
         let mut headers = axum::http::HeaderMap::new();
         headers.insert(
             axum::http::header::COOKIE,
-            axum::http::HeaderValue::from_str(&format!("__Host-gl_session_extra={token}"))
-                .unwrap(),
+            axum::http::HeaderValue::from_str(&format!("__Host-gl_session_extra={token}")).unwrap(),
         );
         assert_eq!(extract_session_cookie(&headers).unwrap(), None);
 
