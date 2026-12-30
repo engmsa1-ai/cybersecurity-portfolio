@@ -116,10 +116,14 @@ pub async fn proxy(request: Request<Body>, state: BffState) -> Response {
     };
     let status = StatusCode::from_u16(response.status().as_u16())
         .unwrap_or(StatusCode::BAD_GATEWAY);
-    if response
-        .content_length()
-        .is_some_and(|length| length > RESPONSE_LIMIT as u64)
+    let declared_length = response.content_length();
+    if status != StatusCode::NO_CONTENT
+        && status != StatusCode::NOT_MODIFIED
+        && declared_length.is_none()
     {
+        return StatusCode::BAD_GATEWAY.into_response();
+    }
+    if declared_length.is_some_and(|length| length > RESPONSE_LIMIT as u64) {
         return StatusCode::BAD_GATEWAY.into_response();
     }
 
@@ -137,20 +141,10 @@ pub async fn proxy(request: Request<Body>, state: BffState) -> Response {
         return output;
     }
 
-    let mut response_body = Vec::new();
-    let mut upstream = response;
-    loop {
-        match upstream.chunk().await {
-            Ok(Some(chunk)) => {
-                if response_body.len().saturating_add(chunk.len()) > RESPONSE_LIMIT {
-                    return StatusCode::BAD_GATEWAY.into_response();
-                }
-                response_body.extend_from_slice(&chunk);
-            }
-            Ok(None) => break,
-            Err(_) => return StatusCode::BAD_GATEWAY.into_response(),
-        }
-    }
+    let response_body = match response.bytes().await {
+        Ok(bytes) if bytes.len() <= RESPONSE_LIMIT => bytes,
+        _ => return StatusCode::BAD_GATEWAY.into_response(),
+    };
     let mut output = Response::new(Body::from(response_body));
     *output.status_mut() = status;
     *output.headers_mut() = response_headers;
