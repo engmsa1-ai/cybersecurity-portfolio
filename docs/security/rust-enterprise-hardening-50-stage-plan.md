@@ -12,7 +12,7 @@
 - **Pending:** no complete implementation is evidenced.
 - **Verification pending:** CI is queued or has not yet completed. Implemented does not mean tested successfully.
 
-At the latest reviewed revision, `Cargo.lock` is not committed. The release-candidate workflow intentionally fails closed until a reviewed lockfile is generated and committed. CI for the latest commit is queued; no passing result is claimed.
+At the latest reviewed revision, `Cargo.lock` is not committed. The release-candidate workflow intentionally fails closed until a reviewed lockfile is generated and committed. The latest completed CI run passed Rust workspace quality/security, PostgreSQL migration validation, repository quality, dependency/supply-chain checks, and full-history secret scanning; release packaging remains blocked by the missing reviewed lockfile. Subsequent cookie-parser hardening commits require a fresh exact-head CI run.
 
 ## 50-stage status
 
@@ -105,7 +105,7 @@ At the latest reviewed revision, `Cargo.lock` is not committed. The release-cand
 - Release-candidate run `52833123726` failed closed because the reviewed `Cargo.lock` is not committed. The workflow did not build or package a release candidate. The repository already contains a manual refresh workflow: [Refresh Rust workspace lockfile](https://github.com/engmsa1-ai/cybersecurity-portfolio/actions/workflows/refresh-lockfiles.yml). This environment has no GitHub workflow-dispatch action, so the user must run that workflow on the migration branch; inspect and retain its generated commit before retrying release packaging. Do not fabricate or hand-author a lockfile.
 - Vercel checks still report external `build-rate-limit` failures for both linked projects; these are platform capacity failures, not Rust test failures.
 - PR #61 remains open and Draft, not merged. Core Rust, PostgreSQL, dependency, and secret-scan checks passed on code-bearing revision `cf3d2315cfb7915029a00dcbf09956d585b4da8e`. Two later commits only update this tracker; latest PR head is `64fb544c8d750267fe25413478e0b4235c8ffb0f`. The branch is 371 commits ahead and 6 behind `main`; inspect all six base-only commits before synchronization and do not merge blindly.
-- Session-cookie authentication is not yet wired into `AuthenticatedPrincipal`. The global CSRF middleware validates cookie-bearing mutations but does not authenticate them as a session principal. Full Rust portal/BFF feature parity remains incomplete; keep the legacy portal until contract parity and staging verification are complete.
+- Session-cookie authentication has since been added to `AuthenticatedPrincipal`: the canonical opaque session is validated against the session store, then mapped through the active local account to immutable Entra issuer/subject identity. The API mutation CSRF guard also uses exact cookie-name detection rather than substring matching; detection is byte-safe so malformed UTF-8 or oversized Cookie headers containing the exact session name still enter the fail-closed validation path. Full tenant-aware portal/BFF feature parity and end-to-end staging verification remain incomplete; keep the legacy portal until contract parity and staging verification are complete.
 - No Production release or deployment is authorized or performed.
 
 ## Engineering iteration — verified CI recovery
@@ -116,3 +116,13 @@ At the latest reviewed revision, `Cargo.lock` is not committed. The release-cand
 - Corrected PostgreSQL smoke-test dollar-quote termination and verified the subsequent full PostgreSQL migration workflow passes.
 - Normalized the hardening tracker Markdown; documentation validation now passes.
 - Relevant commits in this iteration include `f35422b2e41a7fa0ee61122f69ad4a4cf00a199a`, `af37657ceb67261a0f56e4149c264f10d57c97d8`, `63e7eaa0a6333259d505b8c7f9c457b5f81fea6b`, `7a353d273506f2fee764aa7f92a6261716f37b58`, `7bf91c3a5f994c6f02d81fa00b3597f25683aad8`, `755f8a09a1acdd3b4befd3493b85443c7115fa19`, `c57a1f3ca9b2de0ed939a27b87b0f6a05f13240d`, `8c5c61650180f28f12913db7e2600bbb04635628`, and `cf3d2315cfb7915029a00dcbf09956d585b4da8e`.
+
+
+## Engineering iteration — exact session-cookie boundary hardening
+
+- Replaced substring-based session-cookie detection in the global API CSRF guard with exact cookie-pair-name detection. Cookie values and lookalike names such as `__Host-gl_session_extra` no longer trigger the session-cookie path.
+- Detection operates on raw header bytes and deliberately does not apply the token parser's size limit: a malformed UTF-8 value or oversized header that contains the exact session-cookie name still enters the guarded path and is rejected by the canonical parser, rather than bypassing CSRF enforcement.
+- Added regression tests for exact names, valueless and whitespace-mutated names, lookalike names, embedded name text in another cookie's value, invalid UTF-8 values, and oversized headers.
+- Commits: `bd09b986a38c416bf72bcdc40ab408eea3ec9da9`, `acfea3bd48f818e18ef26040117fae45ea3502b9`, `5c85188cb51db1618d5b3da8dcd40066bfff3e3f`, and `02a0948ca3292b5ec73f1839cc2aa8ffdef212e2`. The first two were superseded by the byte-safe refinement; the final parser and middleware commits contain the current implementation.
+- CI has not yet been observed on this exact head. Do not infer test success from the earlier passing runs.
+- The release-candidate failure was inspected: it is an intentional fail-closed gate because `Cargo.lock` is absent; no compiler or packaging failure was reached.
