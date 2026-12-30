@@ -447,7 +447,10 @@ pub async fn preview(
     }
 
     let mut scoped = context(&state, &principal, &tenant_id).await?;
-    let role = scoped.tenant.checked_role().map_err(|_| StatusCode::FORBIDDEN)?;
+    let role = scoped
+        .tenant
+        .checked_role()
+        .map_err(|_| StatusCode::FORBIDDEN)?;
 
     let report = sqlx::query_as::<_, ReportPreviewMetadata>(
         r#"SELECT r.report_version, r.status,
@@ -480,7 +483,7 @@ pub async fn preview(
                  WHERE tenant_id = $1::uuid AND id = $2::uuid
               )
             ORDER BY created_at DESC, id DESC
-            LIMIT 500"#
+            LIMIT 500"#,
     )
     .bind(&scoped.tenant.tenant_id)
     .bind(&report_id)
@@ -499,7 +502,7 @@ pub async fn preview(
                  WHERE tenant_id = $1::uuid AND id = $2::uuid
               )
             ORDER BY cd.framework, cd.framework_version, cd.control_code, ca.id
-            LIMIT 500"#
+            LIMIT 500"#,
     )
     .bind(&scoped.tenant.tenant_id)
     .bind(&report_id)
@@ -655,7 +658,10 @@ pub async fn pdf(
     }
 
     let mut scoped = context(&state, &principal, &tenant_id).await?;
-    let role = scoped.tenant.checked_role().map_err(|_| StatusCode::FORBIDDEN)?;
+    let role = scoped
+        .tenant
+        .checked_role()
+        .map_err(|_| StatusCode::FORBIDDEN)?;
 
     let report = sqlx::query_as::<_, ReportPreviewMetadata>(
         r#"SELECT r.report_version, r.status,
@@ -688,7 +694,7 @@ pub async fn pdf(
                  WHERE tenant_id = $1::uuid AND id = $2::uuid
               )
             ORDER BY created_at DESC, id DESC
-            LIMIT 500"#
+            LIMIT 500"#,
     )
     .bind(&scoped.tenant.tenant_id)
     .bind(&report_id)
@@ -707,7 +713,7 @@ pub async fn pdf(
                  WHERE tenant_id = $1::uuid AND id = $2::uuid
               )
             ORDER BY cd.framework, cd.framework_version, cd.control_code, ca.id
-            LIMIT 500"#
+            LIMIT 500"#,
     )
     .bind(&scoped.tenant.tenant_id)
     .bind(&report_id)
