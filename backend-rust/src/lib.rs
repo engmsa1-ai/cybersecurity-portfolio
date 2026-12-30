@@ -92,6 +92,108 @@ async fn enforce_rate_limit(
     next.run(request).await
 }
 
+
+/// Enforce the session-bound double-submit CSRF contract for every mutating
+/// API request that carries the browser session cookie. Bearer-only clients
+/// remain unaffected because bearer credentials are not ambient browser cookies.
+async fn enforce_cookie_session_csrf(
+    State(state): State<AppState>,
+    request: Request<Body>,
+    next: Next,
+) -> Response {
+    let is_api_mutation = request.uri().path().starts_with("/api/v1/")
+        && matches!(
+            *request.method(),
+            Method::POST | Method::PATCH | Method::PUT | Method::DELETE
+        );
+    if !is_api_mutation {
+        return next.run(request).await;
+    }
+
+    let cookie_values: Vec<&str> = request
+        .headers()
+        .get_all(axum::http::header::COOKIE)
+        .iter()
+        .filter_map(|value| value.to_str().ok())
+        .collect();
+    let mentions_session_cookie = cookie_values
+        .iter()
+        .any(|value| value.split(';').any(|pair| pair.trim_start().starts_with("__Host-gl_session")));
+
+    if !mentions_session_cookie {
+        return next.run(request).await;
+    }
+
+    // Cookie authentication is an ambient browser credential: reject malformed,
+    // duplicate or ambiguous Cookie headers rather than silently choosing one.
+    if cookie_values.len() != 1 {
+        return (StatusCode::UNAUTHORIZED, "A valid session is required.").into_response();
+    }
+    let cookie_header = cookie_values[0];
+    let Some(session_token) =
+        global_line_assessment_portal::session_tokens::token_from_cookie_header(cookie_header)
+    else {
+        return (StatusCode::UNAUTHORIZED, "A valid session is required.").into_response();
+    };
+
+    let origin_values: Vec<&str> = request
+        .headers()
+        .get_all(axum::http::header::ORIGIN)
+        .iter()
+        .filter_map(|value| value.to_str().ok())
+        .collect();
+    if origin_values.len() != 1 || state.cors_origin.to_str().ok() != Some(origin_values[0]) {
+        return (StatusCode::FORBIDDEN, "Request origin is not permitted.").into_response();
+    }
+
+    let csrf_values: Vec<&str> = request
+        .headers()
+        .get_all(global_line_assessment_portal::session_tokens::CSRF_HEADER_NAME)
+        .iter()
+        .filter_map(|value| value.to_str().ok())
+        .collect();
+    if csrf_values.len() != 1
+        || !global_line_assessment_portal::session_tokens::csrf_token_matches(
+            &csrf_values,
+            cookie_header,
+        )
+    {
+        return (StatusCode::FORBIDDEN, "Request verification failed.").into_response();
+    }
+
+    let Some(session_pool) = state.portal_session_pool.as_ref() else {
+        return StatusCode::SERVICE_UNAVAILABLE.into_response();
+    };
+    match global_line_assessment_portal::session_store::validate_session(
+        session_pool,
+        session_token,
+    )
+    .await
+    {
+        Ok(Some(_)) => {}
+        Ok(None) => return (StatusCode::UNAUTHORIZED, "A valid session is required.").into_response(),
+        Err(error) => {
+            tracing::error!(%error, "cookie session validation failed for API mutation");
+            return StatusCode::SERVICE_UNAVAILABLE.into_response();
+        }
+    }
+
+    match global_line_assessment_portal::session_store::verify_csrf_token(
+        session_pool,
+        session_token,
+        csrf_values[0],
+    )
+    .await
+    {
+        Ok(true) => next.run(request).await,
+        Ok(false) => (StatusCode::FORBIDDEN, "Request verification failed.").into_response(),
+        Err(error) => {
+            tracing::error!(%error, "cookie CSRF verification failed for API mutation");
+            StatusCode::SERVICE_UNAVAILABLE.into_response()
+        }
+    }
+}
+
 async fn enforce_request_timeout(request: Request<Body>, next: Next) -> Response {
     match tokio::time::timeout(Duration::from_secs(15), next.run(request)).await {
         Ok(response) => response,
@@ -255,6 +357,7 @@ pub fn build_router(state: AppState) -> Router {
         .layer(cors)
         .layer(DefaultBodyLimit::max(1_000_000))
         .layer(from_fn(enforce_request_timeout))
+        .layer(from_fn_with_state(state.clone(), enforce_cookie_session_csrf))
         .layer(from_fn_with_state(state.clone(), enforce_rate_limit))
         .layer(from_fn(apply_security_headers))
         .with_state(state)
