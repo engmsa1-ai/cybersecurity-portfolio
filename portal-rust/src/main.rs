@@ -400,8 +400,16 @@ mod tests {
 
             let headers = response.headers();
             assert_eq!(headers.get(CACHE_CONTROL).unwrap(), "no-store", "{path}");
-            assert_eq!(headers.get(REFERRER_POLICY).unwrap(), "no-referrer", "{path}");
-            assert_eq!(headers.get(X_CONTENT_TYPE_OPTIONS).unwrap(), "nosniff", "{path}");
+            assert_eq!(
+                headers.get(REFERRER_POLICY).unwrap(),
+                "no-referrer",
+                "{path}"
+            );
+            assert_eq!(
+                headers.get(X_CONTENT_TYPE_OPTIONS).unwrap(),
+                "nosniff",
+                "{path}"
+            );
             assert_eq!(headers.get("x-frame-options").unwrap(), "DENY", "{path}");
             assert_eq!(
                 headers.get("x-robots-tag").unwrap(),
