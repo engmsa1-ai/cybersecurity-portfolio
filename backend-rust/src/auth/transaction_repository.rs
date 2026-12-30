@@ -63,12 +63,8 @@ impl OidcTransactionRepository {
         state: &str,
         nonce: &str,
     ) -> Result<CreatedOidcTransaction, OidcTransactionRepositoryError> {
-        self.create_with_lifetime(
-            state,
-            nonce,
-            DEFAULT_TRANSACTION_LIFETIME_SECONDS,
-        )
-        .await
+        self.create_with_lifetime(state, nonce, DEFAULT_TRANSACTION_LIFETIME_SECONDS)
+            .await
     }
 
     pub async fn create_with_lifetime(
@@ -89,16 +85,14 @@ impl OidcTransactionRepository {
         let verifier = Zeroizing::new(std::mem::take(&mut pair.verifier));
         let (key_id, envelope) = self.keyring.encrypt(&state_hash, &verifier)?;
 
-        sqlx::query(
-            "SELECT public.oidc_create_login_transaction($1, $2, $3, $4, $5)",
-        )
-        .bind(state_hash.as_slice())
-        .bind(nonce_hash.as_slice())
-        .bind(envelope)
-        .bind(key_id)
-        .bind(lifetime_seconds)
-        .execute(&self.pool)
-        .await?;
+        sqlx::query("SELECT public.oidc_create_login_transaction($1, $2, $3, $4, $5)")
+            .bind(state_hash.as_slice())
+            .bind(nonce_hash.as_slice())
+            .bind(envelope)
+            .bind(key_id)
+            .bind(lifetime_seconds)
+            .execute(&self.pool)
+            .await?;
 
         Ok(CreatedOidcTransaction {
             pkce_challenge: pair.challenge,
