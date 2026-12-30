@@ -11,12 +11,25 @@ use crate::session_tokens::{generate_token, token_digest};
 
 pub const MAX_SESSION_AGE_SECONDS: u64 = 12 * 60 * 60;
 
+fn is_canonical_uuid(value: &str) -> bool {
+    value.len() == 36
+        && value.bytes().enumerate().all(|(index, byte)| {
+            if [8, 13, 18, 23].contains(&index) {
+                byte == 45
+            } else {
+                byte.is_ascii_hexdigit()
+            }
+        })
+}
+
 #[derive(Debug, thiserror::Error)]
 pub enum SessionStoreError {
     #[error("session lifetime is outside the permitted range")]
     InvalidLifetime,
     #[error("cryptographically secure token generation failed")]
     RandomGenerationFailed,
+    #[error("local user identifier is not a canonical UUID")]
+    InvalidUserId,
     #[error("active local user account was not found")]
     UserNotActive,
     #[error("session database operation failed")]
@@ -41,6 +54,9 @@ pub async fn create_session(
 ) -> Result<IssuedSession, SessionStoreError> {
     if max_age_seconds == 0 || max_age_seconds > MAX_SESSION_AGE_SECONDS {
         return Err(SessionStoreError::InvalidLifetime);
+    }
+    if !is_canonical_uuid(user_id) {
+        return Err(SessionStoreError::InvalidUserId);
     }
 
     let session_token =
@@ -143,6 +159,10 @@ pub async fn revoke_all_user_sessions(
     pool: &PgPool,
     user_id: &str,
 ) -> Result<u64, SessionStoreError> {
+    if !is_canonical_uuid(user_id) {
+        return Err(SessionStoreError::InvalidUserId);
+    }
+
     let revoked = sqlx::query_scalar::<_, i64>(
         "SELECT public.portal_session_revoke_user($1::uuid)",
     )
@@ -183,6 +203,19 @@ mod tests {
             )
             .await,
             Err(SessionStoreError::InvalidLifetime)
+        ));
+    }
+
+    #[tokio::test]
+    async fn invalid_user_identifiers_fail_before_database_access() {
+        let pool = disconnected_pool();
+        assert!(matches!(
+            create_session(&pool, "not-a-uuid", 3600).await,
+            Err(SessionStoreError::InvalidUserId)
+        ));
+        assert!(matches!(
+            revoke_all_user_sessions(&pool, "not-a-uuid").await,
+            Err(SessionStoreError::InvalidUserId)
         ));
     }
 
