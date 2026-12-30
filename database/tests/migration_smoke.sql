@@ -9,7 +9,7 @@ BEGIN
     'tenants','app_users','memberships','engagements','scope_items',
     'control_definitions','control_assessments','evidence_references',
     'findings','remediation_actions','assessment_reports','audit_events',
-    'engagement_assignments','portal_sessions'
+    'engagement_assignments','portal_sessions','oidc_login_transactions'
   ] LOOP
     IF to_regclass(format('public.%I', required_table)) IS NULL THEN
       RAISE EXCEPTION 'required table missing: %', required_table;
@@ -74,5 +74,51 @@ BEGIN
   ) THEN
     RAISE EXCEPTION 'SECURITY DEFINER engagement access function missing';
   END IF;
+
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_class c
+    JOIN pg_namespace n ON n.oid = c.relnamespace
+    WHERE n.nspname = 'public'
+      AND c.relname = 'oidc_login_transactions'
+      AND c.relrowsecurity
+      AND c.relforcerowsecurity
+  ) THEN
+    RAISE EXCEPTION 'OIDC login transaction table must have RLS enabled and forced';
+  END IF;
+
+  FOREACH required_constraint IN ARRAY ARRAY[
+    'oidc_login_state_hash_length',
+    'oidc_login_nonce_hash_length',
+    'oidc_login_pkce_envelope_minimum_length',
+    'oidc_login_encryption_key_id_length',
+    'oidc_login_expiry_after_creation',
+    'oidc_login_maximum_lifetime',
+    'oidc_login_consumption_after_creation',
+    'oidc_login_consumption_before_expiry'
+  ] LOOP
+    IF NOT EXISTS (
+      SELECT 1 FROM pg_constraint
+       WHERE conname = required_constraint
+         AND convalidated
+    ) THEN
+      RAISE EXCEPTION 'required validated OIDC transaction constraint missing: %', required_constraint;
+    END IF;
+  END LOOP;
+
+  IF EXISTS (
+    SELECT 1 FROM pg_policies
+     WHERE schemaname = 'public'
+       AND tablename = 'oidc_login_transactions'
+  ) THEN
+    RAISE EXCEPTION 'OIDC login transaction table must remain deny-by-default until reviewed access functions exist';
+  END IF;
+
+  IF has_table_privilege('public', 'oidc_login_transactions', 'SELECT')
+     OR has_table_privilege('public', 'oidc_login_transactions', 'INSERT')
+     OR has_table_privilege('public', 'oidc_login_transactions', 'UPDATE')
+     OR has_table_privilege('public', 'oidc_login_transactions', 'DELETE') THEN
+    RAISE EXCEPTION 'PUBLIC must not have privileges on OIDC login transactions';
+  END IF;
+
 END
-$$;
+$;
