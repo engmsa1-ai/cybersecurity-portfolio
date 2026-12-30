@@ -113,7 +113,10 @@ async fn begin_admin_tenant(
         }
     };
 
-    if !matches!(scoped.tenant.checked_role(), Ok(TenantRole::TenantAdministrator)) {
+    if !matches!(
+        scoped.tenant.checked_role(),
+        Ok(TenantRole::TenantAdministrator)
+    ) {
         return Err(StatusCode::FORBIDDEN);
     }
 
@@ -264,7 +267,8 @@ mod tests {
                 status: "active".to_owned(),
                 created_at: "2026-12-28T00:00:00.000000Z".to_owned(),
             },
-        }).expect("membership item serializes");
+        })
+        .expect("membership item serializes");
         let item = &value["item"];
         assert!(item.get("user_id").is_some());
         assert!(item.get("created_at").is_some());
@@ -313,24 +317,47 @@ mod tests {
     #[test]
     fn membership_policy_protects_the_last_active_tenant_administrator() {
         assert!(would_remove_last_active_administrator(
-            "tenant_administrator", "active", "assessor", "active", 0
+            "tenant_administrator",
+            "active",
+            "assessor",
+            "active",
+            0
         ));
         for next_status in ["suspended", "revoked"] {
-            assert!(would_remove_last_active_administrator(
-                "tenant_administrator", "active", "tenant_administrator", next_status, 0
-            ), "{next_status}");
+            assert!(
+                would_remove_last_active_administrator(
+                    "tenant_administrator",
+                    "active",
+                    "tenant_administrator",
+                    next_status,
+                    0
+                ),
+                "{next_status}"
+            );
         }
         assert!(!would_remove_last_active_administrator(
-            "tenant_administrator", "active", "assessor", "active", 1
+            "tenant_administrator",
+            "active",
+            "assessor",
+            "active",
+            1
         ));
         assert!(!would_remove_last_active_administrator(
             "assessor", "active", "reviewer", "active", 0
         ));
         assert!(!would_remove_last_active_administrator(
-            "tenant_administrator", "suspended", "assessor", "active", 0
+            "tenant_administrator",
+            "suspended",
+            "assessor",
+            "active",
+            0
         ));
         assert!(!would_remove_last_active_administrator(
-            "tenant_administrator", "active", "tenant_administrator", "active", 0
+            "tenant_administrator",
+            "active",
+            "tenant_administrator",
+            "active",
+            0
         ));
     }
 }
