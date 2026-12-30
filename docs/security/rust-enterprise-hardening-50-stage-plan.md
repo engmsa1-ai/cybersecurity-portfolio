@@ -109,7 +109,6 @@ At the latest reviewed revision, `Cargo.lock` is not committed. The release-cand
 - Confirmed release packaging is intentionally blocked by the absent reviewed `Cargo.lock`; did not fabricate or hand-author a dependency lockfile. The secret scan passed on the inspected head; the npm dependency audit passed, while the Rust dependency audit was still running.
 - Session-cookie authentication is still not wired into `AuthenticatedPrincipal`. Do not treat the existing CSRF middleware as cookie authentication. Before enabling it, implement explicit bearer-versus-cookie credential exclusivity, active local-account identity resolution from the session's user ID, and fail-closed handling, then add route-level tests and obtain green CI evidence.
 
-
 ## Engineering iteration — follow-up CI remediation
 
 - Inspected the actual CI logs for run set `528303...`. The PostgreSQL workflow applied all migrations and passed structural security assertions, OIDC transaction function tests, session function tests, and tenant RLS integration; its final Rust OIDC repository test was blocked by a compile-time moved-value error in `backend-rust/src/main.rs`.
