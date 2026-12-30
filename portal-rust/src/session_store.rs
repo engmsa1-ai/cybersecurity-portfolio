@@ -121,11 +121,13 @@ pub async fn verify_csrf_token(
     };
 
     let stored_hash = sqlx::query_scalar::<_, Vec<u8>>(
-        "SELECT csrf_token_hash
-           FROM portal_sessions
-          WHERE session_token_hash = $1
-            AND revoked_at IS NULL
-            AND expires_at > now()",
+        "SELECT s.csrf_token_hash
+           FROM portal_sessions AS s
+           JOIN app_users AS u ON u.id = s.user_id
+          WHERE s.session_token_hash = $1
+            AND s.revoked_at IS NULL
+            AND s.expires_at > now()
+            AND u.status = 'active'",
     )
     .bind(session_hash.to_vec())
     .fetch_optional(pool)
