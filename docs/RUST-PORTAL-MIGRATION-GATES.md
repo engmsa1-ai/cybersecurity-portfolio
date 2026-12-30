@@ -72,6 +72,9 @@ All callback and authentication responses must use `Cache-Control: no-store`. Er
 - Portal startup configuration rejects invalid addresses, zero/invalid ports, unsupported environments, and non-container-accessible production binds; SIGTERM and SIGINT complete graceful shutdown.
 - Every portal route and static asset is verified to receive the restrictive CSP and anti-cache/security headers.
 - The Rust portal container builds from the committed Dockerfile, runs as UID/GID `10001:10001` in a `scratch` image, and passes an HTTP smoke test for liveness, RTL rendering, CSP, and frame protection.
+- Both runtime images expose OCI source and exact source-revision labels and declare SIGTERM as their stop signal; the release workflow verifies portal image provenance against the candidate commit.
+- Docker build contexts exclude local secrets, private keys/certificates, Git metadata, and generated build/dependency directories.
+- Portal container smoke tests cover the static CSS content type/security headers and an explicit HTTP 404 for unknown routes.
 - Staging validation confirms real Entra registration, HTTPS cookie behavior, database migrations, backups, monitoring, and incident procedures.
 
 Until every gate is evidenced, retain the existing portal and keep the Rust portal clearly labelled as an incomplete migration foundation. No production deployment is authorized by this document.
