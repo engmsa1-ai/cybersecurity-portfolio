@@ -159,6 +159,23 @@ mod tests {
     use super::*;
 
     #[test]
+    fn canonical_uuid_validation_requires_exact_hyphenated_hex_shape() {
+        assert!(is_canonical_uuid("00000000-0000-0000-0000-000000000001"));
+        assert!(is_canonical_uuid("ABCDEFAB-CDEF-ABCD-EFAB-CDEFABCDEFAB"));
+        for invalid in [
+            "",
+            "00000000000000000000000000000001",
+            "{00000000-0000-0000-0000-000000000001}",
+            "00000000_0000-0000-0000-000000000001",
+            "00000000-0000-0000-0000-00000000000g",
+            "00000000-0000-0000-0000-00000000001",
+            "00000000-0000-0000-0000-000000000001 ",
+        ] {
+            assert!(!is_canonical_uuid(invalid), "unexpectedly accepted {invalid:?}");
+        }
+    }
+
+    #[test]
     fn session_lifetime_is_bounded_to_twelve_hours() {
         assert_eq!(MAX_SESSION_AGE_SECONDS, 43_200);
     }
