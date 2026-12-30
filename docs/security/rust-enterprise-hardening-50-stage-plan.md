@@ -164,3 +164,15 @@ At the latest reviewed revision, `Cargo.lock` is not committed. The release-cand
 - Commit: `bc623c08e2dc563102bb023a049f1804ed15ed31`.
 - The fix is committed; exact-head Rust tests and full CI verification are pending. Do not mark the regression resolved until the failing test and complete Rust workspace suite pass on this exact commit.
 - The immediately preceding CI also found a Markdown spacing failure at line 152; corrected without changing the historical tracker content in commit `5ae3fe80e2ddbf089a2f443009171c620e7c449a`. The documentation workflow must be rerun to verify the correction.
+
+
+## Engineering iteration — exact-head CI evidence refresh
+
+- Reviewed the current pull-request head `52176a7422b603ecb8a6d02a0de4fac46722d8ed` and its Actions runs.
+- Repository quality run `52840199909` completed successfully: documentation and defensive-artifact validation passed; PostgreSQL migration and tenant-RLS integration passed; Rust workspace formatting, Clippy, unit/integration tests, and build passed; existing portal frontend build validation passed.
+- PostgreSQL migration validation run `52840199836` completed successfully, including ordered migrations, schema/security assertions, restricted runtime-role checks, and the Rust OIDC repository integration test.
+- Full Git-history secret scan run `52840200029` completed successfully.
+- Existing portal npm dependency audit passed in dependency run `52840199917`. Rust dependency advisory audit in that run was still in progress at review time. The separate Rust workspace quality run `52840199841` was also still running its Rust tests/build and dependency audit; no final result is claimed for that run.
+- Release-candidate run `52840200008` failed closed at the reviewed-lockfile gate because `Cargo.lock` is not committed. No build, packaging, or deployment steps ran.
+- The manual lockfile workflow was inspected. It is restricted to non-main branches, verifies reproducibility and manifest integrity, runs locked metadata/check builds, and commits the generated lockfile. This connector does not expose a workflow-dispatch action, so the workflow has not been started from this session.
+- PR #61 remains open, Draft, and unmerged. No Production deployment or release was performed.
