@@ -880,7 +880,10 @@ mod tests {
 
         let mut cfg = config();
         cfg.required_scope = "openid".into();
-        assert!(matches!(cfg.validate(), Err(AuthError::InvalidConfiguration)));
+        assert!(matches!(
+            cfg.validate(),
+            Err(AuthError::InvalidConfiguration)
+        ));
     }
 
     #[test]
