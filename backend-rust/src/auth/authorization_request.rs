@@ -49,6 +49,34 @@ pub fn build_authorization_url_for_registered_redirect(
     )
 }
 
+/// Parse a comma-separated deployment-owned redirect URI allowlist.
+/// Empty entries, duplicates, malformed URIs, and oversized lists fail closed.
+pub fn parse_registered_redirect_uris(
+    value: &str,
+) -> Result<Vec<String>, AuthorizationRequestError> {
+    if value.is_empty() || value.len() > 16_384 {
+        return Err(AuthorizationRequestError::InvalidRedirectUri);
+    }
+
+    let mut redirects = Vec::new();
+    for entry in value.split(',') {
+        let redirect = entry.trim();
+        validate_redirect_uri(redirect)?;
+        if redirects.iter().any(|existing| existing == redirect) {
+            return Err(AuthorizationRequestError::InvalidRedirectUri);
+        }
+        redirects.push(redirect.to_owned());
+        if redirects.len() > 16 {
+            return Err(AuthorizationRequestError::InvalidRedirectUri);
+        }
+    }
+
+    if redirects.is_empty() {
+        return Err(AuthorizationRequestError::InvalidRedirectUri);
+    }
+    Ok(redirects)
+}
+
 /// Build an Entra v2 authorization URL using authorization code + PKCE S256.
 ///
 /// The caller must persist the state/nonce/PKCE verifier before redirecting the
@@ -177,6 +205,26 @@ mod tests {
                 Err(AuthorizationRequestError::InvalidRedirectUri),
                 "redirect URI should be rejected: {redirect}"
             );
+        }
+    }
+
+    #[test]
+    fn parses_only_bounded_unique_https_redirect_allowlists() {
+        let parsed = parse_registered_redirect_uris(
+            "https://portal.company.net/auth/entra/callback, https://admin.company.net/auth/entra/callback",
+        ).unwrap();
+        assert_eq!(parsed.len(), 2);
+        assert_eq!(parsed[0], "https://portal.company.net/auth/entra/callback");
+
+        for invalid in [
+            "",
+            "https://portal.company.net/auth/entra/callback,",
+            "https://portal.company.net/auth/entra/callback,https://portal.company.net/auth/entra/callback",
+            "http://portal.company.net/auth/entra/callback",
+            "https://user:pass@portal.company.net/auth/entra/callback",
+            "https://portal.company.net/auth/entra/callback?next=/",
+        ] {
+            assert!(parse_registered_redirect_uris(invalid).is_err(), "accepted: {invalid}");
         }
     }
 
