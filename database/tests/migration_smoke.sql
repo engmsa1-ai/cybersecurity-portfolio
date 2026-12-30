@@ -358,4 +358,4 @@ BEGIN
   END IF;
 
 END
-$;
+$$;
