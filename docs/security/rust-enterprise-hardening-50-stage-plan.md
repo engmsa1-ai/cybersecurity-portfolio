@@ -117,7 +117,6 @@ At the latest reviewed revision, `Cargo.lock` is not committed. The release-cand
 - Normalized the hardening tracker Markdown; documentation validation now passes.
 - Relevant commits in this iteration include `f35422b2e41a7fa0ee61122f69ad4a4cf00a199a`, `af37657ceb67261a0f56e4149c264f10d57c97d8`, `63e7eaa0a6333259d505b8c7f9c457b5f81fea6b`, `7a353d273506f2fee764aa7f92a6261716f37b58`, `7bf91c3a5f994c6f02d81fa00b3597f25683aad8`, `755f8a09a1acdd3b4befd3493b85443c7115fa19`, `c57a1f3ca9b2de0ed939a27b87b0f6a05f13240d`, `8c5c61650180f28f12913db7e2600bbb04635628`, and `cf3d2315cfb7915029a00dcbf09956d585b4da8e`.
 
-
 ## Engineering iteration — exact session-cookie boundary hardening
 
 - Replaced substring-based session-cookie detection in the global API CSRF guard with exact cookie-pair-name detection. Cookie values and lookalike names such as `__Host-gl_session_extra` no longer trigger the session-cookie path.
@@ -126,7 +125,6 @@ At the latest reviewed revision, `Cargo.lock` is not committed. The release-cand
 - Commits: `bd09b986a38c416bf72bcdc40ab408eea3ec9da9`, `acfea3bd48f818e18ef26040117fae45ea3502b9`, `5c85188cb51db1618d5b3da8dcd40066bfff3e3f`, `02a0948ca3292b5ec73f1839cc2aa8ffdef212e2`, `35a5e46586ef180bb659c2caf449d9fca0c4d27b`, and `e361e446e1c2e0a0d5e7a9901be277bf9b04832a`. The first two were superseded by the byte-safe refinement; the latest parser commit includes Unicode-whitespace boundary coverage.
 - CI has not yet been observed on this exact head. The GitHub connector returned no workflow runs for the latest commit under either `pull_request` or `push`; the only current commit statuses are external Vercel build-rate-limit failures. Do not infer test success from the earlier passing runs.
 - The release-candidate failure was inspected: it is an intentional fail-closed gate because `Cargo.lock` is absent; no compiler or packaging failure was reached.
-
 
 ## Engineering iteration — tenant authorization race and cookie-auth regressions
 
