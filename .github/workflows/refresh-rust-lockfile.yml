@@ -1,0 +1,132 @@
+name: Refresh Rust workspace lockfile
+
+on:
+  workflow_dispatch:
+    inputs:
+      target_branch:
+        description: The only branch permitted to receive the generated Cargo.lock
+        required: true
+        type: choice
+        options:
+          - migration/remove-typescript-rust-backend
+        default: migration/remove-typescript-rust-backend
+
+permissions:
+  actions: write
+  contents: write
+
+concurrency:
+  group: refresh-rust-lockfile-${{ inputs.target_branch }}
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    name: Generate, validate, and commit Cargo.lock
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - name: Enforce the single permitted target branch
+        shell: bash
+        env:
+          TARGET_BRANCH: ${{ inputs.target_branch }}
+        run: |
+          set -euo pipefail
+          test "$TARGET_BRANCH" = "migration/remove-typescript-rust-backend"
+          test "$GITHUB_REF" = "refs/heads/main"
+
+      - name: Check out the permitted migration branch
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: migration/remove-typescript-rust-backend
+          fetch-depth: 0
+          persist-credentials: true
+
+      - name: Install pinned Rust toolchain
+        run: |
+          rustup toolchain install 1.94.1 --profile minimal --component rustfmt --component clippy
+          rustup default 1.94.1
+          rustc --version | grep -q '^rustc 1.94.1 '
+          cargo --version | grep -q '^cargo 1.94.1 '
+
+      - name: Verify clean checkout and manifest inputs
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -z "$(git status --porcelain)"
+          test -f Cargo.toml
+          test -f backend-rust/Cargo.toml
+          test -f portal-rust/Cargo.toml
+          if git check-ignore -q Cargo.lock; then
+            echo "::error::Cargo.lock is ignored by Git."
+            exit 1
+          fi
+          sha256sum Cargo.toml backend-rust/Cargo.toml portal-rust/Cargo.toml > /tmp/cargo-manifests.sha256
+
+      - name: Generate workspace lockfile
+        run: cargo generate-lockfile
+
+      - name: Verify lockfile generation is stable
+        shell: bash
+        run: |
+          set -euo pipefail
+          cp Cargo.lock /tmp/Cargo.lock.first
+          rm Cargo.lock
+          cargo generate-lockfile
+          cmp --silent /tmp/Cargo.lock.first Cargo.lock
+          sha256sum --check /tmp/cargo-manifests.sha256
+
+      - name: Validate locked workspace metadata and dependency graph
+        run: cargo metadata --locked --format-version 1 > /tmp/cargo-metadata.json
+
+      - name: Compile every workspace package
+        run: cargo check --workspace --locked
+
+      - name: Commit only Cargo.lock to the migration branch
+        id: commit
+        shell: bash
+        env:
+          TARGET_BRANCH: migration/remove-typescript-rust-backend
+        run: |
+          set -euo pipefail
+          git diff --check
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -- Cargo.lock
+          if git diff --cached --quiet; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            echo "Cargo.lock is already current."
+          else
+            git diff --cached --name-only | grep -Fxq Cargo.lock
+            test "$(git diff --cached --name-only | wc -l)" -eq 1
+            git commit -m "Build: add reviewed Rust workspace lockfile"
+            git push origin "HEAD:$TARGET_BRANCH"
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+          echo "commit_sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+      - name: Dispatch Rust release-candidate validation on the migration branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TARGET_BRANCH: migration/remove-typescript-rust-backend
+        run: |
+          set -euo pipefail
+          gh api --method POST \
+            "repos/${GITHUB_REPOSITORY}/actions/workflows/release-candidate.yml/dispatches" \
+            --field "ref=${TARGET_BRANCH}"
+
+      - name: Write maintenance summary
+        if: always()
+        env:
+          TARGET_BRANCH: migration/remove-typescript-rust-backend
+          COMMIT_SHA: ${{ steps.commit.outputs.commit_sha }}
+        run: |
+          {
+            echo "## Rust lockfile refresh"
+            echo
+            echo "- Target branch: ${TARGET_BRANCH}"
+            echo "- Commit: ${COMMIT_SHA:-not-created}"
+            echo "- Generated artifact: Cargo.lock"
+            echo "- Main branch source changes: none (workflow only)"
+            echo "- Merge: not performed"
+            echo "- Production deployment: not performed"
+          } >> "$GITHUB_STEP_SUMMARY"
