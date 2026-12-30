@@ -21,7 +21,10 @@ use crate::{
 };
 use global_line_assessment_portal::{
     session_store::{create_session, MAX_SESSION_AGE_SECONDS},
-    session_tokens::{clear_oidc_nonce_cookie, clear_oidc_state_cookie, session_cookie},
+    session_tokens::{
+        clear_oidc_nonce_cookie, clear_oidc_state_cookie, oidc_nonce_cookie,
+        oidc_state_cookie, session_cookie,
+    },
 };
 
 const OIDC_TRANSACTION_COOKIE_AGE_SECONDS: u64 = 300;
@@ -71,13 +74,14 @@ pub async fn start(State(state): State<AppState>) -> Response {
         }
     };
 
+    let (Some(state_cookie), Some(nonce_cookie)) = (
+        oidc_state_cookie(&state_token, OIDC_TRANSACTION_COOKIE_AGE_SECONDS),
+        oidc_nonce_cookie(&nonce_token, OIDC_TRANSACTION_COOKIE_AGE_SECONDS),
+    ) else {
+        return unavailable();
+    };
+
     let mut response = Redirect::temporary(authorization_url.as_str()).into_response();
-    let state_cookie = format!(
-        "__Host-gl_oidc_state={state_token}; Path=/; Max-Age={OIDC_TRANSACTION_COOKIE_AGE_SECONDS}; Secure; HttpOnly; SameSite=Lax"
-    );
-    let nonce_cookie = format!(
-        "__Host-gl_oidc_nonce={nonce_token}; Path=/; Max-Age={OIDC_TRANSACTION_COOKIE_AGE_SECONDS}; Secure; HttpOnly; SameSite=Lax"
-    );
     for cookie in [state_cookie, nonce_cookie] {
         let Ok(value) = HeaderValue::from_str(&cookie) else {
             return unavailable();
