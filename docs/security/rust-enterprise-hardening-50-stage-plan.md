@@ -165,7 +165,6 @@ At the latest reviewed revision, `Cargo.lock` is not committed. The release-cand
 - The fix is committed; exact-head Rust tests and full CI verification are pending. Do not mark the regression resolved until the failing test and complete Rust workspace suite pass on this exact commit.
 - The immediately preceding CI also found a Markdown spacing failure at line 152; corrected without changing the historical tracker content in commit `5ae3fe80e2ddbf089a2f443009171c620e7c449a`. The documentation workflow must be rerun to verify the correction.
 
-
 ## Engineering iteration — exact-head CI evidence refresh
 
 - Reviewed the current pull-request head `52176a7422b603ecb8a6d02a0de4fac46722d8ed` and its Actions runs.
