@@ -589,7 +589,7 @@ impl OidcVerifier {
             || claims.tid != self.config.tenant_id
             || claims.ver != "2.0"
             || !nonce_matches
-            || claims.azp.as_deref().is_some_and(|azp| azp != self.config.spa_client_id)
+            || claims.azp.as_deref().is_some_and(|azp| azp != self.config.spa_client_id.as_str())
             || (audience_count > 1
                 && claims.azp.as_deref() != Some(self.config.spa_client_id.as_str()))
         {
