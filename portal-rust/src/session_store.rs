@@ -189,6 +189,40 @@ mod tests {
         assert!(MAX_SESSION_AGE_SECONDS > 0);
     }
 
+    fn disconnected_pool() -> PgPool {
+        sqlx::postgres::PgPoolOptions::new()
+            .connect_lazy("postgres://test:test@127.0.0.1:1/session_tests")
+            .expect("valid lazy PostgreSQL URL")
+    }
+
+    #[tokio::test]
+    async fn create_session_rejects_invalid_lifetimes_before_database_access() {
+        let pool = disconnected_pool();
+        assert!(matches!(
+            create_session(&pool, "00000000-0000-0000-0000-000000000001", 0).await,
+            Err(SessionStoreError::InvalidLifetime)
+        ));
+        assert!(matches!(
+            create_session(
+                &pool,
+                "00000000-0000-0000-0000-000000000001",
+                MAX_SESSION_AGE_SECONDS + 1
+            )
+            .await,
+            Err(SessionStoreError::InvalidLifetime)
+        ));
+    }
+
+    #[tokio::test]
+    async fn malformed_session_and_csrf_values_fail_without_database_access() {
+        let pool = disconnected_pool();
+        assert_eq!(validate_session(&pool, "malformed").await.unwrap(), None);
+        assert!(!verify_csrf_token(&pool, "malformed", "malformed")
+            .await
+            .unwrap());
+        assert!(!revoke_session(&pool, "malformed").await.unwrap());
+    }
+
     #[test]
     fn csrf_digest_comparison_requires_equal_lengths_and_equal_bytes() {
         let first = [7_u8; 32];
