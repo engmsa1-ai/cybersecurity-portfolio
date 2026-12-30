@@ -85,7 +85,7 @@ At the latest reviewed revision, `Cargo.lock` is not committed. The release-cand
 
 ## Verification and release blockers
 
-- Static source audit: 50 engineering assertions plus one PR-governance assertion were checked against the branch; all 51 passed. These are source-presence/structure checks, not execution of Rust or PostgreSQL tests.
+- Static source audit: 51 engineering assertions plus one PR-governance assertion were checked against the branch; all 52 passed. These are source-presence/structure checks, not execution of Rust or PostgreSQL tests.
 - Latest GitHub Actions runs for the current revision were queued/pending at last inspection. No CI pass is claimed.
 - `Cargo.lock` is absent. The manual refresh workflow is defined, but this environment has no GitHub workflow-dispatch action; do not fabricate a lockfile or claim that workflow ran.
 - The branch is 282 commits ahead and 6 commits behind `main`. Inspect the six base-only commits before any synchronization; do not merge blindly.
