@@ -25,6 +25,39 @@ This section supersedes older historical notes below where they describe the loc
 - PR #61 remains open, Draft, and unmerged. No Production release/deployment or legacy portal deletion is authorized or performed.
 - The Rust portal remains a migration shell, not a feature-complete authenticated replacement. Session-cookie authentication and CSRF enforcement across the full portal/BFF, tenant-aware business workflows, parity, staging and rollback gates remain outstanding.
 
+## Engineering batch update — 2026-12-31 (latest inspected head)
+
+**Inspected PR head:** `7a8c85bdbb4befb4cf4b9d2e9d274d5ebc4c57d9`. This note supersedes earlier status statements below when they conflict.
+
+### Verified source review
+- The Rust API has Microsoft Entra authorization start/callback/logout routes, PKCE transaction persistence, ID-token verification, local active-account lookup, opaque server-side session creation, and cookie clearing on logout.
+- Session cookies are Secure, HttpOnly, host-only; CSRF cookies are Secure and host-only. Session and CSRF token digests are stored server-side; session lifetime is capped at 12 hours.
+- Mutating `/api/v1/*` requests that carry the session cookie are checked for one Cookie header, exact allowed Origin, one CSRF header, double-submit equality, active server-side session, and database-backed CSRF digest.
+- The Rust portal binary (`portal-rust/src/main.rs`) is still a server-rendered placeholder shell. It does not yet invoke the API's Entra login flow, expose a browser BFF, or render operational tenant data.
+- The API's business handlers use `AuthenticatedPrincipal` bearer-token authentication. The cookie CSRF middleware is an additional mutation guard, not a completed browser-session authentication bridge. This is a concrete feature-parity blocker: the browser portal needs an explicit, tested session-to-principal/BFF design before claiming end-to-end session login.
+- Existing API route-security tests assert unauthenticated requests are rejected and that cookie mutations fail closed when session infrastructure is absent. These tests do not establish full browser login-to-business-operation parity.
+- No code change was made to bypass bearer authentication or weaken route guards. That would be unsafe without a reviewed BFF/session principal design.
+
+### Exact-head CI snapshot
+- Full Git-history secret scan: **success**.
+- PostgreSQL migration validation: **success**.
+- Repository quality: **in progress** at inspection.
+- Rust workspace quality/security: **in progress** at inspection.
+- Dependency and supply-chain checks: **in progress** at inspection.
+- Release candidate: **pending** at inspection.
+- In-progress and pending runs are not counted as passing.
+
+### Next engineering gates
+1. Specify the browser BFF trust boundary and session principal contract.
+2. Add session-authenticated identity read endpoint with tenant-aware authorization.
+3. Ensure every mutating BFF operation validates session, Origin, CSRF, and local account status.
+4. Add integration tests for Entra callback → session cookie → identity read → authorized tenant operation → logout/replay rejection.
+5. Wire the Rust portal UI to the BFF and Entra login/logout.
+6. Demonstrate feature parity against the existing portal before retiring its JavaScript assets.
+7. Re-run all CI on the exact final head, then perform staging, backup/rollback, and independent security review.
+
+PR #61 remains Draft, open, and unmerged. No production release or deployment was performed.
+ 
 ## 50-stage status
 
 ### Database and session hardening
