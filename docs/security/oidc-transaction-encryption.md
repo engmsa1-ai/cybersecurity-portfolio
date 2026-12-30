@@ -113,3 +113,18 @@ audiences without `azp`.
 ## Browser-bound nonce cookie
 
 The portal now has a dedicated `__Host-gl_oidc_nonce` cookie primitive in addition to the state cookie. It is host-only, `Secure`, `HttpOnly`, `SameSite=Lax`, and limited to the same ten-minute OIDC window. The parser rejects duplicate or non-canonical values, and the matcher uses constant-time comparison. This gives the callback a browser-bound nonce value to pass to the atomic transaction consume operation; HTTP route wiring and cookie issuance/clearing remain outstanding.
+
+## Strict authorization callback query parser
+
+`portal-rust/src/oidc_callback.rs` adds a dependency-free parser for the
+Entra `response_mode=query` callback. It enforces an 8 KiB query bound and a
+small field-count bound, rejects duplicate and unknown parameters, treats
+provider error responses as a generic failure, validates the authorization
+code shape and canonical 256-bit state token, and rejects malformed percent
+encoding and invalid UTF-8. The optional `session_state` field is bounded.
+The parser does not authenticate the user and does not consume a transaction.
+The HTTP callback must still compare the state cookie, compare the nonce
+cookie with the transaction nonce, atomically consume the transaction, redeem
+the code using PKCE, validate the signed ID token, and only then create a
+local session. Dedicated unit tests cover normal, duplicate, malformed,
+oversized, provider-error, and unsupported-parameter cases.
