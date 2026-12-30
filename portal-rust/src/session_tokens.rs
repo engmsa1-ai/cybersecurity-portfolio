@@ -326,6 +326,23 @@ mod tests {
     }
 
     #[test]
+    fn security_cookie_parsers_accept_whitespace_only_at_cookie_pair_boundaries() {
+        let token = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
+        assert_eq!(
+            token_from_cookie_header(&format!(" theme=dark ; __Host-gl_session={token} ; lang=fa ")),
+            Some(token)
+        );
+        assert_eq!(
+            oidc_state_from_cookie_header(&format!(" theme=dark ; __Host-gl_oidc_state={token} ")),
+            Some(token)
+        );
+        assert_eq!(
+            oidc_nonce_from_cookie_header(&format!(" theme=dark ; __Host-gl_oidc_nonce={token} ")),
+            Some(token)
+        );
+    }
+
+    #[test]
     fn security_cookie_parsers_reject_valueless_target_cookie_names() {
         let token = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
         assert!(token_from_cookie_header(&format!(
