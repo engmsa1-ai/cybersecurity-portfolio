@@ -41,6 +41,7 @@ fn oidc_nonce_from_cookie_header(cookies: &str) -> Option<&str> {
 }
 
 const MAX_CALLBACK_QUERY_BYTES: usize = 8 * 1024;
+const MAX_CALLBACK_COOKIE_BYTES: usize = 8 * 1024;
 const MAX_CALLBACK_FIELDS: usize = 8;
 const MAX_AUTHORIZATION_CODE_BYTES: usize = 4096;
 const MAX_SESSION_STATE_BYTES: usize = 512;
@@ -146,6 +147,9 @@ pub fn parse_and_validate_browser_binding<'a>(
     raw_query: Option<&str>,
     cookie_header: &'a str,
 ) -> Result<(AuthorizationCallback, &'a str), CallbackQueryError> {
+    if cookie_header.len() > MAX_CALLBACK_COOKIE_BYTES {
+        return Err(CallbackQueryError::InvalidBrowserBinding);
+    }
     let callback = parse_authorization_callback(raw_query)?;
     if !oidc_state_matches(&callback.state, cookie_header) {
         return Err(CallbackQueryError::InvalidBrowserBinding);
@@ -302,6 +306,16 @@ mod tests {
             parse_and_validate_browser_binding(Some(&query), &cookies).unwrap();
         assert_eq!(callback.state, STATE);
         assert_eq!(returned_nonce, nonce);
+    }
+
+    #[test]
+    fn callback_rejects_oversized_cookie_headers_before_parsing() {
+        let query = format!("code=authorization-code-123&state={STATE}");
+        let cookies = "x".repeat(MAX_CALLBACK_COOKIE_BYTES + 1);
+        assert_eq!(
+            parse_and_validate_browser_binding(Some(&query), &cookies),
+            Err(CallbackQueryError::InvalidBrowserBinding)
+        );
     }
 
     #[test]
