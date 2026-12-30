@@ -38,7 +38,7 @@ use tower_http::{
 };
 
 use crate::{
-    routes::{assignments, audit, control_assessments, engagements, evidence, findings, health, identity as identity_routes, remediation, reports, scope_items, tenants, memberships, membership_directory},
+    routes::{assignments, audit, control_assessments, engagements, entra, evidence, findings, health, identity as identity_routes, remediation, reports, scope_items, tenants, memberships, membership_directory},
     state::AppState,
 };
 
@@ -129,6 +129,7 @@ pub fn build_router(state: AppState) -> Router {
     Router::new()
         .route("/health/live", get(health::live))
         .route("/health/ready", get(health::ready))
+        .route("/auth/entra/start", get(entra::start))
         .route("/api/v1/me", get(identity_routes::me))
         .route("/api/v1/tenants", get(tenants::list))
         .route(
