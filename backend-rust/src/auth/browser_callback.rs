@@ -357,4 +357,67 @@ mod tests {
         );
     }
 
+
+    #[test]
+    fn rejects_duplicate_parameter_names_after_form_decoding() {
+        assert_eq!(
+            parse_authorization_callback(Some(&format!(
+                "code=first&%63ode=second&state={STATE}"
+            ))),
+            Err(CallbackQueryError::DuplicateOrUnsupportedParameter)
+        );
+        assert_eq!(
+            parse_authorization_callback(Some(&format!(
+                "code=first&state={STATE}&%73tate={STATE}"
+            ))),
+            Err(CallbackQueryError::DuplicateOrUnsupportedParameter)
+        );
+    }
+
+    #[test]
+    fn rejects_encoded_control_characters_in_protocol_values() {
+        assert_eq!(
+            parse_authorization_callback(Some(&format!(
+                "code=abc%0Ddef&state={STATE}"
+            ))),
+            Err(CallbackQueryError::InvalidProtocolValue)
+        );
+        assert_eq!(
+            parse_authorization_callback(Some(&format!(
+                "code=abc&state={STATE}&session_state=provider%00state"
+            ))),
+            Err(CallbackQueryError::InvalidProtocolValue)
+        );
+    }
+
+    #[test]
+    fn accepts_form_encoded_authorization_code_without_decoding_ambiguity() {
+        let parsed = parse_authorization_callback(Some(&format!(
+            "code=opaque%2Fauthorization%2Bcode&state={STATE}"
+        )))
+        .unwrap();
+        assert_eq!(parsed.code, "opaque/authorization+code");
+        assert_eq!(parsed.state, STATE);
+    }
+
+    #[test]
+    fn rejects_cookie_name_lookalikes_and_malformed_cookie_pairs() {
+        let nonce = "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE";
+        let query = format!("code=authorization-code-123&state={STATE}");
+        assert_eq!(
+            parse_and_validate_browser_binding(
+                Some(&query),
+                &format!("__Host-gl_oidc_state_extra={STATE}; __Host-gl_oidc_nonce={nonce}")
+            ),
+            Err(CallbackQueryError::InvalidBrowserBinding)
+        );
+        assert_eq!(
+            parse_and_validate_browser_binding(
+                Some(&query),
+                &format!("__Host-gl_oidc_state={STATE}; __Host-gl_oidc_nonce")
+            ),
+            Err(CallbackQueryError::InvalidBrowserBinding)
+        );
+    }
+
 }
