@@ -197,8 +197,9 @@ mod tests {
 
     #[test]
     fn accepts_only_canonical_32_byte_base64url_tokens() {
-        let valid = "a".repeat(43);
-        assert!(validate_token(&valid).is_ok());
+        // Canonical base64url encoding of 32 bytes, each equal to 0x01.
+        let valid = "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE";
+        assert!(validate_token(valid).is_ok());
 
         for invalid in [
             "too-short".to_owned(),
