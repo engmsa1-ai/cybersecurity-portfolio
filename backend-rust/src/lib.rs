@@ -150,28 +150,36 @@ async fn enforce_cookie_session_csrf(
         return (StatusCode::UNAUTHORIZED, "A valid session is required.").into_response();
     };
 
-    let origin_values: Vec<&str> = request
+    let origin_headers: Vec<&HeaderValue> = request
         .headers()
         .get_all(axum::http::header::ORIGIN)
         .iter()
-        .filter_map(|value| value.to_str().ok())
         .collect();
-    if origin_values.len() != 1 || state.cors_origin.to_str().ok() != Some(origin_values[0]) {
+    if origin_headers.len() != 1 {
+        return (StatusCode::FORBIDDEN, "Request origin is not permitted.").into_response();
+    }
+    let Ok(origin) = origin_headers[0].to_str() else {
+        return (StatusCode::FORBIDDEN, "Request origin is not permitted.").into_response();
+    };
+    if state.cors_origin.to_str().ok() != Some(origin) {
         return (StatusCode::FORBIDDEN, "Request origin is not permitted.").into_response();
     }
 
-    let csrf_values: Vec<&str> = request
+    let csrf_headers: Vec<&HeaderValue> = request
         .headers()
         .get_all(global_line_assessment_portal::session_tokens::CSRF_HEADER_NAME)
         .iter()
-        .filter_map(|value| value.to_str().ok())
         .collect();
-    if csrf_values.len() != 1
-        || !global_line_assessment_portal::session_tokens::csrf_token_matches(
-            &csrf_values,
-            cookie_header,
-        )
-    {
+    if csrf_headers.len() != 1 {
+        return (StatusCode::FORBIDDEN, "Request verification failed.").into_response();
+    }
+    let Ok(csrf_token) = csrf_headers[0].to_str() else {
+        return (StatusCode::FORBIDDEN, "Request verification failed.").into_response();
+    };
+    if !global_line_assessment_portal::session_tokens::csrf_token_matches(
+        &[csrf_token],
+        cookie_header,
+    ) {
         return (StatusCode::FORBIDDEN, "Request verification failed.").into_response();
     }
 
@@ -601,6 +609,36 @@ mod security_header_tests {
                     "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'"
                 )
             );
+        }
+    }
+
+    #[tokio::test]
+    async fn cookie_session_csrf_rejects_duplicate_origin_and_csrf_headers() {
+        use axum::http::{HeaderName, HeaderValue, header::ORIGIN};
+
+        let token = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
+        for duplicate_header in [ORIGIN, HeaderName::from_static("x-csrf-token")] {
+            let mut request = Request::builder()
+                .method(Method::POST)
+                .uri("/api/v1/tenants/11111111-1111-4111-8111-111111111111/memberships")
+                .header(
+                    axum::http::header::COOKIE,
+                    format!("__Host-gl_session={token}; __Host-gl_csrf={token}"),
+                )
+                .header(ORIGIN, "http://localhost:5173")
+                .header("x-csrf-token", token)
+                .body(Body::empty())
+                .expect("valid request");
+            request.headers_mut().append(
+                duplicate_header,
+                HeaderValue::from_bytes(b"\\xff").expect("opaque header value"),
+            );
+
+            let response = test_app()
+                .oneshot(request)
+                .await
+                .expect("router response");
+            assert_eq!(response.status(), StatusCode::FORBIDDEN);
         }
     }
 
