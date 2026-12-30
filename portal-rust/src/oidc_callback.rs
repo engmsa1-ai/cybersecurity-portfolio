@@ -260,4 +260,58 @@ mod tests {
             Err(CallbackQueryError::DuplicateOrUnsupportedParameter)
         );
     }
+
+    #[test]
+    fn callback_requires_matching_state_and_one_canonical_nonce_cookie() {
+        let nonce = "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB";
+        let query = format!("code=authorization-code-123&state={STATE}");
+        let cookies = format!(
+            "__Host-gl_oidc_state={STATE}; __Host-gl_oidc_nonce={nonce}"
+        );
+
+        let (callback, returned_nonce) =
+            parse_and_validate_browser_binding(Some(&query), &cookies).unwrap();
+        assert_eq!(callback.state, STATE);
+        assert_eq!(returned_nonce, nonce);
+    }
+
+    #[test]
+    fn callback_rejects_missing_mismatched_and_duplicate_state_or_nonce_cookies() {
+        let nonce = "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB";
+        let query = format!("code=authorization-code-123&state={STATE}");
+
+        assert_eq!(
+            parse_and_validate_browser_binding(Some(&query), ""),
+            Err(CallbackQueryError::InvalidBrowserBinding)
+        );
+        assert_eq!(
+            parse_and_validate_browser_binding(
+                Some(&query),
+                &format!("__Host-gl_oidc_state={nonce}; __Host-gl_oidc_nonce={nonce}")
+            ),
+            Err(CallbackQueryError::InvalidBrowserBinding)
+        );
+        assert_eq!(
+            parse_and_validate_browser_binding(
+                Some(&query),
+                &format!("__Host-gl_oidc_state={STATE}; __Host-gl_oidc_nonce={nonce}; __Host-gl_oidc_nonce={nonce}")
+            ),
+            Err(CallbackQueryError::InvalidBrowserBinding)
+        );
+        assert_eq!(
+            parse_and_validate_browser_binding(
+                Some(&query),
+                &format!("__Host-gl_oidc_state={STATE}; __Host-gl_oidc_state={STATE}; __Host-gl_oidc_nonce={nonce}")
+            ),
+            Err(CallbackQueryError::InvalidBrowserBinding)
+        );
+        assert_eq!(
+            parse_and_validate_browser_binding(
+                Some(&query),
+                &format!("__Host-gl_oidc_state={STATE}; __Host-gl_oidc_nonce=malformed")
+            ),
+            Err(CallbackQueryError::InvalidBrowserBinding)
+        );
+    }
+
 }
