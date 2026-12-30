@@ -109,3 +109,7 @@ configured client ID as `azp` for multiple audiences. It deliberately does
 not require delegated API scopes on an ID token. Tests cover a valid token,
 nonce mismatch/missing nonce, wrong audience, wrong `azp`, and multiple
 audiences without `azp`.
+
+## Browser-bound nonce cookie
+
+The portal now has a dedicated `__Host-gl_oidc_nonce` cookie primitive in addition to the state cookie. It is host-only, `Secure`, `HttpOnly`, `SameSite=Lax`, and limited to the same ten-minute OIDC window. The parser rejects duplicate or non-canonical values, and the matcher uses constant-time comparison. This gives the callback a browser-bound nonce value to pass to the atomic transaction consume operation; HTTP route wiring and cookie issuance/clearing remain outstanding.
