@@ -282,6 +282,7 @@ mod security_header_tests {
     async fn security_headers_are_present_on_success_and_error_responses() {
         for (method, path, expected_status) in [
             (Method::GET, "/health/live", StatusCode::OK),
+            (Method::GET, "/auth/entra/start", StatusCode::SERVICE_UNAVAILABLE),
             (Method::GET, "/api/v1/me", StatusCode::UNAUTHORIZED),
             (Method::GET, "/api/v1/tenants", StatusCode::UNAUTHORIZED),
             (
