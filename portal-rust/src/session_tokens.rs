@@ -9,12 +9,16 @@ use sha2::{Digest, Sha256};
 
 const TOKEN_BYTES: usize = 32;
 const TOKEN_ENCODED_LEN: usize = 43;
+const MAX_SESSION_AGE_SECONDS: u64 = 12 * 60 * 60;
 
 /// Build a production cookie for an already-generated opaque session token.
 ///
 /// The __Host- prefix requires Secure, Path=/, and no Domain attribute.
 /// HTTPS termination must be configured before this cookie is used in production.
 pub fn session_cookie(token: &str, max_age_seconds: u64) -> Option<String> {
+    if max_age_seconds == 0 || max_age_seconds > MAX_SESSION_AGE_SECONDS {
+        return None;
+    }
     token_digest(token)?;
     Some(format!(
         "__Host-gl_session={token}; Path=/; Max-Age={max_age_seconds}; Secure; HttpOnly; SameSite=Strict"
@@ -107,6 +111,14 @@ mod tests {
             clear_session_cookie(),
             "__Host-gl_session=; Path=/; Max-Age=0; Secure; HttpOnly; SameSite=Strict"
         );
+    }
+
+    #[test]
+    fn session_cookie_rejects_zero_or_excessive_lifetimes() {
+        let token = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
+        assert!(session_cookie(token, 0).is_none());
+        assert!(session_cookie(token, MAX_SESSION_AGE_SECONDS).is_some());
+        assert!(session_cookie(token, MAX_SESSION_AGE_SECONDS + 1).is_none());
     }
 
     #[test]
