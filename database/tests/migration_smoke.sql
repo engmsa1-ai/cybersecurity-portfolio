@@ -261,6 +261,36 @@ BEGIN
     RAISE EXCEPTION 'portal session functions must be SECURITY DEFINER and owned by the restricted executor';
   END IF;
 
+  IF EXISTS (
+    SELECT 1
+      FROM pg_proc p
+     WHERE p.oid IN (
+       'public.portal_session_create(bytea,uuid,bytea,integer)'::regprocedure,
+       'public.portal_session_validate(bytea)'::regprocedure,
+       'public.portal_session_csrf_hash(bytea)'::regprocedure,
+       'public.portal_session_revoke(bytea)'::regprocedure
+     )
+       AND NOT ('search_path=pg_catalog, public' = ANY(p.proconfig))
+  ) THEN
+    RAISE EXCEPTION 'portal session functions must pin search_path';
+  END IF;
+
+  IF EXISTS (
+    SELECT 1
+      FROM pg_proc p
+      CROSS JOIN LATERAL aclexplode(COALESCE(p.proacl, acldefault('f', p.proowner))) acl_entry
+     WHERE p.oid IN (
+       'public.portal_session_create(bytea,uuid,bytea,integer)'::regprocedure,
+       'public.portal_session_validate(bytea)'::regprocedure,
+       'public.portal_session_csrf_hash(bytea)'::regprocedure,
+       'public.portal_session_revoke(bytea)'::regprocedure
+     )
+       AND acl_entry.grantee = 0
+       AND acl_entry.privilege_type = 'EXECUTE'
+  ) THEN
+    RAISE EXCEPTION 'PUBLIC must not execute portal session functions';
+  END IF;
+
   IF (SELECT c.relowner FROM pg_class c
        JOIN pg_namespace n ON n.oid = c.relnamespace
       WHERE n.nspname = 'public' AND c.relname = 'portal_sessions')
