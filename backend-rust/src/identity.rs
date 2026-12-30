@@ -130,7 +130,10 @@ mod tests {
         let value = serde_json::to_value(response).expect("identity response serializes");
         assert_eq!(value["user"]["displayName"], serde_json::Value::Null);
         assert!(value["user"].get("display_name").is_none());
-        assert_eq!(value["memberships"][0]["tenantId"], "22222222-2222-4222-8222-222222222222");
+        assert_eq!(
+            value["memberships"][0]["tenantId"],
+            "22222222-2222-4222-8222-222222222222"
+        );
         assert_eq!(value["memberships"][0]["tenantName"], "Example tenant");
         assert_eq!(value["memberships"][0]["role"], "assessor");
         assert!(value["memberships"][0].get("status").is_none());
