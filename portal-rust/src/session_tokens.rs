@@ -36,7 +36,6 @@ pub fn clear_session_cookie() -> &'static str {
     "__Host-gl_session=; Path=/; Max-Age=0; Secure; HttpOnly; SameSite=Strict"
 }
 
-
 /// Build the readable double-submit CSRF cookie. The raw token is intentionally
 /// available to same-origin browser code, but is never an authentication credential.
 pub fn csrf_cookie(token: &str, max_age_seconds: u64) -> Option<String> {
@@ -226,7 +225,11 @@ mod tests {
     fn generated_tokens_are_canonical_256_bit_values() {
         let token = generate_token().expect("operating system CSPRNG available");
         assert_eq!(token.len(), TOKEN_ENCODED_LEN);
-        assert!(URL_SAFE_NO_PAD.decode(&token).is_ok_and(|bytes| bytes.len() == TOKEN_BYTES));
+        assert!(
+            URL_SAFE_NO_PAD
+                .decode(&token)
+                .is_ok_and(|bytes| bytes.len() == TOKEN_BYTES)
+        );
     }
 
     #[test]
@@ -300,7 +303,9 @@ mod tests {
         let cookie = oidc_state_cookie(state, 600).unwrap();
         assert_eq!(
             cookie,
-            format!("__Host-gl_oidc_state={state}; Path=/; Max-Age=600; Secure; HttpOnly; SameSite=Lax")
+            format!(
+                "__Host-gl_oidc_state={state}; Path=/; Max-Age=600; Secure; HttpOnly; SameSite=Lax"
+            )
         );
         assert_eq!(
             clear_oidc_state_cookie(),
@@ -315,7 +320,9 @@ mod tests {
         let nonce = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
         assert_eq!(
             oidc_nonce_cookie(nonce, 600).unwrap(),
-            format!("__Host-gl_oidc_nonce={nonce}; Path=/; Max-Age=600; Secure; HttpOnly; SameSite=Lax")
+            format!(
+                "__Host-gl_oidc_nonce={nonce}; Path=/; Max-Age=600; Secure; HttpOnly; SameSite=Lax"
+            )
         );
         assert_eq!(
             clear_oidc_nonce_cookie(),
@@ -331,12 +338,18 @@ mod tests {
         let header = format!("theme=dark; __Host-gl_oidc_nonce={nonce}");
         assert_eq!(oidc_nonce_from_cookie_header(&header), Some(nonce));
         assert!(oidc_nonce_matches(nonce, &header));
-        assert!(!oidc_nonce_matches("BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB", &header));
+        assert!(!oidc_nonce_matches(
+            "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB",
+            &header
+        ));
         assert!(!oidc_nonce_matches(nonce, "other=value"));
         assert!(oidc_nonce_from_cookie_header("__Host-gl_oidc_nonce=invalid").is_none());
-        assert!(oidc_nonce_from_cookie_header(&format!(
-            "__Host-gl_oidc_nonce={nonce}; __Host-gl_oidc_nonce={nonce}"
-        )).is_none());
+        assert!(
+            oidc_nonce_from_cookie_header(&format!(
+                "__Host-gl_oidc_nonce={nonce}; __Host-gl_oidc_nonce={nonce}"
+            ))
+            .is_none()
+        );
     }
 
     #[test]
@@ -348,9 +361,12 @@ mod tests {
         );
         assert!(oidc_state_from_cookie_header("theme=dark").is_none());
         assert!(oidc_state_from_cookie_header("__Host-gl_oidc_state=short").is_none());
-        assert!(oidc_state_from_cookie_header(&format!(
-            "__Host-gl_oidc_state={state}; __Host-gl_oidc_state={state}"
-        )).is_none());
+        assert!(
+            oidc_state_from_cookie_header(&format!(
+                "__Host-gl_oidc_state={state}; __Host-gl_oidc_state={state}"
+            ))
+            .is_none()
+        );
     }
 
     #[test]
@@ -358,7 +374,10 @@ mod tests {
         let state = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
         let header = format!("__Host-gl_oidc_state={state}");
         assert!(oidc_state_matches(state, &header));
-        assert!(!oidc_state_matches("BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB", &header));
+        assert!(!oidc_state_matches(
+            "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB",
+            &header
+        ));
         assert!(!oidc_state_matches("invalid", &header));
         assert!(!oidc_state_matches(state, "other=value"));
     }
@@ -373,21 +392,27 @@ mod tests {
         assert!(token_from_cookie_header("theme=dark").is_none());
         assert!(token_from_cookie_header("__Host-gl_session=short").is_none());
         assert!(token_from_cookie_header("__Host-gl_session=bad!").is_none());
-        assert!(token_from_cookie_header(&format!(
-            "__Host-gl_session={token}; __Host-gl_session={token}"
-        ))
-        .is_none());
-        assert!(token_from_cookie_header(&format!(
-            "__Host-gl_session=short; __Host-gl_session={token}"
-        ))
-        .is_none());
+        assert!(
+            token_from_cookie_header(&format!(
+                "__Host-gl_session={token}; __Host-gl_session={token}"
+            ))
+            .is_none()
+        );
+        assert!(
+            token_from_cookie_header(&format!(
+                "__Host-gl_session=short; __Host-gl_session={token}"
+            ))
+            .is_none()
+        );
     }
 
     #[test]
     fn security_cookie_parsers_accept_whitespace_only_at_cookie_pair_boundaries() {
         let token = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
         assert_eq!(
-            token_from_cookie_header(&format!(" theme=dark ; __Host-gl_session={token} ; lang=fa ")),
+            token_from_cookie_header(&format!(
+                " theme=dark ; __Host-gl_session={token} ; lang=fa "
+            )),
             Some(token)
         );
         assert_eq!(
@@ -403,15 +428,22 @@ mod tests {
     #[test]
     fn security_cookie_parsers_reject_valueless_target_cookie_names() {
         let token = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
-        assert!(token_from_cookie_header(&format!(
-            "__Host-gl_session; __Host-gl_session={token}"
-        )).is_none());
-        assert!(oidc_state_from_cookie_header(&format!(
-            "__Host-gl_oidc_state; __Host-gl_oidc_state={token}"
-        )).is_none());
-        assert!(oidc_nonce_from_cookie_header(&format!(
-            "__Host-gl_oidc_nonce; __Host-gl_oidc_nonce={token}"
-        )).is_none());
+        assert!(
+            token_from_cookie_header(&format!("__Host-gl_session; __Host-gl_session={token}"))
+                .is_none()
+        );
+        assert!(
+            oidc_state_from_cookie_header(&format!(
+                "__Host-gl_oidc_state; __Host-gl_oidc_state={token}"
+            ))
+            .is_none()
+        );
+        assert!(
+            oidc_nonce_from_cookie_header(&format!(
+                "__Host-gl_oidc_nonce; __Host-gl_oidc_nonce={token}"
+            ))
+            .is_none()
+        );
     }
 
     #[test]
@@ -420,22 +452,31 @@ mod tests {
         assert!(token_from_cookie_header(&format!("__Host-gl_session ={token}")).is_none());
         assert!(oidc_state_from_cookie_header(&format!("__Host-gl_oidc_state ={token}")).is_none());
         assert!(oidc_nonce_from_cookie_header(&format!("__Host-gl_oidc_nonce ={token}")).is_none());
-        assert!(token_from_cookie_header(&format!("__Host-gl_session=; __Host-gl_session={token}")).is_none());
+        assert!(
+            token_from_cookie_header(&format!("__Host-gl_session=; __Host-gl_session={token}"))
+                .is_none()
+        );
     }
 
     #[test]
     fn security_cookie_parsers_ignore_unrelated_malformed_and_lookalike_names() {
         let token = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
         assert_eq!(
-            token_from_cookie_header(&format!("extension; __Host-gl_session_extra={token}; __Host-gl_session={token}")),
+            token_from_cookie_header(&format!(
+                "extension; __Host-gl_session_extra={token}; __Host-gl_session={token}"
+            )),
             Some(token)
         );
         assert_eq!(
-            oidc_state_from_cookie_header(&format!("broken; __Host-gl_oidc_state_extra={token}; __Host-gl_oidc_state={token}")),
+            oidc_state_from_cookie_header(&format!(
+                "broken; __Host-gl_oidc_state_extra={token}; __Host-gl_oidc_state={token}"
+            )),
             Some(token)
         );
         assert_eq!(
-            oidc_nonce_from_cookie_header(&format!("extension; __Host-gl_oidc_nonce_extra={token}; __Host-gl_oidc_nonce={token}")),
+            oidc_nonce_from_cookie_header(&format!(
+                "extension; __Host-gl_oidc_nonce_extra={token}; __Host-gl_oidc_nonce={token}"
+            )),
             Some(token)
         );
     }
@@ -457,9 +498,12 @@ mod tests {
         );
         assert!(csrf_token_from_cookie_header("theme=dark").is_none());
         assert!(csrf_token_from_cookie_header("__Host-gl_csrf=short").is_none());
-        assert!(csrf_token_from_cookie_header(&format!(
-            "__Host-gl_csrf={token}; __Host-gl_csrf={token}"
-        )).is_none());
+        assert!(
+            csrf_token_from_cookie_header(&format!(
+                "__Host-gl_csrf={token}; __Host-gl_csrf={token}"
+            ))
+            .is_none()
+        );
         assert!(csrf_token_from_cookie_header(&format!("__Host-gl_csrf ={token}")).is_none());
     }
 
@@ -470,7 +514,10 @@ mod tests {
         assert!(csrf_token_matches(&[token], &cookie));
         assert!(!csrf_token_matches(&[], &cookie));
         assert!(!csrf_token_matches(&[token, token], &cookie));
-        assert!(!csrf_token_matches(&["BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB"], &cookie));
+        assert!(!csrf_token_matches(
+            &["BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB"],
+            &cookie
+        ));
         assert!(!csrf_token_matches(&[token], "__Host-gl_csrf=short"));
         assert!(!csrf_token_matches(&[token], "theme=dark"));
     }
@@ -540,5 +587,4 @@ mod tests {
             assert!(parser(&oversized).is_none());
         }
     }
-
 }
