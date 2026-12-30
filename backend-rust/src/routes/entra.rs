@@ -119,7 +119,10 @@ pub async fn callback(
         return callback_failure(StatusCode::SERVICE_UNAVAILABLE);
     };
 
-    let Some(cookie_header) = headers.get(COOKIE).and_then(|value| value.to_str().ok()) else {
+    // Reject ambiguous Cookie headers before binding the callback to the
+    // browser transaction. This mirrors the strict header contract used by
+    // logout and prevents intermediaries from selecting different values.
+    let Some(cookie_header) = exactly_one_header(&headers, COOKIE.as_str()) else {
         return callback_failure(StatusCode::UNAUTHORIZED);
     };
     let (callback, browser_nonce) =
@@ -350,6 +353,21 @@ mod logout_boundary_tests {
         );
         assert_eq!(exactly_one_header(&headers, "origin"), None);
         assert_eq!(exactly_one_header(&headers, "x-csrf-token"), None);
+
+        let mut cookie_headers = HeaderMap::new();
+        cookie_headers.append(
+            "cookie",
+            HeaderValue::from_static("__Host-gl_session=first"),
+        );
+        assert_eq!(
+            exactly_one_header(&cookie_headers, "cookie"),
+            Some("__Host-gl_session=first")
+        );
+        cookie_headers.append(
+            "cookie",
+            HeaderValue::from_static("__Host-gl_session=second"),
+        );
+        assert_eq!(exactly_one_header(&cookie_headers, "cookie"), None);
     }
 
     #[test]
