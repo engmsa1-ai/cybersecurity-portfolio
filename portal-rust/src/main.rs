@@ -120,7 +120,7 @@ fn render_page(active: &str) -> String {
 <body><a class="skip-link" href="#main-content">رفتن به محتوای اصلی</a><div class="shell"><aside class="sidebar"><a class="brand" href="/"><span class="brand-mark">GL</span><span><b>GLOBAL LINE</b><small>RUST ENTERPRISE PORTAL</small></span></a><nav aria-label="ناوبری اصلی">{navigation}</nav><div class="side-bottom"><span class="status-dot"></span>سرویس Rust فعال</div></aside>
 <main class="main" id="main-content" tabindex="-1"><header class="topbar"><div><div class="eyebrow">GLOBAL LINE LTD · RUST / AXUM</div><h1>{}</h1></div><span class="tag">SERVER-RENDERED · NO BROWSER JS</span></header>
 <section class="hero"><span class="hero-kicker">ENTERPRISE SECURITY GOVERNANCE</span><h2>{}</h2><p>{}</p></section>
-<section class="panel"><h2>وضعیت مهاجرت</h2><p>{}</p><ul><li>رندر صفحات در سمت سرور با Rust و Axum</li><li>بدون Node.js، npm، Vite یا JavaScript در مرورگر</li><li>احراز هویت Entra ID و نشست امن هنوز باید پیاده‌سازی و اعتبارسنجی شود</li><li>تا تأیید برابری قابلیت‌ها، نسخهٔ فعلی حذف یا جایگزین نمی‌شود</li></ul></section><footer>© 2026 Global Line LTD · Enterprise Security Assessment Platform</footer></main></div></body></html>"##,
+<section class="panel"><h2>وضعیت مهاجرت</h2><p>{}</p><ul><li>رندر صفحات در سمت سرور با Rust و Axum</li><li>بدون Node.js، npm، Vite یا JavaScript در مرورگر</li><li>API Rust از احراز هویت Entra ID و نشست امن پشتیبانی می‌کند؛ اتصال این پوسته به جریان ورود و API عملیاتی هنوز تکمیل و اعتبارسنجی نشده است</li><li>تا تأیید برابری قابلیت‌ها، نسخهٔ فعلی حذف یا جایگزین نمی‌شود</li></ul></section><footer>© 2026 Global Line LTD · Enterprise Security Assessment Platform</footer></main></div></body></html>"##,
         escape_html(current.1),
         escape_html(current.1),
         escape_html(current.2),
@@ -191,6 +191,8 @@ mod tests {
         assert!(html.contains("RUST / AXUM"));
         assert!(html.contains("جریان ورود Entra و احراز هویت نشست در API Rust پیاده‌سازی شده است"));
         assert!(html.contains("اتصال این پوستهٔ مستقل"));
+        assert!(html.contains("API Rust از احراز هویت Entra ID و نشست امن پشتیبانی می‌کند"));
+        assert!(!html.contains("احراز هویت Entra ID و نشست امن هنوز باید پیاده‌سازی و اعتبارسنجی شود"));
         assert!(!html.contains("اتصال امن به هویت سازمانی و API هنوز در دست پیاده‌سازی است"));
         assert!(html.contains("href=\"#main-content\""));
         assert!(html.contains("id=\"main-content\" tabindex=\"-1\""));
