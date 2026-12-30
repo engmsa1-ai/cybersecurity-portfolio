@@ -110,15 +110,18 @@ async fn enforce_cookie_session_csrf(
         return next.run(request).await;
     }
 
-    let cookie_values: Vec<&str> = request
+    let cookie_headers: Vec<&HeaderValue> = request
         .headers()
         .get_all(axum::http::header::COOKIE)
         .iter()
-        .filter_map(|value| value.to_str().ok())
         .collect();
-    let mentions_session_cookie = cookie_values
-        .iter()
-        .any(|value| value.split(';').any(|pair| pair.trim_start().starts_with("__Host-gl_session")));
+    let session_cookie_name = b"__Host-gl_session";
+    let mentions_session_cookie = cookie_headers.iter().any(|value| {
+        value
+            .as_bytes()
+            .windows(session_cookie_name.len())
+            .any(|window| window == session_cookie_name)
+    });
 
     if !mentions_session_cookie {
         return next.run(request).await;
@@ -126,10 +129,12 @@ async fn enforce_cookie_session_csrf(
 
     // Cookie authentication is an ambient browser credential: reject malformed,
     // duplicate or ambiguous Cookie headers rather than silently choosing one.
-    if cookie_values.len() != 1 {
+    if cookie_headers.len() != 1 {
         return (StatusCode::UNAUTHORIZED, "A valid session is required.").into_response();
     }
-    let cookie_header = cookie_values[0];
+    let Ok(cookie_header) = cookie_headers[0].to_str() else {
+        return (StatusCode::UNAUTHORIZED, "A valid session is required.").into_response();
+    };
     let Some(session_token) =
         global_line_assessment_portal::session_tokens::token_from_cookie_header(cookie_header)
     else {
