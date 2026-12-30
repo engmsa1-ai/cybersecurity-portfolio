@@ -11,6 +11,9 @@ const TOKEN_BYTES: usize = 32;
 const TOKEN_ENCODED_LEN: usize = 43;
 const MAX_SESSION_AGE_SECONDS: u64 = 12 * 60 * 60;
 
+/// HTTP request header used to carry the session-bound CSRF token.
+pub const CSRF_HEADER_NAME: &str = "x-csrf-token";
+
 /// Build a production cookie for an already-generated opaque session token.
 ///
 /// The __Host- prefix requires Secure, Path=/, and no Domain attribute.
@@ -47,6 +50,13 @@ pub fn token_from_cookie_header(cookie_header: &str) -> Option<&str> {
         }
     }
     session_token
+}
+
+/// Accept only a canonical opaque token supplied through the CSRF request header.
+/// The caller must still verify it against the active server-side session.
+pub fn csrf_token_from_header(value: &str) -> Option<&str> {
+    token_digest(value)?;
+    Some(value)
 }
 
 /// Generate a cryptographically random 256-bit opaque token.
@@ -139,6 +149,17 @@ mod tests {
             "__Host-gl_session=short; __Host-gl_session={token}"
         ))
         .is_none());
+    }
+
+    #[test]
+    fn csrf_header_accepts_only_canonical_opaque_tokens() {
+        let token = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
+        assert_eq!(csrf_token_from_header(token), Some(token));
+        assert!(csrf_token_from_header("").is_none());
+        assert!(csrf_token_from_header("short").is_none());
+        assert!(csrf_token_from_header(&format!("{token} ")).is_none());
+        assert!(csrf_token_from_header("not-a-token").is_none());
+        assert_eq!(CSRF_HEADER_NAME, "x-csrf-token");
     }
 
     #[test]
