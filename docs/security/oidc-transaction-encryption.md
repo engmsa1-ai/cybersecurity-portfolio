@@ -40,3 +40,25 @@ until those components and their integration tests are complete.
 Migration 010 implements creation and atomic one-time consumption using a conditional UPDATE ... RETURNING matched on both state and nonce digests and unexpired/unconsumed status. A disposable-PostgreSQL integration test now exercises wrong-nonce rejection and replay rejection under the restricted runtime role. CI execution remains pending. Before enabling the flow, wire key loading from the deployment secret manager and connect the Rust repository to these functions; test operational rotation and retirement. The callback must validate state, expiry, single-use
 consumption, PKCE, nonce, issuer, audience, and signature before creating a
 session.
+
+
+## Rust repository integration
+
+`backend-rust/src/auth/transaction_repository.rs` calls only the two
+restricted PostgreSQL functions. It hashes state and nonce before database
+access, creates an RFC 7636 PKCE pair, encrypts the verifier before insert,
+and returns only the S256 challenge to the authorization-request caller.
+The callback path consumes by both digests, then decrypts the verifier using
+the exact key ID returned by PostgreSQL. A replay, expiry, or nonce mismatch
+returns no transaction. Decryption failure is fail-closed after consumption.
+
+`connect_runtime` creates a bounded SQLx pool and executes
+`SET ROLE oidc_transaction_runtime` for each connection. Deployment must
+grant the application's dedicated database login membership in that role;
+the login must not own the transaction table or have RLS bypass privileges.
+
+The PostgreSQL migration workflow now provisions a disposable, restricted
+login and runs `backend-rust/tests/oidc_transaction_repository.rs` against
+the migrated database. The integration test checks PKCE redemption, wrong
+nonce rejection, replay rejection, and two concurrent consume attempts.
+The workflow result is the authority for whether these checks pass.
