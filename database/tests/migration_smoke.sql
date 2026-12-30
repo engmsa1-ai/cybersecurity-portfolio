@@ -1,4 +1,4 @@
--- Read-only structural smoke assertions after applying migrations 001–008.
+-- Read-only structural smoke assertions after applying all ordered migrations.
 -- Run with psql -v ON_ERROR_STOP=1 against a disposable PostgreSQL database.
 DO $$
 DECLARE
@@ -118,13 +118,13 @@ BEGIN
       FROM pg_class c
       CROSS JOIN LATERAL aclexplode(
         COALESCE(c.relacl, acldefault('r', c.relowner))
-      ) privilege
+      ) acl_entry
      WHERE c.oid = 'public.oidc_login_transactions'::regclass
-       AND privilege.grantee = 0
-       AND privilege.privilege_type IN ('SELECT','INSERT','UPDATE','DELETE')
+       AND acl_entry.grantee = 0
+       AND acl_entry.privilege_type IN ('SELECT','INSERT','UPDATE','DELETE')
   ) THEN
     RAISE EXCEPTION 'PUBLIC must not have privileges on OIDC login transactions';
   END IF;
 
 END
-$;
+$$;
