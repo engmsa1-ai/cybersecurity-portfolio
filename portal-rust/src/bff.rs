@@ -469,6 +469,39 @@ mod tests {
         server.abort();
     }
 
+    async fn mock_rate_limited() -> Response {
+        (
+            StatusCode::TOO_MANY_REQUESTS,
+            [(RETRY_AFTER, HeaderValue::from_static("30"))],
+            "rate limit exceeded",
+        )
+            .into_response()
+    }
+
+    #[tokio::test]
+    async fn upstream_rate_limit_preserves_retry_after_and_response_body() {
+        use axum::body::to_bytes;
+
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        let server = tokio::spawn(async move {
+            let app = Router::new().route("/api/v1/limited", get(mock_rate_limited));
+            axum::serve(listener, app).await.unwrap();
+        });
+        let state = BffState::new(Url::parse(&format!("http://{address}/")).unwrap()).unwrap();
+        let request = Request::builder()
+            .uri("/api/v1/limited")
+            .body(Body::empty())
+            .unwrap();
+        let response = proxy(request, state).await;
+
+        assert_eq!(response.status(), StatusCode::TOO_MANY_REQUESTS);
+        assert_eq!(response.headers().get(RETRY_AFTER).unwrap(), "30");
+        let body = to_bytes(response.into_body(), 1024).await.unwrap();
+        assert_eq!(body.as_ref(), b"rate limit exceeded");
+        server.abort();
+    }
+
     async fn mock_server_error_with_cookie() -> Response {
         let mut response =
             (StatusCode::BAD_GATEWAY, "private upstream diagnostics").into_response();
