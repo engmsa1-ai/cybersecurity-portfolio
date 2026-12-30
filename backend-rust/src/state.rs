@@ -9,7 +9,7 @@ use axum::http::HeaderValue;
 use sqlx::PgPool;
 use tokio::sync::Mutex;
 
-use crate::auth::OidcVerifier;
+use crate::auth::{OidcVerifier, authorization_request::parse_registered_redirect_uris};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct OidcBrowserConfig {
@@ -19,14 +19,14 @@ pub struct OidcBrowserConfig {
 
 impl OidcBrowserConfig {
     pub fn new(redirect_uri: String, registered_redirect_uris: Vec<String>) -> Option<Self> {
+        let parsed = parse_registered_redirect_uris(&registered_redirect_uris.join(",")).ok()?;
         if redirect_uri.is_empty()
-            || registered_redirect_uris.is_empty()
-            || registered_redirect_uris.len() > 16
-            || !registered_redirect_uris.contains(&redirect_uri)
+            || parsed != registered_redirect_uris
+            || !parsed.contains(&redirect_uri)
         {
             return None;
         }
-        Some(Self { redirect_uri, registered_redirect_uris })
+        Some(Self { redirect_uri, registered_redirect_uris: parsed })
     }
 }
 
