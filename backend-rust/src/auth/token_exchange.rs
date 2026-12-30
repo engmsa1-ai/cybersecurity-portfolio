@@ -210,10 +210,10 @@ mod tests {
     #[test]
     fn rejects_invalid_tenant_client_secret_and_redirect_configuration() {
         assert!(TokenExchangeClient::new(
-            "common", CLIENT, REDIRECT, Zeroizing::new("secret".to_owned())
+            "common", CLIENT, REDIRECT, &[REDIRECT], Zeroizing::new("secret".to_owned())
         ).is_err());
         assert!(TokenExchangeClient::new(
-            TENANT, "not-a-guid", REDIRECT, Zeroizing::new("secret".to_owned())
+            TENANT, "not-a-guid", REDIRECT, &[REDIRECT], Zeroizing::new("secret".to_owned())
         ).is_err());
         assert!(client("").is_err());
         for redirect in [
