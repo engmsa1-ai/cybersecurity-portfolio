@@ -46,7 +46,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     let oidc = OidcVerifier::new(auth_config)?;
     let pool = db::connect(&config.database_url).await?;
-    let mut state = AppState::new(pool, oidc, config.cors_origin.clone());
+    let mut state = AppState::new(pool, oidc.clone(), config.cors_origin.clone());
     if let Some(redirect_uri) = config.oidc_redirect_uri.clone() {
         let browser_config =
             OidcBrowserConfig::new(redirect_uri, config.oidc_registered_redirect_uris.clone())
