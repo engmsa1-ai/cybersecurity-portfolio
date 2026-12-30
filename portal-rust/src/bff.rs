@@ -64,7 +64,13 @@ fn copy_request_headers(source: &HeaderMap, target: &mut reqwest::header::Header
 }
 
 fn copy_response_headers(source: &reqwest::header::HeaderMap, target: &mut HeaderMap) {
-    for name in [LOCATION, CONTENT_TYPE, CACHE_CONTROL, RETRY_AFTER, WWW_AUTHENTICATE] {
+    for name in [
+        LOCATION,
+        CONTENT_TYPE,
+        CACHE_CONTROL,
+        RETRY_AFTER,
+        WWW_AUTHENTICATE,
+    ] {
         for value in source.get_all(&name).iter() {
             target.append(name.clone(), value.clone());
         }
@@ -114,8 +120,8 @@ pub async fn proxy(request: Request<Body>, state: BffState) -> Response {
             return (StatusCode::BAD_GATEWAY, "Upstream service unavailable.").into_response();
         }
     };
-    let status = StatusCode::from_u16(response.status().as_u16())
-        .unwrap_or(StatusCode::BAD_GATEWAY);
+    let status =
+        StatusCode::from_u16(response.status().as_u16()).unwrap_or(StatusCode::BAD_GATEWAY);
     let mut response_headers = HeaderMap::new();
     copy_response_headers(response.headers(), &mut response_headers);
     if status.is_server_error() {
@@ -148,9 +154,7 @@ pub async fn proxy(request: Request<Body>, state: BffState) -> Response {
         return StatusCode::BAD_GATEWAY.into_response();
     }
     let response_body = match response.bytes().await {
-        Ok(bytes)
-            if bytes.len() <= RESPONSE_LIMIT && declared_length == bytes.len() as u64 =>
-        {
+        Ok(bytes) if bytes.len() <= RESPONSE_LIMIT && declared_length == bytes.len() as u64 => {
             bytes
         }
         _ => return StatusCode::BAD_GATEWAY.into_response(),
@@ -195,15 +199,11 @@ mod tests {
             SET_COOKIE,
             HeaderValue::from_static("__Host-a=one; Secure; HttpOnly"),
         );
-        source.append(
-            SET_COOKIE,
-            HeaderValue::from_static("__Host-b=two; Secure"),
-        );
+        source.append(SET_COOKIE, HeaderValue::from_static("__Host-b=two; Secure"));
         let mut target = HeaderMap::new();
         copy_response_headers(&source, &mut target);
         assert_eq!(target.get_all(SET_COOKIE).iter().count(), 2);
     }
-
 
     #[test]
     fn duplicate_security_headers_are_preserved_for_api_rejection() {
@@ -286,7 +286,9 @@ mod tests {
             == Some("__Host-gl_session=session")
             && headers.get(ORIGIN).and_then(|value| value.to_str().ok())
                 == Some("https://portal.example.org")
-            && headers.get("x-csrf-token").and_then(|value| value.to_str().ok())
+            && headers
+                .get("x-csrf-token")
+                .and_then(|value| value.to_str().ok())
                 == Some("csrf-value")
         {
             StatusCode::NO_CONTENT
