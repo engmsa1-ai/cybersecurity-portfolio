@@ -89,9 +89,11 @@ async fn shutdown_signal() {
 
     #[cfg(unix)]
     let terminate = async {
-        if let Ok(mut signal) = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate()) {
-            let _ = signal.recv().await;
-        }
+        let mut signal = tokio::signal::unix::signal(
+            tokio::signal::unix::SignalKind::terminate(),
+        )
+        .expect("install SIGTERM handler");
+        let _ = signal.recv().await;
     };
 
     #[cfg(not(unix))]
