@@ -33,8 +33,16 @@ jobs:
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: "22"
-      - name: Generate workspace lockfile
-        run: cargo generate-lockfile
+      - name: Resolve the reviewed workspace lockfile
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ ! -s Cargo.lock ]]; then
+            echo "::error::A reviewed Cargo.lock must be committed before packaging a release candidate."
+            echo "Run the refresh-rust-lockfile workflow on this branch, review its commit, and retry."
+            exit 1
+          fi
+          cargo metadata --locked --format-version 1 > /tmp/cargo-metadata.json
       - name: Verify Rust production preflight validator
         run: cargo run --locked -p global-line-assessment-api --bin production-preflight -- --self-test
       - name: Verify public portal configuration with Rust
