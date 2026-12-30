@@ -154,6 +154,21 @@ pub fn oidc_state_matches(query_state: &str, cookie_header: &str) -> bool {
     bool::from(query_state.as_bytes().ct_eq(cookie_state.as_bytes()))
 }
 
+/// Detect the exact session-cookie name, including malformed or valueless pairs.
+/// Lookalike names and cookie values containing the name do not count.
+pub fn has_session_cookie_name(cookie_header: &str) -> bool {
+    if cookie_header.len() > MAX_COOKIE_HEADER_BYTES {
+        return false;
+    }
+    cookie_header.split(';').any(|part| {
+        let part = part.trim();
+        match part.split_once('=') {
+            Some((name, _)) => name.trim() == "__Host-gl_session",
+            None => part == "__Host-gl_session",
+        }
+    })
+}
+
 /// Read the opaque session token from a Cookie header without accepting
 /// malformed or non-canonical token encodings.
 pub fn token_from_cookie_header(cookie_header: &str) -> Option<&str> {
@@ -380,6 +395,18 @@ mod tests {
         ));
         assert!(!oidc_state_matches("invalid", &header));
         assert!(!oidc_state_matches(state, "other=value"));
+    }
+
+    #[test]
+    fn session_cookie_name_detection_uses_exact_cookie_pair_names() {
+        let token = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
+        assert!(has_session_cookie_name(&format!("__Host-gl_session={token}")));
+        assert!(has_session_cookie_name("__Host-gl_session=short"));
+        assert!(has_session_cookie_name("__Host-gl_session"));
+        assert!(has_session_cookie_name("__Host-gl_session =short"));
+        assert!(!has_session_cookie_name(&format!("__Host-gl_session_extra={token}")));
+        assert!(!has_session_cookie_name(&format!("other=__Host-gl_session={token}")));
+        assert!(!has_session_cookie_name("theme=dark"));
     }
 
     #[test]
