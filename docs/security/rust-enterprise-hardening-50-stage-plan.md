@@ -15,6 +15,15 @@ This section supersedes earlier statements below where they conflict.
 - Exact-head workflow snapshot: repository quality had PostgreSQL/RLS, documentation/defensive-artifact, and existing portal frontend-build jobs successful; Rust workspace validation was still in progress. PostgreSQL migration validation was successful. The full-history secret scan and existing portal npm audit were successful. Rust dependency audit was still in progress and release-candidate packaging was pending. These are not all-green release gates.
 - PR #61 remains open, Draft, and unmerged. No Production deployment, merge, or legacy portal retirement was performed.
 
+## Engineering update — 2026-12-31 (portal status accuracy)
+
+- Commit: `3b15b8595cc453797cd2818aa633f086cd8f698d`.
+- Updated `portal-rust/src/main.rs` so the Persian portal status correctly distinguishes the implemented API-side Entra/session authentication from the still-incomplete standalone portal-to-API integration. The prior wording incorrectly implied Entra/session support itself was wholly unimplemented.
+- Added regression assertions to the existing portal rendering test for the corrected wording and to prevent the stale claim from returning.
+- This is a documentation/UX accuracy correction in the portal source; it does not implement the missing portal login, API proxy, or tenant workflows.
+- Exact-head CI lookup returned no workflow runs. Vercel status checks report build-rate-limit failures for both linked projects; these are infrastructure/account-capacity failures, not evidence of a Rust compile failure. Rust formatting, Clippy, and tests remain unverified on this commit.
+- PR #61 remains open, Draft, and unmerged. No deployment, Production release, or legacy frontend removal was performed.
+
 ## Status semantics
 
 - **Implemented:** code, migration, test, or workflow definition is committed.
