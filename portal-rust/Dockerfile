@@ -1,12 +1,12 @@
-# Build the Rust-native, server-rendered portal as a static musl executable.
-# Run from the repository root after the workspace lockfile has been generated.
+# Build the Rust-native portal against the pinned Debian/glibc toolchain.
+# The runtime intentionally uses the same pinned base while eliminating the
+# musl/scratch startup crash observed by the hardened-container smoke test.
 FROM rust:1.94.1-bookworm@sha256:4ec71e955e6c08aeb238885083222ddff79d82eb87654a96c76e38e94da1a53b AS builder
 WORKDIR /workspace
 
 RUN apt-get update \
-    && apt-get install --yes --no-install-recommends build-essential musl-tools ca-certificates binutils \
-    && rm -rf /var/lib/apt/lists/* \
-    && rustup target add x86_64-unknown-linux-musl
+    && apt-get install --yes --no-install-recommends ca-certificates binutils \
+    && rm -rf /var/lib/apt/lists/*
 
 COPY Cargo.toml Cargo.lock ./
 COPY backend-rust/Cargo.toml ./backend-rust/Cargo.toml
@@ -14,25 +14,15 @@ COPY backend-rust/src ./backend-rust/src
 COPY portal-rust/Cargo.toml ./portal-rust/Cargo.toml
 COPY portal-rust/src ./portal-rust/src
 COPY portal-rust/assets ./portal-rust/assets
-# The validator binary embeds this public-only config at compile time.
-# It contains no client secret or private key; keep it in the build stage only.
+# Public-only config; no client secret or private key is embedded.
 COPY portal/public/config.js ./portal/public/config.js
 
-ENV CARGO_TARGET_X86_64_UNKNOWN_LINUX_MUSL_LINKER=musl-gcc \
-    RUSTFLAGS="-C target-feature=+crt-static -C link-arg=-static"
-
 RUN cargo build --locked --release --package global-line-assessment-portal \
-      --target x86_64-unknown-linux-musl \
-    && test -s target/x86_64-unknown-linux-musl/release/global-line-assessment-portal \
-    && if readelf -l target/x86_64-unknown-linux-musl/release/global-line-assessment-portal | grep -q "INTERP"; then \
-         echo "ERROR: portal binary contains a dynamic ELF interpreter; scratch runtime is unsafe" >&2; exit 1; \
-       fi \
-    && file target/x86_64-unknown-linux-musl/release/global-line-assessment-portal
+    && test -s target/release/global-line-assessment-portal \
+    && readelf -l target/release/global-line-assessment-portal | grep -q "INTERP"
 
-# Use scratch for the statically linked executable. This removes the Alpine
-# runtime as a variable while investigating the previous container SIGSEGV.
-# Only the CA trust bundle is copied from the build stage for outbound TLS.
-FROM scratch AS runtime
+# Keep the runtime pinned and compatible with the GNU-linked executable.
+FROM rust:1.94.1-bookworm@sha256:4ec71e955e6c08aeb238885083222ddff79d82eb87654a96c76e38e94da1a53b AS runtime
 
 ARG VCS_REF=unknown
 LABEL org.opencontainers.image.title="Global Line Assessment Portal" \
@@ -41,15 +31,13 @@ LABEL org.opencontainers.image.title="Global Line Assessment Portal" \
       org.opencontainers.image.source="https://github.com/engmsa1-ai/cybersecurity-portfolio" \
       org.opencontainers.image.vendor="Global Line LTD"
 
-COPY --from=builder /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
 COPY --from=builder --chown=10001:10001 \
-    /workspace/target/x86_64-unknown-linux-musl/release/global-line-assessment-portal \
+    /workspace/target/release/global-line-assessment-portal \
     /usr/local/bin/global-line-assessment-portal
 
 ENV PORTAL_BIND_ADDRESS=0.0.0.0 \
     PORTAL_PORT=8080 \
-    RUST_LOG=info \
-    SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt
+    RUST_LOG=info
 
 USER 10001:10001
 EXPOSE 8080
