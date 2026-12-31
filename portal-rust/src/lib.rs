@@ -4,5 +4,7 @@
 //! PostgreSQL session lifecycle implementation; keep these modules in the
 //! library target so both binaries compile against one source of truth.
 
+pub mod bff;
+pub mod config;
 pub mod session_store;
 pub mod session_tokens;
