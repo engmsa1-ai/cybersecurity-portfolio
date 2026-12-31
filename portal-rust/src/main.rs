@@ -313,6 +313,10 @@ mod tests {
         let body = r#"{"user":{"id":"11111111-1111-4111-8111-111111111111","email":"admin@example.org","displayName":"Portal Admin"},"memberships":[{"tenantId":"22222222-2222-4222-8222-222222222222","tenantName":"Example Tenant","role":"tenant_administrator"}]}"#;
         let mut response = body.into_response();
         response.headers_mut().insert(
+            axum::http::header::CONTENT_TYPE,
+            HeaderValue::from_static("application/json"),
+        );
+        response.headers_mut().insert(
             axum::http::header::CONTENT_LENGTH,
             HeaderValue::from_str(&body.len().to_string()).unwrap(),
         );
