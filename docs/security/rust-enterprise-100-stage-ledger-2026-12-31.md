@@ -3,7 +3,7 @@ Date: 2026-12-31
 Repository: engmsa1-ai/cybersecurity-portfolio
 Branch: migration/remove-typescript-rust-backend
 Reviewed PR: #61
-Reviewed head: 12b97ef8037cc4c8dae7330a9a11701a695e8249
+Reviewed head: 6b0a5084f7338691c629379b840e05bbf55fc8a5
 
 ## Scope and evidence rules
 
@@ -34,7 +34,7 @@ Status vocabulary: VERIFIED = evidence observed; PARTIAL = foundation exists but
 1. PARTIAL — Bound session lifetime and reject expired, revoked, deleted-user, and inactive-user sessions.
 1. PARTIAL — Use host-only Secure HttpOnly session cookies with explicit SameSite policy.
 1. PARTIAL — Bind CSRF tokens to the server-side session and reject duplicate/malformed headers.
-1. BLOCKED — Add portal-side session validation middleware for every protected HTML route.
+1. PARTIAL — Added portal middleware that validates the session by calling the Rust API `/api/v1/me`; anonymous requests redirect to Entra and upstream failures fail closed. Exact-head CI is pending.
 1. BLOCKED — Redirect unauthenticated browser navigation to Entra start without leaking callback parameters.
 1. BLOCKED — Add explicit authenticated logout flow and reliable cookie/session revocation.
 1. PLANNED — Add idle timeout and absolute timeout behavior with clear user experience.
@@ -86,7 +86,7 @@ Status vocabulary: VERIFIED = evidence observed; PARTIAL = foundation exists but
 
 ### E. Authenticated enterprise portal workflows (51–60)
 1. PARTIAL — Rust server-rendered Persian RTL portal shell exists.
-1. BLOCKED — Protect overview and all section routes with verified server-side sessions.
+1. PARTIAL — Overview and section routes now use the session-validation middleware; integration tests were added, but exact-head CI is pending.
 1. PLANNED — Add authenticated organization profile and member management.
 1. PLANNED — Add engagement and assessment lifecycle screens.
 1. PLANNED — Add findings, severity, ownership, remediation, and status workflows.
@@ -146,7 +146,13 @@ Status vocabulary: VERIFIED = evidence observed; PARTIAL = foundation exists but
 1. PLANNED — Freeze exact artifact digests, approve rollback, and obtain explicit release authorization.
 1. PLANNED — Promote only the exact tested artifact to production after written approval.
 
-## Latest code change (2026-12-31)\n\nCommit `1df9b6af8e290e1a68c1958337e6e878c050c0d4` adds a fail-closed BFF path precheck. It rejects encoded slash (`%2f`), backslash (`%5c`), NUL (`%00`), encoded percent (`%25`, preventing a second decoding layer), and raw backslash/NUL in the path component while leaving query-string values untouched. Unit tests cover case variants, double encoding, raw backslash, and an encoded query value. The commit is present on the PR branch; automated CI results for this exact SHA were not yet visible at the time of this update.\n\n## Immediate next execution sequence
+## Latest code change (2026-12-31)
+
+Commit `1df9b6af8e290e1a68c1958337e6e878c050c0d4` adds a fail-closed BFF path precheck. It rejects encoded slash (`%2f`), backslash (`%5c`), NUL (`%00`), encoded percent (`%25`, preventing a second decoding layer), and raw backslash/NUL in the path component while leaving query-string values untouched. Unit tests cover case variants, double encoding, raw backslash, and an encoded query value. The commit is present on the PR branch; automated CI results for this exact SHA were not yet visible at the time of this update.\n\n## Portal session guard change (2026-12-31)
+
+Commit `10d972e254a75e1d403e7ad6ef82b75c6a1e8495` adds server-side protection to the root and `/portal/{section}` HTML routes. The guard rejects missing or duplicate Cookie headers, asks the Rust API's `/api/v1/me` endpoint to resolve the cookie-backed `AuthenticatedPrincipal`, redirects unauthenticated sessions to `/auth/entra/start`, and returns 503 when the identity service cannot be reached. Static CSS, liveness, and Entra start/callback/logout routes remain outside this page guard. Tests cover anonymous redirects and authenticated rendering against a local test API. The implementation is committed, but these tests have not yet been confirmed green by CI; do not mark this control VERIFIED.
+
+## Immediate next execution sequence
 
 1. Implement portal-side session validation using the shared PostgreSQL session lifecycle, with a narrow public-route allowlist for health and static assets only.
 1. Add route tests proving unauthenticated requests cannot receive portal HTML and authenticated requests cannot access another tenant's data.
