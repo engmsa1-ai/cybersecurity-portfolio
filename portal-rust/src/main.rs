@@ -659,4 +659,51 @@ mod tests {
     fn escaping_encodes_markup() {
         assert_eq!(escape_html("<script>&"), "&lt;script&gt;&amp;");
     }
+
+    #[test]
+    fn every_portal_section_has_a_unique_key_and_navigation_target() {
+        let mut keys = std::collections::HashSet::new();
+        for (key, label, description) in SECTIONS {
+            assert!(!key.is_empty());
+            assert!(!label.is_empty());
+            assert!(!description.is_empty());
+            assert!(keys.insert(*key), "duplicate portal section key: {key}");
+            let html = render_page(key, None);
+            assert!(
+                html.contains(&format!("href=\"/portal/{key}\" aria-current=\"page\"")),
+                "missing active navigation target for {key}"
+            );
+            assert!(html.contains(&escape_html(label)));
+        }
+    }
+
+    #[test]
+    fn navigation_marks_exactly_one_current_page() {
+        for (active, _, _) in SECTIONS {
+            let html = render_page(active, None);
+            let active_count = SECTIONS
+                .iter()
+                .filter(|(key, _, _)| {
+                    html.contains(&format!("href=\"/portal/{key}\" aria-current=\"page\""))
+                })
+                .count();
+            assert_eq!(active_count, 1, "unexpected current-page count for {active}");
+        }
+    }
+
+    #[test]
+    fn empty_membership_identity_is_rendered_without_fabricated_tenant() {
+        let identity = serde_json::json!({
+            "user": {
+                "displayName": "Portal User",
+                "email": "user@example.org"
+            },
+            "memberships": []
+        });
+        let html = identity_summary(Some(&identity));
+        assert!(html.contains("Portal User"));
+        assert!(html.contains("user@example.org"));
+        assert!(html.contains("عضویت فعال سازمانی ثبت نشده است"));
+        assert!(!html.contains("سازمان بدون نام"));
+    }
 }
