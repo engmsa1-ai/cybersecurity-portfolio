@@ -200,3 +200,7 @@ Commits:
 - `52933067e022e8a4402f67c3a220afbd68e26969` — add a regression test asserting a protected root-page request performs exactly one `/api/v1/me` upstream call.
 
 This change has been committed but is not yet verified by exact-head CI. The test must pass with formatting, Clippy warnings denied, all workspace tests/build, PostgreSQL/RLS integration, dependency audits, and release-candidate checks before this control is marked VERIFIED. PR #61 remains Draft; no merge or Production release is authorized.
+
+### Compile correction for request-scoped identity middleware (2026-12-31)
+
+The first Rust workspace run after the request-extension change reached compilation and failed because the middleware request binding was not mutable before calling `extensions_mut()`. The compiler identified the exact fix. Commit `e09410e4397384171d0c3a94b06a74d6d1423d5a` adds `mut` to that binding. This is a compile-time correction; no passing CI result is claimed for the corrected head because the GitHub Actions connector did not return a workflow run for that exact commit at the time of inspection. The prior run's Clippy/test steps are not evidence for the corrected commit.
