@@ -94,10 +94,7 @@ async fn require_portal_session(
             .into_response(),
     }
 }
-async fn authenticated_page(
-    active: &str,
-    request: axum::extract::Request,
-) -> Response {
+async fn authenticated_page(active: &str, request: axum::extract::Request) -> Response {
     match request.extensions().get::<serde_json::Value>() {
         Some(identity) => Html(render_page(active, Some(identity))).into_response(),
         None => (
