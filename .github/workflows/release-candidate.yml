@@ -130,8 +130,8 @@ jobs:
           printf '%s' "$css_headers" | grep -qi '^content-type: text/css; charset=utf-8'
           printf '%s' "$css_headers" | grep -qi '^content-security-policy:'
           printf '%s' "$css_headers" | grep -qi '^x-content-type-options: nosniff'
-          missing_status="$(curl --silent --output /dev/null --write-out '%{http_code}' http://127.0.0.1:18080/portal/not-a-real-section)"
-          test "$missing_status" = "404"
+          unknown_protected_status="$(curl --silent --output /dev/null --write-out '%{http_code}' http://127.0.0.1:18080/portal/not-a-real-section)"
+          test "$unknown_protected_status" = "303"
       - name: Assemble release candidate bundle
         shell: bash
         run: |
