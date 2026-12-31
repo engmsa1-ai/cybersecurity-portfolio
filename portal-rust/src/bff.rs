@@ -174,6 +174,15 @@ impl BffState {
         if response.status() != StatusCode::OK {
             return Err(());
         }
+        let content_type = response
+            .headers()
+            .get(CONTENT_TYPE)
+            .and_then(|value| value.to_str().ok())
+            .and_then(|value| value.split(';').next())
+            .map(str::trim);
+        if !content_type.is_some_and(|value| value.eq_ignore_ascii_case("application/json")) {
+            return Err(());
+        }
         let Some(length) = response.content_length() else {
             return Err(());
         };
@@ -402,6 +411,37 @@ mod tests {
             HeaderValue::from_str(&body.len().to_string()).unwrap(),
         );
         response
+    }
+
+    async fn mock_identity_response_with_wrong_content_type() -> Response {
+        let body = r#"{"user":{"id":"11111111-1111-4111-8111-111111111111","email":null,"displayName":null},"memberships":[]}"#;
+        let mut response = body.into_response();
+        response.headers_mut().insert(
+            CONTENT_TYPE,
+            HeaderValue::from_static("text/plain; charset=utf-8"),
+        );
+        response.headers_mut().insert(
+            axum::http::header::CONTENT_LENGTH,
+            HeaderValue::from_str(&body.len().to_string()).unwrap(),
+        );
+        response
+    }
+
+    #[tokio::test]
+    async fn portal_identity_rejects_non_json_content_type() {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        let server = tokio::spawn(async move {
+            let app = Router::new().route(
+                "/api/v1/me",
+                get(mock_identity_response_with_wrong_content_type),
+            );
+            axum::serve(listener, app).await.unwrap();
+        });
+        let state = BffState::new(Url::parse(&format!("http://{address}/")).unwrap()).unwrap();
+        let cookie = HeaderValue::from_static("__Host-gl_session=valid-session");
+        assert!(state.portal_identity(&cookie).await.is_err());
+        server.abort();
     }
 
     #[tokio::test]
