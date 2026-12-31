@@ -26,7 +26,7 @@ fn has_exact_keys(object: &serde_json::Map<String, serde_json::Value>, expected:
     object.len() == expected.len() && expected.iter().all(|key| object.contains_key(*key))
 }
 
-fn valid_uuid(value: &str) -> bool {
+pub(crate) fn valid_uuid(value: &str) -> bool {
     value.len() == 36
         && value.bytes().enumerate().all(|(index, byte)| {
             if [8, 13, 18, 23].contains(&index) {
