@@ -181,3 +181,11 @@ The Rust quality, workspace tests, PostgreSQL migration/RLS integration, depende
 ## Evidence-list Rust test signature correction (2026-12-31)
 
 The fresh PR #61 merge-ref Rust quality job exposed two compile errors in `portal-rust/src/bff.rs`: the evidence-list validator had been simplified to accept only the response payload, while two positive-path tests still passed obsolete tenant and engagement arguments. Updated those test calls to match the current validator signature in commit `8e6188f9b9004003b8e035502112603ff584b136`. This is a test-call correction, not a production behavior change. The corrected commit requires a fresh Rust workspace and full PR CI run; no pass is claimed until those workflows finish on the exact head.
+
+## Evidence-list validation tests and rustfmt correction (2026-12-31)
+
+Commit `413a126f35902bfbcd4381f936fe626f3cec2280` added negative-path tests for malformed control UUIDs, invalid upload/creation timestamps, oversized filenames, negative byte sizes, and lists above the 200-record bound. The subsequent Rust workspace CI run failed at `cargo fmt --all -- --check`, before Clippy, tests, or compilation, because four test assignments were split across lines contrary to rustfmt output. The exact diff was retrieved from the failed job log. Commit `916de648f7551bfecc425071ebd307f6bc069b4f` applies the rustfmt-required single-line assignments. A fresh CI result for this correction must be observed before treating the Rust quality gate as passed.
+
+The latest observed independent checks remained green for the secret-history scan, documentation/defensive validation, existing portal frontend build, npm dependency audit, and PostgreSQL migration/RLS validation. Rust tests/build and Rust dependency advisory audit were still pending or running in the inspected runs. Earlier workflow attempts were cancelled when newer commits superseded them; cancelled jobs are not passes.
+
+No production release is authorized. PR #61 remains Draft pending exact-head CI, full portal feature parity, security review, and explicit release approval.
