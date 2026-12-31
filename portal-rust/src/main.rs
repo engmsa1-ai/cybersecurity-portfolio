@@ -563,10 +563,7 @@ fn render_findings(
 async fn home(request: axum::extract::Request) -> Response {
     authenticated_page("overview", request).await
 }
-async fn section(
-    Path(section): Path<String>,
-    request: axum::extract::Request,
-) -> Response {
+async fn section(Path(section): Path<String>, request: axum::extract::Request) -> Response {
     if SECTIONS.iter().any(|(key, _, _)| *key == section) {
         authenticated_page(&section, request).await
     } else {
