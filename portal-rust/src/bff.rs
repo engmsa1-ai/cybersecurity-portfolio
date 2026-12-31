@@ -865,9 +865,18 @@ mod tests {
         let unavailable = HeaderValue::from_static("__Host-gl_session=unavailable");
 
         assert_eq!(state.portal_session_is_valid(Some(&valid)).await, Ok(true));
-        assert_eq!(state.portal_session_is_valid(Some(&expired)).await, Ok(false));
-        assert_eq!(state.portal_session_is_valid(Some(&revoked)).await, Ok(false));
-        assert_eq!(state.portal_session_is_valid(Some(&unavailable)).await, Err(()));
+        assert_eq!(
+            state.portal_session_is_valid(Some(&expired)).await,
+            Ok(false)
+        );
+        assert_eq!(
+            state.portal_session_is_valid(Some(&revoked)).await,
+            Ok(false)
+        );
+        assert_eq!(
+            state.portal_session_is_valid(Some(&unavailable)).await,
+            Err(())
+        );
         assert_eq!(state.portal_session_is_valid(None).await, Ok(false));
 
         server.abort();
