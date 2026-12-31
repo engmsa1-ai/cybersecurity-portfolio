@@ -37,7 +37,10 @@ fn valid_identity_payload(identity: &serde_json::Value) -> bool {
         return false;
     }
 
-    let Some(memberships) = identity.get("memberships").and_then(serde_json::Value::as_array) else {
+    let Some(memberships) = identity
+        .get("memberships")
+        .and_then(serde_json::Value::as_array)
+    else {
         return false;
     };
     let mut tenant_ids = std::collections::HashSet::new();
@@ -45,13 +48,22 @@ fn valid_identity_payload(identity: &serde_json::Value) -> bool {
         let Some(membership) = membership.as_object() else {
             return false;
         };
-        let Some(tenant_id) = membership.get("tenantId").and_then(serde_json::Value::as_str) else {
+        let Some(tenant_id) = membership
+            .get("tenantId")
+            .and_then(serde_json::Value::as_str)
+        else {
             return false;
         };
-        let Some(tenant_name) = membership.get("tenantName").and_then(serde_json::Value::as_str) else {
+        let Some(tenant_name) = membership
+            .get("tenantName")
+            .and_then(serde_json::Value::as_str)
+        else {
             return false;
         };
-        let Some(role) = membership.get("role").and_then(serde_json::Value::as_str) else {
+        let Some(role) = membership
+            .get("role")
+            .and_then(serde_json::Value::as_str)
+        else {
             return false;
         };
         let valid_uuid = tenant_id.len() == 36
@@ -66,7 +78,11 @@ fn valid_identity_payload(identity: &serde_json::Value) -> bool {
             && !tenant_name.trim().is_empty()
             && matches!(
                 role,
-                "tenant_administrator" | "engagement_manager" | "assessor" | "reviewer" | "client_viewer"
+                "tenant_administrator"
+                    | "engagement_manager"
+                    | "assessor"
+                    | "reviewer"
+                    | "client_viewer"
             )
             && tenant_ids.insert(tenant_id)
     })
