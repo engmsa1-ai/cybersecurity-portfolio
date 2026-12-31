@@ -1060,6 +1060,42 @@ mod tests {
         assert!(!valid_evidence_list(&invalid_size));
     }
 
+    #[test]
+    fn evidence_metadata_contract_rejects_malformed_identifiers_timestamps_and_bounds() {
+        let mut malformed_control_id = evidence_fixture();
+        malformed_control_id["items"][0]["control_assessment_id"] =
+            serde_json::json!("not-a-uuid");
+        assert!(!valid_evidence_list(&malformed_control_id));
+
+        let mut invalid_timestamp = evidence_fixture();
+        invalid_timestamp["items"][0]["uploaded_at"] =
+            serde_json::json!("not-a-timestamp");
+        assert!(!valid_evidence_list(&invalid_timestamp));
+
+        let mut invalid_created_at = evidence_fixture();
+        invalid_created_at["items"][0]["created_at"] =
+            serde_json::json!("not-a-timestamp");
+        assert!(!valid_evidence_list(&invalid_created_at));
+
+        let mut oversized_filename = evidence_fixture();
+        oversized_filename["items"][0]["original_filename"] =
+            serde_json::json!("x".repeat(256));
+        assert!(!valid_evidence_list(&oversized_filename));
+
+        let mut negative_size = evidence_fixture();
+        negative_size["items"][0]["byte_size"] = serde_json::json!(-1);
+        assert!(!valid_evidence_list(&negative_size));
+
+        let mut oversized_list = serde_json::json!({"items":[]});
+        for _ in 0..=200 {
+            oversized_list["items"]
+                .as_array_mut()
+                .expect("items is an array")
+                .push(evidence_fixture()["items"][0].clone());
+        }
+        assert!(!valid_evidence_list(&oversized_list));
+    }
+
     fn control_assessment_fixture() -> serde_json::Value {
         serde_json::json!({"items":[{
             "id":"55555555-5555-4555-8555-555555555555",
