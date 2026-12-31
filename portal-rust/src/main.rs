@@ -593,6 +593,47 @@ mod tests {
         response
     }
 
+    async fn mock_portal_findings() -> Response {
+        let body = r#"{"items":[{"id":"55555555-5555-4555-8555-555555555555","tenant_id":"22222222-2222-4222-8222-222222222222","engagement_id":"33333333-3333-4333-8333-333333333333","control_assessment_id":null,"title":"Unpatched server software","description":"A supported security update is not installed.","severity":"high","status":"open","likelihood":3,"impact":4,"owner_user_id":null,"created_at":"2026-01-01T12:30:45.123456Z"}]}"#;
+        let mut response = body.into_response();
+        response.headers_mut().insert(
+            axum::http::header::CONTENT_TYPE,
+            HeaderValue::from_static("application/json"),
+        );
+        response.headers_mut().insert(
+            axum::http::header::CONTENT_LENGTH,
+            HeaderValue::from_str(&body.len().to_string()).unwrap(),
+        );
+        response
+    }
+
+    async fn mock_client_viewer_identity() -> Response {
+        let body = r#"{"user":{"id":"11111111-1111-4111-8111-111111111111","email":"viewer@example.org","displayName":"Client Viewer"},"memberships":[{"tenantId":"22222222-2222-4222-8222-222222222222","tenantName":"Example Tenant","role":"client_viewer"}]}"#;
+        let mut response = body.into_response();
+        response.headers_mut().insert(
+            axum::http::header::CONTENT_TYPE,
+            HeaderValue::from_static("application/json"),
+        );
+        response.headers_mut().insert(
+            axum::http::header::CONTENT_LENGTH,
+            HeaderValue::from_str(&body.len().to_string()).unwrap(),
+        );
+        response
+    }
+
+    async fn client_viewer_test_state() -> (bff::BffState, tokio::task::JoinHandle<()>) {
+        use axum::routing::get;
+        let upstream = Router::new().route("/api/v1/me", get(mock_client_viewer_identity));
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        let task = tokio::spawn(async move {
+            axum::serve(listener, upstream).await.unwrap();
+        });
+        let state =
+            bff::BffState::new(url::Url::parse(&format!("http://{address}/")).unwrap()).unwrap();
+        (state, task)
+    }
+
     async fn authenticated_test_state() -> (bff::BffState, tokio::task::JoinHandle<()>) {
         use axum::routing::get;
         let upstream = Router::new()
@@ -600,6 +641,10 @@ mod tests {
             .route(
                 "/api/v1/tenants/22222222-2222-4222-8222-222222222222/engagements",
                 get(mock_portal_engagements),
+            )
+            .route(
+                "/api/v1/tenants/22222222-2222-4222-8222-222222222222/engagements/33333333-3333-4333-8333-333333333333/findings",
+                get(mock_portal_findings),
             );
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let address = listener.local_addr().unwrap();
@@ -617,6 +662,80 @@ mod tests {
             .header(COOKIE, format!("__Host-gl_session={}", "A".repeat(43)))
             .body(axum::body::Body::empty())
             .unwrap()
+    }
+
+    #[tokio::test]
+    async fn tenant_findings_page_requires_membership_and_renders_escaped_api_data() {
+        use tower::ServiceExt;
+
+        let (state, upstream) = authenticated_test_state().await;
+        let response = build_app(state.clone())
+            .oneshot(session_request(
+                "/portal/tenants/22222222-2222-4222-8222-222222222222/engagements/33333333-3333-4333-8333-333333333333/findings",
+            ))
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        let body = axum::body::to_bytes(response.into_body(), 64 * 1024)
+            .await
+            .unwrap();
+        let html = String::from_utf8(body.to_vec()).unwrap();
+        assert!(html.contains("Unpatched server software"));
+        assert!(html.contains("A supported security update is not installed."));
+        assert!(html.contains("شدت: high"));
+
+        let outsider = build_app(state)
+            .oneshot(session_request(
+                "/portal/tenants/44444444-4444-4444-8444-444444444444/engagements/33333333-3333-4333-8333-333333333333/findings",
+            ))
+            .await
+            .unwrap();
+        assert_eq!(outsider.status(), StatusCode::NOT_FOUND);
+        upstream.abort();
+    }
+
+    #[tokio::test]
+    async fn client_viewer_cannot_open_restricted_findings_page() {
+        use tower::ServiceExt;
+
+        let (state, upstream) = client_viewer_test_state().await;
+        let response = build_app(state)
+            .oneshot(session_request(
+                "/portal/tenants/22222222-2222-4222-8222-222222222222/engagements/33333333-3333-4333-8333-333333333333/findings",
+            ))
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::FORBIDDEN);
+        upstream.abort();
+    }
+
+    #[test]
+    fn findings_renderer_escapes_untrusted_finding_fields() {
+        let identity = serde_json::json!({
+            "memberships": [{
+                "tenantId": "22222222-2222-4222-8222-222222222222",
+                "tenantName": "<svg onload=alert(1)>",
+                "role": "tenant_administrator"
+            }]
+        });
+        let payload = serde_json::json!({"items":[{
+            "title":"<script>alert(1)</script>",
+            "description":"<img src=x onerror=alert(1)>",
+            "severity":"high",
+            "status":"open",
+            "likelihood":2,
+            "impact":3
+        }]});
+        let html = render_findings(
+            &identity,
+            "22222222-2222-4222-8222-222222222222",
+            "33333333-3333-4333-8333-333333333333",
+            Some(&payload),
+        );
+        assert!(html.contains("&lt;script&gt;alert(1)&lt;/script&gt;"));
+        assert!(html.contains("&lt;img src=x onerror=alert(1)&gt;"));
+        assert!(html.contains("&lt;svg onload=alert(1)&gt;"));
+        assert!(!html.contains("<script>alert(1)</script>"));
     }
 
     #[tokio::test]
