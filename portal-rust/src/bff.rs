@@ -1039,16 +1039,8 @@ mod tests {
 
     #[test]
     fn evidence_metadata_contract_accepts_safe_records_and_empty_lists() {
-        assert!(valid_evidence_list(
-            &evidence_fixture(),
-            "22222222-2222-4222-8222-222222222222",
-            "33333333-3333-4333-8333-333333333333",
-        ));
-        assert!(valid_evidence_list(
-            &serde_json::json!({"items":[]}),
-            "22222222-2222-4222-8222-222222222222",
-            "33333333-3333-4333-8333-333333333333",
-        ));
+        assert!(valid_evidence_list(&evidence_fixture()));
+        assert!(valid_evidence_list(&serde_json::json!({"items":[]})));
     }
 
     #[test]
