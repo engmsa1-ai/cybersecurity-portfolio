@@ -167,7 +167,6 @@ Commit `10d972e254a75e1d403e7ad6ef82b75c6a1e8495` adds server-side protection to
 
 NOT APPROVED FOR PRODUCTION. PR #61 remains Draft and unmerged. No production credentials, cloud resources, customer data, or external deployment are to be created by this plan.
 
-
 ## Release-candidate container smoke-test investigation (2026-12-31)
 
 The Rust quality, workspace tests, PostgreSQL migration/RLS integration, dependency audits, Git history scan, and frontend build all passed on commit `16a2431f7b9e5fcc1f3ad145da602f99572b18d4`. The release-candidate workflow built the portal image successfully and verified its non-root user, image revision, and SIGTERM metadata, but the hardened Alpine/musl container exited with status 139 before the liveness probe. The available container logs were empty, so the precise root cause is not established. As a bounded runtime-resource mitigation, commit `f3381eae70fae27fc168e06d8a77cabef807abde` switches the portal Tokio entry point to the current-thread runtime. This is a hypothesis-driven mitigation, not a verified fix; the release smoke test must pass on the new exact SHA before the container can be considered release-ready.
