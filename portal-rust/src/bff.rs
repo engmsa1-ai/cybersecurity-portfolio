@@ -644,9 +644,22 @@ impl BffState {
     }
 
     pub async fn portal_session_is_valid(&self, cookie: Option<&HeaderValue>) -> Result<bool, ()> {
-        self.portal_session_identity(cookie)
+        let Some(cookie) = cookie else {
+            return Ok(false);
+        };
+        let target = self.target("/api/v1/me").map_err(|_| ())?;
+        let response = self
+            .client
+            .get(target)
+            .header(reqwest::header::COOKIE, cookie.as_bytes())
+            .send()
             .await
-            .map(|identity| identity.is_some())
+            .map_err(|_| ())?;
+        match response.status() {
+            StatusCode::OK => Ok(true),
+            StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN => Ok(false),
+            _ => Err(()),
+        }
     }
 
     /// Resolve an authenticated identity, treating unauthorized sessions as errors.
