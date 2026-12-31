@@ -687,7 +687,10 @@ mod tests {
                     html.contains(&format!("href=\"/portal/{key}\" aria-current=\"page\""))
                 })
                 .count();
-            assert_eq!(active_count, 1, "unexpected current-page count for {active}");
+            assert_eq!(
+                active_count, 1,
+                "unexpected current-page count for {active}"
+            );
         }
     }
 
