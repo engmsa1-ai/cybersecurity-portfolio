@@ -1113,7 +1113,8 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn portal_logout_rejects_ambiguous_cookies_invalid_content_type_extra_fields_and_oversized_body() {
+    async fn portal_logout_rejects_ambiguous_cookies_invalid_content_type_extra_fields_and_oversized_body()
+    {
         use tower::ServiceExt;
 
         let (state, upstream, calls) = logout_test_state().await;
