@@ -347,11 +347,7 @@ fn valid_control_assessment_list(
     })
 }
 
-fn valid_evidence_list(
-    payload: &serde_json::Value,
-    _tenant_id: &str,
-    _engagement_id: &str,
-) -> bool {
+fn valid_evidence_list(payload: &serde_json::Value) -> bool {
     let Some(object) = payload.as_object() else { return false; };
     if !has_exact_keys(object, &["items"]) { return false; }
     let Some(items) = object.get("items").and_then(serde_json::Value::as_array) else {
@@ -733,7 +729,7 @@ impl BffState {
             return Err(());
         }
         let payload: serde_json::Value = serde_json::from_slice(&bytes).map_err(|_| ())?;
-        if !valid_evidence_list(&payload, tenant_id, engagement_id) {
+        if !valid_evidence_list(&payload) {
             return Err(());
         }
         Ok(payload)
@@ -996,33 +992,17 @@ mod tests {
     fn evidence_metadata_contract_rejects_unknown_fields_duplicate_ids_and_invalid_states() {
         let mut extra = evidence_fixture();
         extra["items"][0]["storage_object_key"] = serde_json::json!("private/key");
-        assert!(!valid_evidence_list(
-            &extra,
-            "22222222-2222-4222-8222-222222222222",
-            "33333333-3333-4333-8333-333333333333",
-        ));
+        assert!(!valid_evidence_list(&extra));
         let mut invalid_scan = evidence_fixture();
         invalid_scan["items"][0]["scan_status"] = serde_json::json!("not_scanned");
-        assert!(!valid_evidence_list(
-            &invalid_scan,
-            "22222222-2222-4222-8222-222222222222",
-            "33333333-3333-4333-8333-333333333333",
-        ));
+        assert!(!valid_evidence_list(&invalid_scan));
         let mut duplicate = evidence_fixture();
         let item = duplicate["items"][0].clone();
         duplicate["items"].as_array_mut().unwrap().push(item);
-        assert!(!valid_evidence_list(
-            &duplicate,
-            "22222222-2222-4222-8222-222222222222",
-            "33333333-3333-4333-8333-333333333333",
-        ));
+        assert!(!valid_evidence_list(&duplicate));
         let mut invalid_size = evidence_fixture();
         invalid_size["items"][0]["byte_size"] = serde_json::json!(25_000_001);
-        assert!(!valid_evidence_list(
-            &invalid_size,
-            "22222222-2222-4222-8222-222222222222",
-            "33333333-3333-4333-8333-333333333333",
-        ));
+        assert!(!valid_evidence_list(&invalid_size));
     }
 
     fn control_assessment_fixture() -> serde_json::Value {
