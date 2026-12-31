@@ -91,14 +91,42 @@ async fn require_portal_session(
             .into_response(),
     }
 }
-async fn home() -> Html<String> {
-    Html(render_page("overview"))
+async fn authenticated_page(
+    active: &str,
+    state: bff::BffState,
+    request: axum::extract::Request,
+) -> Response {
+    let mut cookies = request.headers().get_all(COOKIE).iter();
+    let Some(cookie) = cookies.next() else {
+        return Redirect::to("/auth/entra/start").into_response();
+    };
+    if cookies.next().is_some() {
+        return StatusCode::BAD_REQUEST.into_response();
+    }
+    match state.portal_identity(cookie).await {
+        Ok(identity) => Html(render_page(active, Some(&identity))).into_response(),
+        Err(()) => (
+            StatusCode::SERVICE_UNAVAILABLE,
+            "Organization identity is temporarily unavailable.",
+        )
+            .into_response(),
+    }
 }
-async fn section(Path(section): Path<String>) -> impl IntoResponse {
+async fn home(
+    State(state): State<bff::BffState>,
+    request: axum::extract::Request,
+) -> Response {
+    authenticated_page("overview", state, request).await
+}
+async fn section(
+    Path(section): Path<String>,
+    State(state): State<bff::BffState>,
+    request: axum::extract::Request,
+) -> Response {
     if SECTIONS.iter().any(|(key, _, _)| *key == section) {
-        Html(render_page(&section)).into_response()
+        authenticated_page(&section, state, request).await
     } else {
-        (StatusCode::NOT_FOUND, Html(render_page("overview"))).into_response()
+        (StatusCode::NOT_FOUND, Html(render_page("overview", None))).into_response()
     }
 }
 fn escape_html(value: &str) -> String {
@@ -109,7 +137,57 @@ fn escape_html(value: &str) -> String {
         .replace('"', "&quot;")
         .replace('\'', "&#39;")
 }
-fn render_page(active: &str) -> String {
+fn identity_summary(identity: Option<&serde_json::Value>) -> String {
+    let Some(identity) = identity else {
+        return "<p>برای نمایش هویت سازمانی، نشست معتبر لازم است.</p>".to_owned();
+    };
+    let user = identity.get("user").expect("validated identity user");
+    let display_name = user
+        .get("displayName")
+        .and_then(serde_json::Value::as_str)
+        .filter(|value| !value.trim().is_empty())
+        .or_else(|| user.get("email").and_then(serde_json::Value::as_str))
+        .unwrap_or("کاربر سازمانی");
+    let email = user
+        .get("email")
+        .and_then(serde_json::Value::as_str)
+        .unwrap_or("ایمیل ثبت نشده");
+    let memberships = identity
+        .get("memberships")
+        .and_then(serde_json::Value::as_array)
+        .expect("validated identity memberships");
+    let rows = memberships
+        .iter()
+        .map(|membership| {
+            let tenant = membership
+                .get("tenantName")
+                .and_then(serde_json::Value::as_str)
+                .unwrap_or("سازمان بدون نام");
+            let role = membership
+                .get("role")
+                .and_then(serde_json::Value::as_str)
+                .unwrap_or("نقش نامشخص");
+            format!(
+                "<li><strong>{}</strong><span>{}</span></li>",
+                escape_html(tenant),
+                escape_html(role)
+            )
+        })
+        .collect::<Vec<_>>()
+        .join("\n");
+    let membership_content = if rows.is_empty() {
+        "<li>عضویت فعال سازمانی ثبت نشده است.</li>".to_owned()
+    } else {
+        rows
+    };
+    format!(
+        "<section class=\"panel identity-panel\"><h2>هویت سازمانی</h2><p><strong>{}</strong> · {}</p><h3>عضویت‌های فعال</h3><ul>{}</ul></section>",
+        escape_html(display_name),
+        escape_html(email),
+        membership_content
+    )
+}
+fn render_page(active: &str, identity: Option<&serde_json::Value>) -> String {
     let current = SECTIONS
         .iter()
         .find(|(key, _, _)| *key == active)
@@ -135,13 +213,14 @@ fn render_page(active: &str) -> String {
     } else {
         "این بخش فعلاً پوستهٔ نمایشی است. انتقال امن درخواست‌ها به API از طریق BFF فراهم شده، اما اتصال این صفحه به داده‌های واقعی، مجوزهای سازمانی و گردش‌کارهای کامل هنوز باید تکمیل و آزموده شود."
     };
+    let identity_panel = identity_summary(identity);
     format!(
         r##"<!doctype html>
 <html lang="fa" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#101d35"><title>Global Line | {}</title><link rel="stylesheet" href="/assets/app.css"></head>
 <body><a class="skip-link" href="#main-content">رفتن به محتوای اصلی</a><div class="shell"><aside class="sidebar"><a class="brand" href="/"><span class="brand-mark">GL</span><span><b>GLOBAL LINE</b><small>RUST ENTERPRISE PORTAL</small></span></a><nav aria-label="ناوبری اصلی">{navigation}</nav><div class="side-bottom"><span class="status-dot"></span>سرویس Rust فعال</div></aside>
 <main class="main" id="main-content" tabindex="-1"><header class="topbar"><div><div class="eyebrow">GLOBAL LINE LTD · RUST / AXUM</div><h1>{}</h1></div><a class="tag" href="/auth/entra/start">ورود سازمانی با Microsoft Entra ID</a></header>
 <section class="hero"><span class="hero-kicker">ENTERPRISE SECURITY GOVERNANCE</span><h2>{}</h2><p>{}</p></section>
-<section class="panel"><h2>وضعیت مهاجرت</h2><p>{}</p><ul><li>رندر صفحات در سمت سرور با Rust و Axum</li><li>بدون Node.js، npm، Vite یا JavaScript در مرورگر</li><li>BFF سمت سرور مسیرهای ورود Entra و API را به API Rust متصل می‌کند؛ تکمیل گردش‌کارهای سازمانی و آزمون Staging باقی مانده است</li><li>تا تأیید برابری قابلیت‌ها، نسخهٔ فعلی حذف یا جایگزین نمی‌شود</li></ul></section><footer>© 2026 Global Line LTD · Enterprise Security Assessment Platform</footer></main></div></body></html>"##,
+{identity_panel}<section class="panel"><h2>وضعیت مهاجرت</h2><p>{}</p><ul><li>رندر صفحات در سمت سرور با Rust و Axum</li><li>بدون Node.js، npm، Vite یا JavaScript در مرورگر</li><li>BFF سمت سرور مسیرهای ورود Entra و API را به API Rust متصل می‌کند؛ تکمیل گردش‌کارهای سازمانی و آزمون Staging باقی مانده است</li><li>تا تأیید برابری قابلیت‌ها، نسخهٔ فعلی حذف یا جایگزین نمی‌شود</li></ul></section><footer>© 2026 Global Line LTD · Enterprise Security Assessment Platform</footer></main></div></body></html>"##,
         escape_html(current.1),
         escape_html(current.1),
         escape_html(current.2),
@@ -255,7 +334,7 @@ mod tests {
 
     #[test]
     fn output_is_rtl_and_has_no_script() {
-        let html = render_page("overview");
+        let html = render_page("overview", None);
         assert!(html.contains("lang=\"fa\" dir=\"rtl\""));
         assert!(!html.contains("<script"));
         assert!(html.contains("RUST / AXUM"));
