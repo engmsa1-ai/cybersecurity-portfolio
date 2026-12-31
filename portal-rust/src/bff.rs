@@ -347,6 +347,65 @@ fn valid_control_assessment_list(
     })
 }
 
+fn valid_evidence_list(
+    payload: &serde_json::Value,
+    tenant_id: &str,
+    engagement_id: &str,
+) -> bool {
+    let Some(object) = payload.as_object() else { return false; };
+    if !has_exact_keys(object, &["items"]) { return false; }
+    let Some(items) = object.get("items").and_then(serde_json::Value::as_array) else {
+        return false;
+    };
+    if items.len() > 200 { return false; }
+    let mut ids = std::collections::HashSet::new();
+    items.iter().all(|item| {
+        let Some(item) = item.as_object() else { return false; };
+        if !has_exact_keys(item, &[
+            "id", "evidence_type", "original_filename", "media_type", "byte_size",
+            "sensitivity", "verification_status", "upload_status", "scan_status",
+            "control_assessment_id", "collected_at", "uploaded_at", "retention_until",
+            "created_at",
+        ]) { return false; }
+        let string = |key: &str| item.get(key).and_then(serde_json::Value::as_str);
+        let optional_text = |key: &str, max: usize| item.get(key).is_some_and(|value| {
+            value.is_null() || value.as_str().is_some_and(|text| text.chars().count() <= max)
+        });
+        let optional_timestamp = |key: &str| item.get(key).is_some_and(|value| {
+            value.is_null() || value.as_str().is_some_and(valid_created_at)
+        });
+        let Some(id) = string("id") else { return false; };
+        let Some(evidence_type) = string("evidence_type") else { return false; };
+        let Some(sensitivity) = string("sensitivity") else { return false; };
+        let Some(verification) = string("verification_status") else { return false; };
+        let Some(upload) = string("upload_status") else { return false; };
+        let Some(scan) = string("scan_status") else { return false; };
+        let Some(created_at) = string("created_at") else { return false; };
+        let byte_size_ok = item.get("byte_size").is_some_and(|value| {
+            value.is_null() || value.as_i64().is_some_and(|size| (0..=25_000_000).contains(&size))
+        });
+        valid_uuid(id)
+            && ids.insert(id)
+            && matches!(evidence_type, "configuration" | "screenshot" | "log_export" | "policy_document" | "interview_note" | "other")
+            && matches!(sensitivity, "public" | "internal" | "confidential" | "restricted")
+            && matches!(verification, "unverified" | "verified" | "rejected")
+            && matches!(upload, "pending" | "uploaded" | "quarantined" | "available" | "rejected" | "expired")
+            && matches!(scan, "pending" | "clean" | "malicious" | "error" | "not_applicable")
+            && byte_size_ok
+            && optional_text("original_filename", 255)
+            && optional_text("media_type", 120)
+            && optional_uuid_value(item.get("control_assessment_id"))
+            && optional_timestamp("collected_at")
+            && optional_timestamp("uploaded_at")
+            && optional_timestamp("retention_until")
+            && valid_created_at(created_at)
+    })
+}
+
+fn optional_uuid_value(value: Option<&serde_json::Value>) -> bool {
+    value.is_some_and(|value| value.is_null() || value.as_str().is_some_and(valid_uuid))
+}
+
 fn valid_finding_list(payload: &serde_json::Value, tenant_id: &str, engagement_id: &str) -> bool {
     let Some(object) = payload.as_object() else {
         return false;
@@ -626,6 +685,55 @@ impl BffState {
         }
         let payload: serde_json::Value = serde_json::from_slice(&bytes).map_err(|_| ())?;
         if !valid_finding_list(&payload, tenant_id, engagement_id) {
+            return Err(());
+        }
+        Ok(payload)
+    }
+
+    pub async fn portal_evidence(
+        &self,
+        cookie: &HeaderValue,
+        tenant_id: &str,
+        engagement_id: &str,
+    ) -> Result<serde_json::Value, ()> {
+        if !valid_uuid(tenant_id) || !valid_uuid(engagement_id) {
+            return Err(());
+        }
+        let path =
+            format!("/api/v1/tenants/{tenant_id}/engagements/{engagement_id}/evidence");
+        let target = self.target(&path).map_err(|_| ())?;
+        let response = self
+            .client
+            .get(target)
+            .header(reqwest::header::COOKIE, cookie.as_bytes())
+            .header(reqwest::header::ACCEPT, "application/json")
+            .send()
+            .await
+            .map_err(|_| ())?;
+        if response.status() != StatusCode::OK {
+            return Err(());
+        }
+        let content_type = response
+            .headers()
+            .get(CONTENT_TYPE)
+            .and_then(|value| value.to_str().ok())
+            .and_then(|value| value.split(';').next())
+            .map(str::trim);
+        if !content_type.is_some_and(|value| value.eq_ignore_ascii_case("application/json")) {
+            return Err(());
+        }
+        let Some(length) = response.content_length() else {
+            return Err(());
+        };
+        if length > 1024 * 1024 {
+            return Err(());
+        }
+        let bytes = response.bytes().await.map_err(|_| ())?;
+        if bytes.len() > 1024 * 1024 || bytes.len() as u64 != length {
+            return Err(());
+        }
+        let payload: serde_json::Value = serde_json::from_slice(&bytes).map_err(|_| ())?;
+        if !valid_evidence_list(&payload, tenant_id, engagement_id) {
             return Err(());
         }
         Ok(payload)
