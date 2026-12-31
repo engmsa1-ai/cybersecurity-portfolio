@@ -481,6 +481,12 @@ mod tests {
         });
         assert!(!valid_identity_payload(&missing_user_id));
 
+        let whitespace_user_id = serde_json::json!({
+            "user": {"id": "   ", "email": null, "displayName": null},
+            "memberships": []
+        });
+        assert!(!valid_identity_payload(&whitespace_user_id));
+
         let malformed_membership = serde_json::json!({
             "user": {
                 "id": "11111111-1111-4111-8111-111111111111",
