@@ -1223,6 +1223,55 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn portal_logout_returns_gateway_error_when_upstream_is_unavailable() {
+        use tower::ServiceExt;
+
+        let state = test_bff_state();
+        let request = logout_request(
+            Some("https://portal.example.org"),
+            &format!("csrf_token={}", "Q".repeat(43)),
+        );
+        let response = build_app(state).oneshot(request).await.unwrap();
+
+        assert_eq!(response.status(), StatusCode::BAD_GATEWAY);
+        let body = to_bytes(response.into_body(), 1024).await.unwrap();
+        assert_eq!(&body[..], b"Upstream service unavailable.");
+    }
+
+    #[tokio::test]
+    async fn portal_logout_sanitizes_upstream_server_error_body() {
+        use axum::routing::post;
+        use tower::ServiceExt;
+
+        async fn failing_logout() -> Response {
+            (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "internal database connection string must not leak",
+            )
+                .into_response()
+        }
+
+        let upstream = Router::new().route("/auth/entra/logout", post(failing_logout));
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        let task = tokio::spawn(async move {
+            axum::serve(listener, upstream).await.unwrap();
+        });
+        let state =
+            bff::BffState::new(url::Url::parse(&format!("http://{address}/")).unwrap()).unwrap();
+
+        let request = logout_request(
+            Some("https://portal.example.org"),
+            &format!("csrf_token={}", "Q".repeat(43)),
+        );
+        let response = build_app(state).oneshot(request).await.unwrap();
+        assert_eq!(response.status(), StatusCode::INTERNAL_SERVER_ERROR);
+        let body = to_bytes(response.into_body(), 1024).await.unwrap();
+        assert_eq!(&body[..], b"Upstream service failed.");
+        task.abort();
+    }
+
+    #[tokio::test]
     async fn portal_logout_forwards_origin_and_csrf_then_clears_both_auth_cookies() {
         use tower::ServiceExt;
 
