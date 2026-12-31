@@ -211,6 +211,104 @@ fn valid_engagement_list(payload: &serde_json::Value) -> bool {
     })
 }
 
+
+fn valid_finding_list(
+    payload: &serde_json::Value,
+    tenant_id: &str,
+    engagement_id: &str,
+) -> bool {
+    let Some(object) = payload.as_object() else {
+        return false;
+    };
+    if !has_exact_keys(object, &["items"]) {
+        return false;
+    }
+    let Some(items) = object.get("items").and_then(serde_json::Value::as_array) else {
+        return false;
+    };
+    if items.len() > 200 {
+        return false;
+    }
+    let mut ids = std::collections::HashSet::new();
+    items.iter().all(|item| {
+        let Some(item) = item.as_object() else {
+            return false;
+        };
+        if !has_exact_keys(
+            item,
+            &[
+                "id",
+                "tenant_id",
+                "engagement_id",
+                "control_assessment_id",
+                "title",
+                "description",
+                "severity",
+                "status",
+                "likelihood",
+                "impact",
+                "owner_user_id",
+                "created_at",
+            ],
+        ) {
+            return false;
+        }
+        let Some(id) = item.get("id").and_then(serde_json::Value::as_str) else {
+            return false;
+        };
+        let Some(item_tenant) = item.get("tenant_id").and_then(serde_json::Value::as_str) else {
+            return false;
+        };
+        let Some(item_engagement) = item
+            .get("engagement_id")
+            .and_then(serde_json::Value::as_str)
+        else {
+            return false;
+        };
+        let Some(title) = item.get("title").and_then(serde_json::Value::as_str) else {
+            return false;
+        };
+        let Some(description) = item.get("description").and_then(serde_json::Value::as_str) else {
+            return false;
+        };
+        let Some(severity) = item.get("severity").and_then(serde_json::Value::as_str) else {
+            return false;
+        };
+        let Some(status) = item.get("status").and_then(serde_json::Value::as_str) else {
+            return false;
+        };
+        let Some(created_at) = item.get("created_at").and_then(serde_json::Value::as_str) else {
+            return false;
+        };
+        let optional_uuid = |key: &str| {
+            item.get(key).is_some_and(|value| {
+                value.is_null() || value.as_str().is_some_and(valid_uuid)
+            })
+        };
+        let optional_score = |key: &str| {
+            item.get(key).is_some_and(|value| {
+                value.is_null()
+                    || value
+                        .as_i64()
+                        .is_some_and(|score| (1..=5).contains(&score))
+            })
+        };
+        valid_uuid(id)
+            && ids.insert(id)
+            && item_tenant == tenant_id
+            && item_engagement == engagement_id
+            && (1..=200).contains(&title.chars().count())
+            && description.chars().count() <= 10_000
+            && matches!(severity, "informational" | "low" | "moderate" | "high" | "critical")
+            && matches!(status, "open" | "accepted" | "in_remediation" | "resolved" | "closed")
+            && optional_uuid("control_assessment_id")
+            && optional_uuid("owner_user_id")
+            && optional_score("likelihood")
+            && optional_score("impact")
+            && valid_created_at(created_at)
+    })
+}
+
 #[derive(Debug)]
 struct InvalidUpstreamTarget;
 
@@ -347,6 +445,57 @@ impl BffState {
         }
         let payload: serde_json::Value = serde_json::from_slice(&bytes).map_err(|_| ())?;
         if !valid_engagement_list(&payload) {
+            return Err(());
+        }
+        Ok(payload)
+    }
+
+
+    pub async fn portal_findings(
+        &self,
+        cookie: &HeaderValue,
+        tenant_id: &str,
+        engagement_id: &str,
+    ) -> Result<serde_json::Value, ()> {
+        if !valid_uuid(tenant_id) || !valid_uuid(engagement_id) {
+            return Err(());
+        }
+        let path = format!(
+            "/api/v1/tenants/{tenant_id}/engagements/{engagement_id}/findings"
+        );
+        let target = self.target(&path).map_err(|_| ())?;
+        let response = self
+            .client
+            .get(target)
+            .header(reqwest::header::COOKIE, cookie.as_bytes())
+            .header(reqwest::header::ACCEPT, "application/json")
+            .send()
+            .await
+            .map_err(|_| ())?;
+        if response.status() != StatusCode::OK {
+            return Err(());
+        }
+        let content_type = response
+            .headers()
+            .get(CONTENT_TYPE)
+            .and_then(|value| value.to_str().ok())
+            .and_then(|value| value.split(';').next())
+            .map(str::trim);
+        if !content_type.is_some_and(|value| value.eq_ignore_ascii_case("application/json")) {
+            return Err(());
+        }
+        let Some(length) = response.content_length() else {
+            return Err(());
+        };
+        if length > 1024 * 1024 {
+            return Err(());
+        }
+        let bytes = response.bytes().await.map_err(|_| ())?;
+        if bytes.len() > 1024 * 1024 || bytes.len() as u64 != length {
+            return Err(());
+        }
+        let payload: serde_json::Value = serde_json::from_slice(&bytes).map_err(|_| ())?;
+        if !valid_finding_list(&payload, tenant_id, engagement_id) {
             return Err(());
         }
         Ok(payload)
@@ -522,6 +671,75 @@ pub async fn api_request(State(state): State<BffState>, request: Request<Body>) 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn finding_fixture() -> serde_json::Value {
+        serde_json::json!({"items":[{
+            "id":"55555555-5555-4555-8555-555555555555",
+            "tenant_id":"22222222-2222-4222-8222-222222222222",
+            "engagement_id":"33333333-3333-4333-8333-333333333333",
+            "control_assessment_id":null,
+            "title":"Unpatched server software",
+            "description":"A supported security update is not installed.",
+            "severity":"high",
+            "status":"open",
+            "likelihood":3,
+            "impact":4,
+            "owner_user_id":null,
+            "created_at":"2026-01-01T12:30:45.123456Z"
+        }]})
+    }
+
+    #[test]
+    fn finding_payload_requires_exact_tenant_scoped_contract() {
+        let payload = finding_fixture();
+        assert!(valid_finding_list(
+            &payload,
+            "22222222-2222-4222-8222-222222222222",
+            "33333333-3333-4333-8333-333333333333",
+        ));
+        assert!(valid_finding_list(
+            &serde_json::json!({"items":[]}),
+            "22222222-2222-4222-8222-222222222222",
+            "33333333-3333-4333-8333-333333333333",
+        ));
+    }
+
+    #[test]
+    fn finding_payload_rejects_cross_tenant_duplicate_and_invalid_values() {
+        let mut cross_tenant = finding_fixture();
+        cross_tenant["items"][0]["tenant_id"] =
+            serde_json::json!("44444444-4444-4444-8444-444444444444");
+        assert!(!valid_finding_list(
+            &cross_tenant,
+            "22222222-2222-4222-8222-222222222222",
+            "33333333-3333-4333-8333-333333333333",
+        ));
+
+        let mut invalid_severity = finding_fixture();
+        invalid_severity["items"][0]["severity"] = serde_json::json!("emergency");
+        assert!(!valid_finding_list(
+            &invalid_severity,
+            "22222222-2222-4222-8222-222222222222",
+            "33333333-3333-4333-8333-333333333333",
+        ));
+
+        let mut invalid_score = finding_fixture();
+        invalid_score["items"][0]["likelihood"] = serde_json::json!(9);
+        assert!(!valid_finding_list(
+            &invalid_score,
+            "22222222-2222-4222-8222-222222222222",
+            "33333333-3333-4333-8333-333333333333",
+        ));
+
+        let mut duplicate = finding_fixture();
+        let item = duplicate["items"][0].clone();
+        duplicate["items"].as_array_mut().unwrap().push(item);
+        assert!(!valid_finding_list(
+            &duplicate,
+            "22222222-2222-4222-8222-222222222222",
+            "33333333-3333-4333-8333-333333333333",
+        ));
+    }
 
     #[test]
     fn engagement_response_validation_contract_is_bounded_and_tenant_ids_are_uuids() {
