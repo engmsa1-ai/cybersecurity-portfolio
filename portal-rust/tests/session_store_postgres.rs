@@ -9,7 +9,9 @@ const ACTIVE_USER_ID: &str = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 
 async fn runtime_pool() -> Option<sqlx::PgPool> {
     let Ok(database_url) = env::var("PORTAL_SESSION_TEST_DATABASE_URL") else {
-        eprintln!("PORTAL_SESSION_TEST_DATABASE_URL not set; PostgreSQL session integration test skipped");
+        eprintln!(
+            "PORTAL_SESSION_TEST_DATABASE_URL not set; PostgreSQL session integration test skipped"
+        );
         return None;
     };
     let pool = PgPoolOptions::new()
@@ -26,7 +28,9 @@ async fn runtime_pool() -> Option<sqlx::PgPool> {
 
 #[tokio::test]
 async fn postgres_session_lifecycle_is_fail_closed_and_revocable() {
-    let Some(pool) = runtime_pool().await else { return; };
+    let Some(pool) = runtime_pool().await else {
+        return;
+    };
 
     let issued = create_session(&pool, ACTIVE_USER_ID, 60)
         .await
