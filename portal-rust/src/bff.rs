@@ -266,7 +266,7 @@ fn valid_control_assessment_list(
             && ids.insert(id)
             && item_tenant == tenant_id
             && item_engagement == engagement_id
-            && optional_uuid("control_definition_id")
+            && valid_uuid(string("control_definition_id").unwrap_or_default())
             && optional_uuid("scope_item_id")
             && optional_uuid("assessor_user_id")
             && optional_uuid("assigned_reviewer_user_id")
