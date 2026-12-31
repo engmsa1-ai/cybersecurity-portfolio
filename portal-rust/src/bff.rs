@@ -31,7 +31,8 @@ fn valid_identity_payload(identity: &serde_json::Value) -> bool {
     };
     if user_id.trim().is_empty()
         || !["email", "displayName"].iter().all(|key| {
-            user.get(*key).is_some_and(|value| value.is_null() || value.is_string())
+            user.get(*key)
+                .is_some_and(|value| value.is_null() || value.is_string())
         })
     {
         return false;
@@ -60,10 +61,7 @@ fn valid_identity_payload(identity: &serde_json::Value) -> bool {
         else {
             return false;
         };
-        let Some(role) = membership
-            .get("role")
-            .and_then(serde_json::Value::as_str)
-        else {
+        let Some(role) = membership.get("role").and_then(serde_json::Value::as_str) else {
             return false;
         };
         let valid_uuid = tenant_id.len() == 36
