@@ -328,4 +328,34 @@ mod tests {
         };
         assert!(!validate_create_request(&reversed));
     }
+
+    #[test]
+    fn enforces_name_length_boundaries_after_trimming() {
+        let max_length = CreateEngagementRequest {
+            name: format!(" {} ", "ن".repeat(160)),
+            start_date: None,
+            end_date: None,
+        };
+        assert!(validate_create_request(&max_length));
+
+        let over_limit = CreateEngagementRequest {
+            name: "ن".repeat(161),
+            start_date: None,
+            end_date: None,
+        };
+        assert!(!validate_create_request(&over_limit));
+    }
+
+    #[test]
+    fn request_json_rejects_unknown_fields_and_accepts_documented_date_names() {
+        let valid = serde_json::from_str::<CreateEngagementRequest>(
+            r#"{"name":"Network review","startDate":"2026-01-01","endDate":"2026-01-31"}"#,
+        );
+        assert!(valid.is_ok());
+
+        let unknown = serde_json::from_str::<CreateEngagementRequest>(
+            r#"{"name":"Network review","startDate":"2026-01-01","tenantId":"attacker-controlled"}"#,
+        );
+        assert!(unknown.is_err());
+    }
 }
