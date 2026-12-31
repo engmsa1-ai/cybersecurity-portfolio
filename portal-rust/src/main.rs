@@ -364,7 +364,10 @@ fn build_app(session_state: bff::BffState) -> Router {
     Router::new()
         .route("/", get(home))
         .route("/portal/{section}", get(section))
-        .route(\n            "/portal/tenants/{tenant_id}/engagements",\n            get(tenant_engagements),\n        )
+        .route(
+            "/portal/tenants/{tenant_id}/engagements",
+            get(tenant_engagements),
+        )
         .route_layer(middleware::from_fn_with_state(
             session_state.clone(),
             require_portal_session,
