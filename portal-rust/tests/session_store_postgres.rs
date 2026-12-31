@@ -80,7 +80,9 @@ async fn postgres_session_lifecycle_is_fail_closed_and_revocable() {
 
 #[tokio::test]
 async fn postgres_session_expiry_is_enforced_by_the_database() {
-    let Some(pool) = runtime_pool().await else { return; };
+    let Some(pool) = runtime_pool().await else {
+        return;
+    };
     let issued = create_session(&pool, ACTIVE_USER_ID, 1)
         .await
         .expect("create one-second session");
