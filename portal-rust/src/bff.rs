@@ -223,54 +223,32 @@ fn valid_control_assessment_list(
     tenant_id: &str,
     engagement_id: &str,
 ) -> bool {
-    let Some(object) = payload.as_object() else {
-        return false;
-    };
-    if !has_exact_keys(object, &["items"]) {
-        return false;
-    }
+    let Some(object) = payload.as_object() else { return false; };
+    if !has_exact_keys(object, &["items"]) { return false; }
     let Some(items) = object.get("items").and_then(serde_json::Value::as_array) else {
         return false;
     };
-    if items.len() > 500 {
-        return false;
-    }
+    if items.len() > 500 { return false; }
     let mut ids = std::collections::HashSet::new();
     items.iter().all(|item| {
-        let Some(item) = item.as_object() else {
-            return false;
-        };
-        if !has_exact_keys(
-            item,
-            &[
-                "id", "tenant_id", "engagement_id", "scope_item_id",
-                "control_definition_id", "framework", "framework_version",
-                "control_code", "title", "maturity_level", "status",
-                "assessor_user_id", "assigned_reviewer_user_id",
-                "reviewer_user_id", "assessed_at", "review_status",
-                "notes", "review_notes", "created_at",
-            ],
-        ) {
-            return false;
-        }
+        let Some(item) = item.as_object() else { return false; };
+        if !has_exact_keys(item, &[
+            "id", "tenant_id", "engagement_id", "scope_item_id",
+            "control_definition_id", "framework", "framework_version",
+            "control_code", "title", "maturity_level", "status",
+            "assessor_user_id", "assigned_reviewer_user_id", "reviewer_user_id",
+            "assessed_at", "review_status", "notes", "review_notes", "created_at",
+        ]) { return false; }
         let string = |key: &str| item.get(key).and_then(serde_json::Value::as_str);
-        let optional_uuid = |key: &str| {
-            item.get(key).is_some_and(|value| {
-                value.is_null() || value.as_str().is_some_and(valid_uuid)
-            })
-        };
-        let optional_timestamp = |key: &str| {
-            item.get(key).is_some_and(|value| {
-                value.is_null()
-                    || value.as_str().is_some_and(valid_created_at)
-            })
-        };
-        let optional_text = |key: &str, max: usize| {
-            item.get(key).is_some_and(|value| {
-                value.is_null()
-                    || value.as_str().is_some_and(|text| text.chars().count() <= max)
-            })
-        };
+        let optional_uuid = |key: &str| item.get(key).is_some_and(|v| {
+            v.is_null() || v.as_str().is_some_and(valid_uuid)
+        });
+        let optional_timestamp = |key: &str| item.get(key).is_some_and(|v| {
+            v.is_null() || v.as_str().is_some_and(valid_created_at)
+        });
+        let optional_text = |key: &str, max: usize| item.get(key).is_some_and(|v| {
+            v.is_null() || v.as_str().is_some_and(|s| s.chars().count() <= max)
+        });
         let Some(id) = string("id") else { return false; };
         let Some(item_tenant) = string("tenant_id") else { return false; };
         let Some(item_engagement) = string("engagement_id") else { return false; };
@@ -281,11 +259,19 @@ fn valid_control_assessment_list(
         let Some(status) = string("status") else { return false; };
         let Some(review_status) = string("review_status") else { return false; };
         let Some(created_at) = string("created_at") else { return false; };
+        let maturity_ok = item.get("maturity_level").is_some_and(|value| {
+            value.is_null() || value.as_i64().is_some_and(|level| (0..=5).contains(&level))
+        });
         valid_uuid(id)
             && ids.insert(id)
             && item_tenant == tenant_id
             && item_engagement == engagement_id
-            && valid_uuid(string("control_definition_id").unwrap_or_default())
+            && optional_uuid("control_definition_id")
+            && optional_uuid("scope_item_id")
+            && optional_uuid("assessor_user_id")
+            && optional_uuid("assigned_reviewer_user_id")
+            && optional_uuid("reviewer_user_id")
+            && maturity_ok
             && !framework.trim().is_empty()
             && framework.chars().count() <= 80
             && !framework_version.trim().is_empty()
@@ -294,24 +280,12 @@ fn valid_control_assessment_list(
             && control_code.chars().count() <= 80
             && !title.trim().is_empty()
             && title.chars().count() <= 300
-            && (0..=5).contains(&item.get("maturity_level").and_then(serde_json::Value::as_i64).unwrap_or(-1)
-                ) || item.get("maturity_level").is_some_and(serde_json::Value::is_null)
-    }) && items.iter().all(|item| {
-        let Some(item) = item.as_object() else { return false; };
-        let string = |key: &str| item.get(key).and_then(serde_json::Value::as_str);
-        let optional_uuid = |key: &str| item.get(key).is_some_and(|v| v.is_null() || v.as_str().is_some_and(valid_uuid));
-        let optional_timestamp = |key: &str| item.get(key).is_some_and(|v| v.is_null() || v.as_str().is_some_and(valid_created_at));
-        let optional_text = |key: &str, max: usize| item.get(key).is_some_and(|v| v.is_null() || v.as_str().is_some_and(|s| s.chars().count() <= max));
-        optional_uuid("scope_item_id")
-            && optional_uuid("assessor_user_id")
-            && optional_uuid("assigned_reviewer_user_id")
-            && optional_uuid("reviewer_user_id")
+            && matches!(status, "not_assessed" | "in_progress" | "needs_improvement" | "meets_expectation" | "out_of_scope")
+            && matches!(review_status, "pending" | "accepted" | "rejected")
             && optional_timestamp("assessed_at")
             && optional_text("notes", 5000)
             && optional_text("review_notes", 5000)
-            && string("status").is_some_and(|s| matches!(s, "not_assessed" | "in_progress" | "needs_improvement" | "meets_expectation" | "out_of_scope"))
-            && string("review_status").is_some_and(|s| matches!(s, "pending" | "accepted" | "rejected"))
-            && string("created_at").is_some_and(valid_created_at)
+            && valid_created_at(created_at)
     })
 }
 
