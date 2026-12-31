@@ -113,6 +113,7 @@ jobs:
             docker logs --tail 100 "$container" >&2 || true
             exit 1
           fi
+          set -x
           headers="$(curl --fail --silent --show-error --dump-header - http://127.0.0.1:18080/)"
           printf '%s' "$headers" | grep -qi "^content-security-policy:.*object-src 'none'.*frame-ancestors 'none'"
           printf '%s' "$headers" | grep -qi '^cache-control: no-store'
