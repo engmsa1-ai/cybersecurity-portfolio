@@ -18,12 +18,13 @@ COPY portal-rust/assets ./portal-rust/assets
 # It contains no client secret or private key; keep it in the build stage only.
 COPY portal/public/config.js ./portal/public/config.js
 
-ENV CARGO_TARGET_X86_64_UNKNOWN_LINUX_MUSL_LINKER=musl-gcc
+ENV CARGO_TARGET_X86_64_UNKNOWN_LINUX_MUSL_LINKER=musl-gcc \
+    RUSTFLAGS="-C target-feature=+crt-static"
 
 RUN cargo build --locked --release --package global-line-assessment-portal \
       --target x86_64-unknown-linux-musl \
     && test -s target/x86_64-unknown-linux-musl/release/global-line-assessment-portal \
-    && ldd target/x86_64-unknown-linux-musl/release/global-line-assessment-portal 2>&1 | grep -q "statically linked"
+    && ! readelf -l target/x86_64-unknown-linux-musl/release/global-line-assessment-portal | grep -q "INTERP"
 
 # Use scratch for the statically linked executable. This removes the Alpine
 # runtime as a variable while investigating the previous container SIGSEGV.
