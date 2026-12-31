@@ -23,6 +23,24 @@ const CSRF: HeaderName = HeaderName::from_static("x-csrf-token");
 #[derive(Debug)]
 struct InvalidUpstreamTarget;
 
+/// Reject path encodings that can be interpreted differently by URL parsers,
+/// reverse proxies, and upstream routers. Query strings are intentionally
+/// excluded because their values are not part of the routing namespace.
+fn has_ambiguous_path_encoding(path_and_query: &str) -> bool {
+    let path = path_and_query.split('?').next().unwrap_or(path_and_query);
+    let bytes = path.as_bytes();
+    if bytes.iter().any(|byte| *byte == b'\\' || *byte == 0) {
+        return true;
+    }
+    bytes.windows(3).any(|window| {
+        window[0] == b'%'
+            && matches!(
+                (window[1].to_ascii_lowercase(), window[2].to_ascii_lowercase()),
+                (b'2', b'f') | (b'5', b'c') | (b'0', b'0') | (b'2', b'5')
+            )
+    })
+}
+
 #[derive(Clone)]
 pub struct BffState {
     client: Client,
@@ -39,6 +57,9 @@ impl BffState {
     }
 
     fn target(&self, path_and_query: &str) -> Result<Url, InvalidUpstreamTarget> {
+        if has_ambiguous_path_encoding(path_and_query) {
+            return Err(InvalidUpstreamTarget);
+        }
         let target = self
             .api_base
             .join(path_and_query)
@@ -210,6 +231,25 @@ mod tests {
         assert!(state.target("/api/v1/../admin").is_err());
         assert!(state.target("/api/v1/%2e%2e/admin").is_err());
         assert!(state.target("/auth/entra/unlisted").is_err());
+    }
+
+    #[test]
+    fn ambiguous_encoded_path_separators_and_double_encoding_are_rejected() {
+        let state = BffState::new(Url::parse("https://api.example.org/").unwrap()).unwrap();
+        for path in [
+            "/api/v1/items%2fadmin",
+            "/api/v1/items%2Fadmin",
+            "/api/v1/items%5cadmin",
+            "/api/v1/items%00admin",
+            "/api/v1/items%252fadmin",
+            "/api/v1/items%255cadmin",
+            "/api/v1/items\\admin",
+            "/api/v1/items\\0admin",
+        ] {
+            assert!(state.target(path).is_err(), "accepted ambiguous path: {path}");
+        }
+        // Encoded values in the query do not alter the upstream route.
+        assert!(state.target("/api/v1/search?q=%2fvalue").is_ok());
     }
 
     #[test]
