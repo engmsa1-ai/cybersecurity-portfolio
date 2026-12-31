@@ -407,6 +407,10 @@ mod tests {
         let body = r#"{"user":[],"memberships":{}}"#;
         let mut response = body.into_response();
         response.headers_mut().insert(
+            CONTENT_TYPE,
+            HeaderValue::from_static("application/json"),
+        );
+        response.headers_mut().insert(
             axum::http::header::CONTENT_LENGTH,
             HeaderValue::from_str(&body.len().to_string()).unwrap(),
         );
