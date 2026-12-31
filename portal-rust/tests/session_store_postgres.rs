@@ -3,7 +3,7 @@ use std::env;
 use global_line_assessment_portal::session_store::{
     create_session, revoke_session, validate_session, verify_csrf_token,
 };
-use sqlx::{Connection, PgConnection, postgres::PgPoolOptions};
+use sqlx::postgres::PgPoolOptions;
 
 const ACTIVE_USER_ID: &str = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 
@@ -15,14 +15,10 @@ async fn runtime_pool() -> sqlx::PgPool {
         .connect(&database_url)
         .await
         .expect("connect using the restricted portal-session runtime login");
-    let mut connection = PgConnection::connect(&database_url)
-        .await
-        .expect("open restricted runtime connection");
     sqlx::query("SET ROLE portal_session_runtime")
-        .execute(&mut connection)
+        .execute(&pool)
         .await
-        .expect("assume the portal-session runtime role");
-    connection.close().await.expect("close setup connection");
+        .expect("assume the portal-session runtime role on the single pooled connection");
     pool
 }
 
