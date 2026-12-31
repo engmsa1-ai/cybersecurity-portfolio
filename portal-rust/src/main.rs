@@ -855,6 +855,20 @@ mod tests {
         upstream.abort();
     }
 
+    #[tokio::test]
+    async fn client_viewer_cannot_open_restricted_controls_page() {
+        use tower::ServiceExt;
+        let (state, upstream) = client_viewer_test_state().await;
+        let response = build_app(state)
+            .oneshot(session_request(
+                "/portal/tenants/22222222-2222-4222-8222-222222222222/engagements/33333333-3333-4333-8333-333333333333/controls",
+            ))
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::FORBIDDEN);
+        upstream.abort();
+    }
+
     #[test]
     fn controls_renderer_escapes_untrusted_control_fields() {
         let identity = serde_json::json!({
