@@ -4,7 +4,7 @@ FROM rust:1.94.1-bookworm@sha256:4ec71e955e6c08aeb238885083222ddff79d82eb87654a9
 WORKDIR /workspace
 
 RUN apt-get update \
-    && apt-get install --yes --no-install-recommends build-essential musl-tools ca-certificates \
+    && apt-get install --yes --no-install-recommends build-essential musl-tools ca-certificates binutils \
     && rm -rf /var/lib/apt/lists/* \
     && rustup target add x86_64-unknown-linux-musl
 
@@ -19,12 +19,15 @@ COPY portal-rust/assets ./portal-rust/assets
 COPY portal/public/config.js ./portal/public/config.js
 
 ENV CARGO_TARGET_X86_64_UNKNOWN_LINUX_MUSL_LINKER=musl-gcc \
-    RUSTFLAGS="-C target-feature=+crt-static"
+    RUSTFLAGS="-C target-feature=+crt-static -C link-arg=-static"
 
 RUN cargo build --locked --release --package global-line-assessment-portal \
       --target x86_64-unknown-linux-musl \
     && test -s target/x86_64-unknown-linux-musl/release/global-line-assessment-portal \
-    && ! readelf -l target/x86_64-unknown-linux-musl/release/global-line-assessment-portal | grep -q "INTERP"
+    && if readelf -l target/x86_64-unknown-linux-musl/release/global-line-assessment-portal | grep -q "INTERP"; then \
+         echo "ERROR: portal binary contains a dynamic ELF interpreter; scratch runtime is unsafe" >&2; exit 1; \
+       fi \
+    && file target/x86_64-unknown-linux-musl/release/global-line-assessment-portal
 
 # Use scratch for the statically linked executable. This removes the Alpine
 # runtime as a variable while investigating the previous container SIGSEGV.
