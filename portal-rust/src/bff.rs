@@ -47,6 +47,31 @@ pub struct BffState {
     api_base: Url,
 }
 impl BffState {
+    /// Ask the Rust API to resolve the browser session before rendering a
+    /// protected portal page. The API remains the authority for session
+    /// validity; the portal never trusts cookie presence alone.
+    pub async fn portal_session_is_valid(
+        &self,
+        cookie: Option<&HeaderValue>,
+    ) -> Result<bool, ()> {
+        let Some(cookie) = cookie else {
+            return Ok(false);
+        };
+        let target = self.target("/api/v1/me").map_err(|_| ())?;
+        let response = self
+            .client
+            .get(target)
+            .header(reqwest::header::COOKIE, cookie.as_bytes())
+            .send()
+            .await
+            .map_err(|_| ())?;
+        match response.status() {
+            StatusCode::OK => Ok(true),
+            StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN => Ok(false),
+            _ => Err(()),
+        }
+    }
+
     pub fn new(api_base: Url) -> Result<Self, reqwest::Error> {
         let client = Client::builder()
             .redirect(Policy::none())
