@@ -265,7 +265,9 @@ async fn tenant_findings(
         .and_then(serde_json::Value::as_array)
         .and_then(|memberships| {
             memberships.iter().find(|membership| {
-                membership.get("tenantId").and_then(serde_json::Value::as_str)
+                membership
+                    .get("tenantId")
+                    .and_then(serde_json::Value::as_str)
                     == Some(tenant_id.as_str())
             })
         });
