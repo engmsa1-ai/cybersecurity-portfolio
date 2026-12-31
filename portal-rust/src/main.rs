@@ -311,9 +311,19 @@ mod tests {
             .expect("test BFF client")
     }
 
+    async fn mock_portal_identity() -> Response {
+        let body = r#"{"user":{"id":"11111111-1111-4111-8111-111111111111","email":"admin@example.org","displayName":"Portal Admin"},"memberships":[{"tenantId":"22222222-2222-4222-8222-222222222222","tenantName":"Example Tenant","role":"tenant_administrator"}]}"#;
+        let mut response = body.into_response();
+        response.headers_mut().insert(
+            axum::http::header::CONTENT_LENGTH,
+            HeaderValue::from_str(&body.len().to_string()).unwrap(),
+        );
+        response
+    }
+
     async fn authenticated_test_state() -> (bff::BffState, tokio::task::JoinHandle<()>) {
         use axum::routing::get;
-        let upstream = Router::new().route("/api/v1/me", get(|| async { StatusCode::OK }));
+        let upstream = Router::new().route("/api/v1/me", get(mock_portal_identity));
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let address = listener.local_addr().unwrap();
         let task = tokio::spawn(async move {
