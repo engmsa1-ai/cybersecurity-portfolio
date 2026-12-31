@@ -357,20 +357,24 @@ mod tests {
         let identity = serde_json::json!({
             "user": {
                 "id": "11111111-1111-4111-8111-111111111111",
-                "email": "user@example.org",
+                "email": "<iframe src=x onload=alert(1)>",
                 "displayName": "<img src=x onerror=alert(1)>"
             },
             "memberships": [{
                 "tenantId": "22222222-2222-4222-8222-222222222222",
                 "tenantName": "<svg onload=alert(1)>",
-                "role": "tenant_administrator"
+                "role": "<object data=x>"
             }]
         });
         let html = identity_summary(Some(&identity));
+        assert!(html.contains("&lt;iframe src=x onload=alert(1)&gt;"));
         assert!(html.contains("&lt;img src=x onerror=alert(1)&gt;"));
         assert!(html.contains("&lt;svg onload=alert(1)&gt;"));
+        assert!(html.contains("&lt;object data=x&gt;"));
+        assert!(!html.contains("<iframe"));
         assert!(!html.contains("<img"));
         assert!(!html.contains("<svg"));
+        assert!(!html.contains("<object"));
     }
 
     #[test]
