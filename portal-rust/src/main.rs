@@ -141,7 +141,7 @@ async fn tenant_engagements(
     }
     let payload = match state.portal_engagements(cookie, &tenant_id).await {
         Ok(payload) => payload,
-        Err(()) => return (StatusCode::FORBIDDEN, Html(render_engagements(&identity, &tenant_id, None))).into_response(),
+        Err(()) => return (StatusCode::BAD_GATEWAY, Html(render_engagements(&identity, &tenant_id, None))).into_response(),
     };
     Html(render_engagements(&identity, &tenant_id, Some(&payload))).into_response()
 }
@@ -771,6 +771,34 @@ mod tests {
         assert!(!html.contains("<img src=x onerror=alert(1)>"));
         assert!(html.contains("admin@example.org"));
         assert!(html.contains("tenant_administrator"));
+    }
+
+    #[test]
+    fn tenant_engagement_page_escapes_untrusted_api_fields() {
+        let tenant_id = "22222222-2222-4222-8222-222222222222";
+        let identity = serde_json::json!({
+            "user": {"id": "11111111-1111-4111-8111-111111111111", "email": null, "displayName": null},
+            "memberships": [{
+                "tenantId": tenant_id,
+                "tenantName": "<img src=x onerror=alert(1)>",
+                "role": "assessor"
+            }]
+        });
+        let payload = serde_json::json!({
+            "items": [{
+                "id": "33333333-3333-4333-8333-333333333333",
+                "name": "<script>alert(1)</script>",
+                "status": "active",
+                "start_date": "2026-01-01",
+                "end_date": null,
+                "created_at": "2026-01-01T00:00:00.000000Z"
+            }]
+        });
+        let html = render_engagements(&identity, tenant_id, Some(&payload));
+        assert!(html.contains("&lt;img src=x onerror=alert(1)&gt;"));
+        assert!(html.contains("&lt;script&gt;alert(1)&lt;/script&gt;"));
+        assert!(!html.contains("<script>alert(1)</script>"));
+        assert!(html.contains("2026-01-01"));
     }
 
     #[test]
