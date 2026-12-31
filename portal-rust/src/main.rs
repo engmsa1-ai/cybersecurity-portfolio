@@ -320,28 +320,43 @@ async fn tenant_controls(
         Ok(identity) => identity,
         Err(()) => return StatusCode::SERVICE_UNAVAILABLE.into_response(),
     };
-    let membership = identity.get("memberships")
+    let membership = identity
+        .get("memberships")
         .and_then(serde_json::Value::as_array)
-        .and_then(|memberships| memberships.iter().find(|membership| {
-            membership.get("tenantId").and_then(serde_json::Value::as_str)
-                == Some(tenant_id.as_str())
-        }));
+        .and_then(|memberships| {
+            memberships.iter().find(|membership| {
+                membership
+                    .get("tenantId")
+                    .and_then(serde_json::Value::as_str)
+                    == Some(tenant_id.as_str())
+            })
+        });
     let Some(membership) = membership else {
         return StatusCode::NOT_FOUND.into_response();
     };
     if membership.get("role").and_then(serde_json::Value::as_str) == Some("client_viewer") {
         return StatusCode::FORBIDDEN.into_response();
     }
-    let payload = match state.portal_control_assessments(cookie, &tenant_id, &engagement_id).await {
+    let payload = match state
+        .portal_control_assessments(cookie, &tenant_id, &engagement_id)
+        .await
+    {
         Ok(payload) => payload,
         Err(()) => {
             return (
                 StatusCode::BAD_GATEWAY,
                 Html(render_controls(&identity, &tenant_id, &engagement_id, None)),
-            ).into_response();
+            )
+                .into_response();
         }
     };
-    Html(render_controls(&identity, &tenant_id, &engagement_id, Some(&payload))).into_response()
+    Html(render_controls(
+        &identity,
+        &tenant_id,
+        &engagement_id,
+        Some(&payload),
+    ))
+    .into_response()
 }
 
 fn render_controls(
@@ -350,11 +365,17 @@ fn render_controls(
     engagement_id: &str,
     payload: Option<&serde_json::Value>,
 ) -> String {
-    let tenant_name = identity.get("memberships")
+    let tenant_name = identity
+        .get("memberships")
         .and_then(serde_json::Value::as_array)
-        .and_then(|memberships| memberships.iter().find(|membership| {
-            membership.get("tenantId").and_then(serde_json::Value::as_str) == Some(tenant_id)
-        }))
+        .and_then(|memberships| {
+            memberships.iter().find(|membership| {
+                membership
+                    .get("tenantId")
+                    .and_then(serde_json::Value::as_str)
+                    == Some(tenant_id)
+            })
+        })
         .and_then(|membership| membership.get("tenantName"))
         .and_then(serde_json::Value::as_str)
         .unwrap_or("سازمان");
@@ -825,7 +846,9 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(response.status(), StatusCode::OK);
-        let body = axum::body::to_bytes(response.into_body(), 64 * 1024).await.unwrap();
+        let body = axum::body::to_bytes(response.into_body(), 64 * 1024)
+            .await
+            .unwrap();
         let html = String::from_utf8(body.to_vec()).unwrap();
         assert!(html.contains("Policies for information security"));
         assert!(html.contains("ISO27001"));
