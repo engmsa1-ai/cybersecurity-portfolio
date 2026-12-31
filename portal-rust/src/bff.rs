@@ -22,10 +22,26 @@ const CSRF: HeaderName = HeaderName::from_static("x-csrf-token");
 
 /// Validate the exact JSON contract emitted by the authenticated /api/v1/me
 /// endpoint before the portal uses upstream data in server-rendered HTML.
+fn has_exact_keys(
+    object: &serde_json::Map<String, serde_json::Value>,
+    expected: &[&str],
+) -> bool {
+    object.len() == expected.len() && expected.iter().all(|key| object.contains_key(*key))
+}
+
 fn valid_identity_payload(identity: &serde_json::Value) -> bool {
+    let Some(identity) = identity.as_object() else {
+        return false;
+    };
+    if !has_exact_keys(identity, &["user", "memberships"]) {
+        return false;
+    }
     let Some(user) = identity.get("user").and_then(serde_json::Value::as_object) else {
         return false;
     };
+    if !has_exact_keys(user, &["id", "email", "displayName"]) {
+        return false;
+    }
     let Some(user_id) = user.get("id").and_then(serde_json::Value::as_str) else {
         return false;
     };
@@ -49,6 +65,9 @@ fn valid_identity_payload(identity: &serde_json::Value) -> bool {
         let Some(membership) = membership.as_object() else {
             return false;
         };
+        if !has_exact_keys(membership, &["tenantId", "tenantName", "role"]) {
+            return false;
+        }
         let Some(tenant_id) = membership
             .get("tenantId")
             .and_then(serde_json::Value::as_str)
@@ -455,6 +474,35 @@ mod tests {
         let mut target = HeaderMap::new();
         copy_response_headers(&source, &mut target);
         assert_eq!(target.get_all(SET_COOKIE).iter().count(), 2);
+    }
+
+    #[test]
+    fn identity_payload_rejects_unexpected_fields_at_every_level() {
+        let valid = serde_json::json!({
+            "user": {
+                "id": "11111111-1111-4111-8111-111111111111",
+                "email": null,
+                "displayName": null
+            },
+            "memberships": [{
+                "tenantId": "22222222-2222-4222-8222-222222222222",
+                "tenantName": "Example tenant",
+                "role": "assessor"
+            }]
+        });
+        assert!(valid_identity_payload(&valid));
+
+        let mut extra_top_level = valid.clone();
+        extra_top_level["debug"] = serde_json::json!(true);
+        assert!(!valid_identity_payload(&extra_top_level));
+
+        let mut extra_user_field = valid.clone();
+        extra_user_field["user"]["isAdmin"] = serde_json::json!(true);
+        assert!(!valid_identity_payload(&extra_user_field));
+
+        let mut extra_membership_field = valid;
+        extra_membership_field["memberships"][0]["status"] = serde_json::json!("active");
+        assert!(!valid_identity_payload(&extra_membership_field));
     }
 
     #[test]
