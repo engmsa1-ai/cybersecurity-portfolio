@@ -243,10 +243,7 @@ fn build_app(session_state: bff::BffState) -> Router {
     Router::new()
         .route("/", get(home))
         .route("/portal/{section}", get(section))
-        .route_layer(middleware::from_fn_with_state(
-            session_state,
-            require_portal_session,
-        ))
+        .route_layer(middleware::from_fn(require_portal_session))
         .route("/assets/app.css", get(stylesheet))
         .route("/health/live", get(live))
         .layer(TimeoutLayer::with_status_code(
@@ -256,6 +253,7 @@ fn build_app(session_state: bff::BffState) -> Router {
         .layer(RequestBodyLimitLayer::new(1024 * 1024))
         // Avoid logging authentication callback query strings (code/state).
         .layer(middleware::from_fn(security_headers))
+        .with_state(session_state)
 }
 
 async fn shutdown_signal() {
