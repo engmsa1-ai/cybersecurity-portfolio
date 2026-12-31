@@ -594,9 +594,15 @@ impl BffState {
     /// Ask the Rust API to resolve the browser session before rendering a
     /// protected portal page. The API remains the authority for session
     /// validity; the portal never trusts cookie presence alone.
-    pub async fn portal_session_is_valid(&self, cookie: Option<&HeaderValue>) -> Result<bool, ()> {
+    /// Resolve and validate the browser session and identity in one API request.
+    /// The API remains authoritative for account state and tenant memberships.
+    /// Unauthorized sessions return None; transport and contract failures remain errors.
+    pub async fn portal_session_identity(
+        &self,
+        cookie: Option<&HeaderValue>,
+    ) -> Result<Option<serde_json::Value>, ()> {
         let Some(cookie) = cookie else {
-            return Ok(false);
+            return Ok(None);
         };
         let target = self.target("/api/v1/me").map_err(|_| ())?;
         let response = self
@@ -607,25 +613,9 @@ impl BffState {
             .await
             .map_err(|_| ())?;
         match response.status() {
-            StatusCode::OK => Ok(true),
-            StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN => Ok(false),
-            _ => Err(()),
-        }
-    }
-
-    /// Resolve the authenticated portal identity through the API. The API remains
-    /// authoritative for account state and active tenant memberships.
-    pub async fn portal_identity(&self, cookie: &HeaderValue) -> Result<serde_json::Value, ()> {
-        let target = self.target("/api/v1/me").map_err(|_| ())?;
-        let response = self
-            .client
-            .get(target)
-            .header(reqwest::header::COOKIE, cookie.as_bytes())
-            .send()
-            .await
-            .map_err(|_| ())?;
-        if response.status() != StatusCode::OK {
-            return Err(());
+            StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN => return Ok(None),
+            StatusCode::OK => {}
+            _ => return Err(()),
         }
         let content_type = response
             .headers()
@@ -650,7 +640,20 @@ impl BffState {
         if !valid_identity_payload(&identity) {
             return Err(());
         }
-        Ok(identity)
+        Ok(Some(identity))
+    }
+
+    pub async fn portal_session_is_valid(&self, cookie: Option<&HeaderValue>) -> Result<bool, ()> {
+        self.portal_session_identity(cookie)
+            .await
+            .map(|identity| identity.is_some())
+    }
+
+    /// Resolve an authenticated identity, treating unauthorized sessions as errors.
+    pub async fn portal_identity(&self, cookie: &HeaderValue) -> Result<serde_json::Value, ()> {
+        self.portal_session_identity(Some(cookie))
+            .await?
+            .ok_or(())
     }
 
     /// Fetch tenant-scoped engagement summaries. Membership is verified by the caller
