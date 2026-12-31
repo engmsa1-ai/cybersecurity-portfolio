@@ -889,5 +889,4 @@ mod tests {
         assert_eq!(state.portal_session_is_valid(Some(&cookie)).await, Err(()));
         assert_eq!(state.portal_session_is_valid(None).await, Ok(false));
     }
-
 }
