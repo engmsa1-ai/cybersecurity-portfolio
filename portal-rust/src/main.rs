@@ -383,17 +383,24 @@ async fn tenant_evidence(
     let membership = identity
         .get("memberships")
         .and_then(serde_json::Value::as_array)
-        .and_then(|memberships| memberships.iter().find(|membership| {
-            membership.get("tenantId").and_then(serde_json::Value::as_str)
-                == Some(tenant_id.as_str())
-        }));
+        .and_then(|memberships| {
+            memberships.iter().find(|membership| {
+                membership
+                    .get("tenantId")
+                    .and_then(serde_json::Value::as_str)
+                    == Some(tenant_id.as_str())
+            })
+        });
     let Some(membership) = membership else {
         return StatusCode::NOT_FOUND.into_response();
     };
     if membership.get("role").and_then(serde_json::Value::as_str) == Some("client_viewer") {
         return StatusCode::FORBIDDEN.into_response();
     }
-    let payload = match state.portal_evidence(cookie, &tenant_id, &engagement_id).await {
+    let payload = match state
+        .portal_evidence(cookie, &tenant_id, &engagement_id)
+        .await
+    {
         Ok(payload) => payload,
         Err(()) => {
             return (
@@ -403,7 +410,13 @@ async fn tenant_evidence(
                 .into_response();
         }
     };
-    Html(render_evidence(&identity, &tenant_id, &engagement_id, Some(&payload))).into_response()
+    Html(render_evidence(
+        &identity,
+        &tenant_id,
+        &engagement_id,
+        Some(&payload),
+    ))
+    .into_response()
 }
 
 fn render_evidence(
@@ -415,9 +428,14 @@ fn render_evidence(
     let tenant_name = identity
         .get("memberships")
         .and_then(serde_json::Value::as_array)
-        .and_then(|memberships| memberships.iter().find(|membership| {
-            membership.get("tenantId").and_then(serde_json::Value::as_str) == Some(tenant_id)
-        }))
+        .and_then(|memberships| {
+            memberships.iter().find(|membership| {
+                membership
+                    .get("tenantId")
+                    .and_then(serde_json::Value::as_str)
+                    == Some(tenant_id)
+            })
+        })
         .and_then(|membership| membership.get("tenantName"))
         .and_then(serde_json::Value::as_str)
         .unwrap_or("سازمان");
@@ -1004,7 +1022,9 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(response.status(), StatusCode::OK);
-        let body = axum::body::to_bytes(response.into_body(), 64 * 1024).await.unwrap();
+        let body = axum::body::to_bytes(response.into_body(), 64 * 1024)
+            .await
+            .unwrap();
         let html = String::from_utf8(body.to_vec()).unwrap();
         assert!(html.contains("network.png"));
         assert!(html.contains("quarantined"));
