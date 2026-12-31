@@ -49,7 +49,7 @@ Status vocabulary: VERIFIED = evidence observed; PARTIAL = foundation exists but
 18. PARTIAL — Disable upstream redirects and preserve multiple Set-Cookie headers separately.
 19. PARTIAL — Enforce request and response size limits and upstream timeouts.
 20. PARTIAL — Use request-header allowlisting and avoid forwarding Host or arbitrary forwarding headers.
-21. PLANNED — Add explicit encoded-separator, backslash, NUL, and double-encoding path normalization tests.
+21. PARTIAL — Added BFF rejection for encoded slash/backslash/NUL/percent, raw backslash/NUL, and double-encoding path ambiguities, with unit tests; CI for the new commit is not yet available.
 22. PLANNED — Verify URL normalization cannot escape the allowed API path namespace.
 23. PLANNED — Add per-route content-type and body-schema validation at the API boundary.
 24. PLANNED — Add request correlation IDs with strict validation and safe propagation.
@@ -146,7 +146,7 @@ Status vocabulary: VERIFIED = evidence observed; PARTIAL = foundation exists but
 99. PLANNED — Freeze exact artifact digests, approve rollback, and obtain explicit release authorization.
 100. PLANNED — Promote only the exact tested artifact to production after written approval.
 
-## Immediate next execution sequence
+## Latest code change (2026-12-31)\n\nCommit `1df9b6af8e290e1a68c1958337e6e878c050c0d4` adds a fail-closed BFF path precheck. It rejects encoded slash (`%2f`), backslash (`%5c`), NUL (`%00`), encoded percent (`%25`, preventing a second decoding layer), and raw backslash/NUL in the path component while leaving query-string values untouched. Unit tests cover case variants, double encoding, raw backslash, and an encoded query value. The commit is present on the PR branch; automated CI results for this exact SHA were not yet visible at the time of this update.\n\n## Immediate next execution sequence
 
 1. Implement portal-side session validation using the shared PostgreSQL session lifecycle, with a narrow public-route allowlist for health and static assets only.
 2. Add route tests proving unauthenticated requests cannot receive portal HTML and authenticated requests cannot access another tenant's data.
