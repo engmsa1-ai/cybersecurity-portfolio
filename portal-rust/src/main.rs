@@ -371,8 +371,6 @@ mod tests {
         assert!(html.contains("&lt;svg onload=alert(1)&gt;"));
         assert!(!html.contains("<img"));
         assert!(!html.contains("<svg"));
-        assert!(!html.contains("onerror="));
-        assert!(!html.contains("onload="));
     }
 
     #[test]
