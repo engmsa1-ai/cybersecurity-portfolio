@@ -223,42 +223,93 @@ fn valid_control_assessment_list(
     tenant_id: &str,
     engagement_id: &str,
 ) -> bool {
-    let Some(object) = payload.as_object() else { return false; };
-    if !has_exact_keys(object, &["items"]) { return false; }
+    let Some(object) = payload.as_object() else {
+        return false;
+    };
+    if !has_exact_keys(object, &["items"]) {
+        return false;
+    }
     let Some(items) = object.get("items").and_then(serde_json::Value::as_array) else {
         return false;
     };
-    if items.len() > 500 { return false; }
+    if items.len() > 500 {
+        return false;
+    }
     let mut ids = std::collections::HashSet::new();
     items.iter().all(|item| {
-        let Some(item) = item.as_object() else { return false; };
-        if !has_exact_keys(item, &[
-            "id", "tenant_id", "engagement_id", "scope_item_id",
-            "control_definition_id", "framework", "framework_version",
-            "control_code", "title", "maturity_level", "status",
-            "assessor_user_id", "assigned_reviewer_user_id", "reviewer_user_id",
-            "assessed_at", "review_status", "notes", "review_notes", "created_at",
-        ]) { return false; }
+        let Some(item) = item.as_object() else {
+            return false;
+        };
+        if !has_exact_keys(
+            item,
+            &[
+                "id",
+                "tenant_id",
+                "engagement_id",
+                "scope_item_id",
+                "control_definition_id",
+                "framework",
+                "framework_version",
+                "control_code",
+                "title",
+                "maturity_level",
+                "status",
+                "assessor_user_id",
+                "assigned_reviewer_user_id",
+                "reviewer_user_id",
+                "assessed_at",
+                "review_status",
+                "notes",
+                "review_notes",
+                "created_at",
+            ],
+        ) {
+            return false;
+        }
         let string = |key: &str| item.get(key).and_then(serde_json::Value::as_str);
-        let optional_uuid = |key: &str| item.get(key).is_some_and(|v| {
-            v.is_null() || v.as_str().is_some_and(valid_uuid)
-        });
-        let optional_timestamp = |key: &str| item.get(key).is_some_and(|v| {
-            v.is_null() || v.as_str().is_some_and(valid_created_at)
-        });
-        let optional_text = |key: &str, max: usize| item.get(key).is_some_and(|v| {
-            v.is_null() || v.as_str().is_some_and(|s| s.chars().count() <= max)
-        });
-        let Some(id) = string("id") else { return false; };
-        let Some(item_tenant) = string("tenant_id") else { return false; };
-        let Some(item_engagement) = string("engagement_id") else { return false; };
-        let Some(framework) = string("framework") else { return false; };
-        let Some(framework_version) = string("framework_version") else { return false; };
-        let Some(control_code) = string("control_code") else { return false; };
-        let Some(title) = string("title") else { return false; };
-        let Some(status) = string("status") else { return false; };
-        let Some(review_status) = string("review_status") else { return false; };
-        let Some(created_at) = string("created_at") else { return false; };
+        let optional_uuid = |key: &str| {
+            item.get(key)
+                .is_some_and(|v| v.is_null() || v.as_str().is_some_and(valid_uuid))
+        };
+        let optional_timestamp = |key: &str| {
+            item.get(key)
+                .is_some_and(|v| v.is_null() || v.as_str().is_some_and(valid_created_at))
+        };
+        let optional_text = |key: &str, max: usize| {
+            item.get(key).is_some_and(|v| {
+                v.is_null() || v.as_str().is_some_and(|s| s.chars().count() <= max)
+            })
+        };
+        let Some(id) = string("id") else {
+            return false;
+        };
+        let Some(item_tenant) = string("tenant_id") else {
+            return false;
+        };
+        let Some(item_engagement) = string("engagement_id") else {
+            return false;
+        };
+        let Some(framework) = string("framework") else {
+            return false;
+        };
+        let Some(framework_version) = string("framework_version") else {
+            return false;
+        };
+        let Some(control_code) = string("control_code") else {
+            return false;
+        };
+        let Some(title) = string("title") else {
+            return false;
+        };
+        let Some(status) = string("status") else {
+            return false;
+        };
+        let Some(review_status) = string("review_status") else {
+            return false;
+        };
+        let Some(created_at) = string("created_at") else {
+            return false;
+        };
         let maturity_ok = item.get("maturity_level").is_some_and(|value| {
             value.is_null() || value.as_i64().is_some_and(|level| (0..=5).contains(&level))
         });
@@ -280,7 +331,14 @@ fn valid_control_assessment_list(
             && control_code.chars().count() <= 80
             && !title.trim().is_empty()
             && title.chars().count() <= 300
-            && matches!(status, "not_assessed" | "in_progress" | "needs_improvement" | "meets_expectation" | "out_of_scope")
+            && matches!(
+                status,
+                "not_assessed"
+                    | "in_progress"
+                    | "needs_improvement"
+                    | "meets_expectation"
+                    | "out_of_scope"
+            )
             && matches!(review_status, "pending" | "accepted" | "rejected")
             && optional_timestamp("assessed_at")
             && optional_text("notes", 5000)
@@ -582,29 +640,39 @@ impl BffState {
         if !valid_uuid(tenant_id) || !valid_uuid(engagement_id) {
             return Err(());
         }
-        let path = format!(
-            "/api/v1/tenants/{tenant_id}/engagements/{engagement_id}/control-assessments"
-        );
+        let path =
+            format!("/api/v1/tenants/{tenant_id}/engagements/{engagement_id}/control-assessments");
         let target = self.target(&path).map_err(|_| ())?;
-        let response = self.client
+        let response = self
+            .client
             .get(target)
             .header(reqwest::header::COOKIE, cookie.as_bytes())
             .header(reqwest::header::ACCEPT, "application/json")
-            .send().await.map_err(|_| ())?;
+            .send()
+            .await
+            .map_err(|_| ())?;
         if response.status() != StatusCode::OK {
             return Err(());
         }
-        let content_type = response.headers().get(CONTENT_TYPE)
+        let content_type = response
+            .headers()
+            .get(CONTENT_TYPE)
             .and_then(|value| value.to_str().ok())
             .and_then(|value| value.split(';').next())
             .map(str::trim);
         if !content_type.is_some_and(|value| value.eq_ignore_ascii_case("application/json")) {
             return Err(());
         }
-        let Some(length) = response.content_length() else { return Err(()); };
-        if length > 1024 * 1024 { return Err(()); }
+        let Some(length) = response.content_length() else {
+            return Err(());
+        };
+        if length > 1024 * 1024 {
+            return Err(());
+        }
         let bytes = response.bytes().await.map_err(|_| ())?;
-        if bytes.len() > 1024 * 1024 || bytes.len() as u64 != length { return Err(()); }
+        if bytes.len() > 1024 * 1024 || bytes.len() as u64 != length {
+            return Err(());
+        }
         let payload: serde_json::Value = serde_json::from_slice(&bytes).map_err(|_| ())?;
         if !valid_control_assessment_list(&payload, tenant_id, engagement_id) {
             return Err(());
