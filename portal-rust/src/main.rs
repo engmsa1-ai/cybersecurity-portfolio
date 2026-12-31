@@ -71,7 +71,7 @@ async fn live() -> impl IntoResponse {
 }
 async fn require_portal_session(
     State(state): State<bff::BffState>,
-    request: axum::extract::Request,
+    mut request: axum::extract::Request,
     next: Next,
 ) -> Response {
     let cookies = request.headers().get_all(COOKIE);
