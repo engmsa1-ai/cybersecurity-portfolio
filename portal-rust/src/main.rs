@@ -1,8 +1,4 @@
-pub mod bff;
-pub mod config;
-pub mod session_store;
-pub mod session_tokens;
-
+use global_line_assessment_portal::{bff, config};
 use axum::{
     Router,
     extract::{Path, State},
