@@ -166,7 +166,6 @@ Commit `10d972e254a75e1d403e7ad6ef82b75c6a1e8495` adds server-side protection to
 
 NOT APPROVED FOR PRODUCTION. PR #61 remains Draft and unmerged. No production credentials, cloud resources, customer data, or external deployment are to be created by this plan.
 
-
 ## PostgreSQL portal-session integration coverage (2026-12-31)
 
 Added `portal-rust/tests/session_store_postgres.rs` to exercise the Rust session-store against PostgreSQL using the restricted `portal_session_runtime` role. The integration tests cover session creation, validation, matching and malformed CSRF tokens, idempotent revocation, rejection after revocation, and database-enforced expiry. The test pool is limited to one connection and explicitly assumes the NOINHERIT runtime role before invoking session functions. When the database URL is absent, these integration tests skip cleanly so ordinary workspace unit-test runs remain self-contained. The PostgreSQL workflow now provisions an ephemeral CI login and active synthetic user, then runs this integration target. The portal package's existing `src/lib.rs` now exports the BFF and config modules as well as session modules, and the binary imports those shared library modules. These changes are committed, but no exact-head CI pass has been observed; do not mark the lifecycle coverage VERIFIED until the PostgreSQL integration and full Rust workspace workflows pass.
