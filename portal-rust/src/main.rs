@@ -243,7 +243,10 @@ fn build_app(session_state: bff::BffState) -> Router {
     Router::new()
         .route("/", get(home))
         .route("/portal/{section}", get(section))
-        .route_layer(middleware::from_fn(require_portal_session))
+        .route_layer(middleware::from_fn_with_state(
+            session_state.clone(),
+            require_portal_session,
+        ))
         .route("/assets/app.css", get(stylesheet))
         .route("/health/live", get(live))
         .layer(TimeoutLayer::with_status_code(
