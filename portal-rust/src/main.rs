@@ -212,11 +212,13 @@ fn render_engagements(
                     .and_then(serde_json::Value::as_str)
                     .unwrap_or_default();
                 format!(
-                    "<li><strong>{}</strong><span>وضعیت: {}</span><span>شروع: {}</span><span>پایان: {}</span><a href=\"/portal/tenants/{}/engagements/{}/findings\">مشاهده یافته‌های امنیتی</a><a href=\"/portal/tenants/{}/engagements/{}/controls\">مشاهده کنترل‌های امنیتی</a></li>",
+                    "<li><strong>{}</strong><span>وضعیت: {}</span><span>شروع: {}</span><span>پایان: {}</span><a href=\"/portal/tenants/{}/engagements/{}/findings\">مشاهده یافته‌های امنیتی</a><a href=\"/portal/tenants/{}/engagements/{}/controls\">مشاهده کنترل‌های امنیتی</a><a href=\"/portal/tenants/{}/engagements/{}/evidence\">مشاهده مدارک شواهد</a></li>",
                     escape_html(name),
                     escape_html(status),
                     escape_html(start),
                     escape_html(end),
+                    escape_html(tenant_id),
+                    escape_html(id),
                     escape_html(tenant_id),
                     escape_html(id),
                     escape_html(tenant_id),
@@ -357,6 +359,97 @@ async fn tenant_controls(
         Some(&payload),
     ))
     .into_response()
+}
+
+async fn tenant_evidence(
+    Path((tenant_id, engagement_id)): Path<(String, String)>,
+    State(state): State<bff::BffState>,
+    request: axum::extract::Request,
+) -> Response {
+    let mut cookies = request.headers().get_all(COOKIE).iter();
+    let Some(cookie) = cookies.next() else {
+        return Redirect::to("/auth/entra/start").into_response();
+    };
+    if cookies.next().is_some() {
+        return StatusCode::BAD_REQUEST.into_response();
+    }
+    if !bff::valid_uuid(&tenant_id) || !bff::valid_uuid(&engagement_id) {
+        return StatusCode::BAD_REQUEST.into_response();
+    }
+    let identity = match state.portal_identity(cookie).await {
+        Ok(identity) => identity,
+        Err(()) => return StatusCode::SERVICE_UNAVAILABLE.into_response(),
+    };
+    let membership = identity
+        .get("memberships")
+        .and_then(serde_json::Value::as_array)
+        .and_then(|memberships| memberships.iter().find(|membership| {
+            membership.get("tenantId").and_then(serde_json::Value::as_str)
+                == Some(tenant_id.as_str())
+        }));
+    let Some(membership) = membership else {
+        return StatusCode::NOT_FOUND.into_response();
+    };
+    if membership.get("role").and_then(serde_json::Value::as_str) == Some("client_viewer") {
+        return StatusCode::FORBIDDEN.into_response();
+    }
+    let payload = match state.portal_evidence(cookie, &tenant_id, &engagement_id).await {
+        Ok(payload) => payload,
+        Err(()) => {
+            return (
+                StatusCode::BAD_GATEWAY,
+                Html(render_evidence(&identity, &tenant_id, &engagement_id, None)),
+            )
+                .into_response();
+        }
+    };
+    Html(render_evidence(&identity, &tenant_id, &engagement_id, Some(&payload))).into_response()
+}
+
+fn render_evidence(
+    identity: &serde_json::Value,
+    tenant_id: &str,
+    engagement_id: &str,
+    payload: Option<&serde_json::Value>,
+) -> String {
+    let tenant_name = identity
+        .get("memberships")
+        .and_then(serde_json::Value::as_array)
+        .and_then(|memberships| memberships.iter().find(|membership| {
+            membership.get("tenantId").and_then(serde_json::Value::as_str) == Some(tenant_id)
+        }))
+        .and_then(|membership| membership.get("tenantName"))
+        .and_then(serde_json::Value::as_str)
+        .unwrap_or("سازمان");
+    let content = match payload.and_then(|value| value.get("items")).and_then(serde_json::Value::as_array) {
+        Some(items) if items.is_empty() => "<p>برای این ارزیابی مدرکی ثبت نشده است.</p>".to_owned(),
+        Some(items) => items.iter().map(|item| {
+            let field = |key: &str, fallback: &str| -> String {
+                item.get(key).and_then(serde_json::Value::as_str).unwrap_or(fallback).to_owned()
+            };
+            let size = item.get("byte_size").and_then(serde_json::Value::as_i64)
+                .map(|value| format!("{value} بایت"))
+                .unwrap_or_else(|| "نامشخص".to_owned());
+            format!(
+                "<li><h3>{}</h3><span>نوع: {}</span><span>حساسیت: {}</span><span>حجم: {}</span><span>وضعیت بارگذاری: {}</span><span>اسکن: {}</span><span>تأیید: {}</span></li>",
+                escape_html(&field("original_filename", "بدون نام")),
+                escape_html(&field("evidence_type", "نامشخص")),
+                escape_html(&field("sensitivity", "نامشخص")),
+                escape_html(&size),
+                escape_html(&field("upload_status", "نامشخص")),
+                escape_html(&field("scan_status", "نامشخص")),
+                escape_html(&field("verification_status", "نامشخص")),
+            )
+        }).collect::<Vec<_>>().join("\n"),
+        None => "<p>دریافت فهرست مدارک ممکن نشد؛ اتصال سرویس را بررسی کنید.</p>".to_owned(),
+    };
+    format!(
+        "<!doctype html><html lang=\"fa\" dir=\"rtl\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>مدارک شواهد | Global Line</title><link rel=\"stylesheet\" href=\"/assets/app.css\"></head><body><main class=\"main\" id=\"main-content\"><a href=\"/portal/tenants/{}/engagements\">بازگشت به ارزیابی‌ها</a><section class=\"hero\"><h1>مدارک و شواهد امنیتی</h1><p>سازمان: {}</p><p>شناسه ارزیابی: {}</p></section><section class=\"panel\"><h2>فهرست مدارک ثبت‌شده</h2><ul>{}</ul><p>فایل‌ها و کلیدهای ذخیره‌سازی خصوصی از این صفحه ارائه نمی‌شوند.</p></section></main></body></html>",
+        escape_html(tenant_id),
+        escape_html(tenant_name),
+        escape_html(engagement_id),
+        content
+    )
 }
 
 fn render_controls(
@@ -621,6 +714,10 @@ fn build_app(session_state: bff::BffState) -> Router {
         .route(
             "/portal/tenants/{tenant_id}/engagements/{engagement_id}/controls",
             get(tenant_controls),
+        )
+        .route(
+            "/portal/tenants/{tenant_id}/engagements/{engagement_id}/evidence",
+            get(tenant_evidence),
         )
         .route_layer(middleware::from_fn_with_state(
             session_state.clone(),
@@ -890,6 +987,37 @@ mod tests {
             .unwrap();
         assert_eq!(response.status(), StatusCode::FORBIDDEN);
         upstream.abort();
+    }
+
+    #[test]
+    fn evidence_renderer_escapes_untrusted_metadata_and_never_exposes_storage_keys() {
+        let identity = serde_json::json!({
+            "memberships": [{
+                "tenantId": "22222222-2222-4222-8222-222222222222",
+                "tenantName": "<svg onload=alert(1)>",
+                "role": "tenant_administrator"
+            }]
+        });
+        let payload = serde_json::json!({"items":[{
+            "original_filename":"<img src=x onerror=alert(1)>",
+            "evidence_type":"screenshot",
+            "sensitivity":"confidential",
+            "byte_size":1024,
+            "upload_status":"quarantined",
+            "scan_status":"pending",
+            "verification_status":"unverified"
+        }]});
+        let html = render_evidence(
+            &identity,
+            "22222222-2222-4222-8222-222222222222",
+            "33333333-3333-4333-8333-333333333333",
+            Some(&payload),
+        );
+        assert!(html.contains("&lt;img src=x onerror=alert(1)&gt;"));
+        assert!(html.contains("&lt;svg onload=alert(1)&gt;"));
+        assert!(html.contains("1024 بایت"));
+        assert!(!html.contains("<img src=x onerror=alert(1)>"));
+        assert!(!html.contains("storage_object_key"));
     }
 
     #[test]
