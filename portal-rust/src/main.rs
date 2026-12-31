@@ -345,6 +345,53 @@ mod tests {
     }
 
     #[test]
+    fn html_escaping_encodes_all_markup_delimiters() {
+        assert_eq!(
+            escape_html("<script a=\"x\">Tom & 'Ada'</script>"),
+            "&lt;script a=&quot;x&quot;&gt;Tom &amp; &#39;Ada&#39;&lt;/script&gt;"
+        );
+    }
+
+    #[test]
+    fn identity_summary_escapes_untrusted_profile_and_membership_text() {
+        let identity = serde_json::json!({
+            "user": {
+                "id": "11111111-1111-4111-8111-111111111111",
+                "email": "user@example.org",
+                "displayName": "<img src=x onerror=alert(1)>"
+            },
+            "memberships": [{
+                "tenantId": "22222222-2222-4222-8222-222222222222",
+                "tenantName": "<svg onload=alert(1)>",
+                "role": "tenant_administrator"
+            }]
+        });
+        let html = identity_summary(Some(&identity));
+        assert!(html.contains("&lt;img src=x onerror=alert(1)&gt;"));
+        assert!(html.contains("&lt;svg onload=alert(1)&gt;"));
+        assert!(!html.contains("<img"));
+        assert!(!html.contains("<svg"));
+        assert!(!html.contains("onerror="));
+        assert!(!html.contains("onload="));
+    }
+
+    #[test]
+    fn identity_summary_handles_empty_memberships_without_inventing_a_tenant() {
+        let identity = serde_json::json!({
+            "user": {
+                "id": "11111111-1111-4111-8111-111111111111",
+                "email": null,
+                "displayName": null
+            },
+            "memberships": []
+        });
+        let html = identity_summary(Some(&identity));
+        assert!(html.contains("کاربر سازمانی"));
+        assert!(html.contains("عضویت فعال سازمانی ثبت نشده است."));
+        assert!(!html.contains("Example Tenant"));
+    }
+
+    #[test]
     fn output_is_rtl_and_has_no_script() {
         let html = render_page("overview", None);
         assert!(html.contains("lang=\"fa\" dir=\"rtl\""));
