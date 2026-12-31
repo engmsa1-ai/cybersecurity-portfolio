@@ -107,41 +107,105 @@ fn valid_identity_payload(identity: &serde_json::Value) -> bool {
 
 fn valid_iso_date(value: &str) -> bool {
     let bytes = value.as_bytes();
-    if bytes.len() != 10 || bytes[4] != b'-' || bytes[7] != b'-'
-        || !bytes.iter().enumerate().all(|(i, b)| i == 4 || i == 7 || b.is_ascii_digit()) { return false; }
-    let (Ok(year), Ok(month), Ok(day)) = (value[0..4].parse::<u32>(), value[5..7].parse::<u32>(), value[8..10].parse::<u32>()) else { return false; };
+    if bytes.len() != 10
+        || bytes[4] != b'-'
+        || bytes[7] != b'-'
+        || !bytes
+            .iter()
+            .enumerate()
+            .all(|(i, b)| i == 4 || i == 7 || b.is_ascii_digit())
+    {
+        return false;
+    }
+    let (Ok(year), Ok(month), Ok(day)) = (
+        value[0..4].parse::<u32>(),
+        value[5..7].parse::<u32>(),
+        value[8..10].parse::<u32>(),
+    ) else {
+        return false;
+    };
     let leap = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0);
-    let max_day = match month { 1|3|5|7|8|10|12 => 31, 4|6|9|11 => 30, 2 if leap => 29, 2 => 28, _ => return false };
+    let max_day = match month {
+        1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
+        4 | 6 | 9 | 11 => 30,
+        2 if leap => 29,
+        2 => 28,
+        _ => return false,
+    };
     year > 0 && day > 0 && day <= max_day
 }
 fn valid_created_at(value: &str) -> bool {
-    let b=value.as_bytes();
-    b.len()==27 && b[4]==b'-' && b[7]==b'-' && b[10]==b'T' && b[13]==b':' && b[16]==b':' && b[19]==b'.' && b[26]==b'Z'
-        && b.iter().enumerate().all(|(i,x)| [4,7,10,13,16,19,26].contains(&i)||x.is_ascii_digit())
+    let b = value.as_bytes();
+    b.len() == 27
+        && b[4] == b'-'
+        && b[7] == b'-'
+        && b[10] == b'T'
+        && b[13] == b':'
+        && b[16] == b':'
+        && b[19] == b'.'
+        && b[26] == b'Z'
+        && b.iter()
+            .enumerate()
+            .all(|(i, x)| [4, 7, 10, 13, 16, 19, 26].contains(&i) || x.is_ascii_digit())
         && valid_iso_date(&value[..10])
-        && value[11..13].parse::<u8>().is_ok_and(|v|v<=23)
-        && value[14..16].parse::<u8>().is_ok_and(|v|v<=59)
-        && value[17..19].parse::<u8>().is_ok_and(|v|v<=59)
+        && value[11..13].parse::<u8>().is_ok_and(|v| v <= 23)
+        && value[14..16].parse::<u8>().is_ok_and(|v| v <= 59)
+        && value[17..19].parse::<u8>().is_ok_and(|v| v <= 59)
 }
 fn valid_engagement_list(payload: &serde_json::Value) -> bool {
-    let Some(object)=payload.as_object() else{return false;};
-    if !has_exact_keys(object,&["items"]){return false;}
-    let Some(items)=object.get("items").and_then(serde_json::Value::as_array) else{return false;};
-    if items.len()>100{return false;}
-    let mut ids=std::collections::HashSet::new();
-    items.iter().all(|item|{
-        let Some(item)=item.as_object() else{return false;};
-        if !has_exact_keys(item,&["id","name","status","start_date","end_date","created_at"]){return false;}
-        let Some(id)=item.get("id").and_then(serde_json::Value::as_str) else{return false;};
-        let Some(name)=item.get("name").and_then(serde_json::Value::as_str) else{return false;};
-        let Some(status)=item.get("status").and_then(serde_json::Value::as_str) else{return false;};
-        let Some(created)=item.get("created_at").and_then(serde_json::Value::as_str) else{return false;};
-        let date_ok=|key:&str| item.get(key).is_some_and(|v|v.is_null()||v.as_str().is_some_and(valid_iso_date));
-        valid_uuid(id)&&ids.insert(id)&&!name.trim().is_empty()&&name.chars().count()<=160
-            &&!status.trim().is_empty()&&status.len()<=64&&date_ok("start_date")&&date_ok("end_date")
-            &&valid_created_at(created)
-            &&match(item.get("start_date").and_then(serde_json::Value::as_str),item.get("end_date").and_then(serde_json::Value::as_str)){
-                (Some(a),Some(b))=>b>=a,_=>true
+    let Some(object) = payload.as_object() else {
+        return false;
+    };
+    if !has_exact_keys(object, &["items"]) {
+        return false;
+    }
+    let Some(items) = object.get("items").and_then(serde_json::Value::as_array) else {
+        return false;
+    };
+    if items.len() > 100 {
+        return false;
+    }
+    let mut ids = std::collections::HashSet::new();
+    items.iter().all(|item| {
+        let Some(item) = item.as_object() else {
+            return false;
+        };
+        if !has_exact_keys(
+            item,
+            &["id", "name", "status", "start_date", "end_date", "created_at"],
+        ) {
+            return false;
+        }
+        let Some(id) = item.get("id").and_then(serde_json::Value::as_str) else {
+            return false;
+        };
+        let Some(name) = item.get("name").and_then(serde_json::Value::as_str) else {
+            return false;
+        };
+        let Some(status) = item.get("status").and_then(serde_json::Value::as_str) else {
+            return false;
+        };
+        let Some(created) = item.get("created_at").and_then(serde_json::Value::as_str) else {
+            return false;
+        };
+        let date_ok = |key: &str| {
+            item.get(key).is_some_and(|v| v.is_null() || v.as_str().is_some_and(valid_iso_date))
+        };
+        valid_uuid(id)
+            && ids.insert(id)
+            && !name.trim().is_empty()
+            && name.chars().count() <= 160
+            && !status.trim().is_empty()
+            && status.len() <= 64
+            && date_ok("start_date")
+            && date_ok("end_date")
+            && valid_created_at(created)
+            && match (
+                item.get("start_date").and_then(serde_json::Value::as_str),
+                item.get("end_date").and_then(serde_json::Value::as_str),
+            ) {
+                (Some(a), Some(b)) => b >= a,
+                _ => true,
             }
     })
 }
@@ -250,24 +314,36 @@ impl BffState {
         }
         let path = format!("/api/v1/tenants/{tenant_id}/engagements");
         let target = self.target(&path).map_err(|_| ())?;
-        let response = self.client.get(target)
+        let response = self
+            .client
+            .get(target)
             .header(reqwest::header::COOKIE, cookie.as_bytes())
             .header(reqwest::header::ACCEPT, "application/json")
-            .send().await.map_err(|_| ())?;
+            .send()
+            .await
+            .map_err(|_| ())?;
         if response.status() != StatusCode::OK {
             return Err(());
         }
-        let content_type = response.headers().get(CONTENT_TYPE)
+        let content_type = response
+            .headers()
+            .get(CONTENT_TYPE)
             .and_then(|value| value.to_str().ok())
             .and_then(|value| value.split(';').next())
             .map(str::trim);
         if !content_type.is_some_and(|value| value.eq_ignore_ascii_case("application/json")) {
             return Err(());
         }
-        let Some(length) = response.content_length() else { return Err(()); };
-        if length > 256 * 1024 { return Err(()); }
+        let Some(length) = response.content_length() else {
+            return Err(());
+        };
+        if length > 256 * 1024 {
+            return Err(());
+        }
         let bytes = response.bytes().await.map_err(|_| ())?;
-        if bytes.len() > 256 * 1024 || bytes.len() as u64 != length { return Err(()); }
+        if bytes.len() > 256 * 1024 || bytes.len() as u64 != length {
+            return Err(());
+        }
         let payload: serde_json::Value = serde_json::from_slice(&bytes).map_err(|_| ())?;
         if !valid_engagement_list(&payload) { return Err(()); }
         Ok(payload)
@@ -442,14 +518,13 @@ pub async fn api_request(State(state): State<BffState>, request: Request<Body>) 
 
 #[cfg(test)]
 mod tests {
+    use super::*;
+
     #[test]
     fn engagement_response_validation_contract_is_bounded_and_tenant_ids_are_uuids() {
         assert!(valid_uuid("11111111-1111-4111-8111-111111111111"));
         assert!(!valid_uuid("not-a-uuid"));
     }
-
-
-    use super::*;
 
     fn engagement_fixture() -> serde_json::Value {
         serde_json::json!({"items":[{
@@ -466,27 +541,27 @@ mod tests {
     }
     #[test]
     fn engagement_payload_rejects_duplicate_ids_invalid_dates_and_reversed_ranges() {
-        let mut duplicate=engagement_fixture();
-        let item=duplicate["items"][0].clone();
+        let mut duplicate = engagement_fixture();
+        let item = duplicate["items"][0].clone();
         duplicate["items"].as_array_mut().unwrap().push(item);
         assert!(!valid_engagement_list(&duplicate));
-        let mut invalid=engagement_fixture();
-        invalid["items"][0]["start_date"]=serde_json::json!("2025-02-29");
+        let mut invalid = engagement_fixture();
+        invalid["items"][0]["start_date"] = serde_json::json!("2025-02-29");
         assert!(!valid_engagement_list(&invalid));
-        let mut reversed=engagement_fixture();
-        reversed["items"][0]["start_date"]=serde_json::json!("2026-12-31");
+        let mut reversed = engagement_fixture();
+        reversed["items"][0]["start_date"] = serde_json::json!("2026-12-31");
         assert!(!valid_engagement_list(&reversed));
     }
     #[test]
     fn engagement_payload_rejects_unknown_fields_bad_timestamps_and_oversized_lists() {
-        let mut extra=engagement_fixture();
-        extra["unexpected"]=serde_json::json!(true);
+        let mut extra = engagement_fixture();
+        extra["unexpected"] = serde_json::json!(true);
         assert!(!valid_engagement_list(&extra));
-        let mut bad_time=engagement_fixture();
-        bad_time["items"][0]["created_at"]=serde_json::json!("yesterday");
+        let mut bad_time = engagement_fixture();
+        bad_time["items"][0]["created_at"] = serde_json::json!("yesterday");
         assert!(!valid_engagement_list(&bad_time));
-        let item=engagement_fixture()["items"][0].clone();
-        let many=serde_json::json!({"items":vec![item;101]});
+        let item = engagement_fixture()["items"][0].clone();
+        let many = serde_json::json!({"items":vec![item;101]});
         assert!(!valid_engagement_list(&many));
     }
     use axum::{Router, routing::get};
