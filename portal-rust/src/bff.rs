@@ -349,8 +349,8 @@ fn valid_control_assessment_list(
 
 fn valid_evidence_list(
     payload: &serde_json::Value,
-    tenant_id: &str,
-    engagement_id: &str,
+    _tenant_id: &str,
+    _engagement_id: &str,
 ) -> bool {
     let Some(object) = payload.as_object() else { return false; };
     if !has_exact_keys(object, &["items"]) { return false; }
