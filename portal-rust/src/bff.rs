@@ -664,9 +664,7 @@ impl BffState {
 
     /// Resolve an authenticated identity, treating unauthorized sessions as errors.
     pub async fn portal_identity(&self, cookie: &HeaderValue) -> Result<serde_json::Value, ()> {
-        self.portal_session_identity(Some(cookie))
-            .await?
-            .ok_or(())
+        self.portal_session_identity(Some(cookie)).await?.ok_or(())
     }
 
     /// Fetch tenant-scoped engagement summaries. Membership is verified by the caller
