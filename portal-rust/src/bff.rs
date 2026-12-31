@@ -74,10 +74,7 @@ impl BffState {
 
     /// Resolve the authenticated portal identity through the API. The API remains
     /// authoritative for account state and active tenant memberships.
-    pub async fn portal_identity(
-        &self,
-        cookie: &HeaderValue,
-    ) -> Result<serde_json::Value, ()> {
+    pub async fn portal_identity(&self, cookie: &HeaderValue) -> Result<serde_json::Value, ()> {
         let target = self.target("/api/v1/me").map_err(|_| ())?;
         let response = self
             .client
@@ -99,9 +96,10 @@ impl BffState {
         if bytes.len() > 64 * 1024 || bytes.len() as u64 != length {
             return Err(());
         }
-        let identity: serde_json::Value =
-            serde_json::from_slice(&bytes).map_err(|_| ())?;
-        if !identity.get("user").is_some_and(serde_json::Value::is_object)
+        let identity: serde_json::Value = serde_json::from_slice(&bytes).map_err(|_| ())?;
+        if !identity
+            .get("user")
+            .is_some_and(serde_json::Value::is_object)
             || !identity
                 .get("memberships")
                 .is_some_and(serde_json::Value::is_array)
@@ -287,10 +285,9 @@ mod tests {
     async fn mock_identity_response() -> Response {
         let body = r#"{"user":{"id":"11111111-1111-4111-8111-111111111111","email":"admin@example.org","displayName":"Portal Admin"},"memberships":[{"tenantId":"22222222-2222-4222-8222-222222222222","tenantName":"Example Tenant","role":"tenant_administrator"}]}"#;
         let mut response = body.into_response();
-        response.headers_mut().insert(
-            CONTENT_TYPE,
-            HeaderValue::from_static("application/json"),
-        );
+        response
+            .headers_mut()
+            .insert(CONTENT_TYPE, HeaderValue::from_static("application/json"));
         response.headers_mut().insert(
             axum::http::header::CONTENT_LENGTH,
             HeaderValue::from_str(&body.len().to_string()).unwrap(),
@@ -311,10 +308,7 @@ mod tests {
         let identity = state.portal_identity(&cookie).await.unwrap();
         assert_eq!(identity["user"]["displayName"], "Portal Admin");
         assert_eq!(identity["memberships"][0]["tenantName"], "Example Tenant");
-        assert_eq!(
-            identity["memberships"][0]["role"],
-            "tenant_administrator"
-        );
+        assert_eq!(identity["memberships"][0]["role"], "tenant_administrator");
         server.abort();
     }
 
