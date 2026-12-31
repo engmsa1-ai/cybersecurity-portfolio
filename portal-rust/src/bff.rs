@@ -35,7 +35,10 @@ fn has_ambiguous_path_encoding(path_and_query: &str) -> bool {
     bytes.windows(3).any(|window| {
         window[0] == b'%'
             && matches!(
-                (window[1].to_ascii_lowercase(), window[2].to_ascii_lowercase()),
+                (
+                    window[1].to_ascii_lowercase(),
+                    window[2].to_ascii_lowercase()
+                ),
                 (b'2', b'f') | (b'5', b'c') | (b'0', b'0') | (b'2', b'5')
             )
     })
@@ -50,10 +53,7 @@ impl BffState {
     /// Ask the Rust API to resolve the browser session before rendering a
     /// protected portal page. The API remains the authority for session
     /// validity; the portal never trusts cookie presence alone.
-    pub async fn portal_session_is_valid(
-        &self,
-        cookie: Option<&HeaderValue>,
-    ) -> Result<bool, ()> {
+    pub async fn portal_session_is_valid(&self, cookie: Option<&HeaderValue>) -> Result<bool, ()> {
         let Some(cookie) = cookie else {
             return Ok(false);
         };
@@ -271,7 +271,10 @@ mod tests {
             "/api/v1/items\\admin",
             "/api/v1/items\\0admin",
         ] {
-            assert!(state.target(path).is_err(), "accepted ambiguous path: {path}");
+            assert!(
+                state.target(path).is_err(),
+                "accepted ambiguous path: {path}"
+            );
         }
         // Encoded values in the query do not alter the upstream route.
         assert!(state.target("/api/v1/search?q=%2fvalue").is_ok());
