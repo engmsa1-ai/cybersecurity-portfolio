@@ -212,11 +212,13 @@ fn render_engagements(
                     .and_then(serde_json::Value::as_str)
                     .unwrap_or_default();
                 format!(
-                    "<li><strong>{}</strong><span>وضعیت: {}</span><span>شروع: {}</span><span>پایان: {}</span><a href=\"/portal/tenants/{}/engagements/{}/findings\">مشاهده یافته‌های امنیتی</a></li>",
+                    "<li><strong>{}</strong><span>وضعیت: {}</span><span>شروع: {}</span><span>پایان: {}</span><a href=\"/portal/tenants/{}/engagements/{}/findings\">مشاهده یافته‌های امنیتی</a><a href=\"/portal/tenants/{}/engagements/{}/controls\">مشاهده کنترل‌های امنیتی</a></li>",
                     escape_html(name),
                     escape_html(status),
                     escape_html(start),
                     escape_html(end),
+                    escape_html(tenant_id),
+                    escape_html(id),
                     escape_html(tenant_id),
                     escape_html(id)
                 )
@@ -807,6 +809,37 @@ mod tests {
             .unwrap();
         assert_eq!(response.status(), StatusCode::FORBIDDEN);
         upstream.abort();
+    }
+
+    #[test]
+    fn controls_renderer_escapes_untrusted_control_fields() {
+        let identity = serde_json::json!({
+            "memberships": [{
+                "tenantId": "22222222-2222-4222-8222-222222222222",
+                "tenantName": "<svg onload=alert(1)>",
+                "role": "tenant_administrator"
+            }]
+        });
+        let payload = serde_json::json!({"items":[{
+            "control_code":"<script>bad()</script>",
+            "title":"<img src=x onerror=alert(1)>",
+            "framework":"ISO27001",
+            "framework_version":"2022",
+            "maturity_level":3,
+            "status":"in_progress",
+            "review_status":"pending"
+        }]});
+        let html = render_controls(
+            &identity,
+            "22222222-2222-4222-8222-222222222222",
+            "33333333-3333-4333-8333-333333333333",
+            Some(&payload),
+        );
+        assert!(html.contains("&lt;script&gt;bad()&lt;/script&gt;"));
+        assert!(html.contains("&lt;img src=x onerror=alert(1)&gt;"));
+        assert!(html.contains("&lt;svg onload=alert(1)&gt;"));
+        assert!(html.contains("شناسه ارزیابی: 33333333-3333-4333-8333-333333333333"));
+        assert!(!html.contains("<script>bad()</script>"));
     }
 
     #[test]
