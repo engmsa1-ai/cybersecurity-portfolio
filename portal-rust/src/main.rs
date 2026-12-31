@@ -337,10 +337,10 @@ fn render_findings(
                 };
                 format!(
                     "<li><h3>{}</h3><p>{}</p><span>شدت: {}</span><span>وضعیت: {}</span><span>احتمال: {}</span><span>اثر: {}</span></li>",
-                    escape_html(field("title", "یافته")),
-                    escape_html(field("description", "—")),
-                    escape_html(field("severity", "نامشخص")),
-                    escape_html(field("status", "نامشخص")),
+                    escape_html(&field("title", "یافته")),
+                    escape_html(&field("description", "—")),
+                    escape_html(&field("severity", "نامشخص")),
+                    escape_html(&field("status", "نامشخص")),
                     item.get("likelihood").and_then(serde_json::Value::as_i64).map(|v| v.to_string()).unwrap_or_else(|| "—".to_owned()),
                     item.get("impact").and_then(serde_json::Value::as_i64).map(|v| v.to_string()).unwrap_or_else(|| "—".to_owned())
                 )
