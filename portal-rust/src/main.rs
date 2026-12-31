@@ -1,10 +1,12 @@
 use axum::{
     Router,
+    body::{Body, to_bytes},
     extract::{Path, State},
     http::{
-        HeaderValue, StatusCode,
+        HeaderMap, HeaderValue, StatusCode,
         header::{
-            CACHE_CONTROL, CONTENT_SECURITY_POLICY, COOKIE, REFERRER_POLICY, X_CONTENT_TYPE_OPTIONS,
+            CACHE_CONTROL, CONTENT_SECURITY_POLICY, CONTENT_TYPE, COOKIE, ORIGIN, REFERRER_POLICY,
+            X_CONTENT_TYPE_OPTIONS,
         },
     },
     middleware::{self, Next},
@@ -96,13 +98,96 @@ async fn require_portal_session(
 }
 async fn authenticated_page(active: &str, request: axum::extract::Request) -> Response {
     match request.extensions().get::<serde_json::Value>() {
-        Some(identity) => Html(render_page(active, Some(identity))).into_response(),
+        Some(identity) => {
+            let mut cookies = request.headers().get_all(COOKIE).iter();
+            let csrf_token = cookies
+                .next()
+                .and_then(|value| value.to_str().ok())
+                .and_then(global_line_assessment_portal::session_tokens::csrf_token_from_cookie_header);
+            Html(render_page_with_csrf(active, Some(identity), csrf_token)).into_response()
+        }
         None => (
             StatusCode::SERVICE_UNAVAILABLE,
             "Organization identity is temporarily unavailable.",
         )
             .into_response(),
     }
+}
+
+async fn portal_logout(
+    State(state): State<bff::BffState>,
+    request: axum::extract::Request,
+) -> Response {
+    let (parts, body) = request.into_parts();
+    let origins = parts.headers.get_all(ORIGIN).iter().collect::<Vec<_>>();
+    if origins.len() != 1 {
+        return StatusCode::FORBIDDEN.into_response();
+    }
+    let Some(origin) = origins[0].to_str().ok() else {
+        return StatusCode::FORBIDDEN.into_response();
+    };
+
+    let cookies = parts.headers.get_all(COOKIE).iter().collect::<Vec<_>>();
+    if cookies.len() != 1 {
+        return StatusCode::UNAUTHORIZED.into_response();
+    }
+    let Some(cookie_header) = cookies[0].to_str().ok() else {
+        return StatusCode::UNAUTHORIZED.into_response();
+    };
+    if global_line_assessment_portal::session_tokens::token_from_cookie_header(cookie_header).is_none() {
+        return StatusCode::UNAUTHORIZED.into_response();
+    }
+
+    let content_types = parts.headers.get_all(CONTENT_TYPE).iter().collect::<Vec<_>>();
+    if content_types.len() != 1
+        || content_types[0]
+            .to_str()
+            .ok()
+            .and_then(|value| value.split(';').next())
+            .map(str::trim)
+            != Some("application/x-www-form-urlencoded")
+    {
+        return StatusCode::UNSUPPORTED_MEDIA_TYPE.into_response();
+    }
+
+    let body = match to_bytes(body, 8 * 1024).await {
+        Ok(body) => body,
+        Err(_) => return StatusCode::BAD_REQUEST.into_response(),
+    };
+    let Ok(form) = std::str::from_utf8(&body) else {
+        return StatusCode::BAD_REQUEST.into_response();
+    };
+    let mut csrf_token = None;
+    for (key, value) in url::form_urlencoded::parse(form.as_bytes()) {
+        if key != "csrf_token" || csrf_token.is_some() {
+            return StatusCode::FORBIDDEN.into_response();
+        }
+        csrf_token = Some(value.into_owned());
+    }
+    let Some(csrf_token) = csrf_token else {
+        return StatusCode::FORBIDDEN.into_response();
+    };
+    if !global_line_assessment_portal::session_tokens::csrf_token_matches(
+        &[csrf_token.as_str()],
+        cookie_header,
+    ) {
+        return StatusCode::FORBIDDEN.into_response();
+    }
+
+    // The API independently enforces the configured exact Origin, validates the
+    // active session, verifies the persisted CSRF token, and revokes the session.
+    let upstream_request = match axum::http::Request::builder()
+        .method("POST")
+        .uri("/auth/entra/logout")
+        .header(COOKIE, cookie_header)
+        .header(ORIGIN, origin)
+        .header(global_line_assessment_portal::session_tokens::CSRF_HEADER_NAME, csrf_token)
+        .body(Body::empty())
+    {
+        Ok(request) => request,
+        Err(_) => return StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+    };
+    bff::proxy(upstream_request, state).await
 }
 async fn tenant_engagements(
     Path(tenant_id): Path<String>,
@@ -635,6 +720,14 @@ fn identity_summary(identity: Option<&serde_json::Value>) -> String {
     )
 }
 fn render_page(active: &str, identity: Option<&serde_json::Value>) -> String {
+    render_page_with_csrf(active, identity, None)
+}
+
+fn render_page_with_csrf(
+    active: &str,
+    identity: Option<&serde_json::Value>,
+    csrf_token: Option<&str>,
+) -> String {
     let current = SECTIONS
         .iter()
         .find(|(key, _, _)| *key == active)
@@ -661,13 +754,21 @@ fn render_page(active: &str, identity: Option<&serde_json::Value>) -> String {
         "این بخش فعلاً پوستهٔ نمایشی است. انتقال امن درخواست‌ها به API از طریق BFF فراهم شده، اما اتصال این صفحه به داده‌های واقعی، مجوزهای سازمانی و گردش‌کارهای کامل هنوز باید تکمیل و آزموده شود."
     };
     let identity_panel = identity_summary(identity);
+    let logout_form = csrf_token
+        .map(|token| {
+            format!(
+                "<form method=\"post\" action=\"/auth/logout\"><input type=\"hidden\" name=\"csrf_token\" value=\"{}\"><button type=\"submit\">خروج امن</button></form>",
+                escape_html(token)
+            )
+        })
+        .unwrap_or_default();
     format!(
         r##"<!doctype html>
 <html lang="fa" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#101d35"><title>Global Line | {}</title><link rel="stylesheet" href="/assets/app.css"></head>
 <body><a class="skip-link" href="#main-content">رفتن به محتوای اصلی</a><div class="shell"><aside class="sidebar"><a class="brand" href="/"><span class="brand-mark">GL</span><span><b>GLOBAL LINE</b><small>RUST ENTERPRISE PORTAL</small></span></a><nav aria-label="ناوبری اصلی">{navigation}</nav><div class="side-bottom"><span class="status-dot"></span>سرویس Rust فعال</div></aside>
 <main class="main" id="main-content" tabindex="-1"><header class="topbar"><div><div class="eyebrow">GLOBAL LINE LTD · RUST / AXUM</div><h1>{}</h1></div><a class="tag" href="/auth/entra/start">ورود سازمانی با Microsoft Entra ID</a></header>
 <section class="hero"><span class="hero-kicker">ENTERPRISE SECURITY GOVERNANCE</span><h2>{}</h2><p>{}</p></section>
-{identity_panel}<section class="panel"><h2>وضعیت مهاجرت</h2><p>{}</p><ul><li>رندر صفحات در سمت سرور با Rust و Axum</li><li>بدون Node.js، npm، Vite یا JavaScript در مرورگر</li><li>BFF سمت سرور مسیرهای ورود Entra و API را به API Rust متصل می‌کند؛ تکمیل گردش‌کارهای سازمانی و آزمون Staging باقی مانده است</li><li>تا تأیید برابری قابلیت‌ها، نسخهٔ فعلی حذف یا جایگزین نمی‌شود</li></ul></section><footer>© 2026 Global Line LTD · Enterprise Security Assessment Platform</footer></main></div></body></html>"##,
+{identity_panel}{logout_form}<section class="panel"><h2>وضعیت مهاجرت</h2><p>{}</p><ul><li>رندر صفحات در سمت سرور با Rust و Axum</li><li>بدون Node.js، npm، Vite یا JavaScript در مرورگر</li><li>BFF سمت سرور مسیرهای ورود Entra و API را به API Rust متصل می‌کند؛ تکمیل گردش‌کارهای سازمانی و آزمون Staging باقی مانده است</li><li>تا تأیید برابری قابلیت‌ها، نسخهٔ فعلی حذف یا جایگزین نمی‌شود</li></ul></section><footer>© 2026 Global Line LTD · Enterprise Security Assessment Platform</footer></main></div></body></html>"##,
         escape_html(current.1),
         escape_html(current.1),
         escape_html(current.2),
@@ -713,6 +814,9 @@ fn build_app(session_state: bff::BffState) -> Router {
             session_state.clone(),
             require_portal_session,
         ))
+        // Logout validates the session and CSRF at the API, allowing expired
+        // sessions to receive the API's explicit 401 and cookie-clearing response.
+        .route("/auth/logout", post(portal_logout))
         .route("/assets/app.css", get(stylesheet))
         .route("/health/live", get(live))
         .layer(TimeoutLayer::with_status_code(
@@ -912,7 +1016,14 @@ mod tests {
     fn session_request(uri: &str) -> axum::http::Request<axum::body::Body> {
         axum::http::Request::builder()
             .uri(uri)
-            .header(COOKIE, format!("__Host-gl_session={}", "A".repeat(43)))
+            .header(
+                COOKIE,
+                format!(
+                    "__Host-gl_session={}; __Host-gl_csrf={}",
+                    "A".repeat(43),
+                    "B".repeat(43)
+                ),
+            )
             .body(axum::body::Body::empty())
             .unwrap()
     }
@@ -1376,6 +1487,8 @@ mod tests {
         let html = String::from_utf8(body.to_vec()).unwrap();
         assert!(html.contains("lang=\"fa\" dir=\"rtl\""));
         assert!(!html.contains("<script"));
+        assert!(html.contains("action=\"/auth/logout\""));
+        assert!(html.contains("name=\"csrf_token\""));
         upstream_task.abort();
     }
 
