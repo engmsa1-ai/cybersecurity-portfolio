@@ -813,6 +813,20 @@ mod tests {
         response
     }
 
+    async fn mock_portal_evidence() -> Response {
+        let body = r#"{"items":[{"id":"88888888-8888-4888-8888-888888888888","evidence_type":"screenshot","original_filename":"network.png","media_type":"image/png","byte_size":1024,"sensitivity":"confidential","verification_status":"unverified","upload_status":"quarantined","scan_status":"pending","control_assessment_id":null,"collected_at":null,"uploaded_at":null,"retention_until":null,"created_at":"2026-01-01T12:30:45.123456Z"}]}"#;
+        let mut response = body.into_response();
+        response.headers_mut().insert(
+            axum::http::header::CONTENT_TYPE,
+            HeaderValue::from_static("application/json"),
+        );
+        response.headers_mut().insert(
+            axum::http::header::CONTENT_LENGTH,
+            HeaderValue::from_str(&body.len().to_string()).unwrap(),
+        );
+        response
+    }
+
     async fn mock_portal_control_assessments() -> Response {
         let body = r#"{"items":[{"id":"55555555-5555-4555-8555-555555555555","tenant_id":"22222222-2222-4222-8222-222222222222","engagement_id":"33333333-3333-4333-8333-333333333333","scope_item_id":null,"control_definition_id":"66666666-6666-4666-8666-666666666666","framework":"ISO27001","framework_version":"2022","control_code":"A.5.1","title":"Policies for information security","maturity_level":3,"status":"in_progress","assessor_user_id":"11111111-1111-4111-8111-111111111111","assigned_reviewer_user_id":"77777777-7777-4777-8777-777777777777","reviewer_user_id":null,"assessed_at":null,"review_status":"pending","notes":"Evidence reviewed","review_notes":null,"created_at":"2026-01-01T12:30:45.123456Z"}]}"#;
         let mut response = body.into_response();
@@ -883,6 +897,10 @@ mod tests {
             .route(
                 "/api/v1/tenants/22222222-2222-4222-8222-222222222222/engagements/33333333-3333-4333-8333-333333333333/control-assessments",
                 get(mock_portal_control_assessments),
+            )
+            .route(
+                "/api/v1/tenants/22222222-2222-4222-8222-222222222222/engagements/33333333-3333-4333-8333-333333333333/evidence",
+                get(mock_portal_evidence),
             );
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let address = listener.local_addr().unwrap();
@@ -968,6 +986,47 @@ mod tests {
         let response = build_app(state)
             .oneshot(session_request(
                 "/portal/tenants/22222222-2222-4222-8222-222222222222/engagements/33333333-3333-4333-8333-333333333333/findings",
+            ))
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::FORBIDDEN);
+        upstream.abort();
+    }
+
+    #[tokio::test]
+    async fn tenant_evidence_page_requires_membership_and_renders_metadata() {
+        use tower::ServiceExt;
+        let (state, upstream) = authenticated_test_state().await;
+        let response = build_app(state.clone())
+            .oneshot(session_request(
+                "/portal/tenants/22222222-2222-4222-8222-222222222222/engagements/33333333-3333-4333-8333-333333333333/evidence",
+            ))
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        let body = axum::body::to_bytes(response.into_body(), 64 * 1024).await.unwrap();
+        let html = String::from_utf8(body.to_vec()).unwrap();
+        assert!(html.contains("network.png"));
+        assert!(html.contains("quarantined"));
+        assert!(html.contains("1024 بایت"));
+        assert!(!html.contains("storage_object_key"));
+        let outsider = build_app(state)
+            .oneshot(session_request(
+                "/portal/tenants/44444444-4444-4444-8444-444444444444/engagements/33333333-3333-4333-8333-333333333333/evidence",
+            ))
+            .await
+            .unwrap();
+        assert_eq!(outsider.status(), StatusCode::NOT_FOUND);
+        upstream.abort();
+    }
+
+    #[tokio::test]
+    async fn client_viewer_cannot_open_restricted_evidence_page() {
+        use tower::ServiceExt;
+        let (state, upstream) = client_viewer_test_state().await;
+        let response = build_app(state)
+            .oneshot(session_request(
+                "/portal/tenants/22222222-2222-4222-8222-222222222222/engagements/33333333-3333-4333-8333-333333333333/evidence",
             ))
             .await
             .unwrap();
