@@ -142,7 +142,9 @@ async fn tenant_engagements(
         .and_then(serde_json::Value::as_array)
         .is_some_and(|memberships| {
             memberships.iter().any(|membership| {
-                membership.get("tenantId").and_then(serde_json::Value::as_str)
+                membership
+                    .get("tenantId")
+                    .and_then(serde_json::Value::as_str)
                     == Some(tenant_id.as_str())
             })
         });
@@ -233,7 +235,6 @@ fn render_engagements(
     )
 }
 
-
 async fn tenant_findings(
     Path((tenant_id, engagement_id)): Path<(String, String)>,
     State(state): State<bff::BffState>,
@@ -307,7 +308,9 @@ fn render_findings(
         .and_then(serde_json::Value::as_array)
         .and_then(|memberships| {
             memberships.iter().find(|membership| {
-                membership.get("tenantId").and_then(serde_json::Value::as_str)
+                membership
+                    .get("tenantId")
+                    .and_then(serde_json::Value::as_str)
                     == Some(tenant_id)
             })
         })
