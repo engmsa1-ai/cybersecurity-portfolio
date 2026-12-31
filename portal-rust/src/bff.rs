@@ -783,6 +783,70 @@ pub async fn api_request(State(state): State<BffState>, request: Request<Body>) 
 mod tests {
     use super::*;
 
+    fn control_assessment_fixture() -> serde_json::Value {
+        serde_json::json!({"items":[{
+            "id":"55555555-5555-4555-8555-555555555555",
+            "tenant_id":"22222222-2222-4222-8222-222222222222",
+            "engagement_id":"33333333-3333-4333-8333-333333333333",
+            "scope_item_id":null,
+            "control_definition_id":"66666666-6666-4666-8666-666666666666",
+            "framework":"ISO27001",
+            "framework_version":"2022",
+            "control_code":"A.5.1",
+            "title":"Policies for information security",
+            "maturity_level":3,
+            "status":"in_progress",
+            "assessor_user_id":"11111111-1111-4111-8111-111111111111",
+            "assigned_reviewer_user_id":"77777777-7777-4777-8777-777777777777",
+            "reviewer_user_id":null,
+            "assessed_at":null,
+            "review_status":"pending",
+            "notes":"Evidence reviewed",
+            "review_notes":null,
+            "created_at":"2026-01-01T12:30:45.123456Z"
+        }]})
+    }
+
+    #[test]
+    fn control_assessment_payload_accepts_exact_tenant_scoped_contract() {
+        assert!(valid_control_assessment_list(
+            &control_assessment_fixture(),
+            "22222222-2222-4222-8222-222222222222",
+            "33333333-3333-4333-8333-333333333333",
+        ));
+        assert!(valid_control_assessment_list(
+            &serde_json::json!({"items":[]}),
+            "22222222-2222-4222-8222-222222222222",
+            "33333333-3333-4333-8333-333333333333",
+        ));
+    }
+
+    #[test]
+    fn control_assessment_payload_rejects_cross_scope_invalid_state_and_extra_fields() {
+        let mut cross_tenant = control_assessment_fixture();
+        cross_tenant["items"][0]["tenant_id"] =
+            serde_json::json!("44444444-4444-4444-8444-444444444444");
+        assert!(!valid_control_assessment_list(
+            &cross_tenant,
+            "22222222-2222-4222-8222-222222222222",
+            "33333333-3333-4333-8333-333333333333",
+        ));
+        let mut invalid_maturity = control_assessment_fixture();
+        invalid_maturity["items"][0]["maturity_level"] = serde_json::json!(9);
+        assert!(!valid_control_assessment_list(
+            &invalid_maturity,
+            "22222222-2222-4222-8222-222222222222",
+            "33333333-3333-4333-8333-333333333333",
+        ));
+        let mut extra = control_assessment_fixture();
+        extra["items"][0]["private_storage_key"] = serde_json::json!("must-not-pass");
+        assert!(!valid_control_assessment_list(
+            &extra,
+            "22222222-2222-4222-8222-222222222222",
+            "33333333-3333-4333-8333-333333333333",
+        ));
+    }
+
     fn finding_fixture() -> serde_json::Value {
         serde_json::json!({"items":[{
             "id":"55555555-5555-4555-8555-555555555555",
