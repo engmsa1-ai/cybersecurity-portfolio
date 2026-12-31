@@ -270,4 +270,63 @@ mod tests {
         };
         assert!(!validate_create_request(&invalid_name));
     }
+    #[test]
+    fn rejects_non_leap_century_and_accepts_leap_century_dates() {
+        assert!(!is_valid_iso_date("1900-02-29"));
+        assert!(is_valid_iso_date("2000-02-29"));
+        assert!(!is_valid_iso_date("2100-02-29"));
+        assert!(is_valid_iso_date("2400-02-29"));
+    }
+
+    #[test]
+    fn rejects_non_canonical_or_out_of_range_date_components() {
+        for date in [
+            "2026-00-10",
+            "2026-01-00",
+            "2026-01-32",
+            "2026-06-31",
+            "2026-09-31",
+            "2026-12-1 ",
+            " 2026-12-01",
+            "2026/12/01",
+            "2026-12-01T00:00:00Z",
+        ] {
+            assert!(!is_valid_iso_date(date), "accepted invalid date: {date}");
+        }
+    }
+
+    #[test]
+    fn validates_trimmed_unicode_names_by_character_count() {
+        let valid = CreateEngagementRequest {
+            name: "  امنیت شبکه  ".to_owned(),
+            start_date: None,
+            end_date: None,
+        };
+        assert!(validate_create_request(&valid));
+
+        let too_short = CreateEngagementRequest {
+            name: "  x  ".to_owned(),
+            start_date: None,
+            end_date: None,
+        };
+        assert!(!validate_create_request(&too_short));
+    }
+
+    #[test]
+    fn accepts_equal_start_and_end_dates_and_rejects_reverse_order() {
+        let same_day = CreateEngagementRequest {
+            name: "Same day assessment".to_owned(),
+            start_date: Some("2026-12-31".to_owned()),
+            end_date: Some("2026-12-31".to_owned()),
+        };
+        assert!(validate_create_request(&same_day));
+
+        let reversed = CreateEngagementRequest {
+            name: "Reversed assessment".to_owned(),
+            start_date: Some("2026-12-31".to_owned()),
+            end_date: Some("2026-12-30".to_owned()),
+        };
+        assert!(!validate_create_request(&reversed));
+    }
+
 }
