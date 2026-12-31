@@ -1,12 +1,7 @@
-# Build the Rust-native, server-rendered portal as a static musl executable.
-# Run from the repository root after the workspace lockfile has been generated.
+# Diagnostic glibc build: isolate the recurring SIGSEGV from the musl/Alpine runtime.
+# Keep the pinned builder image as the temporary runtime until the ABI experiment is conclusive.
 FROM rust:1.94.1-bookworm@sha256:4ec71e955e6c08aeb238885083222ddff79d82eb87654a96c76e38e94da1a53b AS builder
 WORKDIR /workspace
-
-RUN apt-get update \
-    && apt-get install --yes --no-install-recommends build-essential musl-tools ca-certificates \
-    && rm -rf /var/lib/apt/lists/* \
-    && rustup target add x86_64-unknown-linux-musl
 
 COPY Cargo.toml Cargo.lock ./
 COPY backend-rust/Cargo.toml ./backend-rust/Cargo.toml
@@ -18,14 +13,11 @@ COPY portal-rust/assets ./portal-rust/assets
 # It contains no client secret or private key; keep it in the build stage only.
 COPY portal/public/config.js ./portal/public/config.js
 
-ENV CARGO_TARGET_X86_64_UNKNOWN_LINUX_MUSL_LINKER=musl-gcc
-
 RUN cargo build --locked --release --package global-line-assessment-portal \
-      --target x86_64-unknown-linux-musl \
-    && test -s target/x86_64-unknown-linux-musl/release/global-line-assessment-portal \
-    && ldd target/x86_64-unknown-linux-musl/release/global-line-assessment-portal 2>&1 | grep -q "statically linked"
+    && test -s target/release/global-line-assessment-portal \
+    && ldd target/release/global-line-assessment-portal | grep -q 'libc.so'
 
-FROM alpine:3.25.1@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e AS runtime
+FROM rust:1.94.1-bookworm@sha256:4ec71e955e6c08aeb238885083222ddff79d82eb87654a96c76e38e94da1a53b AS runtime
 
 ARG VCS_REF=unknown
 LABEL org.opencontainers.image.title="Global Line Assessment Portal" \
@@ -34,13 +26,11 @@ LABEL org.opencontainers.image.title="Global Line Assessment Portal" \
       org.opencontainers.image.source="https://github.com/engmsa1-ai/cybersecurity-portfolio" \
       org.opencontainers.image.vendor="Global Line LTD"
 
-RUN apk add --no-cache ca-certificates
 COPY --from=builder --chown=10001:10001 \
-    /workspace/target/x86_64-unknown-linux-musl/release/global-line-assessment-portal \
+    /workspace/target/release/global-line-assessment-portal \
     /usr/local/bin/global-line-assessment-portal
 
-ENV NODE_ENV=production \
-    PORTAL_BIND_ADDRESS=0.0.0.0 \
+ENV PORTAL_BIND_ADDRESS=0.0.0.0 \
     PORTAL_PORT=8080 \
     RUST_LOG=info \
     SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt
