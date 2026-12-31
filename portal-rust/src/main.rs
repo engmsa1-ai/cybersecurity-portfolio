@@ -267,6 +267,7 @@ mod tests {
         assert!(!html.contains("اتصال امن به هویت سازمانی و API هنوز در دست پیاده‌سازی است"));
         assert!(html.contains("href=\"#main-content\""));
         assert!(html.contains("id=\"main-content\" tabindex=\"-1\""));
+        upstream_task.abort();
     }
 
     #[tokio::test]
@@ -294,10 +295,11 @@ mod tests {
 
     #[tokio::test]
     async fn root_returns_rtl_portal_and_security_headers() {
-        use axum::{body::to_bytes, http::Request};
+        use axum::body::to_bytes;
         use tower::ServiceExt;
 
-        let response = build_app(test_bff_state())
+        let (state, upstream_task) = authenticated_test_state().await;
+        let response = build_app(state)
             .oneshot(session_request("/"))
             .await
             .unwrap();
@@ -376,7 +378,7 @@ mod tests {
         use axum::http::Request;
         use tower::ServiceExt;
 
-        let response = build_app()
+        let response = build_app(test_bff_state())
             .oneshot(
                 Request::builder()
                     .uri("/assets/app.css")
@@ -441,6 +443,7 @@ mod tests {
             invalid.headers().get("permissions-policy").unwrap(),
             "camera=(), microphone=(), geolocation=(), payment=(), usb=()"
         );
+        upstream_task.abort();
     }
 
     #[tokio::test]
@@ -448,7 +451,7 @@ mod tests {
         use axum::http::Request;
         use tower::ServiceExt;
 
-        let response = build_app()
+        let response = build_app(test_bff_state())
             .oneshot(
                 Request::builder()
                     .uri("/health/live")
@@ -473,7 +476,7 @@ mod tests {
             "/health/live",
             "/portal/unknown-section",
         ] {
-            let response = build_app()
+            let response = build_app(test_bff_state())
                 .oneshot(
                     Request::builder()
                         .uri(path)
