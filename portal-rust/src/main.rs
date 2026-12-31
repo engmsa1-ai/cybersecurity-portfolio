@@ -267,7 +267,6 @@ mod tests {
         assert!(!html.contains("اتصال امن به هویت سازمانی و API هنوز در دست پیاده‌سازی است"));
         assert!(html.contains("href=\"#main-content\""));
         assert!(html.contains("id=\"main-content\" tabindex=\"-1\""));
-        upstream_task.abort();
     }
 
     #[tokio::test]
@@ -371,6 +370,7 @@ mod tests {
         let html = String::from_utf8(body.to_vec()).unwrap();
         assert!(html.contains("lang=\"fa\" dir=\"rtl\""));
         assert!(!html.contains("<script"));
+        upstream_task.abort();
     }
 
     #[tokio::test]
@@ -417,7 +417,7 @@ mod tests {
 
     #[tokio::test]
     async fn known_sections_render_and_unknown_sections_return_404() {
-        use axum::{body::to_bytes, http::Request};
+        use axum::body::to_bytes;
         use tower::ServiceExt;
 
         let (state, upstream_task) = authenticated_test_state().await;
