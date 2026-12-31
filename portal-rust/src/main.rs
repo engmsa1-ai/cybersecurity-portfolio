@@ -626,6 +626,28 @@ mod tests {
     }
 
     #[test]
+    fn authenticated_identity_panel_escapes_user_and_tenant_content() {
+        let identity = serde_json::json!({
+            "user": {
+                "displayName": "<script>alert(1)</script>",
+                "email": "admin@example.org"
+            },
+            "memberships": [{
+                "tenantId": "22222222-2222-4222-8222-222222222222",
+                "tenantName": "<img src=x onerror=alert(1)>",
+                "role": "tenant_administrator"
+            }]
+        });
+        let html = render_page("overview", Some(&identity));
+        assert!(html.contains("&lt;script&gt;alert(1)&lt;/script&gt;"));
+        assert!(html.contains("&lt;img src=x onerror=alert(1)&gt;"));
+        assert!(!html.contains("<script>alert(1)</script>"));
+        assert!(!html.contains("<img src=x onerror=alert(1)>"));
+        assert!(html.contains("admin@example.org"));
+        assert!(html.contains("tenant_administrator"));
+    }
+
+    #[test]
     fn escaping_encodes_markup() {
         assert_eq!(escape_html("<script>&"), "&lt;script&gt;&amp;");
     }
