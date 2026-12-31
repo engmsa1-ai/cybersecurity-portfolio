@@ -189,3 +189,14 @@ Commit `413a126f35902bfbcd4381f936fe626f3cec2280` added negative-path tests for 
 The latest observed independent checks remained green for the secret-history scan, documentation/defensive validation, existing portal frontend build, npm dependency audit, and PostgreSQL migration/RLS validation. Rust tests/build and Rust dependency advisory audit were still pending or running in the inspected runs. Earlier workflow attempts were cancelled when newer commits superseded them; cancelled jobs are not passes.
 
 No production release is authorized. PR #61 remains Draft pending exact-head CI, full portal feature parity, security review, and explicit release approval.
+
+## Single-request portal identity resolution (2026-12-31)
+
+The protected portal previously called `GET /api/v1/me` in middleware to validate the session and called it again in page handlers to fetch the same identity. This added an avoidable upstream request to protected page loads. The Rust BFF now exposes `portal_session_identity`, which performs one bounded, content-type-checked identity request and distinguishes unauthorized/revoked sessions (`None`) from upstream/contract failures (`Err`). The middleware stores the validated identity in request extensions; overview, section, engagement, findings, controls, and evidence handlers reuse that request-scoped value. Tenant-specific data calls continue forwarding the original session cookie and retain membership/role checks; no process-wide identity cache or cross-request session state was introduced.
+
+Commits:
+- `25992a9a4df294b2612871d2ca61195fe6a0abbb` — unify session and identity validation in the BFF.
+- `9c9ce8fc56ef30c8d4dd7af463b5c63f0567f2ab` — reuse request-scoped identity across protected handlers.
+- `52933067e022e8a4402f67c3a220afbd68e26969` — add a regression test asserting a protected root-page request performs exactly one `/api/v1/me` upstream call.
+
+This change has been committed but is not yet verified by exact-head CI. The test must pass with formatting, Clippy warnings denied, all workspace tests/build, PostgreSQL/RLS integration, dependency audits, and release-candidate checks before this control is marked VERIFIED. PR #61 remains Draft; no merge or Production release is authorized.
