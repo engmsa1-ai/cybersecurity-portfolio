@@ -1113,6 +1113,115 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn portal_logout_rejects_ambiguous_cookies_invalid_content_type_extra_fields_and_oversized_body() {
+        use tower::ServiceExt;
+
+        let (state, upstream, calls) = logout_test_state().await;
+        let duplicate_cookies = axum::http::Request::builder()
+            .method("POST")
+            .uri("/auth/logout")
+            .header(COOKIE, format!("__Host-gl_session={}", "A".repeat(43)))
+            .header(COOKIE, format!("__Host-gl_session={}", "A".repeat(43)))
+            .header(CONTENT_TYPE, "application/x-www-form-urlencoded")
+            .header(ORIGIN, "https://portal.example.org")
+            .body(Body::from(format!("csrf_token={}", "Q".repeat(43))))
+            .unwrap();
+        let invalid_content_type = axum::http::Request::builder()
+            .method("POST")
+            .uri("/auth/logout")
+            .header(
+                COOKIE,
+                format!(
+                    "__Host-gl_session={}; __Host-gl_csrf={}",
+                    "A".repeat(43),
+                    "Q".repeat(43)
+                ),
+            )
+            .header(CONTENT_TYPE, "application/json")
+            .header(ORIGIN, "https://portal.example.org")
+            .body(Body::from(format!("csrf_token={}", "Q".repeat(43))))
+            .unwrap();
+
+        for (request, expected) in [
+            (duplicate_cookies, StatusCode::UNAUTHORIZED),
+            (invalid_content_type, StatusCode::UNSUPPORTED_MEDIA_TYPE),
+            (
+                logout_request(
+                    Some("https://portal.example.org"),
+                    &format!("csrf_token={}&unexpected=value", "Q".repeat(43)),
+                ),
+                StatusCode::FORBIDDEN,
+            ),
+            (
+                logout_request(
+                    Some("https://portal.example.org"),
+                    &format!("csrf_token={}", "Q".repeat(43)).repeat(400),
+                ),
+                StatusCode::BAD_REQUEST,
+            ),
+        ] {
+            let response = build_app(state.clone()).oneshot(request).await.unwrap();
+            assert_eq!(response.status(), expected);
+        }
+
+        assert_eq!(calls.load(std::sync::atomic::Ordering::SeqCst), 0);
+        upstream.abort();
+    }
+
+    #[tokio::test]
+    async fn portal_logout_relays_expired_session_status_and_cookie_revocation() {
+        use axum::routing::post;
+        use tower::ServiceExt;
+
+        async fn expired_logout() -> Response {
+            let mut response = StatusCode::UNAUTHORIZED.into_response();
+            response.headers_mut().insert(
+                axum::http::header::CONTENT_LENGTH,
+                HeaderValue::from_static("0"),
+            );
+            response.headers_mut().append(
+                axum::http::header::SET_COOKIE,
+                HeaderValue::from_static(
+                    "__Host-gl_session=; Path=/; Max-Age=0; Secure; HttpOnly; SameSite=Strict",
+                ),
+            );
+            response.headers_mut().append(
+                axum::http::header::SET_COOKIE,
+                HeaderValue::from_static(
+                    "__Host-gl_csrf=; Path=/; Max-Age=0; Secure; SameSite=Strict",
+                ),
+            );
+            response
+        }
+
+        let upstream = Router::new().route("/auth/entra/logout", post(expired_logout));
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        let task = tokio::spawn(async move {
+            axum::serve(listener, upstream).await.unwrap();
+        });
+        let state =
+            bff::BffState::new(url::Url::parse(&format!("http://{address}/")).unwrap()).unwrap();
+
+        let request = logout_request(
+            Some("https://portal.example.org"),
+            &format!("csrf_token={}", "Q".repeat(43)),
+        );
+        let response = build_app(state).oneshot(request).await.unwrap();
+
+        assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+        assert_eq!(
+            response
+                .headers()
+                .get_all(axum::http::header::SET_COOKIE)
+                .iter()
+                .count(),
+            2
+        );
+        task.abort();
+    }
+
+    #[tokio::test]
     async fn portal_logout_forwards_origin_and_csrf_then_clears_both_auth_cookies() {
         use tower::ServiceExt;
 
