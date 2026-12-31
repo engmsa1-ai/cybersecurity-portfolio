@@ -1,4 +1,3 @@
-use global_line_assessment_portal::{bff, config};
 use axum::{
     Router,
     extract::{Path, State},
@@ -12,6 +11,7 @@ use axum::{
     response::{Html, IntoResponse, Redirect, Response},
     routing::{any, get, post},
 };
+use global_line_assessment_portal::{bff, config};
 use tokio::net::TcpListener;
 use tower_http::{limit::RequestBodyLimitLayer, timeout::TimeoutLayer};
 use tracing_subscriber::EnvFilter;
