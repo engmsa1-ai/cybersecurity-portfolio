@@ -29,7 +29,7 @@ fn valid_identity_payload(identity: &serde_json::Value) -> bool {
     let Some(user_id) = user.get("id").and_then(serde_json::Value::as_str) else {
         return false;
     };
-    if user_id.is_empty()
+    if user_id.trim().is_empty()
         || !["email", "displayName"].iter().all(|key| {
             user.get(*key).is_some_and(|value| value.is_null() || value.is_string())
         })
