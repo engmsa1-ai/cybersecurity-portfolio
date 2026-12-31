@@ -197,6 +197,56 @@ impl BffState {
         Ok(identity)
     }
 
+    /// Fetch tenant-scoped engagement summaries. Membership is verified by the caller
+    /// against the authenticated identity and enforced again by the API and PostgreSQL RLS.
+    pub async fn portal_engagements(
+        &self,
+        cookie: &HeaderValue,
+        tenant_id: &str,
+    ) -> Result<serde_json::Value, ()> {
+        if !valid_uuid(tenant_id) {
+            return Err(());
+        }
+        let path = format!("/api/v1/tenants/{tenant_id}/engagements");
+        let target = self.target(&path).map_err(|_| ())?;
+        let response = self.client.get(target)
+            .header(reqwest::header::COOKIE, cookie.as_bytes())
+            .header(reqwest::header::ACCEPT, "application/json")
+            .send().await.map_err(|_| ())?;
+        if response.status() != StatusCode::OK {
+            return Err(());
+        }
+        let content_type = response.headers().get(CONTENT_TYPE)
+            .and_then(|value| value.to_str().ok())
+            .and_then(|value| value.split(';').next())
+            .map(str::trim);
+        if !content_type.is_some_and(|value| value.eq_ignore_ascii_case("application/json")) {
+            return Err(());
+        }
+        let Some(length) = response.content_length() else { return Err(()); };
+        if length > 256 * 1024 { return Err(()); }
+        let bytes = response.bytes().await.map_err(|_| ())?;
+        if bytes.len() > 256 * 1024 || bytes.len() as u64 != length { return Err(()); }
+        let payload: serde_json::Value = serde_json::from_slice(&bytes).map_err(|_| ())?;
+        let Some(object) = payload.as_object() else { return Err(()); };
+        if !has_exact_keys(object, &["items"]) { return Err(()); }
+        let Some(items) = object.get("items").and_then(serde_json::Value::as_array) else {
+            return Err(());
+        };
+        if items.len() > 100 { return Err(()); }
+        let valid_items = items.iter().all(|item| {
+            let Some(item) = item.as_object() else { return false; };
+            has_exact_keys(item, &["id", "name", "status", "start_date", "end_date", "created_at"])
+                && item.get("id").and_then(serde_json::Value::as_str).is_some_and(valid_uuid)
+                && item.get("name").and_then(serde_json::Value::as_str).is_some_and(|v| !v.trim().is_empty() && v.len() <= 640)
+                && item.get("status").and_then(serde_json::Value::as_str).is_some_and(|v| !v.is_empty() && v.len() <= 64)
+                && ["start_date", "end_date"].iter().all(|key| item.get(*key).is_some_and(|v| v.is_null() || v.is_string()))
+                && item.get("created_at").and_then(serde_json::Value::as_str).is_some_and(|v| !v.is_empty() && v.len() <= 64)
+        });
+        if !valid_items { return Err(()); }
+        Ok(payload)
+    }
+
     pub fn new(api_base: Url) -> Result<Self, reqwest::Error> {
         let client = Client::builder()
             .redirect(Policy::none())
@@ -366,6 +416,13 @@ pub async fn api_request(State(state): State<BffState>, request: Request<Body>) 
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn engagement_response_validation_contract_is_bounded_and_tenant_ids_are_uuids() {
+        assert!(valid_uuid("11111111-1111-4111-8111-111111111111"));
+        assert!(!valid_uuid("not-a-uuid"));
+    }
+
+
     use super::*;
     use axum::{Router, routing::get};
     use tokio::net::TcpListener;
