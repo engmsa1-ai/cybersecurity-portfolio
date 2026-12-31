@@ -103,7 +103,9 @@ async fn authenticated_page(active: &str, request: axum::extract::Request) -> Re
             let csrf_token = cookies
                 .next()
                 .and_then(|value| value.to_str().ok())
-                .and_then(global_line_assessment_portal::session_tokens::csrf_token_from_cookie_header);
+                .and_then(
+                    global_line_assessment_portal::session_tokens::csrf_token_from_cookie_header,
+                );
             Html(render_page_with_csrf(active, Some(identity), csrf_token)).into_response()
         }
         None => (
@@ -134,11 +136,17 @@ async fn portal_logout(
     let Some(cookie_header) = cookies[0].to_str().ok() else {
         return StatusCode::UNAUTHORIZED.into_response();
     };
-    if global_line_assessment_portal::session_tokens::token_from_cookie_header(cookie_header).is_none() {
+    if global_line_assessment_portal::session_tokens::token_from_cookie_header(cookie_header)
+        .is_none()
+    {
         return StatusCode::UNAUTHORIZED.into_response();
     }
 
-    let content_types = parts.headers.get_all(CONTENT_TYPE).iter().collect::<Vec<_>>();
+    let content_types = parts
+        .headers
+        .get_all(CONTENT_TYPE)
+        .iter()
+        .collect::<Vec<_>>();
     if content_types.len() != 1
         || content_types[0]
             .to_str()
@@ -181,7 +189,10 @@ async fn portal_logout(
         .uri("/auth/entra/logout")
         .header(COOKIE, cookie_header)
         .header(ORIGIN, origin)
-        .header(global_line_assessment_portal::session_tokens::CSRF_HEADER_NAME, csrf_token)
+        .header(
+            global_line_assessment_portal::session_tokens::CSRF_HEADER_NAME,
+            csrf_token,
+        )
         .body(Body::empty())
     {
         Ok(request) => request,
@@ -908,9 +919,7 @@ mod tests {
         );
         response.headers_mut().append(
             axum::http::header::SET_COOKIE,
-            HeaderValue::from_static(
-                "__Host-gl_csrf=; Path=/; Max-Age=0; Secure; SameSite=Strict",
-            ),
+            HeaderValue::from_static("__Host-gl_csrf=; Path=/; Max-Age=0; Secure; SameSite=Strict"),
         );
         response
     }
@@ -935,10 +944,7 @@ mod tests {
         (state, task, calls)
     }
 
-    fn logout_request(
-        origin: Option<&str>,
-        form: &str,
-    ) -> axum::http::Request<Body> {
+    fn logout_request(origin: Option<&str>, form: &str) -> axum::http::Request<Body> {
         let mut builder = axum::http::Request::builder()
             .method("POST")
             .uri("/auth/logout")
@@ -1119,7 +1125,11 @@ mod tests {
 
         assert_eq!(response.status(), StatusCode::NO_CONTENT);
         assert_eq!(
-            response.headers().get_all(axum::http::header::SET_COOKIE).iter().count(),
+            response
+                .headers()
+                .get_all(axum::http::header::SET_COOKIE)
+                .iter()
+                .count(),
             2
         );
         assert_eq!(calls.load(std::sync::atomic::Ordering::SeqCst), 1);
@@ -1139,7 +1149,11 @@ mod tests {
             ),
             logout_request(
                 Some("https://portal.example.org"),
-                &format!("csrf_token={}&csrf_token={}", "Q".repeat(43), "Q".repeat(43)),
+                &format!(
+                    "csrf_token={}&csrf_token={}",
+                    "Q".repeat(43),
+                    "Q".repeat(43)
+                ),
             ),
         ] {
             let response = build_app(state.clone()).oneshot(request).await.unwrap();
