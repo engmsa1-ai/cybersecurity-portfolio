@@ -348,45 +348,109 @@ fn valid_control_assessment_list(
 }
 
 fn valid_evidence_list(payload: &serde_json::Value) -> bool {
-    let Some(object) = payload.as_object() else { return false; };
-    if !has_exact_keys(object, &["items"]) { return false; }
+    let Some(object) = payload.as_object() else {
+        return false;
+    };
+    if !has_exact_keys(object, &["items"]) {
+        return false;
+    }
     let Some(items) = object.get("items").and_then(serde_json::Value::as_array) else {
         return false;
     };
-    if items.len() > 200 { return false; }
+    if items.len() > 200 {
+        return false;
+    }
     let mut ids = std::collections::HashSet::new();
     items.iter().all(|item| {
-        let Some(item) = item.as_object() else { return false; };
-        if !has_exact_keys(item, &[
-            "id", "evidence_type", "original_filename", "media_type", "byte_size",
-            "sensitivity", "verification_status", "upload_status", "scan_status",
-            "control_assessment_id", "collected_at", "uploaded_at", "retention_until",
-            "created_at",
-        ]) { return false; }
+        let Some(item) = item.as_object() else {
+            return false;
+        };
+        if !has_exact_keys(
+            item,
+            &[
+                "id",
+                "evidence_type",
+                "original_filename",
+                "media_type",
+                "byte_size",
+                "sensitivity",
+                "verification_status",
+                "upload_status",
+                "scan_status",
+                "control_assessment_id",
+                "collected_at",
+                "uploaded_at",
+                "retention_until",
+                "created_at",
+            ],
+        ) {
+            return false;
+        }
         let string = |key: &str| item.get(key).and_then(serde_json::Value::as_str);
-        let optional_text = |key: &str, max: usize| item.get(key).is_some_and(|value| {
-            value.is_null() || value.as_str().is_some_and(|text| text.chars().count() <= max)
-        });
-        let optional_timestamp = |key: &str| item.get(key).is_some_and(|value| {
-            value.is_null() || value.as_str().is_some_and(valid_created_at)
-        });
-        let Some(id) = string("id") else { return false; };
-        let Some(evidence_type) = string("evidence_type") else { return false; };
-        let Some(sensitivity) = string("sensitivity") else { return false; };
-        let Some(verification) = string("verification_status") else { return false; };
-        let Some(upload) = string("upload_status") else { return false; };
-        let Some(scan) = string("scan_status") else { return false; };
-        let Some(created_at) = string("created_at") else { return false; };
+        let optional_text = |key: &str, max: usize| {
+            item.get(key).is_some_and(|value| {
+                value.is_null()
+                    || value
+                        .as_str()
+                        .is_some_and(|text| text.chars().count() <= max)
+            })
+        };
+        let optional_timestamp = |key: &str| {
+            item.get(key).is_some_and(|value| {
+                value.is_null() || value.as_str().is_some_and(valid_created_at)
+            })
+        };
+        let Some(id) = string("id") else {
+            return false;
+        };
+        let Some(evidence_type) = string("evidence_type") else {
+            return false;
+        };
+        let Some(sensitivity) = string("sensitivity") else {
+            return false;
+        };
+        let Some(verification) = string("verification_status") else {
+            return false;
+        };
+        let Some(upload) = string("upload_status") else {
+            return false;
+        };
+        let Some(scan) = string("scan_status") else {
+            return false;
+        };
+        let Some(created_at) = string("created_at") else {
+            return false;
+        };
         let byte_size_ok = item.get("byte_size").is_some_and(|value| {
-            value.is_null() || value.as_i64().is_some_and(|size| (0..=25_000_000).contains(&size))
+            value.is_null()
+                || value
+                    .as_i64()
+                    .is_some_and(|size| (0..=25_000_000).contains(&size))
         });
         valid_uuid(id)
             && ids.insert(id)
-            && matches!(evidence_type, "configuration" | "screenshot" | "log_export" | "policy_document" | "interview_note" | "other")
-            && matches!(sensitivity, "public" | "internal" | "confidential" | "restricted")
+            && matches!(
+                evidence_type,
+                "configuration"
+                    | "screenshot"
+                    | "log_export"
+                    | "policy_document"
+                    | "interview_note"
+                    | "other"
+            )
+            && matches!(
+                sensitivity,
+                "public" | "internal" | "confidential" | "restricted"
+            )
             && matches!(verification, "unverified" | "verified" | "rejected")
-            && matches!(upload, "pending" | "uploaded" | "quarantined" | "available" | "rejected" | "expired")
-            && matches!(scan, "pending" | "clean" | "malicious" | "error" | "not_applicable")
+            && matches!(
+                upload,
+                "pending" | "uploaded" | "quarantined" | "available" | "rejected" | "expired"
+            )
+            && matches!(
+                scan,
+                "pending" | "clean" | "malicious" | "error" | "not_applicable"
+            )
             && byte_size_ok
             && optional_text("original_filename", 255)
             && optional_text("media_type", 120)
@@ -695,8 +759,7 @@ impl BffState {
         if !valid_uuid(tenant_id) || !valid_uuid(engagement_id) {
             return Err(());
         }
-        let path =
-            format!("/api/v1/tenants/{tenant_id}/engagements/{engagement_id}/evidence");
+        let path = format!("/api/v1/tenants/{tenant_id}/engagements/{engagement_id}/evidence");
         let target = self.target(&path).map_err(|_| ())?;
         let response = self
             .client
