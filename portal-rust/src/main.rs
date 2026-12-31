@@ -3,7 +3,7 @@ use axum::{
     body::{Body, to_bytes},
     extract::{Path, State},
     http::{
-        HeaderMap, HeaderValue, StatusCode,
+        HeaderValue, StatusCode,
         header::{
             CACHE_CONTROL, CONTENT_SECURITY_POLICY, CONTENT_TYPE, COOKIE, ORIGIN, REFERRER_POLICY,
             X_CONTENT_TYPE_OPTIONS,
@@ -892,7 +892,7 @@ mod tests {
 
     async fn mock_logout(
         State(calls): State<std::sync::Arc<std::sync::atomic::AtomicUsize>>,
-        headers: HeaderMap,
+        headers: axum::http::HeaderMap,
     ) -> Response {
         calls.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
         let cookie = headers.get(COOKIE).and_then(|value| value.to_str().ok());
