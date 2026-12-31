@@ -91,8 +91,10 @@ require(portal_dockerfile.is_file(), "portal-rust/Dockerfile is missing")
 if portal_dockerfile.is_file():
     source = portal_dockerfile.read_text(encoding="utf-8")
     for marker in ["COPY Cargo.toml Cargo.lock", "cargo build --locked --release",
-                   "FROM alpine:3.25.1@", "RUN apk add --no-cache ca-certificates",
-                   "COPY portal/public/config.js ./portal/public/config.js",
+                   "FROM scratch AS runtime",
+                   "COPY --from=builder /etc/ssl/certs/ca-certificates.crt",
+                   'RUSTFLAGS="-C target-feature=+crt-static"',
+                   "readelf -l", "COPY portal/public/config.js ./portal/public/config.js",
                    "USER 10001:10001"]:
         require(marker in source, f"Rust portal container hardening marker missing: {marker}")
 
