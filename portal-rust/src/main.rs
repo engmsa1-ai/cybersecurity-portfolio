@@ -81,9 +81,12 @@ async fn require_portal_session(
         return Redirect::to("/auth/entra/start").into_response();
     }
 
-    match state.portal_session_is_valid(cookie).await {
-        Ok(true) => next.run(request).await,
-        Ok(false) => Redirect::to("/auth/entra/start").into_response(),
+    match state.portal_session_identity(cookie).await {
+        Ok(Some(identity)) => {
+            request.extensions_mut().insert(identity);
+            next.run(request).await
+        }
+        Ok(None) => Redirect::to("/auth/entra/start").into_response(),
         Err(()) => (
             StatusCode::SERVICE_UNAVAILABLE,
             "Authentication service is temporarily unavailable.",
@@ -93,19 +96,11 @@ async fn require_portal_session(
 }
 async fn authenticated_page(
     active: &str,
-    state: bff::BffState,
     request: axum::extract::Request,
 ) -> Response {
-    let mut cookies = request.headers().get_all(COOKIE).iter();
-    let Some(cookie) = cookies.next() else {
-        return Redirect::to("/auth/entra/start").into_response();
-    };
-    if cookies.next().is_some() {
-        return StatusCode::BAD_REQUEST.into_response();
-    }
-    match state.portal_identity(cookie).await {
-        Ok(identity) => Html(render_page(active, Some(&identity))).into_response(),
-        Err(()) => (
+    match request.extensions().get::<serde_json::Value>() {
+        Some(identity) => Html(render_page(active, Some(identity))).into_response(),
+        None => (
             StatusCode::SERVICE_UNAVAILABLE,
             "Organization identity is temporarily unavailable.",
         )
@@ -127,15 +122,8 @@ async fn tenant_engagements(
     if !bff::valid_uuid(&tenant_id) {
         return StatusCode::BAD_REQUEST.into_response();
     }
-    let identity = match state.portal_identity(cookie).await {
-        Ok(identity) => identity,
-        Err(()) => {
-            return (
-                StatusCode::SERVICE_UNAVAILABLE,
-                "Organization identity is temporarily unavailable.",
-            )
-                .into_response();
-        }
+    let Some(identity) = request.extensions().get::<serde_json::Value>().cloned() else {
+        return StatusCode::SERVICE_UNAVAILABLE.into_response();
     };
     let is_member = identity
         .get("memberships")
@@ -254,15 +242,8 @@ async fn tenant_findings(
     if !bff::valid_uuid(&tenant_id) || !bff::valid_uuid(&engagement_id) {
         return StatusCode::BAD_REQUEST.into_response();
     }
-    let identity = match state.portal_identity(cookie).await {
-        Ok(identity) => identity,
-        Err(()) => {
-            return (
-                StatusCode::SERVICE_UNAVAILABLE,
-                "Organization identity is temporarily unavailable.",
-            )
-                .into_response();
-        }
+    let Some(identity) = request.extensions().get::<serde_json::Value>().cloned() else {
+        return StatusCode::SERVICE_UNAVAILABLE.into_response();
     };
     let membership = identity
         .get("memberships")
@@ -318,9 +299,8 @@ async fn tenant_controls(
     if !bff::valid_uuid(&tenant_id) || !bff::valid_uuid(&engagement_id) {
         return StatusCode::BAD_REQUEST.into_response();
     }
-    let identity = match state.portal_identity(cookie).await {
-        Ok(identity) => identity,
-        Err(()) => return StatusCode::SERVICE_UNAVAILABLE.into_response(),
+    let Some(identity) = request.extensions().get::<serde_json::Value>().cloned() else {
+        return StatusCode::SERVICE_UNAVAILABLE.into_response();
     };
     let membership = identity
         .get("memberships")
@@ -376,9 +356,8 @@ async fn tenant_evidence(
     if !bff::valid_uuid(&tenant_id) || !bff::valid_uuid(&engagement_id) {
         return StatusCode::BAD_REQUEST.into_response();
     }
-    let identity = match state.portal_identity(cookie).await {
-        Ok(identity) => identity,
-        Err(()) => return StatusCode::SERVICE_UNAVAILABLE.into_response(),
+    let Some(identity) = request.extensions().get::<serde_json::Value>().cloned() else {
+        return StatusCode::SERVICE_UNAVAILABLE.into_response();
     };
     let membership = identity
         .get("memberships")
@@ -584,16 +563,15 @@ fn render_findings(
     )
 }
 
-async fn home(State(state): State<bff::BffState>, request: axum::extract::Request) -> Response {
-    authenticated_page("overview", state, request).await
+async fn home(request: axum::extract::Request) -> Response {
+    authenticated_page("overview", request).await
 }
 async fn section(
     Path(section): Path<String>,
-    State(state): State<bff::BffState>,
     request: axum::extract::Request,
 ) -> Response {
     if SECTIONS.iter().any(|(key, _, _)| *key == section) {
-        authenticated_page(&section, state, request).await
+        authenticated_page(&section, request).await
     } else {
         (StatusCode::NOT_FOUND, Html(render_page("overview", None))).into_response()
     }
