@@ -742,6 +742,7 @@ mod tests {
         assert!(html.contains("&lt;script&gt;alert(1)&lt;/script&gt;"));
         assert!(html.contains("&lt;img src=x onerror=alert(1)&gt;"));
         assert!(html.contains("&lt;svg onload=alert(1)&gt;"));
+        assert!(html.contains("شناسه ارزیابی: 33333333-3333-4333-8333-333333333333"));
         assert!(!html.contains("<script>alert(1)</script>"));
     }
 
