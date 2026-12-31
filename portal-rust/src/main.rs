@@ -5,13 +5,13 @@ pub mod session_tokens;
 
 use axum::{
     Router,
-    extract::Path,
+    extract::{Path, State},
     http::{
         HeaderValue, StatusCode,
-        header::{CACHE_CONTROL, CONTENT_SECURITY_POLICY, REFERRER_POLICY, X_CONTENT_TYPE_OPTIONS},
+        header::{CACHE_CONTROL, CONTENT_SECURITY_POLICY, COOKIE, REFERRER_POLICY, X_CONTENT_TYPE_OPTIONS},
     },
     middleware::{self, Next},
-    response::{Html, IntoResponse, Response},
+    response::{Html, IntoResponse, Redirect, Response},
     routing::{any, get, post},
 };
 use tokio::net::TcpListener;
@@ -70,6 +70,28 @@ async fn stylesheet() -> impl IntoResponse {
 }
 async fn live() -> impl IntoResponse {
     (StatusCode::OK, "live")
+}
+async fn require_portal_session(
+    State(state): State<bff::BffState>,
+    request: axum::extract::Request,
+    next: Next,
+) -> Response {
+    let cookies = request.headers().get_all(COOKIE);
+    let mut values = cookies.iter();
+    let cookie = values.next();
+    if cookie.is_none() || values.next().is_some() {
+        return Redirect::to("/auth/entra/start").into_response();
+    }
+
+    match state.portal_session_is_valid(cookie).await {
+        Ok(true) => next.run(request).await,
+        Ok(false) => Redirect::to("/auth/entra/start").into_response(),
+        Err(()) => (
+            StatusCode::SERVICE_UNAVAILABLE,
+            "Authentication service is temporarily unavailable.",
+        )
+            .into_response(),
+    }
 }
 async fn home() -> Html<String> {
     Html(render_page("overview"))
@@ -143,10 +165,11 @@ fn bff_routes(state: bff::BffState) -> Router {
         .layer(middleware::from_fn(security_headers))
         .with_state(state)
 }
-fn build_app() -> Router {
+fn build_app(session_state: bff::BffState) -> Router {
     Router::new()
         .route("/", get(home))
         .route("/portal/{section}", get(section))
+        .route_layer(middleware::from_fn_with_state(session_state, require_portal_session))
         .route("/assets/app.css", get(stylesheet))
         .route("/health/live", get(live))
         .layer(TimeoutLayer::with_status_code(
@@ -192,7 +215,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .api_base_url
         .ok_or("PORTAL_API_BASE_URL is required to enable the API BFF")?;
     let bff_state = bff::BffState::new(api_base_url)?;
-    let app = build_app().merge(bff_routes(bff_state));
+    let app = build_app(bff_state.clone()).merge(bff_routes(bff_state));
     tracing::info!(bind_address = %config.bind_address, port = config.port, "Rust portal listening");
     axum::serve(listener, app)
         .with_graceful_shutdown(shutdown_signal())
@@ -202,6 +225,35 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn test_bff_state() -> bff::BffState {
+        bff::BffState::new(url::Url::parse("http://127.0.0.1:1/").unwrap())
+            .expect("test BFF client")
+    }
+
+    async fn authenticated_test_state() -> (bff::BffState, tokio::task::JoinHandle<()>) {
+        use axum::routing::get;
+        let upstream = Router::new().route("/api/v1/me", get(|| async { StatusCode::OK }));
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        let task = tokio::spawn(async move {
+            axum::serve(listener, upstream).await.unwrap();
+        });
+        let state = bff::BffState::new(
+            url::Url::parse(&format!("http://{address}/")).unwrap(),
+        )
+        .unwrap();
+        (state, task)
+    }
+
+    fn session_request(uri: &str) -> axum::http::Request<axum::body::Body> {
+        axum::http::Request::builder()
+            .uri(uri)
+            .header(COOKIE, format!("__Host-gl_session={}", "A".repeat(43)))
+            .body(axum::body::Body::empty())
+            .unwrap()
+    }
+
     #[test]
     fn output_is_rtl_and_has_no_script() {
         let html = render_page("overview");
@@ -218,17 +270,35 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn unauthenticated_portal_html_redirects_to_entra_without_calling_upstream() {
+        use axum::http::Request;
+        use tower::ServiceExt;
+
+        for path in ["/", "/portal/overview", "/portal/members"] {
+            let response = build_app(test_bff_state())
+                .oneshot(
+                    Request::builder()
+                        .uri(path)
+                        .body(axum::body::Body::empty())
+                        .unwrap(),
+                )
+                .await
+                .unwrap();
+            assert_eq!(response.status(), StatusCode::SEE_OTHER, "{path}");
+            assert_eq!(
+                response.headers().get(axum::http::header::LOCATION).unwrap(),
+                "/auth/entra/start"
+            );
+        }
+    }
+
+    #[tokio::test]
     async fn root_returns_rtl_portal_and_security_headers() {
         use axum::{body::to_bytes, http::Request};
         use tower::ServiceExt;
 
-        let response = build_app()
-            .oneshot(
-                Request::builder()
-                    .uri("/")
-                    .body(axum::body::Body::empty())
-                    .unwrap(),
-            )
+        let response = build_app(test_bff_state())
+            .oneshot(session_request("/"))
             .await
             .unwrap();
 
@@ -348,13 +418,9 @@ mod tests {
         use axum::{body::to_bytes, http::Request};
         use tower::ServiceExt;
 
-        let valid = build_app()
-            .oneshot(
-                Request::builder()
-                    .uri("/portal/findings")
-                    .body(axum::body::Body::empty())
-                    .unwrap(),
-            )
+        let (state, upstream_task) = authenticated_test_state().await;
+        let valid = build_app(state.clone())
+            .oneshot(session_request("/portal/findings"))
             .await
             .unwrap();
         assert_eq!(valid.status(), StatusCode::OK);
@@ -364,13 +430,8 @@ mod tests {
         assert!(valid_html.contains("href=\"/portal/findings\" aria-current=\"page\""));
         assert!(!valid_html.contains("href=\"/portal/overview\" aria-current=\"page\""));
 
-        let invalid = build_app()
-            .oneshot(
-                Request::builder()
-                    .uri("/portal/not-a-section")
-                    .body(axum::body::Body::empty())
-                    .unwrap(),
-            )
+        let invalid = build_app(state)
+            .oneshot(session_request("/portal/not-a-section"))
             .await
             .unwrap();
         assert_eq!(invalid.status(), StatusCode::NOT_FOUND);
