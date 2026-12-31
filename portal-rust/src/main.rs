@@ -1114,7 +1114,7 @@ mod tests {
 
     #[tokio::test]
     async fn portal_logout_rejects_ambiguous_cookies_invalid_content_type_extra_fields_and_oversized_body()
-    {
+     {
         use tower::ServiceExt;
 
         let (state, upstream, calls) = logout_test_state().await;
@@ -1223,8 +1223,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn portal_logout_returns_gateway_error_when_upstream_is_unavailable()
-    {
+    async fn portal_logout_returns_gateway_error_when_upstream_is_unavailable() {
         use tower::ServiceExt;
 
         let state = test_bff_state();
@@ -1240,8 +1239,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn portal_logout_sanitizes_upstream_server_error_body()
-    {
+    async fn portal_logout_sanitizes_upstream_server_error_body() {
         use axum::routing::post;
         use tower::ServiceExt;
 
