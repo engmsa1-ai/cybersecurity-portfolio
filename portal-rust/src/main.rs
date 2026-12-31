@@ -299,6 +299,95 @@ async fn tenant_findings(
     .into_response()
 }
 
+async fn tenant_controls(
+    Path((tenant_id, engagement_id)): Path<(String, String)>,
+    State(state): State<bff::BffState>,
+    request: axum::extract::Request,
+) -> Response {
+    let mut cookies = request.headers().get_all(COOKIE).iter();
+    let Some(cookie) = cookies.next() else {
+        return Redirect::to("/auth/entra/start").into_response();
+    };
+    if cookies.next().is_some() {
+        return StatusCode::BAD_REQUEST.into_response();
+    }
+    if !bff::valid_uuid(&tenant_id) || !bff::valid_uuid(&engagement_id) {
+        return StatusCode::BAD_REQUEST.into_response();
+    }
+    let identity = match state.portal_identity(cookie).await {
+        Ok(identity) => identity,
+        Err(()) => return StatusCode::SERVICE_UNAVAILABLE.into_response(),
+    };
+    let membership = identity.get("memberships")
+        .and_then(serde_json::Value::as_array)
+        .and_then(|memberships| memberships.iter().find(|membership| {
+            membership.get("tenantId").and_then(serde_json::Value::as_str)
+                == Some(tenant_id.as_str())
+        }));
+    let Some(membership) = membership else {
+        return StatusCode::NOT_FOUND.into_response();
+    };
+    if membership.get("role").and_then(serde_json::Value::as_str) == Some("client_viewer") {
+        return StatusCode::FORBIDDEN.into_response();
+    }
+    let payload = match state.portal_control_assessments(cookie, &tenant_id, &engagement_id).await {
+        Ok(payload) => payload,
+        Err(()) => {
+            return (
+                StatusCode::BAD_GATEWAY,
+                Html(render_controls(&identity, &tenant_id, &engagement_id, None)),
+            ).into_response();
+        }
+    };
+    Html(render_controls(&identity, &tenant_id, &engagement_id, Some(&payload))).into_response()
+}
+
+fn render_controls(
+    identity: &serde_json::Value,
+    tenant_id: &str,
+    engagement_id: &str,
+    payload: Option<&serde_json::Value>,
+) -> String {
+    let tenant_name = identity.get("memberships")
+        .and_then(serde_json::Value::as_array)
+        .and_then(|memberships| memberships.iter().find(|membership| {
+            membership.get("tenantId").and_then(serde_json::Value::as_str) == Some(tenant_id)
+        }))
+        .and_then(|membership| membership.get("tenantName"))
+        .and_then(serde_json::Value::as_str)
+        .unwrap_or("سازمان");
+    let content = match payload.and_then(|value| value.get("items")).and_then(serde_json::Value::as_array) {
+        Some(items) if items.is_empty() => "<p>برای این ارزیابی کنترل ثبت نشده است.</p>".to_owned(),
+        Some(items) => items.iter().map(|item| {
+            let field = |key: &str, fallback: &str| -> String {
+                item.get(key).and_then(serde_json::Value::as_str).unwrap_or(fallback).to_owned()
+            };
+            let maturity = item.get("maturity_level")
+                .and_then(serde_json::Value::as_i64)
+                .map(|value| value.to_string())
+                .unwrap_or_else(|| "ثبت نشده".to_owned());
+            format!(
+                "<li><h3>{} — {}</h3><p>{}</p><span>چارچوب: {}</span><span>بلوغ: {}</span><span>وضعیت: {}</span><span>بازبینی: {}</span></li>",
+                escape_html(&field("control_code", "کنترل")),
+                escape_html(&field("title", "بدون عنوان")),
+                escape_html(&field("framework", "—")),
+                escape_html(&field("framework_version", "—")),
+                escape_html(&maturity),
+                escape_html(&field("status", "نامشخص")),
+                escape_html(&field("review_status", "نامشخص")),
+            )
+        }).collect::<Vec<_>>().join("\n"),
+        None => "<p>دریافت کنترل‌ها ممکن نشد؛ دسترسی یا اتصال سرویس را بررسی کنید.</p>".to_owned(),
+    };
+    format!(
+        "<!doctype html><html lang=\"fa\" dir=\"rtl\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>کنترل‌های امنیتی | Global Line</title><link rel=\"stylesheet\" href=\"/assets/app.css\"></head><body><main class=\"main\" id=\"main-content\"><a href=\"/portal/tenants/{}/engagements\">بازگشت به ارزیابی‌ها</a><section class=\"hero\"><h1>ارزیابی کنترل‌های امنیتی</h1><p>سازمان: {}</p><p>شناسه ارزیابی: {}</p></section><section class=\"panel\"><h2>کنترل‌های ثبت‌شده</h2><ul>{}</ul></section></main></body></html>",
+        escape_html(tenant_id),
+        escape_html(tenant_name),
+        escape_html(engagement_id),
+        content
+    )
+}
+
 fn render_findings(
     identity: &serde_json::Value,
     tenant_id: &str,
@@ -505,6 +594,10 @@ fn build_app(session_state: bff::BffState) -> Router {
         .route(
             "/portal/tenants/{tenant_id}/engagements/{engagement_id}/findings",
             get(tenant_findings),
+        )
+        .route(
+            "/portal/tenants/{tenant_id}/engagements/{engagement_id}/controls",
+            get(tenant_controls),
         )
         .route_layer(middleware::from_fn_with_state(
             session_state.clone(),
