@@ -148,7 +148,9 @@ Status vocabulary: VERIFIED = evidence observed; PARTIAL = foundation exists but
 
 ## Latest code change (2026-12-31)
 
-Commit `1df9b6af8e290e1a68c1958337e6e878c050c0d4` adds a fail-closed BFF path precheck. It rejects encoded slash (`%2f`), backslash (`%5c`), NUL (`%00`), encoded percent (`%25`, preventing a second decoding layer), and raw backslash/NUL in the path component while leaving query-string values untouched. Unit tests cover case variants, double encoding, raw backslash, and an encoded query value. The commit is present on the PR branch; automated CI results for this exact SHA were not yet visible at the time of this update.\n\n## Portal session guard change (2026-12-31)
+Commit `1df9b6af8e290e1a68c1958337e6e878c050c0d4` adds a fail-closed BFF path precheck. It rejects encoded slash (`%2f`), backslash (`%5c`), NUL (`%00`), encoded percent (`%25`, preventing a second decoding layer), and raw backslash/NUL in the path component while leaving query-string values untouched. Unit tests cover case variants, double encoding, raw backslash, and an encoded query value. The commit is present on the PR branch; automated CI results for this exact SHA were not yet visible at the time of this update.
+
+## Portal session guard change (2026-12-31)
 
 Commit `10d972e254a75e1d403e7ad6ef82b75c6a1e8495` adds server-side protection to the root and `/portal/{section}` HTML routes. The guard rejects missing or duplicate Cookie headers, asks the Rust API's `/api/v1/me` endpoint to resolve the cookie-backed `AuthenticatedPrincipal`, redirects unauthenticated sessions to `/auth/entra/start`, and returns 503 when the identity service cannot be reached. Static CSS, liveness, and Entra start/callback/logout routes remain outside this page guard. Tests cover anonymous redirects and authenticated rendering against a local test API. The implementation is committed. Additional BFF unit tests now verify that `/api/v1/me` is authoritative: 200 accepts a session, 401/403 reject it, 5xx and connection failures fail closed, and a missing cookie is rejected without an upstream request. The first CI attempt failed at `cargo fmt --all -- --check` because the newly added assertions needed rustfmt wrapping and one trailing blank line had to be removed. No compiler, Clippy, or test failure was reached in that job. The formatting was corrected in commits `d9b3d47a7938b1665fb3655db14a43ea05484fe4` and `ca2b99b4ede9bd89c45007e1db064a13da487aa8`; the latest commit's CI is running. Do not mark this control VERIFIED until the full Rust quality workflow succeeds.
 
@@ -164,3 +166,8 @@ Commit `10d972e254a75e1d403e7ad6ef82b75c6a1e8495` adds server-side protection to
 ## Release decision
 
 NOT APPROVED FOR PRODUCTION. PR #61 remains Draft and unmerged. No production credentials, cloud resources, customer data, or external deployment are to be created by this plan.
+
+
+## Release-candidate container smoke-test investigation (2026-12-31)
+
+The Rust quality, workspace tests, PostgreSQL migration/RLS integration, dependency audits, Git history scan, and frontend build all passed on commit `16a2431f7b9e5fcc1f3ad145da602f99572b18d4`. The release-candidate workflow built the portal image successfully and verified its non-root user, image revision, and SIGTERM metadata, but the hardened Alpine/musl container exited with status 139 before the liveness probe. The available container logs were empty, so the precise root cause is not established. As a bounded runtime-resource mitigation, commit `f3381eae70fae27fc168e06d8a77cabef807abde` switches the portal Tokio entry point to the current-thread runtime. This is a hypothesis-driven mitigation, not a verified fix; the release smoke test must pass on the new exact SHA before the container can be considered release-ready.
