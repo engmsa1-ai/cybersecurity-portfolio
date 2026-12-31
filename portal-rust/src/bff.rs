@@ -22,10 +22,7 @@ const CSRF: HeaderName = HeaderName::from_static("x-csrf-token");
 
 /// Validate the exact JSON contract emitted by the authenticated /api/v1/me
 /// endpoint before the portal uses upstream data in server-rendered HTML.
-fn has_exact_keys(
-    object: &serde_json::Map<String, serde_json::Value>,
-    expected: &[&str],
-) -> bool {
+fn has_exact_keys(object: &serde_json::Map<String, serde_json::Value>, expected: &[&str]) -> bool {
     object.len() == expected.len() && expected.iter().all(|key| object.contains_key(*key))
 }
 
