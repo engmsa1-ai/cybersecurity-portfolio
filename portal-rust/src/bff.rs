@@ -497,6 +497,36 @@ mod tests {
     }
 
     #[test]
+    fn identity_payload_rejects_wrong_optional_user_field_types_and_blank_tenant_names() {
+        let user = serde_json::json!({
+            "id": "11111111-1111-4111-8111-111111111111",
+            "email": null,
+            "displayName": null
+        });
+        let numeric_email = serde_json::json!({
+            "user": { "id": user["id"], "email": 42, "displayName": null },
+            "memberships": []
+        });
+        assert!(!valid_identity_payload(&numeric_email));
+
+        let non_string_display_name = serde_json::json!({
+            "user": { "id": user["id"], "email": null, "displayName": false },
+            "memberships": []
+        });
+        assert!(!valid_identity_payload(&non_string_display_name));
+
+        let blank_tenant_name = serde_json::json!({
+            "user": user,
+            "memberships": [{
+                "tenantId": "22222222-2222-4222-8222-222222222222",
+                "tenantName": "  ",
+                "role": "assessor"
+            }]
+        });
+        assert!(!valid_identity_payload(&blank_tenant_name));
+    }
+
+    #[test]
     fn identity_payload_rejects_unknown_roles_and_duplicate_tenants() {
         let base_user = serde_json::json!({
             "id": "11111111-1111-4111-8111-111111111111",
