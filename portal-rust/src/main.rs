@@ -112,10 +112,7 @@ async fn authenticated_page(
             .into_response(),
     }
 }
-async fn home(
-    State(state): State<bff::BffState>,
-    request: axum::extract::Request,
-) -> Response {
+async fn home(State(state): State<bff::BffState>, request: axum::extract::Request) -> Response {
     authenticated_page("overview", state, request).await
 }
 async fn section(
