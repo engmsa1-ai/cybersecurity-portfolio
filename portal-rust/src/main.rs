@@ -879,6 +879,84 @@ mod tests {
             .expect("test BFF client")
     }
 
+    async fn mock_logout(
+        State(calls): State<std::sync::Arc<std::sync::atomic::AtomicUsize>>,
+        headers: HeaderMap,
+    ) -> Response {
+        calls.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        let cookie = headers.get(COOKIE).and_then(|value| value.to_str().ok());
+        let origin = headers.get(ORIGIN).and_then(|value| value.to_str().ok());
+        let csrf = headers
+            .get(global_line_assessment_portal::session_tokens::CSRF_HEADER_NAME)
+            .and_then(|value| value.to_str().ok());
+        if origin != Some("https://portal.example.org")
+            || cookie.is_none()
+            || csrf.is_none()
+            || !global_line_assessment_portal::session_tokens::csrf_token_matches(
+                &[csrf.unwrap_or_default()],
+                cookie.unwrap_or_default(),
+            )
+        {
+            return StatusCode::FORBIDDEN.into_response();
+        }
+        let mut response = StatusCode::NO_CONTENT.into_response();
+        response.headers_mut().append(
+            axum::http::header::SET_COOKIE,
+            HeaderValue::from_static(
+                "__Host-gl_session=; Path=/; Max-Age=0; Secure; HttpOnly; SameSite=Strict",
+            ),
+        );
+        response.headers_mut().append(
+            axum::http::header::SET_COOKIE,
+            HeaderValue::from_static(
+                "__Host-gl_csrf=; Path=/; Max-Age=0; Secure; SameSite=Strict",
+            ),
+        );
+        response
+    }
+
+    async fn logout_test_state() -> (
+        bff::BffState,
+        tokio::task::JoinHandle<()>,
+        std::sync::Arc<std::sync::atomic::AtomicUsize>,
+    ) {
+        use axum::routing::post;
+        let calls = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let upstream = Router::new()
+            .route("/auth/entra/logout", post(mock_logout))
+            .with_state(std::sync::Arc::clone(&calls));
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        let task = tokio::spawn(async move {
+            axum::serve(listener, upstream).await.unwrap();
+        });
+        let state =
+            bff::BffState::new(url::Url::parse(&format!("http://{address}/")).unwrap()).unwrap();
+        (state, task, calls)
+    }
+
+    fn logout_request(
+        origin: Option<&str>,
+        form: &str,
+    ) -> axum::http::Request<Body> {
+        let mut builder = axum::http::Request::builder()
+            .method("POST")
+            .uri("/auth/logout")
+            .header(
+                COOKIE,
+                format!(
+                    "__Host-gl_session={}; __Host-gl_csrf={}",
+                    "A".repeat(43),
+                    "Q".repeat(43)
+                ),
+            )
+            .header(CONTENT_TYPE, "application/x-www-form-urlencoded");
+        if let Some(origin) = origin {
+            builder = builder.header(ORIGIN, origin);
+        }
+        builder.body(Body::from(form.to_owned())).unwrap()
+    }
+
     async fn mock_portal_identity() -> Response {
         let body = r#"{"user":{"id":"11111111-1111-4111-8111-111111111111","email":"admin@example.org","displayName":"Portal Admin"},"memberships":[{"tenantId":"22222222-2222-4222-8222-222222222222","tenantName":"Example Tenant","role":"tenant_administrator"}]}"#;
         let mut response = body.into_response();
@@ -1021,11 +1099,81 @@ mod tests {
                 format!(
                     "__Host-gl_session={}; __Host-gl_csrf={}",
                     "A".repeat(43),
-                    "B".repeat(43)
+                    "Q".repeat(43)
                 ),
             )
             .body(axum::body::Body::empty())
             .unwrap()
+    }
+
+    #[tokio::test]
+    async fn portal_logout_forwards_origin_and_csrf_then_clears_both_auth_cookies() {
+        use tower::ServiceExt;
+
+        let (state, upstream, calls) = logout_test_state().await;
+        let request = logout_request(
+            Some("https://portal.example.org"),
+            &format!("csrf_token={}", "Q".repeat(43)),
+        );
+        let response = build_app(state).oneshot(request).await.unwrap();
+
+        assert_eq!(response.status(), StatusCode::NO_CONTENT);
+        assert_eq!(
+            response.headers().get_all(axum::http::header::SET_COOKIE).iter().count(),
+            2
+        );
+        assert_eq!(calls.load(std::sync::atomic::Ordering::SeqCst), 1);
+        upstream.abort();
+    }
+
+    #[tokio::test]
+    async fn portal_logout_rejects_missing_origin_mismatched_csrf_and_duplicate_csrf() {
+        use tower::ServiceExt;
+
+        let (state, upstream, calls) = logout_test_state().await;
+        for request in [
+            logout_request(None, &format!("csrf_token={}", "Q".repeat(43))),
+            logout_request(
+                Some("https://portal.example.org"),
+                &format!("csrf_token={}", "A".repeat(43)),
+            ),
+            logout_request(
+                Some("https://portal.example.org"),
+                &format!("csrf_token={}&csrf_token={}", "Q".repeat(43), "Q".repeat(43)),
+            ),
+        ] {
+            let response = build_app(state.clone()).oneshot(request).await.unwrap();
+            assert_eq!(response.status(), StatusCode::FORBIDDEN);
+        }
+        assert_eq!(calls.load(std::sync::atomic::Ordering::SeqCst), 0);
+        upstream.abort();
+    }
+
+    #[tokio::test]
+    async fn portal_logout_rejects_duplicate_origin_headers() {
+        use tower::ServiceExt;
+
+        let (state, upstream, calls) = logout_test_state().await;
+        let request = axum::http::Request::builder()
+            .method("POST")
+            .uri("/auth/logout")
+            .header(
+                COOKIE,
+                format!(
+                    "__Host-gl_session={}; __Host-gl_csrf={}",
+                    "A".repeat(43),
+                    "Q".repeat(43)
+                ),
+            )
+            .header(CONTENT_TYPE, "application/x-www-form-urlencoded")
+            .header(ORIGIN, "https://portal.example.org")
+            .header(ORIGIN, "https://attacker.example")
+            .body(Body::from(format!("csrf_token={}", "Q".repeat(43))))
+            .unwrap();
+        let response = build_app(state).oneshot(request).await.unwrap();
+        assert_eq!(response.status(), StatusCode::FORBIDDEN);
+        assert_eq!(calls.load(std::sync::atomic::Ordering::SeqCst), 0);
+        upstream.abort();
     }
 
     #[tokio::test]
@@ -1489,6 +1637,7 @@ mod tests {
         assert!(!html.contains("<script"));
         assert!(html.contains("action=\"/auth/logout\""));
         assert!(html.contains("name=\"csrf_token\""));
+        assert!(html.contains(&format!("value=\"{}\"", "Q".repeat(43))));
         upstream_task.abort();
     }
 
