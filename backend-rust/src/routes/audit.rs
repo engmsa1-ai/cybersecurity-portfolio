@@ -165,17 +165,18 @@ mod tests {
 
     #[test]
     fn audit_query_rejects_unknown_fields_and_preserves_camel_case_contract() {
-        let valid: AuditQuery = serde_urlencoded::from_str(
-            "limit=25&before=2026-12-26T10%3A00%3A00Z&beforeId=42",
+        let valid: AuditQuery = serde_json::from_str(
+            r#"{"limit":25,"before":"2026-12-26T10:00:00Z","beforeId":"42"}"#,
         )
         .expect("documented camelCase query fields are accepted");
         assert_eq!(valid.limit, Some(25));
         assert_eq!(valid.before.as_deref(), Some("2026-12-26T10:00:00Z"));
         assert_eq!(valid.before_id.as_deref(), Some("42"));
 
-        let unknown = serde_urlencoded::from_str::<AuditQuery>("limit=25&tenantId=other");
+        let unknown =
+            serde_json::from_str::<AuditQuery>(r#"{"limit":25,"tenantId":"other"}"#);
         assert!(unknown.is_err(), "client-supplied unknown query fields are rejected");
-        let wrong_case = serde_urlencoded::from_str::<AuditQuery>("before_id=42");
+        let wrong_case = serde_json::from_str::<AuditQuery>(r#"{"before_id":"42"}"#);
         assert!(wrong_case.is_err(), "only the documented beforeId spelling is accepted");
     }
 
