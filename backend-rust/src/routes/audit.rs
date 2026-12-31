@@ -65,6 +65,14 @@ fn valid_cursor(before: Option<&str>, before_id: Option<&str>) -> bool {
     }
 }
 
+fn trim_page<T>(items: &mut Vec<T>, limit: i64) -> bool {
+    let has_more = items.len() > limit as usize;
+    if has_more {
+        items.truncate(limit as usize);
+    }
+    has_more
+}
+
 pub async fn list(
     State(state): State<AppState>,
     AuthenticatedPrincipal(principal): AuthenticatedPrincipal,
@@ -97,7 +105,7 @@ pub async fn list(
         return Err(StatusCode::FORBIDDEN);
     }
 
-    let items = sqlx::query_as::<_, AuditEvent>(
+    let mut items = sqlx::query_as::<_, AuditEvent>(
         r#"SELECT id::text AS id, actor_user_id::text AS actor_user_id, action,
                   resource_type, resource_id::text AS resource_id,
                   to_char(occurred_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS occurred_at,
@@ -111,7 +119,7 @@ pub async fn list(
     .bind(&scoped.tenant.tenant_id)
     .bind(query.before.as_deref())
     .bind(query.before_id.as_deref())
-    .bind(limit)
+    .bind(limit + 1)
     .fetch_all(&mut *scoped.tx)
     .await
     .map_err(|error| {
@@ -124,7 +132,8 @@ pub async fn list(
         StatusCode::INTERNAL_SERVER_ERROR
     })?;
 
-    let last = items.last();
+    let has_more = trim_page(&mut items, limit);
+    let last = if has_more { items.last() } else { None };
     Ok(Json(AuditList {
         page: AuditPageInfo {
             limit,
@@ -182,6 +191,21 @@ mod tests {
             wrong_case.is_err(),
             "only the documented beforeId spelling is accepted"
         );
+    }
+
+    #[test]
+    fn audit_pagination_emits_a_cursor_only_when_another_page_exists() {
+        let mut exact_limit = vec![1, 2, 3];
+        assert!(!trim_page(&mut exact_limit, 3));
+        assert_eq!(exact_limit, vec![1, 2, 3]);
+
+        let mut next_page = vec![1, 2, 3, 4];
+        assert!(trim_page(&mut next_page, 3));
+        assert_eq!(next_page, vec![1, 2, 3]);
+
+        let mut empty = Vec::<u8>::new();
+        assert!(!trim_page(&mut empty, 3));
+        assert!(empty.is_empty());
     }
 
     #[test]
