@@ -150,16 +150,16 @@ Status vocabulary: VERIFIED = evidence observed; PARTIAL = foundation exists but
 
 Commit `1df9b6af8e290e1a68c1958337e6e878c050c0d4` adds a fail-closed BFF path precheck. It rejects encoded slash (`%2f`), backslash (`%5c`), NUL (`%00`), encoded percent (`%25`, preventing a second decoding layer), and raw backslash/NUL in the path component while leaving query-string values untouched. Unit tests cover case variants, double encoding, raw backslash, and an encoded query value. The commit is present on the PR branch; automated CI results for this exact SHA were not yet visible at the time of this update.\n\n## Portal session guard change (2026-12-31)
 
-Commit `10d972e254a75e1d403e7ad6ef82b75c6a1e8495` adds server-side protection to the root and `/portal/{section}` HTML routes. The guard rejects missing or duplicate Cookie headers, asks the Rust API's `/api/v1/me` endpoint to resolve the cookie-backed `AuthenticatedPrincipal`, redirects unauthenticated sessions to `/auth/entra/start`, and returns 503 when the identity service cannot be reached. Static CSS, liveness, and Entra start/callback/logout routes remain outside this page guard. Tests cover anonymous redirects and authenticated rendering against a local test API. The implementation is committed, but these tests have not yet been confirmed green by CI; do not mark this control VERIFIED.
+Commit `10d972e254a75e1d403e7ad6ef82b75c6a1e8495` adds server-side protection to the root and `/portal/{section}` HTML routes. The guard rejects missing or duplicate Cookie headers, asks the Rust API's `/api/v1/me` endpoint to resolve the cookie-backed `AuthenticatedPrincipal`, redirects unauthenticated sessions to `/auth/entra/start`, and returns 503 when the identity service cannot be reached. Static CSS, liveness, and Entra start/callback/logout routes remain outside this page guard. Tests cover anonymous redirects and authenticated rendering against a local test API. The implementation is committed. Additional BFF unit tests now verify that `/api/v1/me` is authoritative: 200 accepts a session, 401/403 reject it, 5xx and connection failures fail closed, and a missing cookie is rejected without an upstream request. The new tests are awaiting CI on the latest commit; do not mark this control VERIFIED.
 
 ## Immediate next execution sequence
 
-1. Implement portal-side session validation using the shared PostgreSQL session lifecycle, with a narrow public-route allowlist for health and static assets only.
-1. Add route tests proving unauthenticated requests cannot receive portal HTML and authenticated requests cannot access another tenant's data.
-1. Ensure login callback and logout behavior do not create redirect loops; preserve OIDC callback and CSRF protections.
-1. Add BFF URL normalization tests for encoded path separators and ambiguous encodings.
-1. Re-run formatting, Clippy, workspace tests, PostgreSQL/RLS, dependency audit, secret scan, and release-candidate jobs on the resulting exact commit.
-1. Keep PR #61 Draft until all required parity and security gates are satisfied.
+1. Verify the new BFF session-validation tests and full Rust workspace checks on the latest commit.
+1. Add API-backed integration tests for session expiry, revocation/logout, and cross-tenant authorization using the restricted PostgreSQL runtime role.
+1. Verify callback/logout behavior, CSRF enforcement, and session cookie rotation end to end.
+1. Complete API authorization and tenant RLS tests for every sensitive business endpoint.
+1. Re-run formatting, Clippy, workspace tests, PostgreSQL/RLS, dependency audits, secret scan, and release-candidate checks on the exact candidate SHA.
+1. Keep PR #61 Draft until required feature parity and security gates are satisfied.
 
 ## Release decision
 
