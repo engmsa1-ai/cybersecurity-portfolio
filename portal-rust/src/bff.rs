@@ -189,7 +189,8 @@ fn valid_engagement_list(payload: &serde_json::Value) -> bool {
             return false;
         };
         let date_ok = |key: &str| {
-            item.get(key).is_some_and(|v| v.is_null() || v.as_str().is_some_and(valid_iso_date))
+            item.get(key)
+                .is_some_and(|v| v.is_null() || v.as_str().is_some_and(valid_iso_date))
         };
         valid_uuid(id)
             && ids.insert(id)
@@ -345,7 +346,9 @@ impl BffState {
             return Err(());
         }
         let payload: serde_json::Value = serde_json::from_slice(&bytes).map_err(|_| ())?;
-        if !valid_engagement_list(&payload) { return Err(()); }
+        if !valid_engagement_list(&payload) {
+            return Err(());
+        }
         Ok(payload)
     }
 
