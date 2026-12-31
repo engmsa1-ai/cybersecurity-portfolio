@@ -3,7 +3,7 @@ Date: 2026-12-31
 Repository: engmsa1-ai/cybersecurity-portfolio
 Branch: migration/remove-typescript-rust-backend
 Reviewed PR: #61
-Reviewed head: 0fbd6924eaea4c70b9ad8bcce49d89cbdf157760
+Reviewed head: 7087f50e65f4254036069bcd67216c3063d2fdcf
 
 ## Scope and evidence rules
 
@@ -19,7 +19,7 @@ At review time, PR #61 is open, Draft, and not merged. The Rust-native portal ha
 - Existing portal frontend build validation: completed successfully (this still uses Node/Vite as a transitional compatibility check).
 - On earlier reviewed commits, Rust formatting, Clippy, workspace tests/build, PostgreSQL migration/RLS, dependency audits, Git history scan, and transitional frontend build had passed; those results do not establish the status of the current head.
 - The latest observed repository-quality run failed only because the ledger contained two consecutive blank lines (MD012); that whitespace issue was corrected in commit `563e8dd9f13c8189ba953482cb2ee2661ec33a98`.
-- Exact-head CI for `0fbd6924eaea4c70b9ad8bcce49d89cbdf157760` has not yet been observed to completion. Treat all checks as pending until the current SHA reports results.
+- Exact-head CI for `7087f50e65f4254036069bcd67216c3063d2fdcf` has not yet been observed to completion. Treat all checks as pending until the current SHA reports results.
 
 ## 100 stages
 
@@ -169,9 +169,9 @@ NOT APPROVED FOR PRODUCTION. PR #61 remains Draft and unmerged. No production cr
 
 ## PostgreSQL portal-session integration coverage (2026-12-31)
 
-Added `portal-rust/tests/session_store_postgres.rs` to exercise the Rust session-store against PostgreSQL using the restricted `portal_session_runtime` role. The integration tests cover session creation, validation, matching and malformed CSRF tokens, idempotent revocation, rejection after revocation, and database-enforced expiry. The test pool is limited to one connection and explicitly assumes the NOINHERIT runtime role before invoking session functions. The PostgreSQL workflow now provisions an ephemeral CI login and active synthetic user, then runs this integration target. The portal package's existing `src/lib.rs` now exports the BFF and config modules as well as session modules, and the binary imports those shared library modules. These changes are committed, but no exact-head CI pass has been observed; do not mark the lifecycle coverage VERIFIED until the PostgreSQL integration and full Rust workspace workflows pass.
+Added `portal-rust/tests/session_store_postgres.rs` to exercise the Rust session-store against PostgreSQL using the restricted `portal_session_runtime` role. The integration tests cover session creation, validation, matching and malformed CSRF tokens, idempotent revocation, rejection after revocation, and database-enforced expiry. The test pool is limited to one connection and explicitly assumes the NOINHERIT runtime role before invoking session functions. When the database URL is absent, these integration tests skip cleanly so ordinary workspace unit-test runs remain self-contained. The PostgreSQL workflow now provisions an ephemeral CI login and active synthetic user, then runs this integration target. The portal package's existing `src/lib.rs` now exports the BFF and config modules as well as session modules, and the binary imports those shared library modules. These changes are committed, but no exact-head CI pass has been observed; do not mark the lifecycle coverage VERIFIED until the PostgreSQL integration and full Rust workspace workflows pass.
 
-The markdownlint MD012 failure was traced to one extra blank line before the release-candidate investigation section and corrected in commit `563e8dd9f13c8189ba953482cb2ee2661ec33a98`. The portal-session integration work was added in commits `c6e3b38a53531b796da0e02c467f83b79a481fa2`, `62efbadb4be9efcc42777e12a4ba498daa8a0d73`, `e6299e0b561e7e47b635acf7d4f58ce5eb418619`, `41bced4ec33a7cb5e4ff638754552fb586f233fb`, and `0fbd6924eaea4c70b9ad8bcce49d89cbdf157760`.
+The markdownlint MD012 failure was traced to one extra blank line before the release-candidate investigation section and corrected in commit `563e8dd9f13c8189ba953482cb2ee2661ec33a98`. The portal-session integration work was added in commits `c6e3b38a53531b796da0e02c467f83b79a481fa2`, `62efbadb4be9efcc42777e12a4ba498daa8a0d73`, `e6299e0b561e7e47b635acf7d4f58ce5eb418619`, `41bced4ec33a7cb5e4ff638754552fb586f233fb`, `0fbd6924eaea4c70b9ad8bcce49d89cbdf157760`, `d025eba8d48557dbce948a7f661dae2a40d2313b`, and `7087f50e65f4254036069bcd67216c3063d2fdcf`.
 
 ## Release-candidate container smoke-test investigation (2026-12-31)
 
