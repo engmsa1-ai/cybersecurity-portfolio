@@ -29,6 +29,17 @@ fn has_exact_keys(
     object.len() == expected.len() && expected.iter().all(|key| object.contains_key(*key))
 }
 
+fn valid_uuid(value: &str) -> bool {
+    value.len() == 36
+        && value.bytes().enumerate().all(|(index, byte)| {
+            if [8, 13, 18, 23].contains(&index) {
+                byte == b'-'
+            } else {
+                byte.is_ascii_hexdigit()
+            }
+        })
+}
+
 fn valid_identity_payload(identity: &serde_json::Value) -> bool {
     let Some(identity) = identity.as_object() else {
         return false;
@@ -45,7 +56,7 @@ fn valid_identity_payload(identity: &serde_json::Value) -> bool {
     let Some(user_id) = user.get("id").and_then(serde_json::Value::as_str) else {
         return false;
     };
-    if user_id.trim().is_empty()
+    if !valid_uuid(user_id)
         || !["email", "displayName"].iter().all(|key| {
             user.get(*key)
                 .is_some_and(|value| value.is_null() || value.is_string())
@@ -83,15 +94,7 @@ fn valid_identity_payload(identity: &serde_json::Value) -> bool {
         let Some(role) = membership.get("role").and_then(serde_json::Value::as_str) else {
             return false;
         };
-        let valid_uuid = tenant_id.len() == 36
-            && tenant_id.bytes().enumerate().all(|(index, byte)| {
-                if [8, 13, 18, 23].contains(&index) {
-                    byte == b'-'
-                } else {
-                    byte.is_ascii_hexdigit()
-                }
-            });
-        valid_uuid
+        valid_uuid(tenant_id)
             && !tenant_name.trim().is_empty()
             && matches!(
                 role,
@@ -474,6 +477,29 @@ mod tests {
         let mut target = HeaderMap::new();
         copy_response_headers(&source, &mut target);
         assert_eq!(target.get_all(SET_COOKIE).iter().count(), 2);
+    }
+
+    #[test]
+    fn identity_payload_requires_uuid_user_and_tenant_identifiers() {
+        let invalid_user = serde_json::json!({
+            "user": {"id": "not-a-uuid", "email": null, "displayName": null},
+            "memberships": []
+        });
+        assert!(!valid_identity_payload(&invalid_user));
+
+        let invalid_tenant = serde_json::json!({
+            "user": {
+                "id": "11111111-1111-4111-8111-111111111111",
+                "email": null,
+                "displayName": null
+            },
+            "memberships": [{
+                "tenantId": "not-a-uuid",
+                "tenantName": "Example tenant",
+                "role": "assessor"
+            }]
+        });
+        assert!(!valid_identity_payload(&invalid_tenant));
     }
 
     #[test]
