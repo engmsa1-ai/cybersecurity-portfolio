@@ -329,10 +329,11 @@ fn render_findings(
         Some(items) => items
             .iter()
             .map(|item| {
-                let field = |key: &str, fallback: &str| {
+                let field = |key: &str, fallback: &str| -> String {
                     item.get(key)
                         .and_then(serde_json::Value::as_str)
                         .unwrap_or(fallback)
+                        .to_owned()
                 };
                 format!(
                     "<li><h3>{}</h3><p>{}</p><span>شدت: {}</span><span>وضعیت: {}</span><span>احتمال: {}</span><span>اثر: {}</span></li>",
@@ -352,9 +353,10 @@ fn render_findings(
         }
     };
     format!(
-        "<!doctype html><html lang=\"fa\" dir=\"rtl\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>یافته‌های امنیتی | Global Line</title><link rel=\"stylesheet\" href=\"/assets/app.css\"></head><body><main class=\"main\" id=\"main-content\"><a href=\"/portal/tenants/{}/engagements\">بازگشت به ارزیابی‌ها</a><section class=\"hero\"><h1>یافته‌های امنیتی</h1><p>سازمان: {}</p></section><section class=\"panel\"><h2>یافته‌های ارزیابی</h2><ul>{}</ul></section></main></body></html>",
+        "<!doctype html><html lang=\"fa\" dir=\"rtl\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>یافته‌های امنیتی | Global Line</title><link rel=\"stylesheet\" href=\"/assets/app.css\"></head><body><main class=\"main\" id=\"main-content\"><a href=\"/portal/tenants/{}/engagements\">بازگشت به ارزیابی‌ها</a><section class=\"hero\"><h1>یافته‌های امنیتی</h1><p>سازمان: {}</p><p>شناسه ارزیابی: {}</p></section><section class=\"panel\"><h2>یافته‌های ارزیابی</h2><ul>{}</ul></section></main></body></html>",
         escape_html(tenant_id),
         escape_html(tenant_name),
+        escape_html(engagement_id),
         content
     )
 }
