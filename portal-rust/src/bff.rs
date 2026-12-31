@@ -172,7 +172,14 @@ fn valid_engagement_list(payload: &serde_json::Value) -> bool {
         };
         if !has_exact_keys(
             item,
-            &["id", "name", "status", "start_date", "end_date", "created_at"],
+            &[
+                "id",
+                "name",
+                "status",
+                "start_date",
+                "end_date",
+                "created_at",
+            ],
         ) {
             return false;
         }
@@ -211,12 +218,7 @@ fn valid_engagement_list(payload: &serde_json::Value) -> bool {
     })
 }
 
-
-fn valid_finding_list(
-    payload: &serde_json::Value,
-    tenant_id: &str,
-    engagement_id: &str,
-) -> bool {
+fn valid_finding_list(payload: &serde_json::Value, tenant_id: &str, engagement_id: &str) -> bool {
     let Some(object) = payload.as_object() else {
         return false;
     };
@@ -281,16 +283,12 @@ fn valid_finding_list(
             return false;
         };
         let optional_uuid = |key: &str| {
-            item.get(key).is_some_and(|value| {
-                value.is_null() || value.as_str().is_some_and(valid_uuid)
-            })
+            item.get(key)
+                .is_some_and(|value| value.is_null() || value.as_str().is_some_and(valid_uuid))
         };
         let optional_score = |key: &str| {
             item.get(key).is_some_and(|value| {
-                value.is_null()
-                    || value
-                        .as_i64()
-                        .is_some_and(|score| (1..=5).contains(&score))
+                value.is_null() || value.as_i64().is_some_and(|score| (1..=5).contains(&score))
             })
         };
         valid_uuid(id)
@@ -299,8 +297,14 @@ fn valid_finding_list(
             && item_engagement == engagement_id
             && (1..=200).contains(&title.chars().count())
             && description.chars().count() <= 10_000
-            && matches!(severity, "informational" | "low" | "moderate" | "high" | "critical")
-            && matches!(status, "open" | "accepted" | "in_remediation" | "resolved" | "closed")
+            && matches!(
+                severity,
+                "informational" | "low" | "moderate" | "high" | "critical"
+            )
+            && matches!(
+                status,
+                "open" | "accepted" | "in_remediation" | "resolved" | "closed"
+            )
             && optional_uuid("control_assessment_id")
             && optional_uuid("owner_user_id")
             && optional_score("likelihood")
@@ -450,7 +454,6 @@ impl BffState {
         Ok(payload)
     }
 
-
     pub async fn portal_findings(
         &self,
         cookie: &HeaderValue,
@@ -460,9 +463,7 @@ impl BffState {
         if !valid_uuid(tenant_id) || !valid_uuid(engagement_id) {
             return Err(());
         }
-        let path = format!(
-            "/api/v1/tenants/{tenant_id}/engagements/{engagement_id}/findings"
-        );
+        let path = format!("/api/v1/tenants/{tenant_id}/engagements/{engagement_id}/findings");
         let target = self.target(&path).map_err(|_| ())?;
         let response = self
             .client
