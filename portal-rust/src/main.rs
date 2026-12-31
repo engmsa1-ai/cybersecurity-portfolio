@@ -129,19 +129,35 @@ async fn tenant_engagements(
     }
     let identity = match state.portal_identity(cookie).await {
         Ok(identity) => identity,
-        Err(()) => return (StatusCode::SERVICE_UNAVAILABLE, "Organization identity is temporarily unavailable.").into_response(),
+        Err(()) => {
+            return (
+                StatusCode::SERVICE_UNAVAILABLE,
+                "Organization identity is temporarily unavailable.",
+            )
+                .into_response();
+        }
     };
-    let is_member = identity.get("memberships")
+    let is_member = identity
+        .get("memberships")
         .and_then(serde_json::Value::as_array)
-        .is_some_and(|memberships| memberships.iter().any(|membership| {
-            membership.get("tenantId").and_then(serde_json::Value::as_str) == Some(tenant_id.as_str())
-        }));
+        .is_some_and(|memberships| {
+            memberships.iter().any(|membership| {
+                membership.get("tenantId").and_then(serde_json::Value::as_str)
+                    == Some(tenant_id.as_str())
+            })
+        });
     if !is_member {
         return StatusCode::NOT_FOUND.into_response();
     }
     let payload = match state.portal_engagements(cookie, &tenant_id).await {
         Ok(payload) => payload,
-        Err(()) => return (StatusCode::BAD_GATEWAY, Html(render_engagements(&identity, &tenant_id, None))).into_response(),
+        Err(()) => {
+            return (
+                StatusCode::BAD_GATEWAY,
+                Html(render_engagements(&identity, &tenant_id, None)),
+            )
+                .into_response();
+        }
     };
     Html(render_engagements(&identity, &tenant_id, Some(&payload))).into_response()
 }
@@ -151,23 +167,64 @@ fn render_engagements(
     tenant_id: &str,
     payload: Option<&serde_json::Value>,
 ) -> String {
-    let memberships = identity.get("memberships").and_then(serde_json::Value::as_array);
-    let tenant_name = memberships.and_then(|items| items.iter().find(|item| {
-        item.get("tenantId").and_then(serde_json::Value::as_str) == Some(tenant_id)
-    })).and_then(|item| item.get("tenantName")).and_then(serde_json::Value::as_str).unwrap_or("سازمان");
-    let content = match payload.and_then(|value| value.get("items")).and_then(serde_json::Value::as_array) {
-        Some(items) if items.is_empty() => "<p>برای این سازمان ارزیابی فعالی ثبت نشده است.</p>".to_owned(),
-        Some(items) => items.iter().map(|item| {
-            let name = item.get("name").and_then(serde_json::Value::as_str).unwrap_or("ارزیابی");
-            let status = item.get("status").and_then(serde_json::Value::as_str).unwrap_or("نامشخص");
-            let start = item.get("start_date").and_then(serde_json::Value::as_str).unwrap_or("—");
-            let end = item.get("end_date").and_then(serde_json::Value::as_str).unwrap_or("—");
-            format!("<li><strong>{}</strong><span>وضعیت: {}</span><span>شروع: {}</span><span>پایان: {}</span></li>",
-                escape_html(name), escape_html(status), escape_html(start), escape_html(end))
-        }).collect::<Vec<_>>().join("\n"),
-        None => "<p>دریافت ارزیابی‌ها ممکن نشد؛ سطح دسترسی یا اتصال سرویس را بررسی کنید.</p>".to_owned(),
+    let memberships = identity
+        .get("memberships")
+        .and_then(serde_json::Value::as_array);
+    let tenant_name = memberships
+        .and_then(|items| {
+            items.iter().find(|item| {
+                item.get("tenantId").and_then(serde_json::Value::as_str) == Some(tenant_id)
+            })
+        })
+        .and_then(|item| item.get("tenantName"))
+        .and_then(serde_json::Value::as_str)
+        .unwrap_or("سازمان");
+    let content = match payload
+        .and_then(|value| value.get("items"))
+        .and_then(serde_json::Value::as_array)
+    {
+        Some(items) if items.is_empty() => {
+            "<p>برای این سازمان ارزیابی فعالی ثبت نشده است.</p>".to_owned()
+        }
+        Some(items) => items
+            .iter()
+            .map(|item| {
+                let name = item
+                    .get("name")
+                    .and_then(serde_json::Value::as_str)
+                    .unwrap_or("ارزیابی");
+                let status = item
+                    .get("status")
+                    .and_then(serde_json::Value::as_str)
+                    .unwrap_or("نامشخص");
+                let start = item
+                    .get("start_date")
+                    .and_then(serde_json::Value::as_str)
+                    .unwrap_or("—");
+                let end = item
+                    .get("end_date")
+                    .and_then(serde_json::Value::as_str)
+                    .unwrap_or("—");
+                format!(
+                    "<li><strong>{}</strong><span>وضعیت: {}</span><span>شروع: {}</span><span>پایان: {}</span></li>",
+                    escape_html(name),
+                    escape_html(status),
+                    escape_html(start),
+                    escape_html(end)
+                )
+            })
+            .collect::<Vec<_>>()
+            .join("\n"),
+        None => {
+            "<p>دریافت ارزیابی‌ها ممکن نشد؛ سطح دسترسی یا اتصال سرویس را بررسی کنید.</p>"
+                .to_owned()
+        }
     };
-    format!("<!doctype html><html lang=\"fa\" dir=\"rtl\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>ارزیابی‌های سازمان | Global Line</title><link rel=\"stylesheet\" href=\"/assets/app.css\"></head><body><main class=\"main\" id=\"main-content\"><a href=\"/portal/overview\">بازگشت به نمای کلی</a><section class=\"hero\"><h1>ارزیابی‌های امنیتی</h1><p>سازمان: {}</p></section><section class=\"panel\"><h2>فهرست ارزیابی‌ها</h2><ul>{}</ul></section></main></body></html>", escape_html(tenant_name), content)
+    format!(
+        "<!doctype html><html lang=\"fa\" dir=\"rtl\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>ارزیابی‌های سازمان | Global Line</title><link rel=\"stylesheet\" href=\"/assets/app.css\"></head><body><main class=\"main\" id=\"main-content\"><a href=\"/portal/overview\">بازگشت به نمای کلی</a><section class=\"hero\"><h1>ارزیابی‌های امنیتی</h1><p>سازمان: {}</p></section><section class=\"panel\"><h2>فهرست ارزیابی‌ها</h2><ul>{}</ul></section></main></body></html>",
+        escape_html(tenant_name),
+        content
+    )
 }
 
 async fn home(State(state): State<bff::BffState>, request: axum::extract::Request) -> Response {
@@ -307,7 +364,7 @@ fn build_app(session_state: bff::BffState) -> Router {
     Router::new()
         .route("/", get(home))
         .route("/portal/{section}", get(section))
-        .route("/portal/tenants/{tenant_id}/engagements", get(tenant_engagements))
+        .route(\n            "/portal/tenants/{tenant_id}/engagements",\n            get(tenant_engagements),\n        )
         .route_layer(middleware::from_fn_with_state(
             session_state.clone(),
             require_portal_session,
@@ -406,7 +463,10 @@ mod tests {
         use axum::routing::get;
         let upstream = Router::new()
             .route("/api/v1/me", get(mock_portal_identity))
-            .route("/api/v1/tenants/22222222-2222-4222-8222-222222222222/engagements", get(mock_portal_engagements));
+            .route(
+                "/api/v1/tenants/22222222-2222-4222-8222-222222222222/engagements",
+                get(mock_portal_engagements),
+            );
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let address = listener.local_addr().unwrap();
         let task = tokio::spawn(async move {
@@ -431,18 +491,26 @@ mod tests {
 
         let (state, upstream) = authenticated_test_state().await;
         let response = build_app(state.clone())
-            .oneshot(session_request("/portal/tenants/22222222-2222-4222-8222-222222222222/engagements"))
-            .await.unwrap();
+            .oneshot(session_request(
+                "/portal/tenants/22222222-2222-4222-8222-222222222222/engagements",
+            ))
+            .await
+            .unwrap();
         assert_eq!(response.status(), StatusCode::OK);
-        let body = axum::body::to_bytes(response.into_body(), 64 * 1024).await.unwrap();
+        let body = axum::body::to_bytes(response.into_body(), 64 * 1024)
+            .await
+            .unwrap();
         let html = String::from_utf8(body.to_vec()).unwrap();
         assert!(html.contains("Annual security assessment"));
         assert!(html.contains("Example Tenant"));
         assert!(html.contains("وضعیت: active"));
 
         let outsider = build_app(state)
-            .oneshot(session_request("/portal/tenants/44444444-4444-4444-8444-444444444444/engagements"))
-            .await.unwrap();
+            .oneshot(session_request(
+                "/portal/tenants/44444444-4444-4444-8444-444444444444/engagements",
+            ))
+            .await
+            .unwrap();
         assert_eq!(outsider.status(), StatusCode::NOT_FOUND);
         upstream.abort();
     }
@@ -454,7 +522,8 @@ mod tests {
         let (state, upstream) = authenticated_test_state().await;
         let response = build_app(state)
             .oneshot(session_request("/portal/tenants/not-a-uuid/engagements"))
-            .await.unwrap();
+            .await
+            .unwrap();
         assert_eq!(response.status(), StatusCode::BAD_REQUEST);
         upstream.abort();
     }
