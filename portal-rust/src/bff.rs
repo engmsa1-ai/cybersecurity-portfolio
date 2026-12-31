@@ -20,6 +20,58 @@ const REQUEST_LIMIT: usize = 1024 * 1024;
 const RESPONSE_LIMIT: usize = 4 * 1024 * 1024;
 const CSRF: HeaderName = HeaderName::from_static("x-csrf-token");
 
+/// Validate the exact JSON contract emitted by the authenticated /api/v1/me
+/// endpoint before the portal uses upstream data in server-rendered HTML.
+fn valid_identity_payload(identity: &serde_json::Value) -> bool {
+    let Some(user) = identity.get("user").and_then(serde_json::Value::as_object) else {
+        return false;
+    };
+    let Some(user_id) = user.get("id").and_then(serde_json::Value::as_str) else {
+        return false;
+    };
+    if user_id.is_empty()
+        || !["email", "displayName"].iter().all(|key| {
+            user.get(*key).is_some_and(|value| value.is_null() || value.is_string())
+        })
+    {
+        return false;
+    }
+
+    let Some(memberships) = identity.get("memberships").and_then(serde_json::Value::as_array) else {
+        return false;
+    };
+    let mut tenant_ids = std::collections::HashSet::new();
+    memberships.iter().all(|membership| {
+        let Some(membership) = membership.as_object() else {
+            return false;
+        };
+        let Some(tenant_id) = membership.get("tenantId").and_then(serde_json::Value::as_str) else {
+            return false;
+        };
+        let Some(tenant_name) = membership.get("tenantName").and_then(serde_json::Value::as_str) else {
+            return false;
+        };
+        let Some(role) = membership.get("role").and_then(serde_json::Value::as_str) else {
+            return false;
+        };
+        let valid_uuid = tenant_id.len() == 36
+            && tenant_id.bytes().enumerate().all(|(index, byte)| {
+                if [8, 13, 18, 23].contains(&index) {
+                    byte == b'-'
+                } else {
+                    byte.is_ascii_hexdigit()
+                }
+            });
+        valid_uuid
+            && !tenant_name.trim().is_empty()
+            && matches!(
+                role,
+                "tenant_administrator" | "engagement_manager" | "assessor" | "reviewer" | "client_viewer"
+            )
+            && tenant_ids.insert(tenant_id)
+    })
+}
+
 #[derive(Debug)]
 struct InvalidUpstreamTarget;
 
@@ -97,13 +149,7 @@ impl BffState {
             return Err(());
         }
         let identity: serde_json::Value = serde_json::from_slice(&bytes).map_err(|_| ())?;
-        if !identity
-            .get("user")
-            .is_some_and(serde_json::Value::is_object)
-            || !identity
-                .get("memberships")
-                .is_some_and(serde_json::Value::is_array)
-        {
+        if !valid_identity_payload(&identity) {
             return Err(());
         }
         Ok(identity)
@@ -395,6 +441,70 @@ mod tests {
         let mut target = HeaderMap::new();
         copy_response_headers(&source, &mut target);
         assert_eq!(target.get_all(SET_COOKIE).iter().count(), 2);
+    }
+
+    #[test]
+    fn identity_payload_requires_complete_typed_user_and_membership_records() {
+        let valid = serde_json::json!({
+            "user": {
+                "id": "11111111-1111-4111-8111-111111111111",
+                "email": null,
+                "displayName": "Portal User"
+            },
+            "memberships": [{
+                "tenantId": "22222222-2222-4222-8222-222222222222",
+                "tenantName": "Example Tenant",
+                "role": "assessor"
+            }]
+        });
+        assert!(valid_identity_payload(&valid));
+
+        let missing_user_id = serde_json::json!({
+            "user": {"email": "user@example.org", "displayName": "Portal User"},
+            "memberships": []
+        });
+        assert!(!valid_identity_payload(&missing_user_id));
+
+        let malformed_membership = serde_json::json!({
+            "user": {
+                "id": "11111111-1111-4111-8111-111111111111",
+                "email": null,
+                "displayName": null
+            },
+            "memberships": [{"tenantId": "not-a-uuid", "tenantName": "Tenant", "role": "assessor"}]
+        });
+        assert!(!valid_identity_payload(&malformed_membership));
+    }
+
+    #[test]
+    fn identity_payload_rejects_unknown_roles_and_duplicate_tenants() {
+        let base_user = serde_json::json!({
+            "id": "11111111-1111-4111-8111-111111111111",
+            "email": null,
+            "displayName": null
+        });
+        let unknown_role = serde_json::json!({
+            "user": base_user,
+            "memberships": [{
+                "tenantId": "22222222-2222-4222-8222-222222222222",
+                "tenantName": "Tenant",
+                "role": "platform_superuser"
+            }]
+        });
+        assert!(!valid_identity_payload(&unknown_role));
+
+        let duplicate_tenant = serde_json::json!({
+            "user": {
+                "id": "11111111-1111-4111-8111-111111111111",
+                "email": null,
+                "displayName": null
+            },
+            "memberships": [
+                {"tenantId": "22222222-2222-4222-8222-222222222222", "tenantName": "Tenant A", "role": "assessor"},
+                {"tenantId": "22222222-2222-4222-8222-222222222222", "tenantName": "Tenant A", "role": "reviewer"}
+            ]
+        });
+        assert!(!valid_identity_payload(&duplicate_tenant));
     }
 
     #[test]
