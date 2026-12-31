@@ -795,6 +795,13 @@ mod tests {
         response
     }
 
+    async fn counted_portal_identity(
+        State(calls): State<std::sync::Arc<std::sync::atomic::AtomicUsize>>,
+    ) -> Response {
+        calls.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        mock_portal_identity().await
+    }
+
     async fn mock_portal_engagements() -> Response {
         let body = r#"{"items":[{"id":"33333333-3333-4333-8333-333333333333","name":"Annual security assessment","status":"active","start_date":"2026-01-01","end_date":"2026-12-31","created_at":"2026-01-01T12:30:45.123456Z"}]}"#;
         let mut response = body.into_response();
@@ -1243,6 +1250,32 @@ mod tests {
         assert!(!html.contains("اتصال امن به هویت سازمانی و API هنوز در دست پیاده‌سازی است"));
         assert!(html.contains("href=\"#main-content\""));
         assert!(html.contains("id=\"main-content\" tabindex=\"-1\""));
+    }
+
+    #[tokio::test]
+    async fn protected_portal_page_resolves_identity_with_one_upstream_request() {
+        use tower::ServiceExt;
+
+        let calls = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let upstream = Router::new()
+            .route("/api/v1/me", get(counted_portal_identity))
+            .with_state(std::sync::Arc::clone(&calls));
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        let task = tokio::spawn(async move {
+            axum::serve(listener, upstream).await.unwrap();
+        });
+        let state =
+            bff::BffState::new(url::Url::parse(&format!("http://{address}/")).unwrap()).unwrap();
+
+        let response = build_app(state)
+            .oneshot(session_request("/"))
+            .await
+            .unwrap();
+
+        assert_eq!(response.status(), StatusCode::OK);
+        assert_eq!(calls.load(std::sync::atomic::Ordering::SeqCst), 1);
+        task.abort();
     }
 
     #[tokio::test]
