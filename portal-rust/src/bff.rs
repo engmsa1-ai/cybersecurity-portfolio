@@ -72,6 +72,45 @@ impl BffState {
         }
     }
 
+    /// Resolve the authenticated portal identity through the API. The API remains
+    /// authoritative for account state and active tenant memberships.
+    pub async fn portal_identity(
+        &self,
+        cookie: &HeaderValue,
+    ) -> Result<serde_json::Value, ()> {
+        let target = self.target("/api/v1/me").map_err(|_| ())?;
+        let response = self
+            .client
+            .get(target)
+            .header(reqwest::header::COOKIE, cookie.as_bytes())
+            .send()
+            .await
+            .map_err(|_| ())?;
+        if response.status() != StatusCode::OK {
+            return Err(());
+        }
+        let Some(length) = response.content_length() else {
+            return Err(());
+        };
+        if length > 64 * 1024 {
+            return Err(());
+        }
+        let bytes = response.bytes().await.map_err(|_| ())?;
+        if bytes.len() > 64 * 1024 || bytes.len() as u64 != length {
+            return Err(());
+        }
+        let identity: serde_json::Value =
+            serde_json::from_slice(&bytes).map_err(|_| ())?;
+        if !identity.get("user").is_some_and(serde_json::Value::is_object)
+            || !identity
+                .get("memberships")
+                .is_some_and(serde_json::Value::is_array)
+        {
+            return Err(());
+        }
+        Ok(identity)
+    }
+
     pub fn new(api_base: Url) -> Result<Self, reqwest::Error> {
         let client = Client::builder()
             .redirect(Policy::none())
