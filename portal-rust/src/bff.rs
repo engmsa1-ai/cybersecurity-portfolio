@@ -822,6 +822,32 @@ mod tests {
     }
 
     #[test]
+    fn control_assessment_payload_rejects_missing_required_ids_duplicates_and_oversized_lists() {
+        let mut missing_definition = control_assessment_fixture();
+        missing_definition["items"][0]["control_definition_id"] = serde_json::Value::Null;
+        assert!(!valid_control_assessment_list(
+            &missing_definition,
+            "22222222-2222-4222-8222-222222222222",
+            "33333333-3333-4333-8333-333333333333",
+        ));
+        let mut duplicate = control_assessment_fixture();
+        let item = duplicate["items"][0].clone();
+        duplicate["items"].as_array_mut().unwrap().push(item);
+        assert!(!valid_control_assessment_list(
+            &duplicate,
+            "22222222-2222-4222-8222-222222222222",
+            "33333333-3333-4333-8333-333333333333",
+        ));
+        let item = control_assessment_fixture()["items"][0].clone();
+        let oversized = serde_json::json!({"items": vec![item; 501]});
+        assert!(!valid_control_assessment_list(
+            &oversized,
+            "22222222-2222-4222-8222-222222222222",
+            "33333333-3333-4333-8333-333333333333",
+        ));
+    }
+
+    #[test]
     fn control_assessment_payload_rejects_cross_scope_invalid_state_and_extra_fields() {
         let mut cross_tenant = control_assessment_fixture();
         cross_tenant["items"][0]["tenant_id"] =
