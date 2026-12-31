@@ -93,7 +93,7 @@ if portal_dockerfile.is_file():
     for marker in ["COPY Cargo.toml Cargo.lock", "cargo build --locked --release",
                    "FROM scratch AS runtime",
                    "COPY --from=builder /etc/ssl/certs/ca-certificates.crt",
-                   'RUSTFLAGS="-C target-feature=+crt-static"',
+                   'RUSTFLAGS="-C target-feature=+crt-static -C link-arg=-static"',
                    "readelf -l", "COPY portal/public/config.js ./portal/public/config.js",
                    "USER 10001:10001"]:
         require(marker in source, f"Rust portal container hardening marker missing: {marker}")
