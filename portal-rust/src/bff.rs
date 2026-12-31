@@ -959,6 +959,72 @@ pub async fn api_request(State(state): State<BffState>, request: Request<Body>) 
 mod tests {
     use super::*;
 
+    fn evidence_fixture() -> serde_json::Value {
+        serde_json::json!({"items":[{
+            "id":"88888888-8888-4888-8888-888888888888",
+            "evidence_type":"screenshot",
+            "original_filename":"network.png",
+            "media_type":"image/png",
+            "byte_size":1024,
+            "sensitivity":"confidential",
+            "verification_status":"unverified",
+            "upload_status":"quarantined",
+            "scan_status":"pending",
+            "control_assessment_id":null,
+            "collected_at":null,
+            "uploaded_at":null,
+            "retention_until":null,
+            "created_at":"2026-01-01T12:30:45.123456Z"
+        }]})
+    }
+
+    #[test]
+    fn evidence_metadata_contract_accepts_safe_records_and_empty_lists() {
+        assert!(valid_evidence_list(
+            &evidence_fixture(),
+            "22222222-2222-4222-8222-222222222222",
+            "33333333-3333-4333-8333-333333333333",
+        ));
+        assert!(valid_evidence_list(
+            &serde_json::json!({"items":[]}),
+            "22222222-2222-4222-8222-222222222222",
+            "33333333-3333-4333-8333-333333333333",
+        ));
+    }
+
+    #[test]
+    fn evidence_metadata_contract_rejects_unknown_fields_duplicate_ids_and_invalid_states() {
+        let mut extra = evidence_fixture();
+        extra["items"][0]["storage_object_key"] = serde_json::json!("private/key");
+        assert!(!valid_evidence_list(
+            &extra,
+            "22222222-2222-4222-8222-222222222222",
+            "33333333-3333-4333-8333-333333333333",
+        ));
+        let mut invalid_scan = evidence_fixture();
+        invalid_scan["items"][0]["scan_status"] = serde_json::json!("not_scanned");
+        assert!(!valid_evidence_list(
+            &invalid_scan,
+            "22222222-2222-4222-8222-222222222222",
+            "33333333-3333-4333-8333-333333333333",
+        ));
+        let mut duplicate = evidence_fixture();
+        let item = duplicate["items"][0].clone();
+        duplicate["items"].as_array_mut().unwrap().push(item);
+        assert!(!valid_evidence_list(
+            &duplicate,
+            "22222222-2222-4222-8222-222222222222",
+            "33333333-3333-4333-8333-333333333333",
+        ));
+        let mut invalid_size = evidence_fixture();
+        invalid_size["items"][0]["byte_size"] = serde_json::json!(25_000_001);
+        assert!(!valid_evidence_list(
+            &invalid_size,
+            "22222222-2222-4222-8222-222222222222",
+            "33333333-3333-4333-8333-333333333333",
+        ));
+    }
+
     fn control_assessment_fixture() -> serde_json::Value {
         serde_json::json!({"items":[{
             "id":"55555555-5555-4555-8555-555555555555",
