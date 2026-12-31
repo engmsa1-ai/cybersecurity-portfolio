@@ -284,6 +284,64 @@ mod tests {
     use axum::{Router, routing::get};
     use tokio::net::TcpListener;
 
+    async fn mock_identity_response() -> Response {
+        let body = r#"{"user":{"id":"11111111-1111-4111-8111-111111111111","email":"admin@example.org","displayName":"Portal Admin"},"memberships":[{"tenantId":"22222222-2222-4222-8222-222222222222","tenantName":"Example Tenant","role":"tenant_administrator"}]}"#;
+        let mut response = body.into_response();
+        response.headers_mut().insert(
+            CONTENT_TYPE,
+            HeaderValue::from_static("application/json"),
+        );
+        response.headers_mut().insert(
+            axum::http::header::CONTENT_LENGTH,
+            HeaderValue::from_str(&body.len().to_string()).unwrap(),
+        );
+        response
+    }
+
+    #[tokio::test]
+    async fn portal_identity_loads_api_authoritative_user_and_memberships() {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        let server = tokio::spawn(async move {
+            let app = Router::new().route("/api/v1/me", get(mock_identity_response));
+            axum::serve(listener, app).await.unwrap();
+        });
+        let state = BffState::new(Url::parse(&format!("http://{address}/")).unwrap()).unwrap();
+        let cookie = HeaderValue::from_static("__Host-gl_session=valid-session");
+        let identity = state.portal_identity(&cookie).await.unwrap();
+        assert_eq!(identity["user"]["displayName"], "Portal Admin");
+        assert_eq!(identity["memberships"][0]["tenantName"], "Example Tenant");
+        assert_eq!(
+            identity["memberships"][0]["role"],
+            "tenant_administrator"
+        );
+        server.abort();
+    }
+
+    async fn mock_invalid_identity_response() -> Response {
+        let body = r#"{"user":[],"memberships":{}}"#;
+        let mut response = body.into_response();
+        response.headers_mut().insert(
+            axum::http::header::CONTENT_LENGTH,
+            HeaderValue::from_str(&body.len().to_string()).unwrap(),
+        );
+        response
+    }
+
+    #[tokio::test]
+    async fn portal_identity_rejects_invalid_api_shape() {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        let server = tokio::spawn(async move {
+            let app = Router::new().route("/api/v1/me", get(mock_invalid_identity_response));
+            axum::serve(listener, app).await.unwrap();
+        });
+        let state = BffState::new(Url::parse(&format!("http://{address}/")).unwrap()).unwrap();
+        let cookie = HeaderValue::from_static("__Host-gl_session=valid-session");
+        assert!(state.portal_identity(&cookie).await.is_err());
+        server.abort();
+    }
+
     #[test]
     fn target_cannot_be_redirected_to_another_origin() {
         let state = BffState::new(Url::parse("https://api.example.org/").unwrap()).unwrap();
