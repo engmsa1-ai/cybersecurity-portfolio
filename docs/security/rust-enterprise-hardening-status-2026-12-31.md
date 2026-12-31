@@ -71,7 +71,7 @@ These are point-in-time job observations, not a final all-green result. Re-check
 
 ### Migration retirement audit
 
-PR #61 still includes the legacy `backend/` TypeScript service tree and `portal/` browser client, including their manifests/lockfiles and source. The portal package still declares `oidc-client-ts` and Vite. This is intentional transitional material until the Rust portal reaches the documented feature-parity and staging gates; it is not evidence that the migration is complete. Do not delete the legacy service/client, lockfiles, or build scripts until reference analysis, parity tests, operational cutover, and rollback acceptance are complete.
+PR #61 removes the legacy `backend/` TypeScript service source, tests, compiler configuration, npm manifest, and lockfile from the proposed branch. The browser-based `portal/` client remains intentionally: its package still declares `oidc-client-ts` and Vite, and its login/business workflows are the parity baseline until the Rust portal is complete. The PR therefore advances the backend TypeScript retirement but does not complete JavaScript/Node/Vite removal or the end-user portal migration. Do not delete the browser client, its lockfile, or its build scripts until reference analysis, feature-parity tests, operational cutover, and rollback acceptance are complete.
 
 ### Newly fixed Rust test mismatch
 
