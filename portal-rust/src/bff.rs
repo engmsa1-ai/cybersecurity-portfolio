@@ -1280,7 +1280,7 @@ mod tests {
         invalid["items"][0]["start_date"] = serde_json::json!("2025-02-29");
         assert!(!valid_engagement_list(&invalid));
         let mut reversed = engagement_fixture();
-        reversed["items"][0]["start_date"] = serde_json::json!("2026-12-31");
+        reversed["items"][0]["start_date"] = serde_json::json!("2027-01-01");
         assert!(!valid_engagement_list(&reversed));
     }
     #[test]
