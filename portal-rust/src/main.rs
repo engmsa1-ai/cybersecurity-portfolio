@@ -8,7 +8,9 @@ use axum::{
     extract::{Path, State},
     http::{
         HeaderValue, StatusCode,
-        header::{CACHE_CONTROL, CONTENT_SECURITY_POLICY, COOKIE, REFERRER_POLICY, X_CONTENT_TYPE_OPTIONS},
+        header::{
+            CACHE_CONTROL, CONTENT_SECURITY_POLICY, COOKIE, REFERRER_POLICY, X_CONTENT_TYPE_OPTIONS,
+        },
     },
     middleware::{self, Next},
     response::{Html, IntoResponse, Redirect, Response},
@@ -169,7 +171,10 @@ fn build_app(session_state: bff::BffState) -> Router {
     Router::new()
         .route("/", get(home))
         .route("/portal/{section}", get(section))
-        .route_layer(middleware::from_fn_with_state(session_state, require_portal_session))
+        .route_layer(middleware::from_fn_with_state(
+            session_state,
+            require_portal_session,
+        ))
         .route("/assets/app.css", get(stylesheet))
         .route("/health/live", get(live))
         .layer(TimeoutLayer::with_status_code(
@@ -239,10 +244,8 @@ mod tests {
         let task = tokio::spawn(async move {
             axum::serve(listener, upstream).await.unwrap();
         });
-        let state = bff::BffState::new(
-            url::Url::parse(&format!("http://{address}/")).unwrap(),
-        )
-        .unwrap();
+        let state =
+            bff::BffState::new(url::Url::parse(&format!("http://{address}/")).unwrap()).unwrap();
         (state, task)
     }
 
@@ -286,7 +289,10 @@ mod tests {
                 .unwrap();
             assert_eq!(response.status(), StatusCode::SEE_OTHER, "{path}");
             assert_eq!(
-                response.headers().get(axum::http::header::LOCATION).unwrap(),
+                response
+                    .headers()
+                    .get(axum::http::header::LOCATION)
+                    .unwrap(),
                 "/auth/entra/start"
             );
         }
