@@ -116,3 +116,15 @@ jobs:
         run: |
           cargo generate-lockfile
           cargo test -p global-line-assessment-api --test oidc_transaction_repository --locked
+      - name: Provision restricted portal-session runtime login and fixture
+        env:
+          PGPASSWORD: postgres
+        run: |
+          psql --host=127.0.0.1 --username=postgres --dbname=global_line_migration_test --set=ON_ERROR_STOP=1 --command="CREATE ROLE portal_session_ci_login LOGIN PASSWORD 'ci-only-portal-session-password' NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOBYPASSRLS"
+          psql --host=127.0.0.1 --username=postgres --dbname=global_line_migration_test --set=ON_ERROR_STOP=1 --command="GRANT portal_session_runtime TO portal_session_ci_login"
+          psql --host=127.0.0.1 --username=postgres --dbname=global_line_migration_test --set=ON_ERROR_STOP=1 --command="INSERT INTO public.app_users (id, oidc_issuer, oidc_subject, status) VALUES ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 'https://ci.example.invalid/issuer', 'portal-session-rust-ci-user', 'active') ON CONFLICT (id) DO UPDATE SET status = 'active'"
+      - name: Run Rust portal session lifecycle integration tests against PostgreSQL
+        env:
+          PORTAL_SESSION_TEST_DATABASE_URL: postgresql://portal_session_ci_login:ci-only-portal-session-password@127.0.0.1:5432/global_line_migration_test
+        run: |
+          cargo test -p global-line-assessment-portal --test session_store_postgres --locked
