@@ -838,4 +838,47 @@ mod tests {
         assert_eq!(response.status(), StatusCode::BAD_GATEWAY);
         server.abort();
     }
+
+    async fn mock_portal_session_check(headers: HeaderMap) -> StatusCode {
+        match headers.get(COOKIE).and_then(|value| value.to_str().ok()) {
+            Some("__Host-gl_session=valid") => StatusCode::OK,
+            Some("__Host-gl_session=expired") => StatusCode::UNAUTHORIZED,
+            Some("__Host-gl_session=revoked") => StatusCode::FORBIDDEN,
+            Some("__Host-gl_session=unavailable") => StatusCode::SERVICE_UNAVAILABLE,
+            _ => StatusCode::BAD_REQUEST,
+        }
+    }
+
+    #[tokio::test]
+    async fn portal_session_validation_uses_api_status_as_the_authority() {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        let server = tokio::spawn(async move {
+            let app = Router::new().route("/api/v1/me", get(mock_portal_session_check));
+            axum::serve(listener, app).await.unwrap();
+        });
+        let state = BffState::new(Url::parse(&format!("http://{address}/")).unwrap()).unwrap();
+
+        let valid = HeaderValue::from_static("__Host-gl_session=valid");
+        let expired = HeaderValue::from_static("__Host-gl_session=expired");
+        let revoked = HeaderValue::from_static("__Host-gl_session=revoked");
+        let unavailable = HeaderValue::from_static("__Host-gl_session=unavailable");
+
+        assert_eq!(state.portal_session_is_valid(Some(&valid)).await, Ok(true));
+        assert_eq!(state.portal_session_is_valid(Some(&expired)).await, Ok(false));
+        assert_eq!(state.portal_session_is_valid(Some(&revoked)).await, Ok(false));
+        assert_eq!(state.portal_session_is_valid(Some(&unavailable)).await, Err(()));
+        assert_eq!(state.portal_session_is_valid(None).await, Ok(false));
+
+        server.abort();
+    }
+
+    #[tokio::test]
+    async fn portal_session_validation_fails_closed_when_api_is_unreachable() {
+        let state = BffState::new(Url::parse("http://127.0.0.1:1/").unwrap()).unwrap();
+        let cookie = HeaderValue::from_static("__Host-gl_session=unverified");
+        assert_eq!(state.portal_session_is_valid(Some(&cookie)).await, Err(()));
+        assert_eq!(state.portal_session_is_valid(None).await, Ok(false));
+    }
+
 }
