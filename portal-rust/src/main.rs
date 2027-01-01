@@ -1574,6 +1574,54 @@ async fn create_tenant_finding(
     }
 }
 
+
+async fn tenant_remediation_actions(
+    Path((tenant_id, finding_id)): Path<(String, String)>,
+    State(state): State<bff::BffState>,
+    request: axum::extract::Request,
+) -> Response {
+    let mut cookies = request.headers().get_all(COOKIE).iter();
+    let Some(cookie) = cookies.next() else { return Redirect::to("/auth/entra/start").into_response(); };
+    if cookies.next().is_some() { return StatusCode::BAD_REQUEST.into_response(); }
+    if !bff::valid_uuid(&tenant_id) || !bff::valid_uuid(&finding_id) { return StatusCode::BAD_REQUEST.into_response(); }
+    let Some(identity) = request.extensions().get::<serde_json::Value>().cloned() else { return StatusCode::SERVICE_UNAVAILABLE.into_response(); };
+    let membership = identity.get("memberships").and_then(serde_json::Value::as_array)
+        .and_then(|memberships| memberships.iter().find(|membership|
+            membership.get("tenantId").and_then(serde_json::Value::as_str) == Some(tenant_id.as_str())));
+    let Some(membership) = membership else { return StatusCode::NOT_FOUND.into_response(); };
+    let role = membership.get("role").and_then(serde_json::Value::as_str).unwrap_or_default();
+    if !matches!(role, "tenant_administrator" | "engagement_manager" | "assessor" | "reviewer") {
+        return StatusCode::FORBIDDEN.into_response();
+    }
+    let payload = match state.portal_remediation_actions(cookie, &tenant_id, &finding_id).await {
+        Ok(payload) => payload,
+        Err(()) => return (StatusCode::BAD_GATEWAY, Html(render_remediation_actions(&identity, &tenant_id, &finding_id, None))).into_response(),
+    };
+    Html(render_remediation_actions(&identity, &tenant_id, &finding_id, Some(&payload))).into_response()
+}
+
+fn render_remediation_actions(identity: &serde_json::Value, tenant_id: &str, finding_id: &str, payload: Option<&serde_json::Value>) -> String {
+    let tenant_name = identity.get("memberships").and_then(serde_json::Value::as_array)
+        .and_then(|memberships| memberships.iter().find(|membership|
+            membership.get("tenantId").and_then(serde_json::Value::as_str) == Some(tenant_id)))
+        .and_then(|membership| membership.get("tenantName")).and_then(serde_json::Value::as_str).unwrap_or("سازمان");
+    let content = match payload.and_then(|value| value.get("items")).and_then(serde_json::Value::as_array) {
+        Some(items) if items.is_empty() => "<p>برای این یافته اقدام اصلاحی ثبت نشده است.</p>".to_owned(),
+        Some(items) => items.iter().map(|item| {
+            let field = |key: &str, fallback: &str| item.get(key).and_then(serde_json::Value::as_str).unwrap_or(fallback);
+            format!("<li><h3>{}</h3><span>وضعیت: {}</span><span>مسئول: {}</span><span>موعد: {}</span><span>تکمیل: {}</span></li>",
+                escape_html(field("description", "اقدام اصلاحی")),
+                escape_html(field("status", "نامشخص")),
+                escape_html(field("owner_user_id", "تعیین نشده")),
+                escape_html(field("due_date", "تعیین نشده")),
+                escape_html(field("completed_at", "—")))
+        }).collect::<Vec<_>>().join("\n"),
+        None => "<p>دریافت اقدامات اصلاحی ممکن نشد؛ اتصال سرویس را بررسی کنید.</p>".to_owned(),
+    };
+    format!("<!doctype html><html lang=\"fa\" dir=\"rtl\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>اقدامات اصلاحی | Global Line</title><link rel=\"stylesheet\" href=\"/assets/app.css\"></head><body><main class=\"main\" id=\"main-content\"><a href=\"/portal/findings\">بازگشت به یافته‌ها</a><section class=\"hero\"><h1>اقدامات اصلاحی</h1><p>سازمان: {}</p><p>شناسه یافته: {}</p></section><section class=\"panel\"><h2>فهرست اقدامات اصلاحی</h2><ul>{}</ul></section></main></body></html>",
+        escape_html(tenant_name), escape_html(finding_id), content)
+}
+
 async fn tenant_controls(
     Path((tenant_id, engagement_id)): Path<(String, String)>,
     State(state): State<bff::BffState>,
@@ -2037,6 +2085,10 @@ fn build_app(session_state: bff::BffState) -> Router {
         .route(
             "/portal/tenants/{tenant_id}/engagements/{engagement_id}/findings",
             get(tenant_findings).post(create_tenant_finding),
+        )
+        .route(
+            "/portal/tenants/{tenant_id}/findings/{finding_id}/remediation-actions",
+            get(tenant_remediation_actions),
         )
         .route(
             "/portal/tenants/{tenant_id}/engagements/{engagement_id}/controls",
