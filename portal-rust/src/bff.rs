@@ -2413,6 +2413,57 @@ mod tests {
         server.abort();
     }
 
+    async fn mock_membership_directory(headers: HeaderMap) -> Response {
+        if headers.get(COOKIE).and_then(|value| value.to_str().ok()) != Some("__Host-gl_session=valid") {
+            return StatusCode::UNAUTHORIZED.into_response();
+        }
+        let body = serde_json::json!({
+            "items": [{
+                "id": "33333333-3333-4333-8333-333333333333",
+                "user_id": "44444444-4444-4444-8444-444444444444",
+                "email": "member@example.org",
+                "display_name": "Example Member",
+                "role": "assessor",
+                "status": "active",
+                "created_at": "2026-12-28T12:30:45.123456Z"
+            }]
+        }).to_string();
+        let content_length = body.len().to_string();
+        let mut response = body.into_response();
+        response.headers_mut().insert(CONTENT_TYPE, HeaderValue::from_static("application/json"));
+        response.headers_mut().insert(
+            axum::http::header::CONTENT_LENGTH,
+            HeaderValue::from_str(&content_length).unwrap(),
+        );
+        response
+    }
+
+    #[tokio::test]
+    async fn portal_member_directory_uses_authenticated_legacy_tenant_contract() {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        let server = tokio::spawn(async move {
+            let app = Router::new().route(
+                "/api/v1/tenants/22222222-2222-4222-8222-222222222222/members",
+                get(mock_membership_directory),
+            );
+            axum::serve(listener, app).await.unwrap();
+        });
+        let state = BffState::new(Url::parse(&format!("http://{address}/")).unwrap()).unwrap();
+        let cookie = HeaderValue::from_static("__Host-gl_session=valid");
+        let payload = state.portal_members(&cookie, "22222222-2222-4222-8222-222222222222").await.unwrap();
+        assert_eq!(payload["items"][0]["role"], "assessor");
+        assert_eq!(payload["items"][0]["status"], "active");
+        server.abort();
+    }
+
+    #[tokio::test]
+    async fn portal_member_directory_rejects_invalid_tenant_ids_before_network_access() {
+        let state = BffState::new(Url::parse("http://127.0.0.1:1/").unwrap()).unwrap();
+        let cookie = HeaderValue::from_static("__Host-gl_session=valid");
+        assert!(state.portal_members(&cookie, "../members").await.is_err());
+    }
+
     async fn mock_report_list(headers: HeaderMap) -> Response {
         if headers.get(COOKIE).and_then(|value| value.to_str().ok())
             != Some("__Host-gl_session=valid")
