@@ -193,7 +193,7 @@ async fn begin_for_tenant_inner(
             AND m.status = 'active'
             AND t.status = 'active'
           LIMIT 1
-          FOR SHARE OF m, t",
+          FOR SHARE OF t",
     )
     .bind(&user_id)
     .bind(requested_tenant_id)
