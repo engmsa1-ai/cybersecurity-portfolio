@@ -205,7 +205,6 @@ This change has been committed but is not yet verified by exact-head CI. The tes
 
 The first Rust workspace run after the request-extension change reached compilation and failed because the middleware request binding was not mutable before calling `extensions_mut()`. The compiler identified the exact fix. Commit `e09410e4397384171d0c3a94b06a74d6d1423d5a` adds `mut` to that binding. This is a compile-time correction; no passing CI result is claimed for the corrected head because the GitHub Actions connector did not return a workflow run for that exact commit at the time of inspection. The prior run's Clippy/test steps are not evidence for the corrected commit.
 
-
 ## Evidence reconciliation — 2027-01-01
 
 This addendum supersedes older progress statements above where they conflict with the exact-head evidence below. Historical notes are retained for auditability; do not use them as the current status.
@@ -247,7 +246,6 @@ A documentation-only update was subsequently committed to the PR branch as `846d
 ### Release decision — current status
 
 NOT APPROVED FOR PRODUCTION. Keep PR #61 Draft and unmerged. Do not remove the transitional frontend or promote the release-candidate artifact without completed parity, staging, independent review, rollback evidence, and explicit authorization.
-
 
 ## Tenant engagement membership regression test (2027-01-01)
 
