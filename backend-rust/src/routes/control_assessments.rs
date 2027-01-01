@@ -98,6 +98,10 @@ pub struct ReviewControlAssessmentRequest {
     pub review_notes: Option<String>,
 }
 
+fn can_list_control_reviewers(role: TenantRole) -> bool {
+    role.can_assess()
+}
+
 fn valid_status(value: &str) -> bool {
     matches!(
         value,
@@ -259,12 +263,12 @@ pub async fn list_reviewers(
         return Err(StatusCode::BAD_REQUEST);
     }
     let mut scoped = begin_context(&state, &principal, &tenant_id, &engagement_id).await?;
-    if !scoped
-        .tenant
-        .checked_role()
-        .map_err(|_| StatusCode::FORBIDDEN)?
-        .can_assess()
-    {
+    if !can_list_control_reviewers(
+        scoped
+            .tenant
+            .checked_role()
+            .map_err(|_| StatusCode::FORBIDDEN)?,
+    ) {
         return Err(StatusCode::FORBIDDEN);
     }
 
@@ -606,6 +610,15 @@ pub async fn review(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn reviewer_directory_is_restricted_to_assessment_roles() {
+        assert!(can_list_control_reviewers(TenantRole::TenantAdministrator));
+        assert!(can_list_control_reviewers(TenantRole::EngagementManager));
+        assert!(can_list_control_reviewers(TenantRole::Assessor));
+        assert!(!can_list_control_reviewers(TenantRole::Reviewer));
+        assert!(!can_list_control_reviewers(TenantRole::ClientViewer));
+    }
 
     #[test]
     fn validates_assessment_status_and_maturity_range() {
