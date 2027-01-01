@@ -27,5 +27,11 @@ The crate currently provides the RTL navigation shell, section routes, security 
 - Report preview links are routed through the authenticated same-origin API proxy. The API remains responsible for tenant authorization, reviewer/author separation, and report visibility.
 - Final publication remains disabled until immutable report snapshots and private archive storage are configured and verified. This page is read-only; report creation, submission, review decisions, evidence attachment, and PDF download are not yet fully migrated into the Rust portal.
 
+## Tenant membership directory progress
+- The Rust portal now exposes a read-only tenant member directory at `/portal/tenants/{tenant_id}/members`.
+- The link is rendered only for a `tenant_administrator`; the route repeats the role check, and the authenticated API independently enforces tenant membership and administrator authorization.
+- The BFF calls the legacy-compatible `GET /api/v1/tenants/{tenant_id}/members` contract, enforces a 512 KiB response bound, and validates exact snake_case fields, UUIDs, roles, statuses, timestamps, and duplicate membership IDs before rendering.
+- The page escapes member-provided names and emails. Role changes, suspension/reactivation, invitations, and paginated directory support are not part of this read-only migration step.
+
 ## Migration gate
 Do not remove the existing portal until the Rust portal has equivalent Entra ID Authorization Code + PKCE handling, server-side session storage and CSRF protection, tenant/role enforcement, API-backed workflows, evidence/report behavior, accessibility checks, and passing integration/security tests. No production deployment is configured by this crate.
