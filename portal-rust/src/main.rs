@@ -549,7 +549,7 @@ async fn create_tenant_report(
     if cookies.len() != 1 {
         return StatusCode::UNAUTHORIZED.into_response();
     }
-    let Ok(cookie_header) = cookies[0].to_str() else {
+    let Ok(cookie_header) = cookies[0].to_str().map(str::to_owned) else {
         return StatusCode::UNAUTHORIZED.into_response();
     };
     if global_line_assessment_portal::session_tokens::token_from_cookie_header(cookie_header).is_none() {
@@ -559,7 +559,7 @@ async fn create_tenant_report(
     if origins.len() != 1 {
         return StatusCode::FORBIDDEN.into_response();
     }
-    let Ok(origin) = origins[0].to_str() else {
+    let Ok(origin) = origins[0].to_str().map(str::to_owned) else {
         return StatusCode::FORBIDDEN.into_response();
     };
     let content_types = request.headers().get_all(CONTENT_TYPE).iter().collect::<Vec<_>>();
@@ -582,15 +582,15 @@ async fn create_tenant_report(
     };
     if !global_line_assessment_portal::session_tokens::csrf_token_matches(
         &[csrf.as_str()],
-        cookie_header,
+        &cookie_header,
     ) {
         return StatusCode::FORBIDDEN.into_response();
     }
     let upstream = match axum::http::Request::builder()
         .method("POST")
         .uri(format!("/api/v1/tenants/{tenant_id}/engagements/{engagement_id}/reports"))
-        .header(COOKIE, cookie_header)
-        .header(ORIGIN, origin)
+        .header(COOKIE, &cookie_header)
+        .header(ORIGIN, &origin)
         .header(global_line_assessment_portal::session_tokens::CSRF_HEADER_NAME, csrf)
         .header(CONTENT_TYPE, "application/json")
         .body(Body::from("{}"))
