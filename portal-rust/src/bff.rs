@@ -759,8 +759,12 @@ impl BffState {
             return Err(());
         }
         let payload: serde_json::Value = serde_json::from_slice(&bytes).map_err(|_| ())?;
-        if !payload.get("items").is_some_and(serde_json::Value::is_array)
-            || !payload.get("page").is_some_and(serde_json::Value::is_object)
+        if !payload
+            .get("items")
+            .is_some_and(serde_json::Value::is_array)
+            || !payload
+                .get("page")
+                .is_some_and(serde_json::Value::is_object)
         {
             return Err(());
         }
@@ -782,52 +786,105 @@ impl BffState {
         }
         let path = format!("/api/v1/tenants/{tenant_id}/memberships");
         let target = self.target(&path).map_err(|_| ())?;
-        if role.is_some_and(|value| !["tenant_administrator", "engagement_manager", "assessor", "reviewer", "client_viewer"].contains(&value))
-            || status.is_some_and(|value| !["active", "suspended", "revoked"].contains(&value))
+        if role.is_some_and(|value| {
+            ![
+                "tenant_administrator",
+                "engagement_manager",
+                "assessor",
+                "reviewer",
+                "client_viewer",
+            ]
+            .contains(&value)
+        }) || status.is_some_and(|value| !["active", "suspended", "revoked"].contains(&value))
         {
             return Err(());
         }
-        let mut request = self.client.get(target)
+        let mut request = self
+            .client
+            .get(target)
             .query(&[("limit", "50")])
             .header(reqwest::header::COOKIE, cookie.as_bytes())
             .header(reqwest::header::ACCEPT, "application/json");
-        if let Some(cursor) = cursor { request = request.query(&[("cursor", cursor)]); }
-        if let Some(role) = role { request = request.query(&[("role", role)]); }
-        if let Some(status) = status { request = request.query(&[("status", status)]); }
+        if let Some(cursor) = cursor {
+            request = request.query(&[("cursor", cursor)]);
+        }
+        if let Some(role) = role {
+            request = request.query(&[("role", role)]);
+        }
+        if let Some(status) = status {
+            request = request.query(&[("status", status)]);
+        }
         let response = request.send().await.map_err(|_| ())?;
         if response.status() != StatusCode::OK {
             return Err(());
         }
-        let content_type = response.headers().get(CONTENT_TYPE)
+        let content_type = response
+            .headers()
+            .get(CONTENT_TYPE)
             .and_then(|value| value.to_str().ok())
             .and_then(|value| value.split(';').next())
             .map(str::trim);
         if !content_type.is_some_and(|value| value.eq_ignore_ascii_case("application/json")) {
             return Err(());
         }
-        let Some(length) = response.content_length() else { return Err(()); };
-        if length > 128 * 1024 { return Err(()); }
+        let Some(length) = response.content_length() else {
+            return Err(());
+        };
+        if length > 128 * 1024 {
+            return Err(());
+        }
         let bytes = response.bytes().await.map_err(|_| ())?;
-        if bytes.len() > 128 * 1024 || bytes.len() as u64 != length { return Err(()); }
+        if bytes.len() > 128 * 1024 || bytes.len() as u64 != length {
+            return Err(());
+        }
         let payload: serde_json::Value = serde_json::from_slice(&bytes).map_err(|_| ())?;
-        let Some(object) = payload.as_object() else { return Err(()); };
-        if !has_exact_keys(object, &["items", "nextCursor"]) { return Err(()); }
-        let Some(items) = object.get("items").and_then(serde_json::Value::as_array) else { return Err(()); };
-        if items.len() > 50 { return Err(()); }
+        let Some(object) = payload.as_object() else {
+            return Err(());
+        };
+        if !has_exact_keys(object, &["items", "nextCursor"]) {
+            return Err(());
+        }
+        let Some(items) = object.get("items").and_then(serde_json::Value::as_array) else {
+            return Err(());
+        };
+        if items.len() > 50 {
+            return Err(());
+        }
         let next_cursor = object.get("nextCursor").ok_or(())?;
         if !next_cursor.is_null() {
             let cursor = next_cursor.as_str().ok_or(())?;
-            let Some((timestamp, id)) = cursor.split_once(',') else { return Err(()); };
+            let Some((timestamp, id)) = cursor.split_once(',') else {
+                return Err(());
+            };
             if !valid_created_at(timestamp) || !valid_uuid(id) || cursor.matches(',').count() != 1 {
                 return Err(());
             }
         }
         let mut ids = std::collections::HashSet::new();
-        let valid_roles = ["tenant_administrator", "engagement_manager", "assessor", "reviewer", "client_viewer"];
+        let valid_roles = [
+            "tenant_administrator",
+            "engagement_manager",
+            "assessor",
+            "reviewer",
+            "client_viewer",
+        ];
         let valid_statuses = ["active", "suspended", "revoked"];
         for item in items {
-            let Some(item) = item.as_object() else { return Err(()); };
-            if !has_exact_keys(item, &["id", "user_id", "email", "display_name", "role", "status", "created_at"]) {
+            let Some(item) = item.as_object() else {
+                return Err(());
+            };
+            if !has_exact_keys(
+                item,
+                &[
+                    "id",
+                    "user_id",
+                    "email",
+                    "display_name",
+                    "role",
+                    "status",
+                    "created_at",
+                ],
+            ) {
                 return Err(());
             }
             let (Some(id), Some(user_id), Some(role), Some(status), Some(created_at)) = (
@@ -836,12 +893,21 @@ impl BffState {
                 item.get("role").and_then(serde_json::Value::as_str),
                 item.get("status").and_then(serde_json::Value::as_str),
                 item.get("created_at").and_then(serde_json::Value::as_str),
-            ) else { return Err(()); };
-            if !valid_uuid(id) || !valid_uuid(user_id) || !ids.insert(id.to_owned())
-                || !valid_roles.contains(&role) || !valid_statuses.contains(&status)
+            ) else {
+                return Err(());
+            };
+            if !valid_uuid(id)
+                || !valid_uuid(user_id)
+                || !ids.insert(id.to_owned())
+                || !valid_roles.contains(&role)
+                || !valid_statuses.contains(&status)
                 || !valid_created_at(created_at)
-                || !["email", "display_name"].iter().all(|key| item.get(*key).is_some_and(|v| v.is_null() || v.is_string()))
-            { return Err(()); }
+                || !["email", "display_name"]
+                    .iter()
+                    .all(|key| item.get(*key).is_some_and(|v| v.is_null() || v.is_string()))
+            {
+                return Err(());
+            }
         }
         Ok(payload)
     }
@@ -857,9 +923,7 @@ impl BffState {
         if !valid_uuid(tenant_id) || !valid_uuid(engagement_id) {
             return Err(());
         }
-        let path = format!(
-            "/api/v1/tenants/{tenant_id}/engagements/{engagement_id}/reports"
-        );
+        let path = format!("/api/v1/tenants/{tenant_id}/engagements/{engagement_id}/reports");
         let target = self.target(&path).map_err(|_| ())?;
         let response = self
             .client
@@ -922,8 +986,15 @@ impl BffState {
                 return Err(());
             };
             let expected = [
-                "id", "engagement_id", "report_version", "status", "generated_by",
-                "approved_by", "generated_at", "approved_at", "created_at",
+                "id",
+                "engagement_id",
+                "report_version",
+                "status",
+                "generated_by",
+                "approved_by",
+                "generated_at",
+                "approved_at",
+                "created_at",
             ];
             if item.len() != expected.len() || !expected.iter().all(|key| item.contains_key(*key)) {
                 return Err(());
@@ -931,10 +1002,16 @@ impl BffState {
             let Some(id) = item.get("id").and_then(serde_json::Value::as_str) else {
                 return Err(());
             };
-            let Some(parent) = item.get("engagement_id").and_then(serde_json::Value::as_str) else {
+            let Some(parent) = item
+                .get("engagement_id")
+                .and_then(serde_json::Value::as_str)
+            else {
                 return Err(());
             };
-            let Some(version) = item.get("report_version").and_then(serde_json::Value::as_i64) else {
+            let Some(version) = item
+                .get("report_version")
+                .and_then(serde_json::Value::as_i64)
+            else {
                 return Err(());
             };
             let Some(status) = item.get("status").and_then(serde_json::Value::as_str) else {
@@ -947,7 +1024,10 @@ impl BffState {
                 || !report_ids.insert(id)
                 || parent != engagement_id
                 || version < 1
-                || !matches!(status, "draft" | "in_review" | "approved" | "rejected" | "published")
+                || !matches!(
+                    status,
+                    "draft" | "in_review" | "approved" | "rejected" | "published"
+                )
                 || !valid_created_at(created)
                 || !valid_optional(item, "generated_by")
                 || !valid_optional(item, "approved_by")
@@ -2434,7 +2514,9 @@ mod tests {
     }
 
     async fn mock_membership_directory(headers: HeaderMap, uri: axum::http::Uri) -> Response {
-        if headers.get(COOKIE).and_then(|value| value.to_str().ok()) != Some("__Host-gl_session=valid") {
+        if headers.get(COOKIE).and_then(|value| value.to_str().ok())
+            != Some("__Host-gl_session=valid")
+        {
             return StatusCode::UNAUTHORIZED.into_response();
         }
         if !uri.query().is_some_and(|query| query.contains("limit=50")
@@ -2454,10 +2536,13 @@ mod tests {
                 "status": "active",
                 "created_at": "2026-12-28T12:30:45.123456Z"
             }]
-        }).to_string();
+        })
+        .to_string();
         let content_length = body.len().to_string();
         let mut response = body.into_response();
-        response.headers_mut().insert(CONTENT_TYPE, HeaderValue::from_static("application/json"));
+        response
+            .headers_mut()
+            .insert(CONTENT_TYPE, HeaderValue::from_static("application/json"));
         response.headers_mut().insert(
             axum::http::header::CONTENT_LENGTH,
             HeaderValue::from_str(&content_length).unwrap(),
@@ -2478,13 +2563,34 @@ mod tests {
         });
         let state = BffState::new(Url::parse(&format!("http://{address}/")).unwrap()).unwrap();
         let cookie = HeaderValue::from_static("__Host-gl_session=valid");
-        let payload = state.portal_members(&cookie, "22222222-2222-4222-8222-222222222222", None, None, None).await.unwrap();
+        let payload = state
+            .portal_members(
+                &cookie,
+                "22222222-2222-4222-8222-222222222222",
+                None,
+                None,
+                None,
+            )
+            .await
+            .unwrap();
         assert_eq!(payload["items"][0]["role"], "assessor");
         assert_eq!(payload["items"][0]["status"], "active");
         assert!(payload["nextCursor"].as_str().is_some());
         let next = "2026-12-28T12:30:45.123456Z,33333333-3333-4333-8333-333333333333";
-        let next_page = state.portal_members(&cookie, "22222222-2222-4222-8222-222222222222", Some(next), Some("assessor"), Some("active")).await.unwrap();
-        assert_eq!(next_page["items"][0]["id"], "33333333-3333-4333-8333-333333333333");
+        let next_page = state
+            .portal_members(
+                &cookie,
+                "22222222-2222-4222-8222-222222222222",
+                Some(next),
+                Some("assessor"),
+                Some("active"),
+            )
+            .await
+            .unwrap();
+        assert_eq!(
+            next_page["items"][0]["id"],
+            "33333333-3333-4333-8333-333333333333"
+        );
         server.abort();
     }
 
@@ -2492,7 +2598,12 @@ mod tests {
     async fn portal_member_directory_rejects_invalid_tenant_ids_before_network_access() {
         let state = BffState::new(Url::parse("http://127.0.0.1:1/").unwrap()).unwrap();
         let cookie = HeaderValue::from_static("__Host-gl_session=valid");
-        assert!(state.portal_members(&cookie, "../members", None, None, None).await.is_err());
+        assert!(
+            state
+                .portal_members(&cookie, "../members", None, None, None)
+                .await
+                .is_err()
+        );
         assert!(state.portal_members(&cookie, "22222222-2222-4222-8222-222222222222", None, Some("owner"), None).await.is_err());
         assert!(state.portal_members(&cookie, "22222222-2222-4222-8222-222222222222", None, None, Some("pending")).await.is_err());
     }
@@ -2518,10 +2629,9 @@ mod tests {
         }).to_string();
         let content_length = body.len().to_string();
         let mut response = body.into_response();
-        response.headers_mut().insert(
-            CONTENT_TYPE,
-            HeaderValue::from_static("application/json"),
-        );
+        response
+            .headers_mut()
+            .insert(CONTENT_TYPE, HeaderValue::from_static("application/json"));
         response.headers_mut().insert(
             axum::http::header::CONTENT_LENGTH,
             HeaderValue::from_str(&content_length).unwrap(),
@@ -2542,11 +2652,14 @@ mod tests {
         });
         let state = BffState::new(Url::parse(&format!("http://{address}/")).unwrap()).unwrap();
         let cookie = HeaderValue::from_static("__Host-gl_session=valid");
-        let payload = state.portal_reports(
-            &cookie,
-            "22222222-2222-4222-8222-222222222222",
-            "33333333-3333-4333-8333-333333333333",
-        ).await.unwrap();
+        let payload = state
+            .portal_reports(
+                &cookie,
+                "22222222-2222-4222-8222-222222222222",
+                "33333333-3333-4333-8333-333333333333",
+            )
+            .await
+            .unwrap();
         assert_eq!(payload["items"][0]["report_version"], 2);
         assert_eq!(payload["items"][0]["status"], "in_review");
         server.abort();
