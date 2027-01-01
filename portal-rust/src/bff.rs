@@ -218,6 +218,46 @@ fn valid_engagement_list(payload: &serde_json::Value) -> bool {
     })
 }
 
+fn valid_control_reviewer_list(payload: &serde_json::Value) -> bool {
+    let Some(object) = payload.as_object() else {
+        return false;
+    };
+    if !has_exact_keys(object, &["items"]) {
+        return false;
+    }
+    let Some(items) = object.get("items").and_then(serde_json::Value::as_array) else {
+        return false;
+    };
+    if items.len() > 200 {
+        return false;
+    }
+    let mut ids = std::collections::HashSet::new();
+    items.iter().all(|item| {
+        let Some(item) = item.as_object() else {
+            return false;
+        };
+        if !has_exact_keys(item, &["user_id", "display_name", "email"]) {
+            return false;
+        }
+        let Some(user_id) = item.get("user_id").and_then(serde_json::Value::as_str) else {
+            return false;
+        };
+        let Some(display_name) = item.get("display_name").and_then(serde_json::Value::as_str) else {
+            return false;
+        };
+        let email = item.get("email");
+        valid_uuid(user_id)
+            && ids.insert(user_id)
+            && !display_name.trim().is_empty()
+            && display_name.chars().count() <= 200
+            && match email {
+                Some(serde_json::Value::Null) => true,
+                Some(serde_json::Value::String(value)) => value.chars().count() <= 254,
+                _ => false,
+            }
+    })
+}
+
 fn valid_control_definition_list(payload: &serde_json::Value) -> bool {
     let Some(object) = payload.as_object() else {
         return false;
@@ -1345,6 +1385,56 @@ impl BffState {
         Ok(payload)
     }
 
+    pub async fn portal_control_reviewers(
+        &self,
+        cookie: &HeaderValue,
+        tenant_id: &str,
+        engagement_id: &str,
+    ) -> Result<serde_json::Value, ()> {
+        if !valid_uuid(tenant_id) || !valid_uuid(engagement_id) {
+            return Err(());
+        }
+        let path = format!(
+            "/api/v1/tenants/{tenant_id}/engagements/{engagement_id}/control-reviewers"
+        );
+        let target = self.target(&path).map_err(|_| ())?;
+        let response = self
+            .client
+            .get(target)
+            .header(reqwest::header::COOKIE, cookie.as_bytes())
+            .header(reqwest::header::ACCEPT, "application/json")
+            .send()
+            .await
+            .map_err(|_| ())?;
+        if response.status() != StatusCode::OK {
+            return Err(());
+        }
+        let content_type = response
+            .headers()
+            .get(CONTENT_TYPE)
+            .and_then(|value| value.to_str().ok())
+            .and_then(|value| value.split(';').next())
+            .map(str::trim);
+        if !content_type.is_some_and(|value| value.eq_ignore_ascii_case("application/json")) {
+            return Err(());
+        }
+        let Some(length) = response.content_length() else {
+            return Err(());
+        };
+        if length > 128 * 1024 {
+            return Err(());
+        }
+        let bytes = response.bytes().await.map_err(|_| ())?;
+        if bytes.len() > 128 * 1024 || bytes.len() as u64 != length {
+            return Err(());
+        }
+        let payload: serde_json::Value = serde_json::from_slice(&bytes).map_err(|_| ())?;
+        if !valid_control_reviewer_list(&payload) {
+            return Err(());
+        }
+        Ok(payload)
+    }
+
     pub async fn portal_control_assessments(
         &self,
         cookie: &HeaderValue,
@@ -1713,6 +1803,31 @@ mod tests {
                 .is_err()
         );
         server.abort();
+    }
+
+    #[test]
+    fn control_reviewer_contract_is_strict_bounded_and_rejects_duplicates() {
+        let valid = serde_json::json!({"items":[{
+            "user_id":"77777777-7777-4777-8777-777777777777",
+            "display_name":"Review Member",
+            "email":"reviewer@example.invalid"
+        }]});
+        assert!(valid_control_reviewer_list(&valid));
+        assert!(valid_control_reviewer_list(&serde_json::json!({"items":[]})));
+        let mut extra = valid.clone();
+        extra["items"][0]["role"] = serde_json::json!("reviewer");
+        assert!(!valid_control_reviewer_list(&extra));
+        let mut duplicate = valid.clone();
+        duplicate["items"].as_array_mut().unwrap().push(valid["items"][0].clone());
+        assert!(!valid_control_reviewer_list(&duplicate));
+        let mut invalid_id = valid.clone();
+        invalid_id["items"][0]["user_id"] = serde_json::json!("invalid");
+        assert!(!valid_control_reviewer_list(&invalid_id));
+        let mut invalid_email = valid.clone();
+        invalid_email["items"][0]["email"] = serde_json::json!(42);
+        assert!(!valid_control_reviewer_list(&invalid_email));
+        let oversized = serde_json::json!({"items":vec![valid["items"][0].clone();201]});
+        assert!(!valid_control_reviewer_list(&oversized));
     }
 
     #[test]
