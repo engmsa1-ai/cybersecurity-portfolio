@@ -231,17 +231,152 @@ async fn tenant_engagements(
     if !is_member {
         return StatusCode::NOT_FOUND.into_response();
     }
+    let csrf_token = cookie
+        .to_str()
+        .ok()
+        .and_then(global_line_assessment_portal::session_tokens::csrf_token_from_cookie_header);
     let payload = match state.portal_engagements(cookie, &tenant_id).await {
         Ok(payload) => payload,
         Err(()) => {
             return (
                 StatusCode::BAD_GATEWAY,
-                Html(render_engagements(&identity, &tenant_id, None)),
+                Html(render_engagements(&identity, &tenant_id, None, csrf_token)),
             )
                 .into_response();
         }
     };
-    Html(render_engagements(&identity, &tenant_id, Some(&payload))).into_response()
+    Html(render_engagements(&identity, &tenant_id, Some(&payload), csrf_token)).into_response()
+}
+
+fn parse_engagement_create_form(
+    form: &str,
+) -> Result<(String, String, Option<String>, Option<String>), StatusCode> {
+    let mut csrf_token = None;
+    let mut name = None;
+    let mut start_date = None;
+    let mut end_date = None;
+    for (key, value) in url::form_urlencoded::parse(form.as_bytes()) {
+        let target = match key.as_ref() {
+            "csrf_token" => &mut csrf_token,
+            "name" => &mut name,
+            "start_date" => &mut start_date,
+            "end_date" => &mut end_date,
+            _ => return Err(StatusCode::FORBIDDEN),
+        };
+        if target.replace(value.into_owned()).is_some() {
+            return Err(StatusCode::FORBIDDEN);
+        }
+    }
+    let (Some(csrf_token), Some(name)) = (csrf_token, name) else {
+        return Err(StatusCode::BAD_REQUEST);
+    };
+    let name = name.trim().to_owned();
+    if !(2..=160).contains(&name.chars().count()) {
+        return Err(StatusCode::BAD_REQUEST);
+    }
+    let valid_date = |value: &str| {
+        let bytes = value.as_bytes();
+        if bytes.len() != 10 || bytes[4] != b'-' || bytes[7] != b'-' {
+            return false;
+        }
+        if !bytes.iter().enumerate().all(|(i, b)| i == 4 || i == 7 || b.is_ascii_digit()) {
+            return false;
+        }
+        let Ok(year) = value[0..4].parse::<u32>() else { return false };
+        let Ok(month) = value[5..7].parse::<u32>() else { return false };
+        let Ok(day) = value[8..10].parse::<u32>() else { return false };
+        if year == 0 || !(1..=12).contains(&month) || day == 0 { return false; }
+        let leap = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0);
+        let days = match month {
+            1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
+            4 | 6 | 9 | 11 => 30,
+            2 if leap => 29,
+            2 => 28,
+            _ => return false,
+        };
+        day <= days
+    };
+    for date in [start_date.as_deref(), end_date.as_deref()].into_iter().flatten() {
+        if !valid_date(date) { return Err(StatusCode::BAD_REQUEST); }
+    }
+    if let (Some(start), Some(end)) = (start_date.as_deref(), end_date.as_deref()) {
+        if end < start { return Err(StatusCode::BAD_REQUEST); }
+    }
+    Ok((csrf_token, name, start_date.filter(|v| !v.is_empty()), end_date.filter(|v| !v.is_empty())))
+}
+
+async fn create_tenant_engagement(
+    Path(tenant_id): Path<String>,
+    State(state): State<bff::BffState>,
+    request: axum::extract::Request,
+) -> Response {
+    if !bff::valid_uuid(&tenant_id) {
+        return StatusCode::BAD_REQUEST.into_response();
+    }
+    let Some(identity) = request.extensions().get::<serde_json::Value>().cloned() else {
+        return StatusCode::SERVICE_UNAVAILABLE.into_response();
+    };
+    let can_manage = identity
+        .get("memberships")
+        .and_then(serde_json::Value::as_array)
+        .is_some_and(|items| items.iter().any(|item| {
+            item.get("tenantId").and_then(serde_json::Value::as_str) == Some(tenant_id.as_str())
+                && item.get("role").and_then(serde_json::Value::as_str)
+                    .is_some_and(|role| matches!(role, "tenant_administrator" | "engagement_manager"))
+        }));
+    if !can_manage {
+        return StatusCode::FORBIDDEN.into_response();
+    }
+
+    let (parts, body) = request.into_parts();
+    let cookies = parts.headers.get_all(COOKIE).iter().collect::<Vec<_>>();
+    if cookies.len() != 1 { return StatusCode::UNAUTHORIZED.into_response(); }
+    let Ok(cookie_header) = cookies[0].to_str() else { return StatusCode::UNAUTHORIZED.into_response(); };
+    if global_line_assessment_portal::session_tokens::token_from_cookie_header(cookie_header).is_none() {
+        return StatusCode::UNAUTHORIZED.into_response();
+    }
+    let origins = parts.headers.get_all(ORIGIN).iter().collect::<Vec<_>>();
+    if origins.len() != 1 { return StatusCode::FORBIDDEN.into_response(); }
+    let Ok(origin) = origins[0].to_str() else { return StatusCode::FORBIDDEN.into_response(); };
+    let content_types = parts.headers.get_all(CONTENT_TYPE).iter().collect::<Vec<_>>();
+    if content_types.len() != 1 || content_types[0].to_str().ok()
+        .and_then(|v| v.split(';').next()).map(str::trim) != Some("application/x-www-form-urlencoded") {
+        return StatusCode::UNSUPPORTED_MEDIA_TYPE.into_response();
+    }
+    let body = match to_bytes(body, 8 * 1024).await {
+        Ok(body) => body,
+        Err(_) => return StatusCode::BAD_REQUEST.into_response(),
+    };
+    let Ok(form) = std::str::from_utf8(&body) else { return StatusCode::BAD_REQUEST.into_response(); };
+    let (csrf_token, name, start_date, end_date) = match parse_engagement_create_form(form) {
+        Ok(values) => values,
+        Err(status) => return status.into_response(),
+    };
+    if !global_line_assessment_portal::session_tokens::csrf_token_matches(
+        &[csrf_token.as_str()], cookie_header,
+    ) {
+        return StatusCode::FORBIDDEN.into_response();
+    }
+    let mut payload = serde_json::json!({"name": name});
+    if let Some(date) = start_date { payload["startDate"] = serde_json::Value::String(date); }
+    if let Some(date) = end_date { payload["endDate"] = serde_json::Value::String(date); }
+    let upstream = match axum::http::Request::builder()
+        .method("POST")
+        .uri(format!("/api/v1/tenants/{tenant_id}/engagements"))
+        .header(COOKIE, cookie_header)
+        .header(ORIGIN, origin)
+        .header(global_line_assessment_portal::session_tokens::CSRF_HEADER_NAME, csrf_token)
+        .header(CONTENT_TYPE, "application/json")
+        .body(Body::from(payload.to_string())) {
+        Ok(request) => request,
+        Err(_) => return StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+    };
+    let response = bff::proxy(upstream, state).await;
+    if response.status().is_success() {
+        Redirect::to(&format!("/portal/tenants/{tenant_id}/engagements")).into_response()
+    } else {
+        response
+    }
 }
 
 async fn tenant_reports(
@@ -859,6 +994,7 @@ fn render_engagements(
     identity: &serde_json::Value,
     tenant_id: &str,
     payload: Option<&serde_json::Value>,
+    csrf_token: Option<&str>,
 ) -> String {
     let memberships = identity
         .get("memberships")
@@ -925,9 +1061,27 @@ fn render_engagements(
                 .to_owned()
         }
     };
+    let can_create = identity
+        .get("memberships")
+        .and_then(serde_json::Value::as_array)
+        .and_then(|items| items.iter().find(|item| {
+            item.get("tenantId").and_then(serde_json::Value::as_str) == Some(tenant_id)
+        }))
+        .and_then(|item| item.get("role"))
+        .and_then(serde_json::Value::as_str)
+        .is_some_and(|role| matches!(role, "tenant_administrator" | "engagement_manager"));
+    let create_form = match (can_create, csrf_token) {
+        (true, Some(token)) => format!(
+            "<section class=\"panel\"><h2>ایجاد ارزیابی</h2><form method=\"post\" action=\"/portal/tenants/{}/engagements\"><input type=\"hidden\" name=\"csrf_token\" value=\"{}\"><label>نام ارزیابی<input name=\"name\" minlength=\"2\" maxlength=\"160\" required></label><label>تاریخ آغاز<input type=\"date\" name=\"start_date\"></label><label>تاریخ پایان<input type=\"date\" name=\"end_date\"></label><button type=\"submit\">ایجاد ارزیابی</button></form></section>",
+            escape_html(tenant_id),
+            escape_html(token)
+        ),
+        _ => String::new(),
+    };
     format!(
-        "<!doctype html><html lang=\"fa\" dir=\"rtl\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>ارزیابی‌های سازمان | Global Line</title><link rel=\"stylesheet\" href=\"/assets/app.css\"></head><body><main class=\"main\" id=\"main-content\"><a href=\"/portal/overview\">بازگشت به نمای کلی</a><section class=\"hero\"><h1>ارزیابی‌های امنیتی</h1><p>سازمان: {}</p></section><section class=\"panel\"><h2>فهرست ارزیابی‌ها</h2><ul>{}</ul></section></main></body></html>",
+        "<!doctype html><html lang=\"fa\" dir=\"rtl\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>ارزیابی‌های سازمان | Global Line</title><link rel=\"stylesheet\" href=\"/assets/app.css\"></head><body><main class=\"main\" id=\"main-content\"><a href=\"/portal/overview\">بازگشت به نمای کلی</a><section class=\"hero\"><h1>ارزیابی‌های امنیتی</h1><p>سازمان: {}</p></section>{}<section class=\"panel\"><h2>فهرست ارزیابی‌ها</h2><ul>{}</ul></section></main></body></html>",
         escape_html(tenant_name),
+        create_form,
         content
     )
 }
@@ -1431,7 +1585,7 @@ fn build_app(session_state: bff::BffState) -> Router {
         .route("/portal/{section}", get(section))
         .route(
             "/portal/tenants/{tenant_id}/engagements",
-            get(tenant_engagements),
+            get(tenant_engagements).post(create_tenant_engagement),
         )
         .route(
             "/portal/tenants/{tenant_id}/engagements/{engagement_id}/reports",
@@ -2750,7 +2904,7 @@ mod tests {
                 "created_at": "2026-01-01T00:00:00.000000Z"
             }]
         });
-        let html = render_engagements(&identity, tenant_id, Some(&payload));
+        let html = render_engagements(&identity, tenant_id, Some(&payload), None);
         assert!(html.contains("&lt;img src=x onerror=alert(1)&gt;"));
         assert!(html.contains("&lt;script&gt;alert(1)&lt;/script&gt;"));
         assert!(!html.contains("<script>alert(1)</script>"));
