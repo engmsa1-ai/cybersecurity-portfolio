@@ -18,8 +18,6 @@ on:
       - "rust-toolchain.toml"
       - "backend-rust/**"
       - "portal-rust/**"
-      - "portal/package.json"
-      - "portal/package-lock.json"
       - ".github/workflows/dependency-security.yml"
   schedule:
     - cron: "23 5 * * 1"
