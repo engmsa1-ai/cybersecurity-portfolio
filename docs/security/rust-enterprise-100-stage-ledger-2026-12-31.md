@@ -250,3 +250,24 @@ NOT APPROVED FOR PRODUCTION. Keep PR #61 Draft and unmerged. Do not remove the t
 ## Tenant engagement membership regression test (2027-01-01)
 
 Commit `3b3fa746d30a7f0c7731fd5abbd9ab726b514678` adds an integration test for the Rust portal engagement-list route. It asserts that an authenticated user with an active membership receives the expected engagement content and navigation links, while a different valid tenant UUID returns `404`. This test covers the portal's membership gate; the API remains authoritative and independently rechecks tenant membership. Exact-head CI for this commit is pending, so the test is not yet marked VERIFIED.
+
+## Exact-head release-candidate evidence — 2027-01-01
+
+This addendum supersedes earlier pending/in-progress statements for source head `851ff330f034013da29a41943b135a25f6890e3e`.
+
+All inspected pull-request workflows for this exact source head completed successfully:
+
+- Repository quality (run `53141433589`): documentation and defensive artifact validation passed; Rust workspace build/lint/tests passed; PostgreSQL tenant RLS integration passed; transitional portal frontend build passed.
+- Rust workspace quality and security (run `53141430835`): formatting, patch whitespace, Clippy with warnings denied, all workspace tests, all-target build, and Rust dependency audit passed.
+- PostgreSQL migration validation (run `53141430812`): ordered migrations, schema/security assertions, restricted-role OIDC transaction functions, restricted-role portal-session functions, Rust OIDC repository integration, and portal-session lifecycle integration all passed.
+- Dependency and supply-chain checks (run `53141430791`): Rust dependency audit and transitional portal npm dependency audit passed.
+- Full Git-history secret scan (run `53141430824`): passed.
+- Build release candidate (run `53141434019`): passed. Rust workspace and existing portal assets built; hardened API and portal containers built; portal non-root runtime verification and smoke test passed; release bundle assembled and uploaded.
+
+The exact-head release artifact is `global-line-assessment-rust-release-402bb966178169a693ebd4440ad7612ce77ef4a2` (artifact ID `18403337314`), SHA-256 `36178ccbbe5863c2a0849a9966181193c31b6121ed19696814669405d25d4305`. Artifact metadata ties it to source head `851ff330f034013da29a41943b135a25f6890e3e`. This is a successfully built release candidate only; it is not a production deployment or release approval.
+
+The PR remains open, Draft, and unmerged. The Rust backend migration is not full frontend parity: JavaScript/Vite/Node assets remain transitional, and tenant switching, full create/update/review/admin workflows, browser E2E acceptance, private evidence storage/scanning, immutable report archive, staging acceptance, and independent security review remain outstanding.
+
+## Next engineering gate
+
+Prioritize a server-validated tenant-selection flow and browser-level acceptance of session, tenant, and role boundaries. Do not remove the transitional frontend, merge PR #61, or deploy Production until feature parity, independent review, rollback evidence, and explicit authorization are complete.
