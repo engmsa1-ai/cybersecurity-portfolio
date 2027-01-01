@@ -35,6 +35,8 @@ CREATE SCHEMA IF NOT EXISTS membership_private AUTHORIZATION membership_executor
 ALTER SCHEMA membership_private OWNER TO membership_executor;
 REVOKE ALL ON SCHEMA membership_private FROM PUBLIC;
 GRANT USAGE ON SCHEMA public, membership_private TO membership_executor, assessment_api_runtime;
+GRANT SELECT ON public.memberships TO assessment_api_runtime;
+REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON public.memberships FROM assessment_api_runtime;
 
 GRANT SELECT ON public.tenants, public.app_users TO membership_executor;
 GRANT SELECT, INSERT, UPDATE ON public.memberships TO membership_executor;
