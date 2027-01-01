@@ -2103,18 +2103,18 @@ fn parse_control_form(form: &str, mode: &str) -> Result<(String, serde_json::Val
         let definition = definition.filter(|v| !v.is_empty()).ok_or(StatusCode::BAD_REQUEST)?;
         let reviewer = reviewer.filter(|v| !v.is_empty()).ok_or(StatusCode::BAD_REQUEST)?;
         if !bff::valid_uuid(&definition) || !bff::valid_uuid(&reviewer) { return Err(StatusCode::BAD_REQUEST); }
-        payload.insert("controlDefinitionId".into(), serde_json::json!(definition));
-        payload.insert("assignedReviewerUserId".into(), serde_json::json!(reviewer));
+        payload.insert("control_definition_id".into(), serde_json::json!(definition));
+        payload.insert("assigned_reviewer_user_id".into(), serde_json::json!(reviewer));
         if let Some(v) = scope.filter(|v| !v.is_empty()) {
             if !bff::valid_uuid(&v) { return Err(StatusCode::BAD_REQUEST); }
-            payload.insert("scopeItemId".into(), serde_json::json!(v));
+            payload.insert("scope_item_id".into(), serde_json::json!(v));
         }
     }
     if mode != "review" {
         if let Some(v) = maturity.filter(|v| !v.is_empty()) {
             let level = v.parse::<i16>().map_err(|_| StatusCode::BAD_REQUEST)?;
             if !(0..=5).contains(&level) { return Err(StatusCode::BAD_REQUEST); }
-            payload.insert("maturityLevel".into(), serde_json::json!(level));
+            payload.insert("maturity_level".into(), serde_json::json!(level));
         }
         if let Some(v) = status.filter(|v| !v.is_empty()) {
             if !matches!(v.as_str(), "not_assessed" | "in_progress" | "needs_improvement" | "meets_expectation" | "out_of_scope") {
@@ -2132,7 +2132,7 @@ fn parse_control_form(form: &str, mode: &str) -> Result<(String, serde_json::Val
         let notes = notes.filter(|v| !v.is_empty());
         if notes.as_deref().is_some_and(|v| v.chars().count() > 5000) { return Err(StatusCode::BAD_REQUEST); }
         payload.insert("decision".into(), serde_json::json!(decision));
-        payload.insert("reviewNotes".into(), serde_json::json!(notes));
+        payload.insert("review_notes".into(), serde_json::json!(notes));
     }
     if mode == "update" && payload.is_empty() { return Err(StatusCode::BAD_REQUEST); }
     Ok((csrf, serde_json::Value::Object(payload)))
@@ -2698,6 +2698,54 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+
+    #[test]
+    fn control_assessment_forms_reject_unknown_duplicate_and_invalid_values() {
+        let valid = "csrf_token=token&control_definition_id=66666666-6666-4666-8666-666666666666&assigned_reviewer_user_id=77777777-7777-4777-8777-777777777777&maturity_level=4&status=meets_expectation&notes=Reviewed";
+        let (_, create) = parse_control_form(valid, "create").expect("valid create");
+        assert_eq!(create["control_definition_id"], "66666666-6666-4666-8666-666666666666");
+        assert_eq!(create["assigned_reviewer_user_id"], "77777777-7777-4777-8777-777777777777");
+        assert_eq!(create["maturity_level"], 4);
+        assert_eq!(create["status"], "meets_expectation");
+        assert!(parse_control_form("csrf_token=x&control_definition_id=bad&assigned_reviewer_user_id=77777777-7777-4777-8777-777777777777", "create").is_err());
+        assert!(parse_control_form("csrf_token=x&control_definition_id=66666666-6666-4666-8666-666666666666&assigned_reviewer_user_id=77777777-7777-4777-8777-777777777777&unexpected=x", "create").is_err());
+        assert!(parse_control_form("csrf_token=x&control_definition_id=66666666-6666-4666-8666-666666666666&control_definition_id=66666666-6666-4666-8666-666666666666&assigned_reviewer_user_id=77777777-7777-4777-8777-777777777777", "create").is_err());
+        let (_, update) = parse_control_form("csrf_token=x&maturity_level=5&status=&notes=Updated", "update").expect("valid update");
+        assert_eq!(update["maturity_level"], 5);
+        assert!(update.get("status").is_none());
+        assert!(parse_control_form("csrf_token=x&maturity_level=6", "update").is_err());
+        assert!(parse_control_form("csrf_token=x", "update").is_err());
+        let (_, review) = parse_control_form("csrf_token=x&decision=rejected&review_notes=Needs+evidence", "review").expect("valid review");
+        assert_eq!(review["decision"], "rejected");
+        assert_eq!(review["review_notes"], "Needs evidence");
+        assert!(parse_control_form("csrf_token=x&decision=pending", "review").is_err());
+        assert!(parse_control_form("csrf_token=x&decision=accepted&unexpected=x", "review").is_err());
+    }
+
+    #[test]
+    fn control_renderer_escapes_fields_and_separates_assessor_and_reviewer_forms() {
+        let tenant_id = "22222222-2222-4222-8222-222222222222";
+        let engagement_id = "33333333-3333-4333-8333-333333333333";
+        let identity = serde_json::json!({"memberships":[{"tenantId":tenant_id,"tenantName":"<svg onload=alert(1)>","role":"assessor"}]});
+        let payload = serde_json::json!({"items":[{
+            "id":"55555555-5555-4555-8555-555555555555",
+            "control_code":"A.5.1","title":"<script>bad()</script>","framework":"ISO",
+            "framework_version":"2022","maturity_level":2,"status":"in_progress",
+            "review_status":"pending","assessor_user_id":"11111111-1111-4111-8111-111111111111",
+            "notes":"safe note"
+        }]});
+        let assessor = render_controls(&identity, tenant_id, engagement_id, Some(&payload), Some("csrf-token"), "assessor");
+        assert!(assessor.contains("name=\\"csrf_token\\""));
+        assert!(assessor.contains("به‌روزرسانی ارزیابی"));
+        assert!(assessor.contains("&lt;script&gt;bad()&lt;/script&gt;"));
+        assert!(!assessor.contains("ثبت تصمیم بازبینی"));
+        let reviewer = render_controls(&identity, tenant_id, engagement_id, Some(&payload), Some("csrf-token"), "reviewer");
+        assert!(reviewer.contains("ثبت تصمیم بازبینی"));
+        assert!(!reviewer.contains("ثبت ارزیابی کنترل جدید"));
+        let no_csrf = render_controls(&identity, tenant_id, engagement_id, Some(&payload), None, "assessor");
+        assert!(!no_csrf.contains("ثبت ارزیابی کنترل جدید"));
+    }
 
     #[test]
     fn findings_renderer_only_emits_create_form_when_authorized_csrf_is_available() {
