@@ -935,6 +935,7 @@ fn identity_summary(identity: Option<&serde_json::Value>) -> String {
                 escape_html(tenant),
                 escape_html(role),
                 escape_html(tenant_id),
+                members_link,
                 audit_link
             )
         })
@@ -2408,6 +2409,62 @@ mod tests {
         assert!(html.contains("&lt;img src=x onerror=alert(1)&gt;"));
         assert!(!html.contains("<img src=x onerror=alert(1)>"));
         assert!(html.contains("/portal/tenants/22222222-2222-4222-8222-222222222222/audit"));
+    }
+
+    #[test]
+    fn tenant_member_page_escapes_untrusted_fields_and_renders_read_only_directory() {
+        let tenant_id = "22222222-2222-4222-8222-222222222222";
+        let identity = serde_json::json!({
+            "user": {"displayName": "Admin", "email": "admin@example.org"},
+            "memberships": [{
+                "tenantId": tenant_id,
+                "tenantName": "<img src=x onerror=alert(1)>",
+                "role": "tenant_administrator"
+            }]
+        });
+        let payload = serde_json::json!({
+            "items": [{
+                "id": "33333333-3333-4333-8333-333333333333",
+                "user_id": "44444444-4444-4444-8444-444444444444",
+                "email": "member@example.org",
+                "display_name": "<script>alert(1)</script>",
+                "role": "assessor",
+                "status": "active",
+                "created_at": "2026-12-28T12:30:45.123456Z"
+            }]
+        });
+        let html = render_members(&identity, tenant_id, Some(&payload));
+        assert!(html.contains("&lt;img src=x onerror=alert(1)&gt;"));
+        assert!(html.contains("&lt;script&gt;alert(1)&lt;/script&gt;"));
+        assert!(!html.contains("<script>alert(1)</script>"));
+        assert!(html.contains("member@example.org"));
+        assert!(html.contains("فقط‌خواندنی"));
+    }
+
+    #[test]
+    fn membership_management_link_is_visible_only_to_tenant_administrators() {
+        let tenant_id = "22222222-2222-4222-8222-222222222222";
+        for (role, expected) in [
+            ("tenant_administrator", true),
+            ("reviewer", false),
+            ("assessor", false),
+            ("client_viewer", false),
+        ] {
+            let identity = serde_json::json!({
+                "user": {"displayName": "User", "email": "user@example.org"},
+                "memberships": [{
+                    "tenantId": tenant_id,
+                    "tenantName": "Example Tenant",
+                    "role": role
+                }]
+            });
+            let html = identity_summary(Some(&identity));
+            assert_eq!(
+                html.contains(&format!("/portal/tenants/{tenant_id}/members")),
+                expected,
+                "incorrect member-directory visibility for role {role}"
+            );
+        }
     }
 
     #[test]
