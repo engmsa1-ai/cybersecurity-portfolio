@@ -767,22 +767,27 @@ impl BffState {
         Ok(payload)
     }
 
-    /// Fetch the legacy-compatible tenant membership directory through the authenticated BFF.
+    /// Fetch one keyset-paginated tenant membership page through the authenticated BFF.
     /// The API enforces tenant-administrator authorization; exact fields are checked before rendering.
     pub async fn portal_members(
         &self,
         cookie: &HeaderValue,
         tenant_id: &str,
+        cursor: Option<&str>,
     ) -> Result<serde_json::Value, ()> {
         if !valid_uuid(tenant_id) {
             return Err(());
         }
-        let path = format!("/api/v1/tenants/{tenant_id}/members");
+        let path = format!("/api/v1/tenants/{tenant_id}/memberships");
         let target = self.target(&path).map_err(|_| ())?;
-        let response = self.client.get(target)
+        let mut request = self.client.get(target)
+            .query(&[("limit", "50")])
             .header(reqwest::header::COOKIE, cookie.as_bytes())
-            .header(reqwest::header::ACCEPT, "application/json")
-            .send().await.map_err(|_| ())?;
+            .header(reqwest::header::ACCEPT, "application/json");
+        if let Some(cursor) = cursor {
+            request = request.query(&[("cursor", cursor)]);
+        }
+        let response = request.send().await.map_err(|_| ())?;
         if response.status() != StatusCode::OK {
             return Err(());
         }
@@ -794,14 +799,22 @@ impl BffState {
             return Err(());
         }
         let Some(length) = response.content_length() else { return Err(()); };
-        if length > 512 * 1024 { return Err(()); }
+        if length > 128 * 1024 { return Err(()); }
         let bytes = response.bytes().await.map_err(|_| ())?;
-        if bytes.len() > 512 * 1024 || bytes.len() as u64 != length { return Err(()); }
+        if bytes.len() > 128 * 1024 || bytes.len() as u64 != length { return Err(()); }
         let payload: serde_json::Value = serde_json::from_slice(&bytes).map_err(|_| ())?;
         let Some(object) = payload.as_object() else { return Err(()); };
-        if !has_exact_keys(object, &["items"]) { return Err(()); }
+        if !has_exact_keys(object, &["items", "nextCursor"]) { return Err(()); }
         let Some(items) = object.get("items").and_then(serde_json::Value::as_array) else { return Err(()); };
-        if items.len() > 500 { return Err(()); }
+        if items.len() > 50 { return Err(()); }
+        let next_cursor = object.get("nextCursor").ok_or(())?;
+        if !next_cursor.is_null() {
+            let cursor = next_cursor.as_str().ok_or(())?;
+            let Some((timestamp, id)) = cursor.split_once(',') else { return Err(()); };
+            if !valid_created_at(timestamp) || !valid_uuid(id) || cursor.matches(',').count() != 1 {
+                return Err(());
+            }
+        }
         let mut ids = std::collections::HashSet::new();
         let valid_roles = ["tenant_administrator", "engagement_manager", "assessor", "reviewer", "client_viewer"];
         let valid_statuses = ["active", "suspended", "revoked"];
