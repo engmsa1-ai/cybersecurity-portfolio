@@ -409,6 +409,27 @@ async fn update_tenant_member(
     }
 }
 
+fn parse_member_cursor(query: Option<&str>) -> Result<Option<String>, StatusCode> {
+    let Some(query) = query else { return Ok(None); };
+    let mut cursor: Option<String> = None;
+    for (key, value) in url::form_urlencoded::parse(query.as_bytes()) {
+        if key != "cursor" || cursor.replace(value.into_owned()).is_some() {
+            return Err(StatusCode::BAD_REQUEST);
+        }
+    }
+    if let Some(value) = cursor.as_deref() {
+        let Some((timestamp, id)) = value.split_once(',') else {
+            return Err(StatusCode::BAD_REQUEST);
+        };
+        if timestamp.len() != 27 || !timestamp.ends_with('Z') || !bff::valid_uuid(id)
+            || value.matches(',').count() != 1
+        {
+            return Err(StatusCode::BAD_REQUEST);
+        }
+    }
+    Ok(cursor)
+}
+
 async fn tenant_members(
     Path(tenant_id): Path<String>,
     State(state): State<bff::BffState>,
@@ -435,7 +456,11 @@ async fn tenant_members(
     let csrf_token = cookie.to_str().ok().and_then(
         global_line_assessment_portal::session_tokens::csrf_token_from_cookie_header,
     );
-    let payload = match state.portal_members(cookie, &tenant_id).await {
+    let cursor = match parse_member_cursor(request.uri().query()) {
+        Ok(cursor) => cursor,
+        Err(status) => return status.into_response(),
+    };
+    let payload = match state.portal_members(cookie, &tenant_id, cursor.as_deref()).await {
         Ok(payload) => payload,
         Err(()) => return (
             StatusCode::BAD_GATEWAY,
@@ -485,8 +510,11 @@ fn render_members(
         None => "<tr><td colspan=\"6\">دریافت فهرست اعضا ممکن نشد؛ اتصال سرویس یا سطح دسترسی مدیر سازمان را بررسی کنید.</td></tr>".to_owned(),
     };
     format!(
-        "<!doctype html><html lang=\"fa\" dir=\"rtl\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>اعضای سازمان | Global Line</title><link rel=\"stylesheet\" href=\"/assets/app.css\"></head><body><main class=\"main\" id=\"main-content\"><a href=\"/portal/overview\">بازگشت به نمای کلی</a><section class=\"hero\"><h1>اعضای سازمان</h1><p>سازمان: {}</p></section><section class=\"panel\"><p>تغییر نقش و وضعیت با کنترل دسترسی مدیر سازمان، حفاظت CSRF و ثبت رویداد حسابرسی در API انجام می‌شود. تعلیق یا لغو آخرین مدیر فعال توسط پایگاه داده مسدود می‌شود.</p><table><thead><tr><th>نام نمایشی</th><th>ایمیل</th><th>نقش</th><th>وضعیت</th><th>ایجاد (UTC)</th><th>عملیات</th></tr></thead><tbody>{}</tbody></table></section></main></body></html>",
-        escape_html(tenant_name), rows
+        "<!doctype html><html lang=\"fa\" dir=\"rtl\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>اعضای سازمان | Global Line</title><link rel=\"stylesheet\" href=\"/assets/app.css\"></head><body><main class=\"main\" id=\"main-content\"><a href=\"/portal/overview\">بازگشت به نمای کلی</a><section class=\"hero\"><h1>اعضای سازمان</h1><p>سازمان: {}</p></section><section class=\"panel\"><p>تغییر نقش و وضعیت با کنترل دسترسی مدیر سازمان، حفاظت CSRF و ثبت رویداد حسابرسی در API انجام می‌شود. تعلیق یا لغو آخرین مدیر فعال توسط پایگاه داده مسدود می‌شود.</p><table><thead><tr><th>نام نمایشی</th><th>ایمیل</th><th>نقش</th><th>وضعیت</th><th>ایجاد (UTC)</th><th>عملیات</th></tr></thead><tbody>{}</tbody></table>{}</section></main></body></html>",
+        escape_html(tenant_name), rows,
+        payload.and_then(|value| value.get("nextCursor")).and_then(serde_json::Value::as_str)
+            .map(|cursor| format!("<nav aria-label=\\"صفحه‌بندی اعضا\\"><a rel=\\"next\\" href=\\"?cursor={}\\">اعضای بعدی ←</a></nav>", escape_html(&cursor.replace(',', "%2C"))))
+            .unwrap_or_default()
     )
 }
 
@@ -2535,6 +2563,22 @@ mod tests {
             "csrf_token=token&role=reviewer",
         ] {
             assert!(parse_membership_update_form(invalid).is_err(), "{invalid}");
+        }
+    }
+
+    #[test]
+    fn member_cursor_query_rejects_duplicates_unknown_keys_and_malformed_values() {
+        let valid = "cursor=2026-12-26T10%3A20%3A30.123456Z%2C11111111-2222-4333-8444-555555555555";
+        assert!(parse_member_cursor(Some(valid)).unwrap().is_some());
+        assert!(parse_member_cursor(None).unwrap().is_none());
+        for invalid in [
+            "cursor=one&cursor=two",
+            "unexpected=value",
+            "cursor=bad",
+            "cursor=2026-12-26T10%3A20%3A30.123456Z%2Cnot-a-uuid",
+            "cursor=2026-12-26T10%3A20%3A30.123456Z%2C11111111-2222-4333-8444-555555555555%2Cextra",
+        ] {
+            assert_eq!(parse_member_cursor(Some(invalid)), Err(StatusCode::BAD_REQUEST), "{invalid}");
         }
     }
 
