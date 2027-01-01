@@ -6,19 +6,23 @@ The canonical API implementation is the Rust/Axum workspace in `backend-rust/`. 
 
 The existing browser portal under `portal/` and legacy `backend/` TypeScript sources are still present in the migration diff. The release-candidate workflow builds the existing portal assets as a transitional compatibility check. Therefore, do not describe the repository as having completed removal of every TypeScript/JavaScript source or all Node/Vite dependencies. Retire those sources only after dependency/reference analysis, feature parity, and staging acceptance.
 
-The Rust portal currently provides a Persian RTL server-rendered shell, security headers, liveness endpoint, and a bounded same-origin BFF transport for Entra and API routes. The API implements Entra authorization-code/PKCE callback handling, opaque server-side sessions, API-side cookie principal resolution, and CSRF enforcement for mutating API requests carrying the session cookie. The portal's rendered home and section pages are not yet protected by session middleware and remain a shell rather than authenticated business workflows. Do not expose this candidate as a production customer portal.
+The Rust portal provides a Persian RTL server-rendered shell, security headers, liveness endpoint, and a bounded same-origin BFF transport for Entra and API routes. The root and section routes are protected by middleware that resolves the opaque session cookie through the API before rendering; the logout route has a separate CSRF-protected relay. Some tenant-scoped read views exist for engagements, findings, controls, and evidence metadata, but the navigation sections remain presentation shells and full create/review/admin workflows, tenant switching, and browser end-to-end parity are incomplete. Do not expose this candidate as a production customer portal.
 
 ## Exact-head CI evidence
 
 For each candidate, inspect GitHub Actions against the exact PR head SHA. A workflow definition is not evidence of a passing run, and a passing Rust build is not proof of complete feature parity or production security.
 
-At the time of the 2026-12-31 engineering review, PR head `63beb457e84e025ff21b63729002fd7242cc1e25` had these pull-request runs:
-- Rust workspace quality and security: completed successfully.
-- PostgreSQL migration validation: completed successfully.
-- Dependency and supply-chain checks: completed successfully.
-- Full-history secret scan: completed successfully.
-- Repository quality: completed successfully.
-- Release-candidate packaging: in progress. Rust preflight, Rust public-config validation, formatting, Clippy, Rust tests, workspace release build, and transitional browser-portal asset build had completed successfully; API container build was running. Portal container build, non-root verification, smoke test, and artifact packaging had not yet run.
+At the 2027-01-01 review, PR #61 head `f72040fb053d639625b3a6f8ceb183fb0ae988bb` had the following pull-request checks completed successfully:
+- Rust workspace quality and security, including formatting, Clippy with warnings denied, workspace tests, and build.
+- PostgreSQL migration validation, including restricted-role OIDC and portal-session lifecycle integration tests.
+- Dependency and supply-chain checks for Rust and the transitional portal npm dependency tree.
+- Full-history secret scan across reachable refs.
+- Repository quality, including tenant RLS and defensive artifact validation.
+- Release-candidate packaging: all 18 job steps succeeded, including Rust workspace build, transitional portal asset build, hardened API and portal container builds, non-root portal runtime verification, portal smoke tests, bundle assembly, checksum verification, and artifact upload.
+
+The release workflow run is `53106249207`. It uploaded artifact `global-line-assessment-rust-release-d243858dce4b966289502d8036f3869c8b74f2b9` (artifact ID `18387838343`), with SHA-256 digest `6488b9a30aff30f084feb8052ff477d9ad3e862b152e142958116d2453bafe67`. The workflow built the PR merge ref at merge commit `d243858dce4b966289502d8036f3869c8b74f2b9`; the PR source head remains `f72040fb053d639625b3a6f8ceb183fb0ae988bb`. The bundle metadata explicitly records `deployment_status=not_deployed` and `production_release_authorized=false`.
+
+The successful package and security checks do not close portal feature-parity gates. The legacy browser portal assets remain in the bundle for transitional validation, and the Rust portal does not yet implement all existing workflows.
 
 Re-check the exact head and workflow job conclusions before making any later status claim.
 
