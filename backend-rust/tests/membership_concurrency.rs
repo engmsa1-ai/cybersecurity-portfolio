@@ -89,7 +89,8 @@ async fn concurrent_admin_demotions_cannot_remove_both_active_administrators() {
 
     let first = first.await.expect("first concurrent task");
     let second = second.await.expect("second concurrent task");
-    let successes = usize::from(first.is_ok()) + usize::from(second.is_ok());
+    let successes = (if first.is_ok() { 1 } else { 0 })
+        + (if second.is_ok() { 1 } else { 0 });
     assert_eq!(
         successes, 1,
         "exactly one demotion may commit; the tenant must retain one active administrator: {first:?}, {second:?}"
@@ -104,6 +105,11 @@ async fn concurrent_admin_demotions_cannot_remove_both_active_administrators() {
         "the losing transaction must be rejected by the database administrator guard"
     );
 
+    let mut verification = pool.begin().await.expect("begin final verification");
+    sqlx::query("SET LOCAL ROLE assessment_api_runtime")
+        .execute(&mut *verification)
+        .await
+        .expect("assume restricted runtime role for final verification");
     let active_administrators = sqlx::query_scalar::<_, i64>(
         "SELECT count(*)
            FROM memberships
@@ -112,9 +118,10 @@ async fn concurrent_admin_demotions_cannot_remove_both_active_administrators() {
             AND status = 'active'",
     )
     .bind(TENANT_ID)
-    .fetch_one(&pool)
+    .fetch_one(&mut *verification)
     .await
     .expect("read final active administrator count");
+    verification.commit().await.expect("commit final verification");
 
     assert_eq!(
         active_administrators, 1,
