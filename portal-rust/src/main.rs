@@ -4887,7 +4887,7 @@ mod tests {
             )
             .is_err()
         );
-        assert!(parse_remediation_create_form("csrf_token=a&description=short").is_err());
+        assert!(parse_remediation_create_form("csrf_token=a&description=tiny").is_err());
         assert!(
             parse_remediation_create_form(
                 "csrf_token=a&description=valid+description&due_date=2027-02-30"
