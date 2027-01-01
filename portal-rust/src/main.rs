@@ -1350,6 +1350,39 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn tenant_engagements_page_requires_membership_and_renders_api_data() {
+        use tower::ServiceExt;
+
+        let (state, upstream) = authenticated_test_state().await;
+        let response = build_app(state.clone())
+            .oneshot(session_request(
+                "/portal/tenants/22222222-2222-4222-8222-222222222222/engagements",
+            ))
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        let body = axum::body::to_bytes(response.into_body(), 64 * 1024)
+            .await
+            .unwrap();
+        let html = String::from_utf8(body.to_vec()).unwrap();
+        assert!(html.contains("Annual security assessment"));
+        assert!(html.contains("وضعیت: active"));
+        assert!(html.contains("مشاهده یافته‌های امنیتی"));
+        assert!(html.contains("مشاهده کنترل‌های امنیتی"));
+        assert!(html.contains("مشاهده مدارک شواهد"));
+
+        // A valid UUID is only a lookup selector; it does not grant tenant access.
+        let outsider = build_app(state)
+            .oneshot(session_request(
+                "/portal/tenants/44444444-4444-4444-8444-444444444444/engagements",
+            ))
+            .await
+            .unwrap();
+        assert_eq!(outsider.status(), StatusCode::NOT_FOUND);
+        upstream.abort();
+    }
+
+    #[tokio::test]
     async fn tenant_findings_page_requires_membership_and_renders_escaped_api_data() {
         use tower::ServiceExt;
 
