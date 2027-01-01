@@ -767,6 +767,120 @@ impl BffState {
         Ok(payload)
     }
 
+    /// Fetch report summaries for one tenant engagement through the authenticated BFF.
+    /// Response fields are validated before they can reach server-rendered HTML.
+    pub async fn portal_reports(
+        &self,
+        cookie: &HeaderValue,
+        tenant_id: &str,
+        engagement_id: &str,
+    ) -> Result<serde_json::Value, ()> {
+        if !valid_uuid(tenant_id) || !valid_uuid(engagement_id) {
+            return Err(());
+        }
+        let path = format!(
+            "/api/v1/tenants/{tenant_id}/engagements/{engagement_id}/reports"
+        );
+        let target = self.target(&path).map_err(|_| ())?;
+        let response = self
+            .client
+            .get(target)
+            .header(reqwest::header::COOKIE, cookie.as_bytes())
+            .header(reqwest::header::ACCEPT, "application/json")
+            .send()
+            .await
+            .map_err(|_| ())?;
+        if response.status() != StatusCode::OK {
+            return Err(());
+        }
+        let content_type = response
+            .headers()
+            .get(CONTENT_TYPE)
+            .and_then(|value| value.to_str().ok())
+            .and_then(|value| value.split(';').next())
+            .map(str::trim);
+        if !content_type.is_some_and(|value| value.eq_ignore_ascii_case("application/json")) {
+            return Err(());
+        }
+        let Some(length) = response.content_length() else {
+            return Err(());
+        };
+        if length > 512 * 1024 {
+            return Err(());
+        }
+        let bytes = response.bytes().await.map_err(|_| ())?;
+        if bytes.len() > 512 * 1024 || bytes.len() as u64 != length {
+            return Err(());
+        }
+        let payload: serde_json::Value = serde_json::from_slice(&bytes).map_err(|_| ())?;
+        let Some(object) = payload.as_object() else {
+            return Err(());
+        };
+        if object.len() != 1 || !object.contains_key("items") {
+            return Err(());
+        }
+        let Some(items) = object.get("items").and_then(serde_json::Value::as_array) else {
+            return Err(());
+        };
+        if items.len() > 100 {
+            return Err(());
+        }
+        let mut report_ids = std::collections::HashSet::new();
+        let valid_optional = |item: &serde_json::Map<String, serde_json::Value>, key: &str| {
+            item.get(key).is_some_and(|value| {
+                value.is_null()
+                    || value.as_str().is_some_and(|text| {
+                        if key.ends_with("_by") {
+                            valid_uuid(text)
+                        } else {
+                            valid_created_at(text)
+                        }
+                    })
+            })
+        };
+        for item in items {
+            let Some(item) = item.as_object() else {
+                return Err(());
+            };
+            let expected = [
+                "id", "engagement_id", "report_version", "status", "generated_by",
+                "approved_by", "generated_at", "approved_at", "created_at",
+            ];
+            if item.len() != expected.len() || !expected.iter().all(|key| item.contains_key(*key)) {
+                return Err(());
+            }
+            let Some(id) = item.get("id").and_then(serde_json::Value::as_str) else {
+                return Err(());
+            };
+            let Some(parent) = item.get("engagement_id").and_then(serde_json::Value::as_str) else {
+                return Err(());
+            };
+            let Some(version) = item.get("report_version").and_then(serde_json::Value::as_i64) else {
+                return Err(());
+            };
+            let Some(status) = item.get("status").and_then(serde_json::Value::as_str) else {
+                return Err(());
+            };
+            let Some(created) = item.get("created_at").and_then(serde_json::Value::as_str) else {
+                return Err(());
+            };
+            if !valid_uuid(id)
+                || !report_ids.insert(id)
+                || parent != engagement_id
+                || version < 1
+                || !matches!(status, "draft" | "in_review" | "approved" | "rejected" | "published")
+                || !valid_created_at(created)
+                || !valid_optional(item, "generated_by")
+                || !valid_optional(item, "approved_by")
+                || !valid_optional(item, "generated_at")
+                || !valid_optional(item, "approved_at")
+            {
+                return Err(());
+            }
+        }
+        Ok(payload)
+    }
+
     pub async fn portal_findings(
         &self,
         cookie: &HeaderValue,
