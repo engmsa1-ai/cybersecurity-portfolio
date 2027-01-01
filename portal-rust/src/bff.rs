@@ -716,6 +716,57 @@ impl BffState {
         Ok(payload)
     }
 
+    /// Fetch a tenant-scoped audit page through the same-origin BFF.
+    /// The API remains authoritative for reviewer/admin permissions and tenant isolation.
+    pub async fn portal_audit_events(
+        &self,
+        cookie: &HeaderValue,
+        tenant_id: &str,
+    ) -> Result<serde_json::Value, ()> {
+        if !valid_uuid(tenant_id) {
+            return Err(());
+        }
+        let path = format!("/api/v1/tenants/{tenant_id}/audit-events?limit=50");
+        let target = self.target(&path).map_err(|_| ())?;
+        let response = self
+            .client
+            .get(target)
+            .header(reqwest::header::COOKIE, cookie.as_bytes())
+            .header(reqwest::header::ACCEPT, "application/json")
+            .send()
+            .await
+            .map_err(|_| ())?;
+        if response.status() != StatusCode::OK {
+            return Err(());
+        }
+        let content_type = response
+            .headers()
+            .get(CONTENT_TYPE)
+            .and_then(|value| value.to_str().ok())
+            .and_then(|value| value.split(';').next())
+            .map(str::trim);
+        if !content_type.is_some_and(|value| value.eq_ignore_ascii_case("application/json")) {
+            return Err(());
+        }
+        let Some(length) = response.content_length() else {
+            return Err(());
+        };
+        if length > 512 * 1024 {
+            return Err(());
+        }
+        let bytes = response.bytes().await.map_err(|_| ())?;
+        if bytes.len() > 512 * 1024 || bytes.len() as u64 != length {
+            return Err(());
+        }
+        let payload: serde_json::Value = serde_json::from_slice(&bytes).map_err(|_| ())?;
+        if !payload.get("items").is_some_and(serde_json::Value::is_array)
+            || !payload.get("page").is_some_and(serde_json::Value::is_object)
+        {
+            return Err(());
+        }
+        Ok(payload)
+    }
+
     pub async fn portal_findings(
         &self,
         cookie: &HeaderValue,
