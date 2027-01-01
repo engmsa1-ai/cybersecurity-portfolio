@@ -1240,7 +1240,11 @@ async fn tenant_findings(
         Ok(value) => value,
         Err(_) => return StatusCode::UNAUTHORIZED.into_response(),
     };
-    let csrf_token = global_line_assessment_portal::session_tokens::csrf_token_from_cookie_header(cookie_header);
+    let csrf_token = if matches!(role, "tenant_administrator" | "engagement_manager" | "assessor") {
+        global_line_assessment_portal::session_tokens::csrf_token_from_cookie_header(cookie_header)
+    } else {
+        None
+    };
     let payload = match state.portal_findings(cookie, &tenant_id, &engagement_id).await {
         Ok(payload) => payload,
         Err(()) => {
@@ -1861,6 +1865,32 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn finding_create_form_rejects_unknown_duplicate_and_invalid_fields() {
+        let valid = "csrf_token=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA&title=Test+finding&description=A+valid+security+finding+description&severity=high&likelihood=3&impact=4";
+        let parsed = parse_finding_create_form(valid).expect("valid finding form");
+        assert_eq!(parsed.1, "Test finding");
+        assert_eq!(parsed.3, "high");
+        assert_eq!(parsed.4, Some(3));
+        assert_eq!(parsed.5, Some(4));
+
+        assert_eq!(
+            parse_finding_create_form("csrf_token=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA&title=One&title=Two&description=Long+enough+description&severity=high"),
+            Err(StatusCode::FORBIDDEN)
+        );
+        assert_eq!(
+            parse_finding_create_form("csrf_token=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA&title=Valid&description=Long+enough+description&severity=high&unexpected=x"),
+            Err(StatusCode::FORBIDDEN)
+        );
+        for invalid in [
+            "csrf_token=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA&title=Valid&description=Long+enough+description&severity=admin",
+            "csrf_token=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA&title=Valid&description=Long+enough+description&severity=high&likelihood=6",
+            "csrf_token=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA&title=Valid&description=Long+enough+description&severity=high&impact=0",
+        ] {
+            assert_eq!(parse_finding_create_form(invalid), Err(StatusCode::BAD_REQUEST));
+        }
+    }
 
     type CapturedMembershipPatch =
         std::sync::Arc<std::sync::Mutex<Option<(String, String, String, String, String, String)>>>;
