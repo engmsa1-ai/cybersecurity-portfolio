@@ -25,6 +25,8 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - name: Verify release path is Rust-only
         run: python3 tools/verify_rust_only_release.py
+      - name: Verify legacy portal removal inventory
+        run: python3 tools/verify_legacy_removal_gate.py
       - name: Install Rust toolchain
         run: |
           rustup toolchain install 1.94.1 --profile minimal --component rustfmt --component clippy
