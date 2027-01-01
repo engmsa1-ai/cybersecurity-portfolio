@@ -6,12 +6,13 @@ This document is the implementation contract for replacing the existing browser 
 
 ## Current verified boundary
 
-- `portal-rust` currently renders a Persian RTL navigation shell, serves a local stylesheet, applies response security headers, limits request bodies, enforces a request timeout, and exposes a liveness endpoint.
+- `portal-rust` renders the Persian RTL navigation shell and currently has protected-page middleware that resolves the opaque session cookie through the Rust API `/api/v1/me` endpoint before rendering. It applies response security headers, bounded request bodies, upstream timeouts, and a liveness endpoint.
 - `backend-rust` validates Microsoft Entra access tokens on API requests and applies tenant membership and role checks in its API handlers.
 - The existing `portal/` is a browser-based OIDC client. It stores OIDC user state in browser session storage and sends bearer access tokens to the API.
 - The Rust API now implements the Entra Authorization Code + PKCE callback, consumes one-time OIDC transactions, validates the signed ID token and nonce, resolves an active local account, and issues an opaque server-side session with Secure host-only session and CSRF cookies.
-- The Rust portal still does not validate those session cookies on page/API requests, enforce CSRF on state-changing routes, implement logout, or provide a tenant-aware backend-for-frontend and the existing business workflows.
-- Consequently, the current Rust portal is a migration foundation, not a functional replacement.
+- The portal now relays Entra start/callback/logout and `/api/v1/*` requests through a same-origin Rust BFF with a narrow header allowlist, bounded bodies/responses, disabled automatic redirects, and preserved `Set-Cookie` headers. Its logout handler validates one Origin, one session cookie, form content type, bounded form body, and a single CSRF value before relaying logout; the API independently verifies the configured Origin, active session, and persisted CSRF digest before revocation.
+- The portal contains tenant-membership checks and API-backed read views for selected workflows (including engagements, findings, controls, and evidence metadata). These are partial integrations, not proof of complete workflow parity. Tenant switching, full create/review/admin flows, comprehensive role-negative tests, and end-to-end browser acceptance remain outstanding.
+- Consequently, the Rust portal is an advancing migration candidate, not yet a functional replacement for the existing portal.
 
 ## Required authentication architecture
 
@@ -73,11 +74,11 @@ All callback and authentication responses must use `Cache-Control: no-store`. Er
 - The manual lockfile refresh workflow regenerates the workspace lock twice against the same registry snapshot, compares the results, validates locked metadata and compilation, then commits the reviewed candidate lockfile to the selected branch.
 - Portal startup configuration rejects invalid addresses, zero/invalid ports, unsupported environments, and non-container-accessible production binds; SIGTERM and SIGINT complete graceful shutdown.
 - Every portal route and static asset is verified to receive the restrictive CSP and anti-cache/security headers.
-- The Rust portal container builds from the committed Dockerfile, runs as UID/GID `10001:10001` in a `scratch` image, and passes an HTTP smoke test for liveness, RTL rendering, CSP, and frame protection.
+- The Rust portal container builds from its committed Dockerfile, runs as UID/GID `10001:10001` as a non-root runtime, and passes CI smoke checks for liveness, RTL rendering, CSP, frame protection, CSS response headers, and unknown-route 404 behavior.
 - Both runtime images expose OCI source and exact source-revision labels and declare SIGTERM as their stop signal; the release workflow verifies portal image provenance against the candidate commit.
 - Docker build contexts exclude local secrets, private keys/certificates, Git metadata, and generated build/dependency directories.
 - Portal container smoke tests cover the static CSS content type/security headers and an explicit HTTP 404 for unknown routes.
 - Portal container smoke tests run with a read-only root filesystem, all Linux capabilities dropped, `no-new-privileges`, and explicit PID, memory, and CPU limits; CI inspects and verifies those runtime settings.
 - Staging validation confirms real Entra registration, HTTPS cookie behavior, database migrations, backups, monitoring, and incident procedures.
 
-Until every gate is evidenced, retain the existing portal and keep the Rust portal clearly labelled as an incomplete migration foundation. No production deployment is authorized by this document.
+Until every gate is evidenced on the exact candidate commit, retain the existing portal and label the Rust portal as an incomplete migration. CI success for compilation, unit tests, dependency audits, database/RLS checks, and container packaging does not establish browser-flow or feature parity. No production deployment is authorized by this document.
