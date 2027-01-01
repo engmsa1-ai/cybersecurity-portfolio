@@ -2884,6 +2884,56 @@ mod tests {
     }
 
     #[test]
+    fn engagement_create_form_rejects_duplicate_unknown_and_invalid_fields() {
+        let valid = "csrf_token=token&name=Annual+security+review&start_date=2026-01-01&end_date=2026-12-31";
+        assert_eq!(
+            parse_engagement_create_form(valid).unwrap(),
+            (
+                "token".to_owned(),
+                "Annual security review".to_owned(),
+                Some("2026-01-01".to_owned()),
+                Some("2026-12-31".to_owned())
+            )
+        );
+        for invalid in [
+            "csrf_token=token&name=Valid+name&name=Other+name",
+            "csrf_token=token&name=Valid+name&unexpected=1",
+            "csrf_token=token&name=x",
+            "csrf_token=token&name=Valid+name&start_date=2025-02-29",
+            "csrf_token=token&name=Valid+name&start_date=2026-12-31&end_date=2026-01-01",
+            "csrf_token=token&name=Valid+name&end_date=2026-13-01",
+        ] {
+            assert!(parse_engagement_create_form(invalid).is_err(), "{invalid}");
+        }
+    }
+
+    #[test]
+    fn engagement_create_form_is_rendered_only_for_authorized_roles_with_csrf() {
+        let tenant_id = "22222222-2222-4222-8222-222222222222";
+        for (role, csrf, expected) in [
+            ("tenant_administrator", Some("csrf-token"), true),
+            ("engagement_manager", Some("csrf-token"), true),
+            ("assessor", Some("csrf-token"), false),
+            ("tenant_administrator", None, false),
+        ] {
+            let identity = serde_json::json!({
+                "memberships": [{
+                    "tenantId": tenant_id,
+                    "tenantName": "Example tenant",
+                    "role": role
+                }]
+            });
+            let html = render_engagements(&identity, tenant_id, Some(&serde_json::json!({"items": []})), csrf);
+            assert_eq!(
+                html.contains("name=\\"csrf_token\\""),
+                expected,
+                "unexpected create form visibility for role={role}, csrf={csrf:?}"
+            );
+            assert_eq!(html.contains("action=\\"/portal/tenants/22222222-2222-4222-8222-222222222222/engagements\\""), expected);
+        }
+    }
+
+    #[test]
     fn tenant_engagement_page_escapes_untrusted_api_fields() {
         let tenant_id = "22222222-2222-4222-8222-222222222222";
         let identity = serde_json::json!({
