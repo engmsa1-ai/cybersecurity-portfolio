@@ -1799,7 +1799,7 @@ async fn tenant_remediation_actions(
                     &tenant_id,
                     &finding_id,
                     None,
-                    csrf.as_deref(),
+                    csrf,
                     role,
                 )),
             )
@@ -2089,9 +2089,7 @@ async fn tenant_controls(
                     &identity,
                     &tenant_id,
                     &engagement_id,
-                    None,
-                    None,
-                    None,
+                    ControlRenderData { payload: None, definitions: None, reviewers: None },
                     csrf_token,
                     role,
                 )),
@@ -2111,9 +2109,7 @@ async fn tenant_controls(
         &identity,
         &tenant_id,
         &engagement_id,
-        Some(&payload),
-        definitions.as_ref(),
-        reviewers.as_ref(),
+        ControlRenderData { payload: Some(&payload), definitions: definitions.as_ref(), reviewers: reviewers.as_ref() },
         csrf_token,
         role,
     ))
@@ -2477,16 +2473,21 @@ fn render_evidence(
     )
 }
 
+struct ControlRenderData<'a> {
+    payload: Option<&'a serde_json::Value>,
+    definitions: Option<&'a serde_json::Value>,
+    reviewers: Option<&'a serde_json::Value>,
+}
+
 fn render_controls(
     identity: &serde_json::Value,
     tenant_id: &str,
     engagement_id: &str,
-    payload: Option<&serde_json::Value>,
-    definitions: Option<&serde_json::Value>,
-    reviewers: Option<&serde_json::Value>,
+    data: ControlRenderData<'_>,
     csrf_token: Option<&str>,
     role: &str,
 ) -> String {
+    let ControlRenderData { payload, definitions, reviewers } = data;
     let tenant_name = identity
         .get("memberships")
         .and_then(serde_json::Value::as_array)
@@ -3050,9 +3051,7 @@ mod tests {
             &identity,
             tenant_id,
             engagement_id,
-            Some(&payload),
-            Some(&definitions),
-            Some(&reviewers),
+            ControlRenderData { payload: Some(&payload), definitions: Some(&definitions), reviewers: Some(&reviewers) },
             Some("csrf-token"),
             "assessor",
         );
@@ -3066,9 +3065,7 @@ mod tests {
             &identity,
             tenant_id,
             engagement_id,
-            Some(&payload),
-            Some(&definitions),
-            Some(&serde_json::json!({"items":[]})),
+            ControlRenderData { payload: Some(&payload), definitions: Some(&definitions), reviewers: Some(&serde_json::json!({"items":[]})) },
             Some("csrf-token"),
             "assessor",
         );
@@ -3080,9 +3077,7 @@ mod tests {
             &identity,
             tenant_id,
             engagement_id,
-            Some(&payload),
-            Some(&definitions),
-            Some(&reviewers),
+            ControlRenderData { payload: Some(&payload), definitions: Some(&definitions), reviewers: Some(&reviewers) },
             Some("csrf-token"),
             "reviewer",
         );
@@ -3092,9 +3087,7 @@ mod tests {
             &identity,
             tenant_id,
             engagement_id,
-            Some(&payload),
-            Some(&definitions),
-            Some(&reviewers),
+            ControlRenderData { payload: Some(&payload), definitions: Some(&definitions), reviewers: Some(&reviewers) },
             None,
             "assessor",
         );
@@ -3103,9 +3096,7 @@ mod tests {
             &identity,
             tenant_id,
             engagement_id,
-            Some(&payload),
-            None,
-            None,
+            ControlRenderData { payload: Some(&payload), definitions: None, reviewers: None },
             Some("csrf-token"),
             "assessor",
         );
@@ -3912,9 +3903,7 @@ mod tests {
             &identity,
             "22222222-2222-4222-8222-222222222222",
             "33333333-3333-4333-8333-333333333333",
-            Some(&payload),
-            None,
-            None,
+            ControlRenderData { payload: Some(&payload), definitions: None, reviewers: None },
             Some("csrf-test"),
             "assessor",
         );
