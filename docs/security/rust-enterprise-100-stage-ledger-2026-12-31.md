@@ -291,3 +291,30 @@ The inspected migration set defines the base `memberships` table and row-level s
 This is a **release-blocking verification gap**, not proof that the functions are absent from every possible deployment artifact. Before membership create/update can be treated as operational, reconcile the complete ordered migration set and deployed schema; add reviewed, versioned definitions for both functions (or replace the Rust calls with an equivalently safe transaction design); enforce tenant scope and administrator authority inside the database boundary; append audit events transactionally; preserve the last-active-administrator invariant under concurrent updates; and grant only the exact required EXECUTE privileges to a restricted runtime role. Add disposable-PostgreSQL integration tests for successful create/update, duplicate membership, non-admin denial, cross-tenant denial, invalid role/status, and concurrent last-admin protection.
 
 No membership SQL or API code was changed in this audit because the complete migration contract and intended privilege model must be established first. No passing integration test is claimed for this gap. Keep PR #61 Draft and unmerged; do not deploy.
+
+
+## Tenant membership lifecycle implementation — 2027-01-01
+
+The membership write-path contract gap identified above has been addressed in source, but is **not yet CI-verified**.
+
+Commits:
+- `d8e012d4efe249cb5ea717a58ce12812ab709ddb` — add migration 013 with restricted `membership_executor` and two tenant-scoped `SECURITY DEFINER` lifecycle functions.
+- `8595b53ba54430c12f62ce225ab40886a5b79a34` and `9d2979e481b0745aa7cc76b9fcd198cf2e816300` — tighten null/role checks, executor grants, and revoke direct API membership mutation privileges.
+- `4471786e0b1c94db0bed610ff7def337dad37d13` — update production runtime grants so membership writes go through the lifecycle functions.
+- `08371600fe611bcf9541f083790f859517357af8` and `130b55a37dccf8149fdbffa8490eeb389071c047` — add membership lifecycle SQL integration coverage and structural least-privilege assertions.
+- `cd12d95890ff47ac6ede8870d643ec3e7e28795f` — wire the SQL integration test into PostgreSQL migration CI.
+- `2ce616aeab8b718e4d93895bbb25c7f71f0cecd7` — map a missing membership SQLSTATE (`P0002`) to HTTP 404.
+- `466f3a7e9c658f07e3fe32f41c216de7d67ca8e4` and `7d7b521bf34994ad63e45d49000ea81e890b4cb6` — align the CI test step and document the role boundary.
+
+The new database functions:
+- require transaction-local tenant and authenticated actor context to match;
+- recheck that the tenant and actor account are active and that the actor is an active tenant administrator;
+- validate target account state and exact role/status allowlists;
+- serialize membership lifecycle changes using the same tenant-scoped advisory-lock key used by the Rust update handler;
+- prevent demotion, suspension, or revocation of the final active tenant administrator;
+- append membership audit events within the same transaction;
+- are executable by `assessment_api_runtime` only, with direct INSERT/UPDATE/DELETE/TRUNCATE on `memberships` revoked from that runtime role.
+
+The new SQL integration test exercises successful create/update, duplicate rejection, non-administrator denial, cross-tenant denial, invalid role rejection, and final-administrator protection while running under `SET ROLE assessment_api_runtime`. It is not a concurrency stress test. CI has not yet returned a result for the current branch head; no pass is claimed. The migration and test require PostgreSQL CI validation before the contract can be marked verified.
+
+PR #61 remains Draft and unmerged. No production deployment or release authorization is recorded.
