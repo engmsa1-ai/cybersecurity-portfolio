@@ -29,10 +29,10 @@ The crate currently provides the RTL navigation shell, section routes, security 
 
 ## Tenant membership directory progress
 - The Rust portal exposes the tenant member directory at `/portal/tenants/{tenant_id}/members`; the link and both read/write handlers require the tenant-administrator role.
-- The BFF calls the legacy-compatible `GET /api/v1/tenants/{tenant_id}/members` contract, enforces a 512 KiB response bound, and validates exact snake_case fields, UUIDs, roles, statuses, timestamps, and duplicate membership IDs before rendering.
+- The BFF uses `GET /api/v1/tenants/{tenant_id}/memberships` with a fixed page size of 50 and opaque keyset cursors. It enforces a 128 KiB response bound and validates the exact `items`/`nextCursor` envelope, snake_case member fields, UUIDs, roles, statuses, timestamps, and duplicate membership IDs before rendering.
 - Member role/status updates are submitted as same-origin portal forms and forwarded as authenticated `PATCH /api/v1/tenants/{tenant_id}/memberships/{membership_id}` requests. The portal rejects duplicate or unknown form fields, checks the session and CSRF token, requires one Origin header, and allowlists roles/statuses.
 - The API's existing PostgreSQL lifecycle function remains authoritative for audit events, concurrency protection, and prevention of removing the final active tenant administrator. Invitations and paginated member-directory controls are not included in this step.
-- Rendering escapes member-provided names and emails; management controls are only emitted when a valid CSRF token and membership UUID are present.
+- Rendering escapes member-provided names and emails, validates cursor query parameters, and exposes a next-page link only when the API returns a validated cursor. Management controls are only emitted when a valid CSRF token and membership UUID are present.
 
 ## Migration gate
 Do not remove the existing portal until the Rust portal has equivalent Entra ID Authorization Code + PKCE handling, server-side session storage and CSRF protection, tenant/role enforcement, API-backed workflows, evidence/report behavior, accessibility checks, and passing integration/security tests. No production deployment is configured by this crate.
