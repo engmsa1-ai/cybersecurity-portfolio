@@ -1692,7 +1692,7 @@ fn parse_remediation_update_form(form: &str) -> Result<(String, serde_json::Valu
         }
         payload.insert("ownerUserId".into(), serde_json::json!(value));
     }
-    if let Some(value) = status {
+    if let Some(value) = status.filter(|value| !value.is_empty()) {
         if !matches!(
             value.as_str(),
             "planned" | "in_progress" | "blocked" | "completed" | "cancelled"
