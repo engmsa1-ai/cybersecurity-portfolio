@@ -2069,20 +2069,62 @@ async fn tenant_controls(
     if membership.get("role").and_then(serde_json::Value::as_str) == Some("client_viewer") {
         return StatusCode::FORBIDDEN.into_response();
     }
-    let role = membership.get("role").and_then(serde_json::Value::as_str).unwrap_or_default();
-    let csrf_token = cookie.to_str().ok().and_then(global_line_assessment_portal::session_tokens::csrf_token_from_cookie_header);
-    let payload = match state.portal_control_assessments(cookie, &tenant_id, &engagement_id).await {
+    let role = membership
+        .get("role")
+        .and_then(serde_json::Value::as_str)
+        .unwrap_or_default();
+    let csrf_token = cookie
+        .to_str()
+        .ok()
+        .and_then(global_line_assessment_portal::session_tokens::csrf_token_from_cookie_header);
+    let payload = match state
+        .portal_control_assessments(cookie, &tenant_id, &engagement_id)
+        .await
+    {
         Ok(payload) => payload,
-        Err(()) => return (StatusCode::BAD_GATEWAY, Html(render_controls(&identity, &tenant_id, &engagement_id, None, None, csrf_token, role))).into_response(),
+        Err(()) => {
+            return (
+                StatusCode::BAD_GATEWAY,
+                Html(render_controls(
+                    &identity,
+                    &tenant_id,
+                    &engagement_id,
+                    None,
+                    None,
+                    csrf_token,
+                    role,
+                )),
+            )
+                .into_response();
+        }
     };
-    let definitions = state.portal_control_definitions(cookie, &tenant_id).await.ok();
-    Html(render_controls(&identity, &tenant_id, &engagement_id, Some(&payload), definitions.as_ref(), csrf_token, role)).into_response()
+    let definitions = state
+        .portal_control_definitions(cookie, &tenant_id)
+        .await
+        .ok();
+    Html(render_controls(
+        &identity,
+        &tenant_id,
+        &engagement_id,
+        Some(&payload),
+        definitions.as_ref(),
+        csrf_token,
+        role,
+    ))
+    .into_response()
 }
 
-
 fn parse_control_form(form: &str, mode: &str) -> Result<(String, serde_json::Value), StatusCode> {
-    let (mut csrf, mut definition, mut reviewer, mut scope, mut maturity, mut status, mut notes, mut decision) =
-        (None, None, None, None, None, None, None, None);
+    let (
+        mut csrf,
+        mut definition,
+        mut reviewer,
+        mut scope,
+        mut maturity,
+        mut status,
+        mut notes,
+        mut decision,
+    ) = (None, None, None, None, None, None, None, None);
     for (key, value) in url::form_urlencoded::parse(form.as_bytes()) {
         let target = match key.as_ref() {
             "csrf_token" => &mut csrf,
@@ -2096,87 +2138,164 @@ fn parse_control_form(form: &str, mode: &str) -> Result<(String, serde_json::Val
             "review_notes" if mode == "review" => &mut notes,
             _ => return Err(StatusCode::FORBIDDEN),
         };
-        if target.replace(value.into_owned()).is_some() { return Err(StatusCode::FORBIDDEN); }
+        if target.replace(value.into_owned()).is_some() {
+            return Err(StatusCode::FORBIDDEN);
+        }
     }
     let csrf = csrf.ok_or(StatusCode::BAD_REQUEST)?;
     let mut payload = serde_json::Map::new();
     if mode == "create" {
-        let definition = definition.filter(|v| !v.is_empty()).ok_or(StatusCode::BAD_REQUEST)?;
-        let reviewer = reviewer.filter(|v| !v.is_empty()).ok_or(StatusCode::BAD_REQUEST)?;
-        if !bff::valid_uuid(&definition) || !bff::valid_uuid(&reviewer) { return Err(StatusCode::BAD_REQUEST); }
-        payload.insert("control_definition_id".into(), serde_json::json!(definition));
-        payload.insert("assigned_reviewer_user_id".into(), serde_json::json!(reviewer));
+        let definition = definition
+            .filter(|v| !v.is_empty())
+            .ok_or(StatusCode::BAD_REQUEST)?;
+        let reviewer = reviewer
+            .filter(|v| !v.is_empty())
+            .ok_or(StatusCode::BAD_REQUEST)?;
+        if !bff::valid_uuid(&definition) || !bff::valid_uuid(&reviewer) {
+            return Err(StatusCode::BAD_REQUEST);
+        }
+        payload.insert(
+            "control_definition_id".into(),
+            serde_json::json!(definition),
+        );
+        payload.insert(
+            "assigned_reviewer_user_id".into(),
+            serde_json::json!(reviewer),
+        );
         if let Some(v) = scope.filter(|v| !v.is_empty()) {
-            if !bff::valid_uuid(&v) { return Err(StatusCode::BAD_REQUEST); }
+            if !bff::valid_uuid(&v) {
+                return Err(StatusCode::BAD_REQUEST);
+            }
             payload.insert("scope_item_id".into(), serde_json::json!(v));
         }
     }
     if mode != "review" {
         if let Some(v) = maturity.filter(|v| !v.is_empty()) {
             let level = v.parse::<i16>().map_err(|_| StatusCode::BAD_REQUEST)?;
-            if !(0..=5).contains(&level) { return Err(StatusCode::BAD_REQUEST); }
+            if !(0..=5).contains(&level) {
+                return Err(StatusCode::BAD_REQUEST);
+            }
             payload.insert("maturity_level".into(), serde_json::json!(level));
         }
         if let Some(v) = status.filter(|v| !v.is_empty()) {
-            if !matches!(v.as_str(), "not_assessed" | "in_progress" | "needs_improvement" | "meets_expectation" | "out_of_scope") {
+            if !matches!(
+                v.as_str(),
+                "not_assessed"
+                    | "in_progress"
+                    | "needs_improvement"
+                    | "meets_expectation"
+                    | "out_of_scope"
+            ) {
                 return Err(StatusCode::BAD_REQUEST);
             }
             payload.insert("status".into(), serde_json::json!(v));
         }
         if let Some(v) = notes {
-            if v.chars().count() > 5000 { return Err(StatusCode::BAD_REQUEST); }
+            if v.chars().count() > 5000 {
+                return Err(StatusCode::BAD_REQUEST);
+            }
             payload.insert("notes".into(), serde_json::json!(v));
         }
     } else {
         let decision = decision.ok_or(StatusCode::BAD_REQUEST)?;
-        if !matches!(decision.as_str(), "accepted" | "rejected") { return Err(StatusCode::BAD_REQUEST); }
+        if !matches!(decision.as_str(), "accepted" | "rejected") {
+            return Err(StatusCode::BAD_REQUEST);
+        }
         let notes = notes.filter(|v| !v.is_empty());
-        if notes.as_deref().is_some_and(|v| v.chars().count() > 5000) { return Err(StatusCode::BAD_REQUEST); }
+        if notes.as_deref().is_some_and(|v| v.chars().count() > 5000) {
+            return Err(StatusCode::BAD_REQUEST);
+        }
         payload.insert("decision".into(), serde_json::json!(decision));
         payload.insert("review_notes".into(), serde_json::json!(notes));
     }
-    if mode == "update" && payload.is_empty() { return Err(StatusCode::BAD_REQUEST); }
+    if mode == "update" && payload.is_empty() {
+        return Err(StatusCode::BAD_REQUEST);
+    }
     Ok((csrf, serde_json::Value::Object(payload)))
 }
 
 async fn submit_control_assessment_form(
-    request: axum::extract::Request, tenant_id: &str, engagement_id: &str,
-    assessment_id: Option<&str>, mode: &str, state: bff::BffState,
+    request: axum::extract::Request,
+    tenant_id: &str,
+    engagement_id: &str,
+    assessment_id: Option<&str>,
+    mode: &str,
+    state: bff::BffState,
 ) -> Response {
     let (cookie, origin, form) = match read_portal_csrf_form(request).await {
-        Ok(values) => values, Err(status) => return status.into_response()
+        Ok(values) => values,
+        Err(status) => return status.into_response(),
     };
     let (csrf, payload) = match parse_control_form(&form, mode) {
-        Ok(values) => values, Err(status) => return status.into_response()
+        Ok(values) => values,
+        Err(status) => return status.into_response(),
     };
-    if !global_line_assessment_portal::session_tokens::csrf_token_matches(&[csrf.as_str()], &cookie) {
+    if !global_line_assessment_portal::session_tokens::csrf_token_matches(&[csrf.as_str()], &cookie)
+    {
         return StatusCode::FORBIDDEN.into_response();
     }
     let (method, path) = match mode {
-        "create" => ("POST", format!("/api/v1/tenants/{tenant_id}/engagements/{engagement_id}/control-assessments")),
-        "update" => ("PATCH", format!("/api/v1/tenants/{tenant_id}/engagements/{engagement_id}/control-assessments/{}", assessment_id.unwrap_or_default())),
-        "review" => ("POST", format!("/api/v1/tenants/{tenant_id}/engagements/{engagement_id}/control-assessments/{}/review", assessment_id.unwrap_or_default())),
+        "create" => (
+            "POST",
+            format!("/api/v1/tenants/{tenant_id}/engagements/{engagement_id}/control-assessments"),
+        ),
+        "update" => (
+            "PATCH",
+            format!(
+                "/api/v1/tenants/{tenant_id}/engagements/{engagement_id}/control-assessments/{}",
+                assessment_id.unwrap_or_default()
+            ),
+        ),
+        "review" => (
+            "POST",
+            format!(
+                "/api/v1/tenants/{tenant_id}/engagements/{engagement_id}/control-assessments/{}/review",
+                assessment_id.unwrap_or_default()
+            ),
+        ),
         _ => return StatusCode::INTERNAL_SERVER_ERROR.into_response(),
     };
-    let upstream = match axum::http::Request::builder().method(method).uri(path)
-        .header(COOKIE, cookie).header(ORIGIN, origin)
-        .header(global_line_assessment_portal::session_tokens::CSRF_HEADER_NAME, csrf)
-        .header(CONTENT_TYPE, "application/json").body(Body::from(payload.to_string())) {
-        Ok(request) => request, Err(_) => return StatusCode::INTERNAL_SERVER_ERROR.into_response()
+    let upstream = match axum::http::Request::builder()
+        .method(method)
+        .uri(path)
+        .header(COOKIE, cookie)
+        .header(ORIGIN, origin)
+        .header(
+            global_line_assessment_portal::session_tokens::CSRF_HEADER_NAME,
+            csrf,
+        )
+        .header(CONTENT_TYPE, "application/json")
+        .body(Body::from(payload.to_string()))
+    {
+        Ok(request) => request,
+        Err(_) => return StatusCode::INTERNAL_SERVER_ERROR.into_response(),
     };
     let response = bff::proxy(upstream, state).await;
     if response.status().is_success() {
-        Redirect::to(&format!("/portal/tenants/{tenant_id}/engagements/{engagement_id}/controls")).into_response()
-    } else { response }
+        Redirect::to(&format!(
+            "/portal/tenants/{tenant_id}/engagements/{engagement_id}/controls"
+        ))
+        .into_response()
+    } else {
+        response
+    }
 }
 
 async fn create_tenant_control_assessment(
     Path((tenant_id, engagement_id)): Path<(String, String)>,
-    State(state): State<bff::BffState>, request: axum::extract::Request,
+    State(state): State<bff::BffState>,
+    request: axum::extract::Request,
 ) -> Response {
-    if !bff::valid_uuid(&tenant_id) || !bff::valid_uuid(&engagement_id) { return StatusCode::BAD_REQUEST.into_response(); }
-    let Some(identity) = request.extensions().get::<serde_json::Value>() else { return StatusCode::SERVICE_UNAVAILABLE.into_response(); };
-    if !matches!(membership_role(identity, &tenant_id), Some("tenant_administrator" | "engagement_manager" | "assessor")) {
+    if !bff::valid_uuid(&tenant_id) || !bff::valid_uuid(&engagement_id) {
+        return StatusCode::BAD_REQUEST.into_response();
+    }
+    let Some(identity) = request.extensions().get::<serde_json::Value>() else {
+        return StatusCode::SERVICE_UNAVAILABLE.into_response();
+    };
+    if !matches!(
+        membership_role(identity, &tenant_id),
+        Some("tenant_administrator" | "engagement_manager" | "assessor")
+    ) {
         return StatusCode::FORBIDDEN.into_response();
     }
     submit_control_assessment_form(request, &tenant_id, &engagement_id, None, "create", state).await
@@ -2184,30 +2303,64 @@ async fn create_tenant_control_assessment(
 
 async fn update_tenant_control_assessment(
     Path((tenant_id, engagement_id, assessment_id)): Path<(String, String, String)>,
-    State(state): State<bff::BffState>, request: axum::extract::Request,
+    State(state): State<bff::BffState>,
+    request: axum::extract::Request,
 ) -> Response {
-    if !bff::valid_uuid(&tenant_id) || !bff::valid_uuid(&engagement_id) || !bff::valid_uuid(&assessment_id) {
+    if !bff::valid_uuid(&tenant_id)
+        || !bff::valid_uuid(&engagement_id)
+        || !bff::valid_uuid(&assessment_id)
+    {
         return StatusCode::BAD_REQUEST.into_response();
     }
-    let Some(identity) = request.extensions().get::<serde_json::Value>() else { return StatusCode::SERVICE_UNAVAILABLE.into_response(); };
-    if !matches!(membership_role(identity, &tenant_id), Some("tenant_administrator" | "engagement_manager" | "assessor")) {
+    let Some(identity) = request.extensions().get::<serde_json::Value>() else {
+        return StatusCode::SERVICE_UNAVAILABLE.into_response();
+    };
+    if !matches!(
+        membership_role(identity, &tenant_id),
+        Some("tenant_administrator" | "engagement_manager" | "assessor")
+    ) {
         return StatusCode::FORBIDDEN.into_response();
     }
-    submit_control_assessment_form(request, &tenant_id, &engagement_id, Some(&assessment_id), "update", state).await
+    submit_control_assessment_form(
+        request,
+        &tenant_id,
+        &engagement_id,
+        Some(&assessment_id),
+        "update",
+        state,
+    )
+    .await
 }
 
 async fn review_tenant_control_assessment(
     Path((tenant_id, engagement_id, assessment_id)): Path<(String, String, String)>,
-    State(state): State<bff::BffState>, request: axum::extract::Request,
+    State(state): State<bff::BffState>,
+    request: axum::extract::Request,
 ) -> Response {
-    if !bff::valid_uuid(&tenant_id) || !bff::valid_uuid(&engagement_id) || !bff::valid_uuid(&assessment_id) {
+    if !bff::valid_uuid(&tenant_id)
+        || !bff::valid_uuid(&engagement_id)
+        || !bff::valid_uuid(&assessment_id)
+    {
         return StatusCode::BAD_REQUEST.into_response();
     }
-    let Some(identity) = request.extensions().get::<serde_json::Value>() else { return StatusCode::SERVICE_UNAVAILABLE.into_response(); };
-    if !matches!(membership_role(identity, &tenant_id), Some("tenant_administrator" | "reviewer")) {
+    let Some(identity) = request.extensions().get::<serde_json::Value>() else {
+        return StatusCode::SERVICE_UNAVAILABLE.into_response();
+    };
+    if !matches!(
+        membership_role(identity, &tenant_id),
+        Some("tenant_administrator" | "reviewer")
+    ) {
         return StatusCode::FORBIDDEN.into_response();
     }
-    submit_control_assessment_form(request, &tenant_id, &engagement_id, Some(&assessment_id), "review", state).await
+    submit_control_assessment_form(
+        request,
+        &tenant_id,
+        &engagement_id,
+        Some(&assessment_id),
+        "review",
+        state,
+    )
+    .await
 }
 
 async fn tenant_evidence(
@@ -2319,14 +2472,29 @@ fn render_evidence(
 }
 
 fn render_controls(
-    identity: &serde_json::Value, tenant_id: &str, engagement_id: &str,
-    payload: Option<&serde_json::Value>, definitions: Option<&serde_json::Value>,
-    csrf_token: Option<&str>, role: &str,
+    identity: &serde_json::Value,
+    tenant_id: &str,
+    engagement_id: &str,
+    payload: Option<&serde_json::Value>,
+    definitions: Option<&serde_json::Value>,
+    csrf_token: Option<&str>,
+    role: &str,
 ) -> String {
-    let tenant_name = identity.get("memberships").and_then(serde_json::Value::as_array)
-        .and_then(|items| items.iter().find(|item| item.get("tenantId").and_then(serde_json::Value::as_str) == Some(tenant_id)))
-        .and_then(|item| item.get("tenantName")).and_then(serde_json::Value::as_str).unwrap_or("سازمان");
-    let can_assess = matches!(role, "tenant_administrator" | "engagement_manager" | "assessor");
+    let tenant_name = identity
+        .get("memberships")
+        .and_then(serde_json::Value::as_array)
+        .and_then(|items| {
+            items.iter().find(|item| {
+                item.get("tenantId").and_then(serde_json::Value::as_str) == Some(tenant_id)
+            })
+        })
+        .and_then(|item| item.get("tenantName"))
+        .and_then(serde_json::Value::as_str)
+        .unwrap_or("سازمان");
+    let can_assess = matches!(
+        role,
+        "tenant_administrator" | "engagement_manager" | "assessor"
+    );
     let can_review = matches!(role, "tenant_administrator" | "reviewer");
     let csrf = csrf_token.map(escape_html).unwrap_or_default();
     let content = match payload.and_then(|v| v.get("items")).and_then(serde_json::Value::as_array) {
@@ -2353,30 +2521,74 @@ fn render_controls(
     let definition_options = definitions
         .and_then(|value| value.get("items"))
         .and_then(serde_json::Value::as_array)
-        .map(|items| items.iter().map(|item| {
-            let id = item.get("id").and_then(serde_json::Value::as_str).unwrap_or_default();
-            let framework = item.get("framework").and_then(serde_json::Value::as_str).unwrap_or_default();
-            let version = item.get("framework_version").and_then(serde_json::Value::as_str).unwrap_or_default();
-            let code = item.get("control_code").and_then(serde_json::Value::as_str).unwrap_or_default();
-            let title = item.get("title").and_then(serde_json::Value::as_str).unwrap_or_default();
-            format!("<option value=\"{}\">{} · {} {} · {}</option>",
-                escape_html(id), escape_html(framework), escape_html(version), escape_html(code), escape_html(title))
-        }).collect::<Vec<_>>().join("\n"))
+        .map(|items| {
+            items
+                .iter()
+                .map(|item| {
+                    let id = item
+                        .get("id")
+                        .and_then(serde_json::Value::as_str)
+                        .unwrap_or_default();
+                    let framework = item
+                        .get("framework")
+                        .and_then(serde_json::Value::as_str)
+                        .unwrap_or_default();
+                    let version = item
+                        .get("framework_version")
+                        .and_then(serde_json::Value::as_str)
+                        .unwrap_or_default();
+                    let code = item
+                        .get("control_code")
+                        .and_then(serde_json::Value::as_str)
+                        .unwrap_or_default();
+                    let title = item
+                        .get("title")
+                        .and_then(serde_json::Value::as_str)
+                        .unwrap_or_default();
+                    format!(
+                        "<option value=\"{}\">{} · {} {} · {}</option>",
+                        escape_html(id),
+                        escape_html(framework),
+                        escape_html(version),
+                        escape_html(code),
+                        escape_html(title)
+                    )
+                })
+                .collect::<Vec<_>>()
+                .join("\n")
+        })
         .unwrap_or_default();
     let definition_select = if definition_options.is_empty() {
         "<p role=\"status\">فهرست تعریف‌های کنترل در دسترس نیست؛ ثبت ارزیابی جدید موقتاً غیرفعال است.</p>".to_owned()
     } else {
-        format!("<label>تعریف کنترل<select name=\"control_definition_id\" required><option value=\"\">انتخاب کنید</option>{}</select></label>", definition_options)
+        format!(
+            "<label>تعریف کنترل<select name=\"control_definition_id\" required><option value=\"\">انتخاب کنید</option>{}</select></label>",
+            definition_options
+        )
     };
     let create_form = if can_assess && csrf_token.is_some() {
         if definition_options.is_empty() {
             "<section class=\"panel\"><p role=\"status\">فهرست تعریف‌های کنترل در دسترس نیست؛ ثبت ارزیابی جدید موقتاً غیرفعال است.</p></section>".to_owned()
         } else {
-            format!("<section class=\"panel\"><h2>ثبت ارزیابی کنترل جدید</h2><form method=\"post\" action=\"/portal/tenants/{}/engagements/{}/controls\"><input type=\"hidden\" name=\"csrf_token\" value=\"{}\">{}<label>شناسه کاربر بازبین تخصیص‌یافته (UUID)<input name=\"assigned_reviewer_user_id\" required></label><label>شناسه مورد دامنه (اختیاری)<input name=\"scope_item_id\"></label><label>سطح بلوغ (۰ تا ۵)<input type=\"number\" min=\"0\" max=\"5\" name=\"maturity_level\"></label><label>وضعیت<select name=\"status\"><option value=\"in_progress\">در حال اجرا</option><option value=\"not_assessed\">ارزیابی‌نشده</option><option value=\"needs_improvement\">نیازمند بهبود</option><option value=\"meets_expectation\">مطابق انتظار</option><option value=\"out_of_scope\">خارج از دامنه</option></select></label><label>یادداشت<textarea name=\"notes\" maxlength=\"5000\"></textarea></label><button type=\"submit\">ثبت ارزیابی</button></form></section>", escape_html(tenant_id), escape_html(engagement_id), csrf, definition_select)
+            format!(
+                "<section class=\"panel\"><h2>ثبت ارزیابی کنترل جدید</h2><form method=\"post\" action=\"/portal/tenants/{}/engagements/{}/controls\"><input type=\"hidden\" name=\"csrf_token\" value=\"{}\">{}<label>شناسه کاربر بازبین تخصیص‌یافته (UUID)<input name=\"assigned_reviewer_user_id\" required></label><label>شناسه مورد دامنه (اختیاری)<input name=\"scope_item_id\"></label><label>سطح بلوغ (۰ تا ۵)<input type=\"number\" min=\"0\" max=\"5\" name=\"maturity_level\"></label><label>وضعیت<select name=\"status\"><option value=\"in_progress\">در حال اجرا</option><option value=\"not_assessed\">ارزیابی‌نشده</option><option value=\"needs_improvement\">نیازمند بهبود</option><option value=\"meets_expectation\">مطابق انتظار</option><option value=\"out_of_scope\">خارج از دامنه</option></select></label><label>یادداشت<textarea name=\"notes\" maxlength=\"5000\"></textarea></label><button type=\"submit\">ثبت ارزیابی</button></form></section>",
+                escape_html(tenant_id),
+                escape_html(engagement_id),
+                csrf,
+                definition_select
+            )
         }
-    } else { String::new() };
-    format!("<!doctype html><html lang=\"fa\" dir=\"rtl\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>کنترل‌های امنیتی | Global Line</title><link rel=\"stylesheet\" href=\"/assets/app.css\"></head><body><main class=\"main\" id=\"main-content\"><a href=\"/portal/tenants/{}/engagements\">بازگشت به ارزیابی‌ها</a><section class=\"hero\"><h1>ارزیابی کنترل‌های امنیتی</h1><p>سازمان: {}</p><p>شناسه ارزیابی: {}</p></section><section class=\"panel\"><h2>کنترل‌های ثبت‌شده</h2><ul>{}</ul></section>{}</main></body></html>",
-        escape_html(tenant_id), escape_html(tenant_name), escape_html(engagement_id), content, create_form)
+    } else {
+        String::new()
+    };
+    format!(
+        "<!doctype html><html lang=\"fa\" dir=\"rtl\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>کنترل‌های امنیتی | Global Line</title><link rel=\"stylesheet\" href=\"/assets/app.css\"></head><body><main class=\"main\" id=\"main-content\"><a href=\"/portal/tenants/{}/engagements\">بازگشت به ارزیابی‌ها</a><section class=\"hero\"><h1>ارزیابی کنترل‌های امنیتی</h1><p>سازمان: {}</p><p>شناسه ارزیابی: {}</p></section><section class=\"panel\"><h2>کنترل‌های ثبت‌شده</h2><ul>{}</ul></section>{}</main></body></html>",
+        escape_html(tenant_id),
+        escape_html(tenant_name),
+        escape_html(engagement_id),
+        content,
+        create_form
+    )
 }
 
 fn render_findings(
@@ -2723,28 +2935,43 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 mod tests {
     use super::*;
 
-
     #[test]
     fn control_assessment_forms_reject_unknown_duplicate_and_invalid_values() {
         let valid = "csrf_token=token&control_definition_id=66666666-6666-4666-8666-666666666666&assigned_reviewer_user_id=77777777-7777-4777-8777-777777777777&maturity_level=4&status=meets_expectation&notes=Reviewed";
         let (_, create) = parse_control_form(valid, "create").expect("valid create");
-        assert_eq!(create["control_definition_id"], "66666666-6666-4666-8666-666666666666");
-        assert_eq!(create["assigned_reviewer_user_id"], "77777777-7777-4777-8777-777777777777");
+        assert_eq!(
+            create["control_definition_id"],
+            "66666666-6666-4666-8666-666666666666"
+        );
+        assert_eq!(
+            create["assigned_reviewer_user_id"],
+            "77777777-7777-4777-8777-777777777777"
+        );
         assert_eq!(create["maturity_level"], 4);
         assert_eq!(create["status"], "meets_expectation");
         assert!(parse_control_form("csrf_token=x&control_definition_id=bad&assigned_reviewer_user_id=77777777-7777-4777-8777-777777777777", "create").is_err());
         assert!(parse_control_form("csrf_token=x&control_definition_id=66666666-6666-4666-8666-666666666666&assigned_reviewer_user_id=77777777-7777-4777-8777-777777777777&unexpected=x", "create").is_err());
         assert!(parse_control_form("csrf_token=x&control_definition_id=66666666-6666-4666-8666-666666666666&control_definition_id=66666666-6666-4666-8666-666666666666&assigned_reviewer_user_id=77777777-7777-4777-8777-777777777777", "create").is_err());
-        let (_, update) = parse_control_form("csrf_token=x&maturity_level=5&status=&notes=Updated", "update").expect("valid update");
+        let (_, update) = parse_control_form(
+            "csrf_token=x&maturity_level=5&status=&notes=Updated",
+            "update",
+        )
+        .expect("valid update");
         assert_eq!(update["maturity_level"], 5);
         assert!(update.get("status").is_none());
         assert!(parse_control_form("csrf_token=x&maturity_level=6", "update").is_err());
         assert!(parse_control_form("csrf_token=x", "update").is_err());
-        let (_, review) = parse_control_form("csrf_token=x&decision=rejected&review_notes=Needs+evidence", "review").expect("valid review");
+        let (_, review) = parse_control_form(
+            "csrf_token=x&decision=rejected&review_notes=Needs+evidence",
+            "review",
+        )
+        .expect("valid review");
         assert_eq!(review["decision"], "rejected");
         assert_eq!(review["review_notes"], "Needs evidence");
         assert!(parse_control_form("csrf_token=x&decision=pending", "review").is_err());
-        assert!(parse_control_form("csrf_token=x&decision=accepted&unexpected=x", "review").is_err());
+        assert!(
+            parse_control_form("csrf_token=x&decision=accepted&unexpected=x", "review").is_err()
+        );
     }
 
     #[test]
@@ -2760,19 +2987,51 @@ mod tests {
             "notes":"safe note"
         }]});
         let definitions = serde_json::json!({"items":[{"id":"66666666-6666-4666-8666-666666666666","framework":"ISO27001","framework_version":"2022","control_code":"A.5.1","title":"Security policy","description":"Policy"}]});
-        let assessor = render_controls(&identity, tenant_id, engagement_id, Some(&payload), Some(&definitions), Some("csrf-token"), "assessor");
+        let assessor = render_controls(
+            &identity,
+            tenant_id,
+            engagement_id,
+            Some(&payload),
+            Some(&definitions),
+            Some("csrf-token"),
+            "assessor",
+        );
         assert!(assessor.contains(r#"name="csrf_token""#));
         assert!(assessor.contains("به‌روزرسانی ارزیابی"));
         assert!(assessor.contains(r#"name="control_definition_id""#));
         assert!(assessor.contains("ISO27001 · 2022 A.5.1 · Security policy"));
         assert!(assessor.contains("&lt;script&gt;bad()&lt;/script&gt;"));
         assert!(!assessor.contains("ثبت تصمیم بازبینی"));
-        let reviewer = render_controls(&identity, tenant_id, engagement_id, Some(&payload), Some(&definitions), Some("csrf-token"), "reviewer");
+        let reviewer = render_controls(
+            &identity,
+            tenant_id,
+            engagement_id,
+            Some(&payload),
+            Some(&definitions),
+            Some("csrf-token"),
+            "reviewer",
+        );
         assert!(reviewer.contains("ثبت تصمیم بازبینی"));
         assert!(!reviewer.contains("ثبت ارزیابی کنترل جدید"));
-        let no_csrf = render_controls(&identity, tenant_id, engagement_id, Some(&payload), Some(&definitions), None, "assessor");
+        let no_csrf = render_controls(
+            &identity,
+            tenant_id,
+            engagement_id,
+            Some(&payload),
+            Some(&definitions),
+            None,
+            "assessor",
+        );
         assert!(!no_csrf.contains("ثبت ارزیابی کنترل جدید"));
-        let no_definitions = render_controls(&identity, tenant_id, engagement_id, Some(&payload), None, Some("csrf-token"), "assessor");
+        let no_definitions = render_controls(
+            &identity,
+            tenant_id,
+            engagement_id,
+            Some(&payload),
+            None,
+            Some("csrf-token"),
+            "assessor",
+        );
         assert!(!no_definitions.contains("ثبت ارزیابی کنترل جدید"));
         assert!(no_definitions.contains("فهرست تعریف‌های کنترل در دسترس نیست"));
     }
@@ -4546,8 +4805,9 @@ mod tests {
         assert_eq!(csrf, "token");
         assert_eq!(payload["status"], "in_progress");
         let (_, description_only) = parse_remediation_update_form(
-            "csrf_token=token&description=Updated+remediation&status="
-        ).expect("blank status must not overwrite an existing value");
+            "csrf_token=token&description=Updated+remediation&status=",
+        )
+        .expect("blank status must not overwrite an existing value");
         assert!(description_only.get("status").is_none());
         assert_eq!(description_only["description"], "Updated remediation");
         assert!(parse_remediation_update_form("csrf_token=token").is_err());
