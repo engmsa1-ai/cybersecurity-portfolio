@@ -2493,6 +2493,8 @@ mod tests {
         let state = BffState::new(Url::parse("http://127.0.0.1:1/").unwrap()).unwrap();
         let cookie = HeaderValue::from_static("__Host-gl_session=valid");
         assert!(state.portal_members(&cookie, "../members", None, None, None).await.is_err());
+        assert!(state.portal_members(&cookie, "22222222-2222-4222-8222-222222222222", None, Some("owner"), None).await.is_err());
+        assert!(state.portal_members(&cookie, "22222222-2222-4222-8222-222222222222", None, None, Some("pending")).await.is_err());
     }
 
     async fn mock_report_list(headers: HeaderMap) -> Response {
