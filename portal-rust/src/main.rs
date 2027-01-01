@@ -1519,6 +1519,59 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 mod tests {
     use super::*;
 
+    type CapturedMembershipPatch = std::sync::Arc<
+        std::sync::Mutex<Option<(String, String, String, String, String, String)>>,
+    >;
+
+    async fn mock_membership_patch(
+        State(captured): State<CapturedMembershipPatch>,
+        request: axum::extract::Request,
+    ) -> Response {
+        let (parts, body) = request.into_parts();
+        let body = match to_bytes(body, 8 * 1024).await {
+            Ok(body) => body,
+            Err(_) => return StatusCode::BAD_REQUEST.into_response(),
+        };
+        let header = |name: &str| {
+            parts
+                .headers
+                .get(name)
+                .and_then(|value| value.to_str().ok())
+                .unwrap_or_default()
+                .to_owned()
+        };
+        *captured.lock().expect("capture mutex") = Some((
+            parts.method.to_string(),
+            parts.uri.path().to_owned(),
+            header(COOKIE.as_str()),
+            header(ORIGIN.as_str()),
+            header(global_line_assessment_portal::session_tokens::CSRF_HEADER_NAME),
+            String::from_utf8_lossy(&body).into_owned(),
+        ));
+        StatusCode::NO_CONTENT.into_response()
+    }
+
+    async fn membership_update_test_state(
+    ) -> (bff::BffState, tokio::task::JoinHandle<()>, CapturedMembershipPatch) {
+        use axum::routing::get;
+        let captured: CapturedMembershipPatch = std::sync::Arc::new(std::sync::Mutex::new(None));
+        let upstream = Router::new()
+            .route("/api/v1/me", get(mock_portal_identity))
+            .route(
+                "/api/v1/tenants/22222222-2222-4222-8222-222222222222/memberships/33333333-3333-4333-8333-333333333333",
+                axum::routing::patch(mock_membership_patch),
+            )
+            .with_state(captured.clone());
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        let task = tokio::spawn(async move {
+            axum::serve(listener, upstream).await.unwrap();
+        });
+        let state =
+            bff::BffState::new(url::Url::parse(&format!("http://{address}/")).unwrap()).unwrap();
+        (state, task, captured)
+    }
+
     fn test_bff_state() -> bff::BffState {
         bff::BffState::new(url::Url::parse("http://127.0.0.1:1/").unwrap())
             .expect("test BFF client")
@@ -2814,6 +2867,89 @@ mod tests {
         assert!(html.contains("&lt;img src=x onerror=alert(1)&gt;"));
         assert!(!html.contains("<img src=x onerror=alert(1)>"));
         assert!(html.contains("/portal/tenants/22222222-2222-4222-8222-222222222222/audit"));
+    }
+
+    #[tokio::test]
+    async fn membership_update_forwards_only_authenticated_csrf_protected_admin_changes() {
+        use tower::ServiceExt;
+
+        let (state, upstream, captured) = membership_update_test_state().await;
+        let csrf = "Q".repeat(43);
+        let request = axum::http::Request::builder()
+            .method("POST")
+            .uri("/portal/tenants/22222222-2222-4222-8222-222222222222/members/33333333-3333-4333-8333-333333333333")
+            .header(
+                COOKIE,
+                format!(
+                    "__Host-gl_session={}; __Host-gl_csrf={csrf}",
+                    "A".repeat(43)
+                ),
+            )
+            .header(ORIGIN, "https://portal.example.org")
+            .header(CONTENT_TYPE, "application/x-www-form-urlencoded")
+            .body(Body::from(format!(
+                "csrf_token={csrf}&role=reviewer&status=suspended"
+            )))
+            .unwrap();
+
+        let response = build_app(state)
+            .oneshot(request)
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::SEE_OTHER);
+
+        let captured = captured.lock().expect("capture mutex").clone();
+        let (method, path, cookie, origin, csrf_header, body) =
+            captured.expect("authorized update must reach the API");
+        assert_eq!(method, "PATCH");
+        assert_eq!(
+            path,
+            "/api/v1/tenants/22222222-2222-4222-8222-222222222222/memberships/33333333-3333-4333-8333-333333333333"
+        );
+        assert!(cookie.contains("__Host-gl_session="));
+        assert_eq!(origin, "https://portal.example.org");
+        assert_eq!(csrf_header, csrf);
+        assert_eq!(
+            serde_json::from_str::<serde_json::Value>(&body).unwrap(),
+            serde_json::json!({"role": "reviewer", "status": "suspended"})
+        );
+        upstream.abort();
+    }
+
+    #[tokio::test]
+    async fn membership_update_rejects_invalid_csrf_before_upstream_mutation() {
+        use tower::ServiceExt;
+
+        let (state, upstream, captured) = membership_update_test_state().await;
+        let request = axum::http::Request::builder()
+            .method("POST")
+            .uri("/portal/tenants/22222222-2222-4222-8222-222222222222/members/33333333-3333-4333-8333-333333333333")
+            .header(
+                COOKIE,
+                format!(
+                    "__Host-gl_session={}; __Host-gl_csrf={}",
+                    "A".repeat(43),
+                    "Q".repeat(43)
+                ),
+            )
+            .header(ORIGIN, "https://portal.example.org")
+            .header(CONTENT_TYPE, "application/x-www-form-urlencoded")
+            .body(Body::from(format!(
+                "csrf_token={}&role=reviewer&status=suspended",
+                "R".repeat(43)
+            )))
+            .unwrap();
+
+        let response = build_app(state)
+            .oneshot(request)
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::FORBIDDEN);
+        assert!(
+            captured.lock().expect("capture mutex").is_none(),
+            "invalid CSRF must never reach the upstream mutation endpoint"
+        );
+        upstream.abort();
     }
 
     #[test]
