@@ -751,7 +751,7 @@ fn render_members(
         .and_then(|value| value.get("nextCursor"))
         .and_then(serde_json::Value::as_str)
         .map(|cursor| {
-            let mut query = format!("?cursor={}", cursor.replace(',', "%2C"));
+            let mut query = format!("?cursor={}", cursor.replace(':', "%3A").replace(',', "%2C"));
             if let Some(role) = role_filter {
                 query.push_str(&format!("&role={role}"));
             }
@@ -1519,9 +1519,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 mod tests {
     use super::*;
 
-    type CapturedMembershipPatch = std::sync::Arc<
-        std::sync::Mutex<Option<(String, String, String, String, String, String)>>,
-    >;
+    type CapturedMembershipPatch =
+        std::sync::Arc<std::sync::Mutex<Option<(String, String, String, String, String, String)>>>;
 
     async fn mock_membership_patch(
         State(captured): State<CapturedMembershipPatch>,
@@ -1551,8 +1550,11 @@ mod tests {
         StatusCode::NO_CONTENT.into_response()
     }
 
-    async fn membership_update_test_state(
-    ) -> (bff::BffState, tokio::task::JoinHandle<()>, CapturedMembershipPatch) {
+    async fn membership_update_test_state() -> (
+        bff::BffState,
+        tokio::task::JoinHandle<()>,
+        CapturedMembershipPatch,
+    ) {
         use axum::routing::get;
         let captured: CapturedMembershipPatch = std::sync::Arc::new(std::sync::Mutex::new(None));
         let upstream = Router::new()
@@ -2892,10 +2894,7 @@ mod tests {
             )))
             .unwrap();
 
-        let response = build_app(state)
-            .oneshot(request)
-            .await
-            .unwrap();
+        let response = build_app(state).oneshot(request).await.unwrap();
         assert_eq!(response.status(), StatusCode::SEE_OTHER);
 
         let captured = captured.lock().expect("capture mutex").clone();
