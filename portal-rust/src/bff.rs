@@ -767,8 +767,6 @@ impl BffState {
         Ok(payload)
     }
 
-    /// Fetch report summaries for one tenant engagement through the authenticated BFF.
-    /// Response fields are validated before they can reach server-rendered HTML.
     /// Fetch the legacy-compatible tenant membership directory through the authenticated BFF.
     /// The API enforces tenant-administrator authorization; exact fields are checked before rendering.
     pub async fn portal_members(
@@ -828,6 +826,8 @@ impl BffState {
         Ok(payload)
     }
 
+    /// Fetch report summaries for one tenant engagement through the authenticated BFF.
+    /// Response fields are validated before they can reach server-rendered HTML.
     pub async fn portal_reports(
         &self,
         cookie: &HeaderValue,
