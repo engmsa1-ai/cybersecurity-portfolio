@@ -8,12 +8,12 @@ BEGIN
     CREATE ROLE membership_executor NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOBYPASSRLS;
   END IF;
   IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'assessment_api_runtime') THEN
-    CREATE ROLE assessment_api_runtime NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOBYPASSRLS;
+    CREATE ROLE assessment_api_runtime NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;
   END IF;
 
   IF EXISTS (
     SELECT 1 FROM pg_roles
-     WHERE rolname IN ('membership_executor', 'assessment_api_runtime')
+     WHERE rolname = 'membership_executor'
        AND (rolcanlogin OR rolsuper OR rolcreatedb OR rolcreaterole OR rolbypassrls OR rolinherit OR rolreplication)
   ) THEN
     RAISE EXCEPTION 'membership roles must remain restricted NOLOGIN roles';
@@ -36,7 +36,7 @@ ALTER SCHEMA membership_private OWNER TO membership_executor;
 REVOKE ALL ON SCHEMA membership_private FROM PUBLIC;
 GRANT USAGE ON SCHEMA public, membership_private TO membership_executor, assessment_api_runtime;
 
-GRANT SELECT ON public.app_users TO membership_executor;
+GRANT SELECT ON public.tenants, public.app_users TO membership_executor;
 GRANT SELECT, INSERT, UPDATE ON public.memberships TO membership_executor;
 GRANT INSERT ON public.audit_events TO membership_executor;
 GRANT USAGE, SELECT ON SEQUENCE public.audit_events_id_seq TO membership_executor;
@@ -60,6 +60,7 @@ BEGIN
      OR p_tenant_id IS DISTINCT FROM nullif(current_setting('app.tenant_id', true), '')::uuid
      OR actor_id IS NULL
      OR p_user_id IS NULL
+     OR p_role IS NULL
      OR p_role NOT IN ('tenant_administrator','engagement_manager','assessor','reviewer','client_viewer') THEN
     RAISE EXCEPTION 'invalid or unauthorized membership create request'
       USING ERRCODE = '42501';
@@ -133,6 +134,8 @@ BEGIN
      OR p_tenant_id IS DISTINCT FROM nullif(current_setting('app.tenant_id', true), '')::uuid
      OR actor_id IS NULL
      OR p_membership_id IS NULL
+     OR p_role IS NULL
+     OR p_status IS NULL
      OR p_role NOT IN ('tenant_administrator','engagement_manager','assessor','reviewer','client_viewer')
      OR p_status NOT IN ('active','suspended','revoked') THEN
     RAISE EXCEPTION 'invalid or unauthorized membership update request'
