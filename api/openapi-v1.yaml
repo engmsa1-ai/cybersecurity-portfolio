@@ -60,30 +60,35 @@ paths:
                   $ref: '#/components/schemas/MembershipSummary'
         '401':
           $ref: '#/components/responses/Unauthorized'
-  /engagements:
+  /tenants/{tenantId}/engagements:
+    parameters:
+      - name: tenantId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
     get:
       tags: [Engagements]
-      summary: List engagements in the server-resolved active tenant
-      operationId: listEngagements
-      parameters:
-        - $ref: '#/components/parameters/Cursor'
-        - $ref: '#/components/parameters/Limit'
+      summary: List engagements in the specified tenant
+      operationId: listTenantEngagements
       responses:
         '200':
-          description: Paginated engagement list
+          description: Engagements visible to the authenticated tenant member
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/EngagementPage'
+                $ref: '#/components/schemas/EngagementList'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
     post:
       tags: [Engagements]
-      summary: Create an engagement
-      operationId: createEngagement
-      description: Tenant context is resolved from authenticated membership, never from request data.
+      summary: Create an engagement in the specified tenant
+      operationId: createTenantEngagement
       requestBody:
         required: true
         content:
@@ -92,74 +97,50 @@ paths:
               $ref: '#/components/schemas/EngagementCreate'
       responses:
         '201':
-          description: Engagement created
+          description: Engagement created and audit event recorded atomically
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Engagement'
+                $ref: '#/components/schemas/EngagementCreated'
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
-  /engagements/{engagementId}:
-    parameters:
-      - $ref: '#/components/parameters/EngagementId'
-    get:
-      tags: [Engagements]
-      summary: Read an engagement the caller is authorized to access
-      operationId: getEngagement
-      responses:
-        '200':
-          description: Engagement
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Engagement'
         '404':
           $ref: '#/components/responses/NotFound'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-    patch:
-      tags: [Engagements]
-      summary: Update engagement metadata
-      operationId: updateEngagement
-      requestBody:
+  /tenants/{tenantId}/engagements/{engagementId}/findings:
+    parameters:
+      - name: tenantId
+        in: path
         required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              additionalProperties: false
-              properties:
-                name:
-                  type: string
-                  minLength: 2
-                  maxLength: 160
-                status:
-                  type: string
-                  enum: [draft, active, in_review, completed, cancelled]
+        schema:
+          type: string
+          format: uuid
+      - name: engagementId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      tags: [Findings]
+      summary: List findings for a tenant engagement
+      operationId: listTenantEngagementFindings
       responses:
         '200':
-          description: Updated engagement
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Engagement'
-        '400':
-          $ref: '#/components/responses/BadRequest'
+          description: Findings visible to the authenticated tenant member
+        '401':
+          $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
-  /engagements/{engagementId}/findings:
-    parameters:
-      - $ref: '#/components/parameters/EngagementId'
     post:
       tags: [Findings]
-      summary: Record a finding for an authorized engagement
-      operationId: createFinding
+      summary: Record a finding for an authorized tenant engagement
+      operationId: createTenantEngagementFinding
       requestBody:
         required: true
         content:
@@ -175,60 +156,12 @@ paths:
                 $ref: '#/components/schemas/Finding'
         '400':
           $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
-  /engagements/{engagementId}/evidence-upload-intents:
-    parameters:
-      - $ref: '#/components/parameters/EngagementId'
-    post:
-      tags: [Evidence]
-      summary: Request a restricted, short-lived upload intent
-      operationId: createEvidenceUploadIntent
-      description: |
-        This endpoint creates metadata and a narrowly scoped upload intent only.
-        The implementation must validate file size and type, scan content before
-        reviewer access, and keep object storage private.
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              additionalProperties: false
-              required: [filename, mediaType, byteSize, evidenceType]
-              properties:
-                filename:
-                  type: string
-                  maxLength: 255
-                mediaType:
-                  type: string
-                  maxLength: 120
-                byteSize:
-                  type: integer
-                  minimum: 1
-                  maximum: 25000000
-                evidenceType:
-                  type: string
-                  enum: [configuration, screenshot, log_export, policy_document, interview_note, other]
-      responses:
-        '201':
-          description: Short-lived upload intent created
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [evidenceId, expiresAt]
-                properties:
-                  evidenceId:
-                    type: string
-                    format: uuid
-                  expiresAt:
-                    type: string
-                    format: date-time
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '403':
-          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
   /tenants/{tenantId}/engagements/{engagementId}/evidence:
     parameters:
       - name: tenantId
@@ -750,58 +683,57 @@ components:
     EngagementCreate:
       type: object
       additionalProperties: false
-      required: [name, purpose, authorizationReference, startDate, endDate]
+      required: [name]
       properties:
         name:
           type: string
           minLength: 2
           maxLength: 160
-        purpose:
-          type: string
-          maxLength: 2000
-        authorizationReference:
-          type: string
-          maxLength: 120
         startDate:
-          type: string
+          type: [string, 'null']
           format: date
         endDate:
-          type: string
+          type: [string, 'null']
           format: date
-        scopeSummary:
-          type: string
-          maxLength: 4000
-        exclusions:
-          type: array
-          maxItems: 100
-          items:
-            type: string
-            maxLength: 500
     Engagement:
-      allOf:
-        - $ref: '#/components/schemas/EngagementCreate'
-        - type: object
-          required: [id, status, createdAt]
-          properties:
-            id:
-              type: string
-              format: uuid
-            status:
-              type: string
-              enum: [draft, active, in_review, completed, cancelled]
-            createdAt:
-              type: string
-              format: date-time
-    EngagementPage:
       type: object
+      additionalProperties: false
+      required: [id, name, status, created_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        status:
+          type: string
+          enum: [draft, active, in_review, completed, cancelled]
+        start_date:
+          type: [string, 'null']
+          format: date
+        end_date:
+          type: [string, 'null']
+          format: date
+        created_at:
+          type: string
+          format: date-time
+    EngagementList:
+      type: object
+      additionalProperties: false
       required: [items]
       properties:
         items:
           type: array
+          maxItems: 100
           items:
             $ref: '#/components/schemas/Engagement'
-        nextCursor:
-          type: [string, 'null']
+    EngagementCreated:
+      type: object
+      additionalProperties: false
+      required: [item]
+      properties:
+        item:
+          $ref: '#/components/schemas/Engagement'
     FindingCreate:
       type: object
       additionalProperties: false
