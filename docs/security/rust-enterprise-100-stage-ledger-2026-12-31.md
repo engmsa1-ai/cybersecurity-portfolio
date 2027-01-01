@@ -244,6 +244,11 @@ A documentation-only update was subsequently committed to the PR branch as `846d
 6. Add browser E2E and accessibility/RTL acceptance for login, callback, session expiry, logout, tenant switching, and business workflows.
 7. Only after parity, review every remaining JS/TS/Node/Vite reference and prove a clean build without Node before retiring legacy frontend assets.
 
-### Release decision
+### Release decision — current status
 
 NOT APPROVED FOR PRODUCTION. Keep PR #61 Draft and unmerged. Do not remove the transitional frontend or promote the release-candidate artifact without completed parity, staging, independent review, rollback evidence, and explicit authorization.
+
+
+## Tenant engagement membership regression test (2027-01-01)
+
+Commit `3b3fa746d30a7f0c7731fd5abbd9ab726b514678` adds an integration test for the Rust portal engagement-list route. It asserts that an authenticated user with an active membership receives the expected engagement content and navigation links, while a different valid tenant UUID returns `404`. This test covers the portal's membership gate; the API remains authoritative and independently rechecks tenant membership. Exact-head CI for this commit is pending, so the test is not yet marked VERIFIED.
