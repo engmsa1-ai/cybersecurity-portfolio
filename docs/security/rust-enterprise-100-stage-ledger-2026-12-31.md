@@ -278,7 +278,6 @@ At source/documentation head `949b2ef0ade8f0ff4db431ec5da0ba1966bdfdcc`, the pul
 
 PR #61 remains open and Draft. The exact-source release candidate evidence above remains tied to source head `851ff330f034013da29a41943b135a25f6890e3e`; commit `949b2ef` changes this ledger only. No production deployment or release authorization is recorded.
 
-
 ## Membership lifecycle database contract gap — 2027-01-01
 
 A targeted review of the Rust membership write path found an unresolved database-contract blocker. `backend-rust/src/routes/memberships.rs` calls:
@@ -291,7 +290,6 @@ The inspected migration set defines the base `memberships` table and row-level s
 This is a **release-blocking verification gap**, not proof that the functions are absent from every possible deployment artifact. Before membership create/update can be treated as operational, reconcile the complete ordered migration set and deployed schema; add reviewed, versioned definitions for both functions (or replace the Rust calls with an equivalently safe transaction design); enforce tenant scope and administrator authority inside the database boundary; append audit events transactionally; preserve the last-active-administrator invariant under concurrent updates; and grant only the exact required EXECUTE privileges to a restricted runtime role. Add disposable-PostgreSQL integration tests for successful create/update, duplicate membership, non-admin denial, cross-tenant denial, invalid role/status, and concurrent last-admin protection.
 
 No membership SQL or API code was changed in this audit because the complete migration contract and intended privilege model must be established first. No passing integration test is claimed for this gap. Keep PR #61 Draft and unmerged; do not deploy.
-
 
 ## Tenant membership lifecycle implementation — 2027-01-01
 
