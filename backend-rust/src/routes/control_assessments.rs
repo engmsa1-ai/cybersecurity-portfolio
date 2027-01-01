@@ -55,6 +55,19 @@ pub struct ControlAssessmentList {
     pub items: Vec<ControlAssessment>,
 }
 
+#[derive(Debug, Serialize, FromRow)]
+pub struct ControlReviewer {
+    pub user_id: String,
+    pub display_name: String,
+    pub email: Option<String>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct ControlReviewerList {
+    pub items: Vec<ControlReviewer>,
+}
+
+
 #[derive(Debug, Serialize)]
 pub struct ControlAssessmentResponse {
     pub item: ControlAssessment,
@@ -234,6 +247,59 @@ pub async fn list_definitions(
         StatusCode::INTERNAL_SERVER_ERROR
     })?;
     Ok(Json(ControlDefinitionList { items }))
+}
+
+/// List eligible, active reviewer assignments for this engagement.
+/// Only users who can assess controls may read this minimal directory.
+pub async fn list_reviewers(
+    State(state): State<AppState>,
+    AuthenticatedPrincipal(principal): AuthenticatedPrincipal,
+    Path((tenant_id, engagement_id)): Path<(String, String)>,
+) -> Result<Json<ControlReviewerList>, StatusCode> {
+    if !is_uuid(&tenant_id) || !is_uuid(&engagement_id) {
+        return Err(StatusCode::BAD_REQUEST);
+    }
+    let mut scoped = begin_context(&state, &principal, &tenant_id, &engagement_id).await?;
+    if !scoped
+        .tenant
+        .checked_role()
+        .map_err(|_| StatusCode::FORBIDDEN)?
+        .can_assess()
+    {
+        return Err(StatusCode::FORBIDDEN);
+    }
+
+    let items = sqlx::query_as::<_, ControlReviewer>(
+        r#"SELECT DISTINCT
+                  m.user_id::text AS user_id,
+                  COALESCE(NULLIF(u.display_name, ''), u.email, 'عضو') AS display_name,
+                  u.email
+             FROM memberships m
+             JOIN app_users u ON u.id = m.user_id
+             JOIN engagement_assignments ea
+               ON ea.tenant_id = m.tenant_id AND ea.membership_id = m.id
+            WHERE m.tenant_id = $1::uuid
+              AND m.role = 'reviewer'
+              AND m.status = 'active'
+              AND ea.engagement_id = $2::uuid
+              AND ea.assignment_role = 'reviewer'
+              AND ea.status = 'active'
+              AND m.user_id <> $3::uuid
+            ORDER BY display_name, user_id
+            LIMIT 200"#,
+    )
+    .bind(&scoped.tenant.tenant_id)
+    .bind(&engagement_id)
+    .bind(&scoped.tenant.user_id)
+    .fetch_all(&mut *scoped.tx)
+    .await
+    .map_err(|error| map_database_error(error, "control reviewer directory"))?;
+
+    scoped.tx.commit().await.map_err(|error| {
+        tracing::error!(%error, "control reviewer directory transaction commit failed");
+        StatusCode::INTERNAL_SERVER_ERROR
+    })?;
+    Ok(Json(ControlReviewerList { items }))
 }
 
 /// List control assessments visible through engagement assignment RLS.
