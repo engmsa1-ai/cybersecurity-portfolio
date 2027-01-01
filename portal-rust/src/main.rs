@@ -481,10 +481,10 @@ async fn tenant_members(
         Ok(payload) => payload,
         Err(()) => return (
             StatusCode::BAD_GATEWAY,
-            Html(render_members(&identity, &tenant_id, None, csrf_token.as_deref())),
+            Html(render_members(&identity, &tenant_id, None, csrf_token.as_deref(), None, None)),
         ).into_response(),
     };
-    Html(render_members(&identity, &tenant_id, Some(&payload), csrf_token.as_deref())).into_response()
+    Html(render_members(&identity, &tenant_id, Some(&payload), csrf_token.as_deref(), filters.role.as_deref(), filters.status.as_deref())).into_response()
 }
 
 fn render_members(
@@ -492,6 +492,8 @@ fn render_members(
     tenant_id: &str,
     payload: Option<&serde_json::Value>,
     csrf_token: Option<&str>,
+    role_filter: Option<&str>,
+    status_filter: Option<&str>,
 ) -> String {
     let tenant_name = identity.get("memberships")
         .and_then(serde_json::Value::as_array)
@@ -532,10 +534,21 @@ fn render_members(
         None => "<tr><td colspan=\"6\">دریافت فهرست اعضا ممکن نشد؛ اتصال سرویس یا سطح دسترسی مدیر سازمان را بررسی کنید.</td></tr>".to_owned(),
     };
     format!(
-        "<!doctype html><html lang=\"fa\" dir=\"rtl\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>اعضای سازمان | Global Line</title><link rel=\"stylesheet\" href=\"/assets/app.css\"></head><body><main class=\"main\" id=\"main-content\"><a href=\"/portal/overview\">بازگشت به نمای کلی</a><section class=\"hero\"><h1>اعضای سازمان</h1><p>سازمان: {}</p></section><section class=\"panel\"><p>تغییر نقش و وضعیت با کنترل دسترسی مدیر سازمان، حفاظت CSRF و ثبت رویداد حسابرسی در API انجام می‌شود. تعلیق یا لغو آخرین مدیر فعال توسط پایگاه داده مسدود می‌شود.</p><table><thead><tr><th>نام نمایشی</th><th>ایمیل</th><th>نقش</th><th>وضعیت</th><th>ایجاد (UTC)</th><th>عملیات</th></tr></thead><tbody>{}</tbody></table>{}</section></main></body></html>",
-        escape_html(tenant_name), rows,
+        "<!doctype html><html lang=\"fa\" dir=\"rtl\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>اعضای سازمان | Global Line</title><link rel=\"stylesheet\" href=\"/assets/app.css\"></head><body><main class=\"main\" id=\"main-content\"><a href=\"/portal/overview\">بازگشت به نمای کلی</a><section class=\"hero\"><h1>اعضای سازمان</h1><p>سازمان: {}</p></section><section class=\"panel\"><p>تغییر نقش و وضعیت با کنترل دسترسی مدیر سازمان، حفاظت CSRF و ثبت رویداد حسابرسی در API انجام می‌شود. تعلیق یا لغو آخرین مدیر فعال توسط پایگاه داده مسدود می‌شود.</p>{}<table><thead><tr><th>نام نمایشی</th><th>ایمیل</th><th>نقش</th><th>وضعیت</th><th>ایجاد (UTC)</th><th>عملیات</th></tr></thead><tbody>{}</tbody></table>{}</section></main></body></html>",
+        escape_html(tenant_name),
+        format!(
+            "<form method=\"get\" aria-label=\"فیلتر اعضا\"><label>نقش <select name=\"role\"><option value=\"\">همه نقش‌ها</option>{}</select></label><label>وضعیت <select name=\"status\"><option value=\"\">همه وضعیت‌ها</option>{}</select></label><button type=\"submit\">اعمال فیلتر</button></form>",
+            ["tenant_administrator", "engagement_manager", "assessor", "reviewer", "client_viewer"].iter().map(|v| format!("<option value=\"{v}\"{}>{v}</option>", if Some(*v) == role_filter { " selected" } else { "" })).collect::<String>(),
+            ["active", "suspended", "revoked"].iter().map(|v| format!("<option value=\"{v}\"{}>{v}</option>", if Some(*v) == status_filter { " selected" } else { "" })).collect::<String>()
+        ),
+        rows,
         payload.and_then(|value| value.get("nextCursor")).and_then(serde_json::Value::as_str)
-            .map(|cursor| format!("<nav aria-label=\"صفحه‌بندی اعضا\"><a rel=\"next\" href=\"?cursor={}\">اعضای بعدی ←</a></nav>", escape_html(&cursor.replace(',', "%2C"))))
+            .map(|cursor| {
+                let mut query = format!("?cursor={}", cursor.replace(',', "%2C"));
+                if let Some(role) = role_filter { query.push_str(&format!("&role={role}")); }
+                if let Some(status) = status_filter { query.push_str(&format!("&status={status}")); }
+                format!("<nav aria-label=\"صفحه‌بندی اعضا\"><a rel=\"next\" href=\"{}\">اعضای بعدی ←</a></nav>", escape_html(&query))
+            })
             .unwrap_or_default()
     )
 }
@@ -2647,6 +2660,8 @@ mod tests {
             tenant_id,
             Some(&payload),
             Some("csrf-test-token"),
+            Some("assessor"),
+            Some("active"),
         );
         assert!(html.contains("&lt;img src=x onerror=alert(1)&gt;"));
         assert!(html.contains("&lt;script&gt;alert(1)&lt;/script&gt;"));
