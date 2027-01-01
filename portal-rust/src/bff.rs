@@ -2604,8 +2604,30 @@ mod tests {
                 .await
                 .is_err()
         );
-        assert!(state.portal_members(&cookie, "22222222-2222-4222-8222-222222222222", None, Some("owner"), None).await.is_err());
-        assert!(state.portal_members(&cookie, "22222222-2222-4222-8222-222222222222", None, None, Some("pending")).await.is_err());
+        assert!(
+            state
+                .portal_members(
+                    &cookie,
+                    "22222222-2222-4222-8222-222222222222",
+                    None,
+                    Some("owner"),
+                    None
+                )
+                .await
+                .is_err()
+        );
+        assert!(
+            state
+                .portal_members(
+                    &cookie,
+                    "22222222-2222-4222-8222-222222222222",
+                    None,
+                    None,
+                    Some("pending")
+                )
+                .await
+                .is_err()
+        );
     }
 
     async fn mock_report_list(headers: HeaderMap) -> Response {
@@ -2626,7 +2648,8 @@ mod tests {
                 "approved_at": null,
                 "created_at": "2026-12-28T12:30:45.123456Z"
             }]
-        }).to_string();
+        })
+        .to_string();
         let content_length = body.len().to_string();
         let mut response = body.into_response();
         response
