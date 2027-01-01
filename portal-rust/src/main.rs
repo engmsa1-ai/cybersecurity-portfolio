@@ -287,6 +287,7 @@ fn render_reports(
     tenant_id: &str,
     engagement_id: &str,
     payload: Option<&serde_json::Value>,
+    csrf_token: Option<&str>,
 ) -> String {
     let tenant_name = identity.get("memberships")
         .and_then(serde_json::Value::as_array)
@@ -317,6 +318,90 @@ fn render_reports(
     )
 }
 
+async fn update_tenant_member(
+    Path((tenant_id, membership_id)): Path<(String, String)>,
+    State(state): State<bff::BffState>,
+    request: axum::extract::Request,
+) -> Response {
+    if !bff::valid_uuid(&tenant_id) || !bff::valid_uuid(&membership_id) {
+        return StatusCode::BAD_REQUEST.into_response();
+    }
+    let Some(identity) = request.extensions().get::<serde_json::Value>().cloned() else {
+        return StatusCode::SERVICE_UNAVAILABLE.into_response();
+    };
+    let is_admin = identity.get("memberships")
+        .and_then(serde_json::Value::as_array)
+        .is_some_and(|items| items.iter().any(|item| {
+            item.get("tenantId").and_then(serde_json::Value::as_str) == Some(tenant_id.as_str())
+                && item.get("role").and_then(serde_json::Value::as_str) == Some("tenant_administrator")
+        }));
+    if !is_admin { return StatusCode::FORBIDDEN.into_response(); }
+
+    let (parts, body) = request.into_parts();
+    let cookies = parts.headers.get_all(COOKIE).iter().collect::<Vec<_>>();
+    if cookies.len() != 1 { return StatusCode::UNAUTHORIZED.into_response(); }
+    let Ok(cookie_header) = cookies[0].to_str() else { return StatusCode::UNAUTHORIZED.into_response(); };
+    if global_line_assessment_portal::session_tokens::token_from_cookie_header(cookie_header).is_none() {
+        return StatusCode::UNAUTHORIZED.into_response();
+    }
+    let origins = parts.headers.get_all(ORIGIN).iter().collect::<Vec<_>>();
+    if origins.len() != 1 { return StatusCode::FORBIDDEN.into_response(); }
+    let Ok(origin) = origins[0].to_str() else { return StatusCode::FORBIDDEN.into_response(); };
+    let content_types = parts.headers.get_all(CONTENT_TYPE).iter().collect::<Vec<_>>();
+    if content_types.len() != 1 || content_types[0].to_str().ok()
+        .and_then(|value| value.split(';').next()).map(str::trim)
+        != Some("application/x-www-form-urlencoded") {
+        return StatusCode::UNSUPPORTED_MEDIA_TYPE.into_response();
+    }
+    let body = match to_bytes(body, 8 * 1024).await {
+        Ok(body) => body,
+        Err(_) => return StatusCode::BAD_REQUEST.into_response(),
+    };
+    let Ok(form) = std::str::from_utf8(&body) else { return StatusCode::BAD_REQUEST.into_response(); };
+    let mut csrf_token: Option<String> = None;
+    let mut role: Option<String> = None;
+    let mut status: Option<String> = None;
+    for (key, value) in url::form_urlencoded::parse(form.as_bytes()) {
+        let target = match key.as_ref() {
+            "csrf_token" => &mut csrf_token,
+            "role" => &mut role,
+            "status" => &mut status,
+            _ => return StatusCode::FORBIDDEN.into_response(),
+        };
+        if target.replace(value.into_owned()).is_some() {
+            return StatusCode::FORBIDDEN.into_response();
+        }
+    }
+    let (Some(csrf_token), Some(role), Some(status)) = (csrf_token, role, status) else {
+        return StatusCode::BAD_REQUEST.into_response();
+    };
+    if !global_line_assessment_portal::session_tokens::csrf_token_matches(
+        &[csrf_token.as_str()], cookie_header
+    ) { return StatusCode::FORBIDDEN.into_response(); }
+    if !["tenant_administrator", "engagement_manager", "assessor", "reviewer", "client_viewer"].contains(&role.as_str())
+        || !["active", "suspended", "revoked"].contains(&status.as_str()) {
+        return StatusCode::BAD_REQUEST.into_response();
+    }
+    let payload = serde_json::json!({"role": role, "status": status});
+    let upstream = match axum::http::Request::builder()
+        .method("PATCH")
+        .uri(format!("/api/v1/tenants/{tenant_id}/memberships/{membership_id}"))
+        .header(COOKIE, cookie_header)
+        .header(ORIGIN, origin)
+        .header(global_line_assessment_portal::session_tokens::CSRF_HEADER_NAME, csrf_token)
+        .header(CONTENT_TYPE, "application/json")
+        .body(Body::from(payload.to_string())) {
+            Ok(request) => request,
+            Err(_) => return StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+        };
+    let response = bff::proxy(upstream, state).await;
+    if response.status().is_success() {
+        Redirect::to(&format!("/portal/tenants/{tenant_id}/members")).into_response()
+    } else {
+        response
+    }
+}
+
 async fn tenant_members(
     Path(tenant_id): Path<String>,
     State(state): State<bff::BffState>,
@@ -340,14 +425,17 @@ async fn tenant_members(
     if membership.get("role").and_then(serde_json::Value::as_str) != Some("tenant_administrator") {
         return StatusCode::FORBIDDEN.into_response();
     }
+    let csrf_token = cookie.to_str().ok().and_then(
+        global_line_assessment_portal::session_tokens::csrf_token_from_cookie_header,
+    );
     let payload = match state.portal_members(cookie, &tenant_id).await {
         Ok(payload) => payload,
         Err(()) => return (
             StatusCode::BAD_GATEWAY,
-            Html(render_members(&identity, &tenant_id, None)),
+            Html(render_members(&identity, &tenant_id, None, csrf_token.as_deref())),
         ).into_response(),
     };
-    Html(render_members(&identity, &tenant_id, Some(&payload))).into_response()
+    Html(render_members(&identity, &tenant_id, Some(&payload), csrf_token.as_deref())).into_response()
 }
 
 fn render_members(
@@ -367,17 +455,29 @@ fn render_members(
         Some(items) if items.is_empty() => "<tr><td colspan=\"5\">عضوی برای این سازمان ثبت نشده است.</td></tr>".to_owned(),
         Some(items) => items.iter().map(|item| {
             let field = |key: &str, fallback: &str| item.get(key).and_then(serde_json::Value::as_str).unwrap_or(fallback);
-            format!("<tr><td>{}</td><td>{}</td><td>{}</td><td>{}</td><td>{}</td></tr>",
+            let membership_id = field("id", "");
+            let role = field("role", "");
+            let status = field("status", "");
+            let form = if csrf_token.is_some() && bff::valid_uuid(membership_id) {
+                let role_options = ["tenant_administrator", "engagement_manager", "assessor", "reviewer", "client_viewer"]
+                    .iter().map(|value| format!("<option value=\"{value}\"{}>{value}</option>", if *value == role { " selected" } else { "" })).collect::<String>();
+                let status_options = ["active", "suspended", "revoked"]
+                    .iter().map(|value| format!("<option value=\"{value}\"{}>{value}</option>", if *value == status { " selected" } else { "" })).collect::<String>();
+                format!("<form method=\"post\" action=\"/portal/tenants/{}/members/{}\"><input type=\"hidden\" name=\"csrf_token\" value=\"{}\"><label>نقش <select name=\"role\">{}</select></label><label>وضعیت <select name=\"status\">{}</select></label><button type=\"submit\">ذخیره تغییرات</button></form>",
+                    escape_html(tenant_id), escape_html(membership_id), escape_html(csrf_token.unwrap_or_default()), role_options, status_options)
+            } else { "—".to_owned() };
+            format!("<tr><td>{}</td><td>{}</td><td>{}</td><td>{}</td><td>{}</td><td>{}</td></tr>",
                 escape_html(field("display_name", "—")),
                 escape_html(field("email", "—")),
-                escape_html(field("role", "—")),
-                escape_html(field("status", "—")),
-                escape_html(field("created_at", "—")))
+                escape_html(role),
+                escape_html(status),
+                escape_html(field("created_at", "—")),
+                form)
         }).collect::<Vec<_>>().join("\n"),
         None => "<tr><td colspan=\"5\">دریافت فهرست اعضا ممکن نشد؛ اتصال سرویس یا سطح دسترسی مدیر سازمان را بررسی کنید.</td></tr>".to_owned(),
     };
     format!(
-        "<!doctype html><html lang=\"fa\" dir=\"rtl\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>اعضای سازمان | Global Line</title><link rel=\"stylesheet\" href=\"/assets/app.css\"></head><body><main class=\"main\" id=\"main-content\"><a href=\"/portal/overview\">بازگشت به نمای کلی</a><section class=\"hero\"><h1>اعضای سازمان</h1><p>سازمان: {}</p></section><section class=\"panel\"><p>این فهرست فقط‌خواندنی است؛ تغییر نقش یا وضعیت عضویت از این صفحه انجام نمی‌شود.</p><table><thead><tr><th>نام نمایشی</th><th>ایمیل</th><th>نقش</th><th>وضعیت</th><th>ایجاد (UTC)</th></tr></thead><tbody>{}</tbody></table></section></main></body></html>",
+        "<!doctype html><html lang=\"fa\" dir=\"rtl\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>اعضای سازمان | Global Line</title><link rel=\"stylesheet\" href=\"/assets/app.css\"></head><body><main class=\"main\" id=\"main-content\"><a href=\"/portal/overview\">بازگشت به نمای کلی</a><section class=\"hero\"><h1>اعضای سازمان</h1><p>سازمان: {}</p></section><section class=\"panel\"><p>تغییر نقش و وضعیت با کنترل دسترسی مدیر سازمان، حفاظت CSRF و ثبت رویداد حسابرسی در API انجام می‌شود. تعلیق یا لغو آخرین مدیر فعال توسط پایگاه داده مسدود می‌شود.</p><table><thead><tr><th>نام نمایشی</th><th>ایمیل</th><th>نقش</th><th>وضعیت</th><th>ایجاد (UTC)</th><th>عملیات</th></tr></thead><tbody>{}</tbody></table></section></main></body></html>",
         escape_html(tenant_name), rows
     )
 }
@@ -1049,6 +1149,7 @@ fn build_app(session_state: bff::BffState) -> Router {
             get(tenant_evidence),
         )
         .route("/portal/tenants/{tenant_id}/members", get(tenant_members))
+        .route("/portal/tenants/{tenant_id}/members/{membership_id}", post(update_tenant_member))
         .route("/portal/tenants/{tenant_id}/audit", get(tenant_audit))
         .route_layer(middleware::from_fn_with_state(
             session_state.clone(),
@@ -2433,7 +2534,7 @@ mod tests {
                 "created_at": "2026-12-28T12:30:45.123456Z"
             }]
         });
-        let html = render_members(&identity, tenant_id, Some(&payload));
+        let html = render_members(&identity, tenant_id, Some(&payload), Some("csrf-test-token"));
         assert!(html.contains("&lt;img src=x onerror=alert(1)&gt;"));
         assert!(html.contains("&lt;script&gt;alert(1)&lt;/script&gt;"));
         assert!(!html.contains("<script>alert(1)</script>"));
