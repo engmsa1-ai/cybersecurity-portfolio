@@ -535,7 +535,6 @@ fn parse_member_directory_query(query: Option<&str>) -> Result<MemberDirectoryQu
     Ok(parsed)
 }
 
-
 async fn tenant_members(
     Path(tenant_id): Path<String>,
     State(state): State<bff::BffState>,
@@ -831,11 +830,14 @@ fn render_audit(
     tenant_id: &str,
     payload: Option<&serde_json::Value>,
 ) -> String {
-    let tenant_name = identity.get("memberships")
+    let tenant_name = identity
+        .get("memberships")
         .and_then(serde_json::Value::as_array)
-        .and_then(|items| items.iter().find(|item| {
-            item.get("tenantId").and_then(serde_json::Value::as_str) == Some(tenant_id)
-        }))
+        .and_then(|items| {
+            items.iter().find(|item| {
+                item.get("tenantId").and_then(serde_json::Value::as_str) == Some(tenant_id)
+            })
+        })
         .and_then(|item| item.get("tenantName"))
         .and_then(serde_json::Value::as_str)
         .unwrap_or("سازمان");
