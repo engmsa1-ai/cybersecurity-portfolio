@@ -513,7 +513,7 @@ fn render_members(
         "<!doctype html><html lang=\"fa\" dir=\"rtl\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>اعضای سازمان | Global Line</title><link rel=\"stylesheet\" href=\"/assets/app.css\"></head><body><main class=\"main\" id=\"main-content\"><a href=\"/portal/overview\">بازگشت به نمای کلی</a><section class=\"hero\"><h1>اعضای سازمان</h1><p>سازمان: {}</p></section><section class=\"panel\"><p>تغییر نقش و وضعیت با کنترل دسترسی مدیر سازمان، حفاظت CSRF و ثبت رویداد حسابرسی در API انجام می‌شود. تعلیق یا لغو آخرین مدیر فعال توسط پایگاه داده مسدود می‌شود.</p><table><thead><tr><th>نام نمایشی</th><th>ایمیل</th><th>نقش</th><th>وضعیت</th><th>ایجاد (UTC)</th><th>عملیات</th></tr></thead><tbody>{}</tbody></table>{}</section></main></body></html>",
         escape_html(tenant_name), rows,
         payload.and_then(|value| value.get("nextCursor")).and_then(serde_json::Value::as_str)
-            .map(|cursor| format!("<nav aria-label=\\"صفحه‌بندی اعضا\\"><a rel=\\"next\\" href=\\"?cursor={}\\">اعضای بعدی ←</a></nav>", escape_html(&cursor.replace(',', "%2C"))))
+            .map(|cursor| format!("<nav aria-label=\"صفحه‌بندی اعضا\"><a rel=\"next\" href=\"?cursor={}\">اعضای بعدی ←</a></nav>", escape_html(&cursor.replace(',', "%2C"))))
             .unwrap_or_default()
     )
 }
