@@ -53,7 +53,6 @@ The SQL baseline and CI role simulation are repository artifacts. No real manage
 
 Apply `database/migrations/006_engagement_assignments.sql` after the existing schema and audit/evidence/report integrity migrations. The migration creates the assignment table, revocation metadata, manager-only assignment write policies, and RLS helper functions. The production runtime grant script grants only the execution and table privileges needed by the API; the API login must not own these objects. CI exercises same-tenant cross-engagement read and write denial using a non-admin assessor. Do not enable client-viewer API routes until assignment lifecycle endpoints, transaction-bound audit events, role compatibility checks, and OIDC-backed staging tests are complete.
 
-
 ## Tenant membership lifecycle
 
 Migration 013 creates two SECURITY DEFINER functions owned by the restricted `membership_executor` role. The API group role receives EXECUTE only and loses direct membership INSERT/UPDATE privileges. Both functions validate transaction-local tenant and actor context, recheck active tenant-administrator authority, serialize lifecycle changes with the tenant membership advisory lock, and append audit events in the same transaction. The update function prevents demotion or suspension/revocation of the final active tenant administrator. CI exercises create, duplicate rejection, non-administrator denial, cross-tenant denial, invalid-role rejection, and last-administrator protection under SET ROLE assessment_api_runtime.
