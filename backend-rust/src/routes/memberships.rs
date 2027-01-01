@@ -88,6 +88,7 @@ fn map_database_error(error: sqlx::Error, operation: &'static str) -> StatusCode
             Some("23505") => return StatusCode::CONFLICT,
             Some("23503") | Some("23514") => return StatusCode::UNPROCESSABLE_ENTITY,
             Some("42501") => return StatusCode::FORBIDDEN,
+            Some("P0002") => return StatusCode::NOT_FOUND,
             _ => {}
         }
     }
