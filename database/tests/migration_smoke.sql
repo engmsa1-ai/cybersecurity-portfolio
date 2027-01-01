@@ -357,5 +357,62 @@ BEGIN
     RAISE EXCEPTION 'PUBLIC must not execute portal session functions';
   END IF;
 
+
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_roles
+     WHERE rolname = 'membership_executor'
+       AND NOT rolcanlogin AND NOT rolsuper AND NOT rolcreatedb
+       AND NOT rolcreaterole AND NOT rolbypassrls AND NOT rolinherit
+  ) THEN
+    RAISE EXCEPTION 'membership executor must remain a restricted NOLOGIN role';
+  END IF;
+
+  IF NOT has_function_privilege(
+       'assessment_api_runtime',
+       'membership_private.app_create_tenant_membership(uuid,uuid,text)',
+       'EXECUTE'
+     ) OR NOT has_function_privilege(
+       'assessment_api_runtime',
+       'membership_private.app_update_tenant_membership(uuid,uuid,text,text)',
+       'EXECUTE'
+     ) THEN
+    RAISE EXCEPTION 'API runtime must have EXECUTE on both membership lifecycle functions';
+  END IF;
+
+  IF has_table_privilege('assessment_api_runtime', 'public.memberships', 'INSERT')
+     OR has_table_privilege('assessment_api_runtime', 'public.memberships', 'UPDATE')
+     OR has_table_privilege('assessment_api_runtime', 'public.memberships', 'DELETE')
+     OR has_table_privilege('assessment_api_runtime', 'public.memberships', 'TRUNCATE') THEN
+    RAISE EXCEPTION 'API runtime must not mutate memberships directly';
+  END IF;
+
+  IF EXISTS (
+    SELECT 1
+      FROM pg_proc p
+      CROSS JOIN LATERAL aclexplode(COALESCE(p.proacl, acldefault('f', p.proowner))) acl_entry
+     WHERE p.oid IN (
+       'membership_private.app_create_tenant_membership(uuid,uuid,text)'::regprocedure,
+       'membership_private.app_update_tenant_membership(uuid,uuid,text,text)'::regprocedure
+     )
+       AND acl_entry.grantee = 0
+       AND acl_entry.privilege_type = 'EXECUTE'
+  ) THEN
+    RAISE EXCEPTION 'PUBLIC must not execute membership lifecycle functions';
+  END IF;
+
+  IF EXISTS (
+    SELECT 1
+      FROM pg_proc p
+     WHERE p.oid IN (
+       'membership_private.app_create_tenant_membership(uuid,uuid,text)'::regprocedure,
+       'membership_private.app_update_tenant_membership(uuid,uuid,text,text)'::regprocedure
+     )
+       AND (NOT p.prosecdef
+         OR p.proowner <> 'membership_executor'::regrole
+         OR NOT ('search_path=pg_catalog, public, membership_private' = ANY(p.proconfig)))
+  ) THEN
+    RAISE EXCEPTION 'membership lifecycle functions must be SECURITY DEFINER with fixed search_path and restricted owner';
+  END IF;
+
 END
-$$;
+$;
