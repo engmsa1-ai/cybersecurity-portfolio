@@ -2864,4 +2864,32 @@ mod tests {
         assert_eq!(state.portal_session_is_valid(Some(&cookie)).await, Err(()));
         assert_eq!(state.portal_session_is_valid(None).await, Ok(false));
     }
+
+    #[test]
+    fn remediation_list_schema_is_tenant_scoped_bounded_and_strict() {
+        let tenant_id = "22222222-2222-4222-8222-222222222222";
+        let finding_id = "55555555-5555-4555-8555-555555555555";
+        let valid = serde_json::json!({"items":[{
+            "id":"88888888-8888-4888-8888-888888888888",
+            "tenant_id":tenant_id,
+            "finding_id":finding_id,
+            "description":"Rotate exposed credentials",
+            "owner_user_id":null,
+            "due_date":"2027-01-31",
+            "status":"in_progress",
+            "completed_at":null,
+            "created_at":"2027-01-01T12:30:45.123456Z"
+        }]});
+        assert!(valid_remediation_list(&valid, tenant_id, finding_id));
+        let mut wrong_tenant = valid.clone();
+        wrong_tenant["items"][0]["tenant_id"] = serde_json::json!("99999999-9999-4999-8999-999999999999");
+        assert!(!valid_remediation_list(&wrong_tenant, tenant_id, finding_id));
+        let mut invalid_status = valid.clone();
+        invalid_status["items"][0]["status"] = serde_json::json!("finished");
+        assert!(!valid_remediation_list(&invalid_status, tenant_id, finding_id));
+        let mut unexpected = valid.clone();
+        unexpected["items"][0]["storage_object_key"] = serde_json::json!("private");
+        assert!(!valid_remediation_list(&unexpected, tenant_id, finding_id));
+    }
+
 }
