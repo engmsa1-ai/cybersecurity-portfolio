@@ -2091,6 +2091,7 @@ async fn tenant_controls(
                     &engagement_id,
                     None,
                     None,
+                    None,
                     csrf_token,
                     role,
                 )),
@@ -2102,12 +2103,17 @@ async fn tenant_controls(
         .portal_control_definitions(cookie, &tenant_id)
         .await
         .ok();
+    let reviewers = state
+        .portal_control_reviewers(cookie, &tenant_id, &engagement_id)
+        .await
+        .ok();
     Html(render_controls(
         &identity,
         &tenant_id,
         &engagement_id,
         Some(&payload),
         definitions.as_ref(),
+        reviewers.as_ref(),
         csrf_token,
         role,
     ))
@@ -2477,6 +2483,7 @@ fn render_controls(
     engagement_id: &str,
     payload: Option<&serde_json::Value>,
     definitions: Option<&serde_json::Value>,
+    reviewers: Option<&serde_json::Value>,
     csrf_token: Option<&str>,
     role: &str,
 ) -> String {
@@ -2558,6 +2565,24 @@ fn render_controls(
                 .join("\n")
         })
         .unwrap_or_default();
+    let reviewer_options = reviewers
+        .and_then(|value| value.get("items"))
+        .and_then(serde_json::Value::as_array)
+        .map(|items| {
+            items.iter().map(|item| {
+                let user_id = item.get("user_id").and_then(serde_json::Value::as_str).unwrap_or_default();
+                let display_name = item.get("display_name").and_then(serde_json::Value::as_str).unwrap_or_default();
+                let email = item.get("email").and_then(serde_json::Value::as_str).unwrap_or_default();
+                let label = if email.is_empty() { display_name.to_owned() } else { format!("{display_name} · {email}") };
+                format!("<option value=\"{}\">{}</option>", escape_html(user_id), escape_html(&label))
+            }).collect::<Vec<_>>().join("\n")
+        })
+        .unwrap_or_default();
+    let reviewer_select = if reviewer_options.is_empty() {
+        "<p role=\"status\">بازبین فعال تخصیص‌یافته برای این ارزیابی پیدا نشد؛ ثبت ارزیابی جدید غیرفعال است.</p>".to_owned()
+    } else {
+        format!("<label>بازبین تخصیص‌یافته<select name=\"assigned_reviewer_user_id\" required><option value=\"\">انتخاب بازبین</option>{}</select></label>", reviewer_options)
+    };
     let definition_select = if definition_options.is_empty() {
         "<p role=\"status\">فهرست تعریف‌های کنترل در دسترس نیست؛ ثبت ارزیابی جدید موقتاً غیرفعال است.</p>".to_owned()
     } else {
@@ -2567,15 +2592,21 @@ fn render_controls(
         )
     };
     let create_form = if can_assess && csrf_token.is_some() {
-        if definition_options.is_empty() {
-            "<section class=\"panel\"><p role=\"status\">فهرست تعریف‌های کنترل در دسترس نیست؛ ثبت ارزیابی جدید موقتاً غیرفعال است.</p></section>".to_owned()
+        if definition_options.is_empty() || reviewer_options.is_empty() {
+            let reason = if definition_options.is_empty() {
+                "فهرست تعریف‌های کنترل در دسترس نیست؛ ثبت ارزیابی جدید موقتاً غیرفعال است."
+            } else {
+                "بازبین فعال تخصیص‌یافته برای این ارزیابی پیدا نشد؛ ثبت ارزیابی جدید غیرفعال است."
+            };
+            format!("<section class=\"panel\"><p role=\"status\">{}</p></section>", reason)
         } else {
             format!(
-                "<section class=\"panel\"><h2>ثبت ارزیابی کنترل جدید</h2><form method=\"post\" action=\"/portal/tenants/{}/engagements/{}/controls\"><input type=\"hidden\" name=\"csrf_token\" value=\"{}\">{}<label>شناسه کاربر بازبین تخصیص‌یافته (UUID)<input name=\"assigned_reviewer_user_id\" required></label><label>شناسه مورد دامنه (اختیاری)<input name=\"scope_item_id\"></label><label>سطح بلوغ (۰ تا ۵)<input type=\"number\" min=\"0\" max=\"5\" name=\"maturity_level\"></label><label>وضعیت<select name=\"status\"><option value=\"in_progress\">در حال اجرا</option><option value=\"not_assessed\">ارزیابی‌نشده</option><option value=\"needs_improvement\">نیازمند بهبود</option><option value=\"meets_expectation\">مطابق انتظار</option><option value=\"out_of_scope\">خارج از دامنه</option></select></label><label>یادداشت<textarea name=\"notes\" maxlength=\"5000\"></textarea></label><button type=\"submit\">ثبت ارزیابی</button></form></section>",
+                "<section class=\"panel\"><h2>ثبت ارزیابی کنترل جدید</h2><form method=\"post\" action=\"/portal/tenants/{}/engagements/{}/controls\"><input type=\"hidden\" name=\"csrf_token\" value=\"{}\">{}<label>بازبین تخصیص‌یافته<select name=\"assigned_reviewer_user_id\" required><option value=\"\">انتخاب بازبین</option>{}</select></label><label>شناسه مورد دامنه (اختیاری)<input name=\"scope_item_id\"></label><label>سطح بلوغ (۰ تا ۵)<input type=\"number\" min=\"0\" max=\"5\" name=\"maturity_level\"></label><label>وضعیت<select name=\"status\"><option value=\"in_progress\">در حال اجرا</option><option value=\"not_assessed\">ارزیابی‌نشده</option><option value=\"needs_improvement\">نیازمند بهبود</option><option value=\"meets_expectation\">مطابق انتظار</option><option value=\"out_of_scope\">خارج از دامنه</option></select></label><label>یادداشت<textarea name=\"notes\" maxlength=\"5000\"></textarea></label><button type=\"submit\">ثبت ارزیابی</button></form></section>",
                 escape_html(tenant_id),
                 escape_html(engagement_id),
                 csrf,
-                definition_select
+                definition_select,
+                reviewer_options
             )
         }
     } else {
@@ -2987,12 +3018,14 @@ mod tests {
             "notes":"safe note"
         }]});
         let definitions = serde_json::json!({"items":[{"id":"66666666-6666-4666-8666-666666666666","framework":"ISO27001","framework_version":"2022","control_code":"A.5.1","title":"Security policy","description":"Policy"}]});
+        let reviewers = serde_json::json!({"items":[{"user_id":"77777777-7777-4777-8777-777777777777","display_name":"Review Member","email":"reviewer@example.invalid"}]});
         let assessor = render_controls(
             &identity,
             tenant_id,
             engagement_id,
             Some(&payload),
             Some(&definitions),
+            Some(&reviewers),
             Some("csrf-token"),
             "assessor",
         );
@@ -3000,6 +3033,8 @@ mod tests {
         assert!(assessor.contains("به‌روزرسانی ارزیابی"));
         assert!(assessor.contains(r#"name="control_definition_id""#));
         assert!(assessor.contains("ISO27001 · 2022 A.5.1 · Security policy"));
+        assert!(assessor.contains("Review Member · reviewer@example.invalid"));
+        assert!(assessor.contains("77777777-7777-4777-8777-777777777777"));
         assert!(assessor.contains("&lt;script&gt;bad()&lt;/script&gt;"));
         assert!(!assessor.contains("ثبت تصمیم بازبینی"));
         let reviewer = render_controls(
@@ -3008,6 +3043,7 @@ mod tests {
             engagement_id,
             Some(&payload),
             Some(&definitions),
+            Some(&reviewers),
             Some("csrf-token"),
             "reviewer",
         );
@@ -3019,6 +3055,7 @@ mod tests {
             engagement_id,
             Some(&payload),
             Some(&definitions),
+            Some(&reviewers),
             None,
             "assessor",
         );
@@ -3028,6 +3065,7 @@ mod tests {
             tenant_id,
             engagement_id,
             Some(&payload),
+            None,
             None,
             Some("csrf-token"),
             "assessor",
@@ -3836,6 +3874,8 @@ mod tests {
             "22222222-2222-4222-8222-222222222222",
             "33333333-3333-4333-8333-333333333333",
             Some(&payload),
+            None,
+            None,
             None,
             Some("csrf-test"),
             "assessor",
