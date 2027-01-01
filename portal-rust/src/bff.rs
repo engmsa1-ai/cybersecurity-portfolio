@@ -2373,6 +2373,7 @@ mod tests {
                 "created_at": "2026-12-28T12:30:45.123456Z"
             }]
         }).to_string();
+        let content_length = body.len().to_string();
         let mut response = body.into_response();
         response.headers_mut().insert(
             CONTENT_TYPE,
@@ -2380,7 +2381,7 @@ mod tests {
         );
         response.headers_mut().insert(
             axum::http::header::CONTENT_LENGTH,
-            HeaderValue::from_str(&response.body().size_hint().exact().unwrap_or(0).to_string()).unwrap(),
+            HeaderValue::from_str(&content_length).unwrap(),
         );
         response
     }
