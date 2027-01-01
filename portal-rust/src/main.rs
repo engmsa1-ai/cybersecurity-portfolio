@@ -542,7 +542,10 @@ async fn create_tenant_report(
     let Some(identity) = request.extensions().get::<serde_json::Value>().cloned() else {
         return StatusCode::SERVICE_UNAVAILABLE.into_response();
     };
-    if !matches!(membership_role(&identity, &tenant_id), Some("tenant_administrator" | "engagement_manager" | "assessor")) {
+    if !matches!(
+        membership_role(&identity, &tenant_id),
+        Some("tenant_administrator" | "engagement_manager" | "assessor")
+    ) {
         return StatusCode::FORBIDDEN.into_response();
     }
     let cookies = request.headers().get_all(COOKIE).iter().collect::<Vec<_>>();
@@ -552,7 +555,7 @@ async fn create_tenant_report(
     let Ok(cookie_header) = cookies[0].to_str().map(str::to_owned) else {
         return StatusCode::UNAUTHORIZED.into_response();
     };
-    if global_line_assessment_portal::session_tokens::token_from_cookie_header(cookie_header).is_none() {
+    if global_line_assessment_portal::session_tokens::token_from_cookie_header(&cookie_header).is_none() {
         return StatusCode::UNAUTHORIZED.into_response();
     }
     let origins = request.headers().get_all(ORIGIN).iter().collect::<Vec<_>>();
@@ -564,7 +567,11 @@ async fn create_tenant_report(
     };
     let content_types = request.headers().get_all(CONTENT_TYPE).iter().collect::<Vec<_>>();
     if content_types.len() != 1
-        || content_types[0].to_str().ok().and_then(|v| v.split(';').next()).map(str::trim)
+        || content_types[0]
+            .to_str()
+            .ok()
+            .and_then(|v| v.split(';').next())
+            .map(str::trim)
             != Some("application/x-www-form-urlencoded")
     {
         return StatusCode::UNSUPPORTED_MEDIA_TYPE.into_response();
@@ -588,10 +595,15 @@ async fn create_tenant_report(
     }
     let upstream = match axum::http::Request::builder()
         .method("POST")
-        .uri(format!("/api/v1/tenants/{tenant_id}/engagements/{engagement_id}/reports"))
+        .uri(format!(
+            "/api/v1/tenants/{tenant_id}/engagements/{engagement_id}/reports"
+        ))
         .header(COOKIE, &cookie_header)
         .header(ORIGIN, &origin)
-        .header(global_line_assessment_portal::session_tokens::CSRF_HEADER_NAME, csrf)
+        .header(
+            global_line_assessment_portal::session_tokens::CSRF_HEADER_NAME,
+            csrf,
+        )
         .header(CONTENT_TYPE, "application/json")
         .body(Body::from("{}"))
     {
@@ -600,7 +612,10 @@ async fn create_tenant_report(
     };
     let response = bff::proxy(upstream, state).await;
     if response.status().is_success() {
-        Redirect::to(&format!("/portal/tenants/{tenant_id}/engagements/{engagement_id}/reports")).into_response()
+        Redirect::to(&format!(
+            "/portal/tenants/{tenant_id}/engagements/{engagement_id}/reports"
+        ))
+        .into_response()
     } else {
         response
     }
@@ -624,11 +639,16 @@ fn render_reports(
         .and_then(|item| item.get("tenantName"))
         .and_then(serde_json::Value::as_str)
         .unwrap_or("سازمان");
-    let can_create = matches!(membership_role(identity, tenant_id), Some("tenant_administrator" | "engagement_manager" | "assessor"));
+    let can_create = matches!(
+        membership_role(identity, tenant_id),
+        Some("tenant_administrator" | "engagement_manager" | "assessor")
+    );
     let create_form = match (can_create, csrf_token) {
         (true, Some(token)) => format!(
             "<section class=\"panel\"><h2>ایجاد پیش‌نویس گزارش</h2><p>گزارش در وضعیت پیش‌نویس ساخته می‌شود و برای بازبینی باید جداگانه ارسال شود.</p><form method=\"post\" action=\"/portal/tenants/{}/{}/reports\"><input type=\"hidden\" name=\"csrf_token\" value=\"{}\"><button type=\"submit\">ایجاد پیش‌نویس گزارش</button></form></section>",
-            escape_html(tenant_id), escape_html(engagement_id), escape_html(token)
+            escape_html(tenant_id),
+            escape_html(engagement_id),
+            escape_html(token)
         ),
         _ => String::new(),
     };
