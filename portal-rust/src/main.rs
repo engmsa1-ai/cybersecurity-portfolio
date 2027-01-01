@@ -1155,6 +1155,56 @@ fn render_engagements(
     )
 }
 
+fn parse_finding_create_form(
+    form: &str,
+) -> Result<(String, String, String, String, Option<i16>, Option<i16>), StatusCode> {
+    let mut csrf = None;
+    let mut title = None;
+    let mut description = None;
+    let mut severity = None;
+    let mut likelihood = None;
+    let mut impact = None;
+    for (key, value) in url::form_urlencoded::parse(form.as_bytes()) {
+        let target = match key.as_ref() {
+            "csrf_token" => &mut csrf,
+            "title" => &mut title,
+            "description" => &mut description,
+            "severity" => &mut severity,
+            "likelihood" => &mut likelihood,
+            "impact" => &mut impact,
+            _ => return Err(StatusCode::FORBIDDEN),
+        };
+        if target.replace(value.into_owned()).is_some() {
+            return Err(StatusCode::FORBIDDEN);
+        }
+    }
+    let (Some(csrf), Some(title), Some(description), Some(severity)) =
+        (csrf, title, description, severity)
+    else {
+        return Err(StatusCode::BAD_REQUEST);
+    };
+    let title = title.trim().to_owned();
+    let description = description.trim().to_owned();
+    let severity = severity.trim().to_owned();
+    if !(3..=200).contains(&title.encode_utf16().count())
+        || !(10..=10_000).contains(&description.encode_utf16().count())
+        || !matches!(severity.as_str(), "informational" | "low" | "moderate" | "high" | "critical")
+    {
+        return Err(StatusCode::BAD_REQUEST);
+    }
+    let parse_score = |value: Option<String>| -> Result<Option<i16>, StatusCode> {
+        let Some(value) = value.filter(|value| !value.trim().is_empty()) else {
+            return Ok(None);
+        };
+        let score = value.parse::<i16>().map_err(|_| StatusCode::BAD_REQUEST)?;
+        if !(1..=5).contains(&score) {
+            return Err(StatusCode::BAD_REQUEST);
+        }
+        Ok(Some(score))
+    };
+    Ok((csrf, title, description, severity, parse_score(likelihood)?, parse_score(impact)?))
+}
+
 async fn tenant_findings(
     Path((tenant_id, engagement_id)): Path<(String, String)>,
     State(state): State<bff::BffState>,
@@ -1176,40 +1226,105 @@ async fn tenant_findings(
     let membership = identity
         .get("memberships")
         .and_then(serde_json::Value::as_array)
-        .and_then(|memberships| {
-            memberships.iter().find(|membership| {
-                membership
-                    .get("tenantId")
-                    .and_then(serde_json::Value::as_str)
-                    == Some(tenant_id.as_str())
-            })
-        });
+        .and_then(|memberships| memberships.iter().find(|membership| {
+            membership.get("tenantId").and_then(serde_json::Value::as_str) == Some(tenant_id.as_str())
+        }));
     let Some(membership) = membership else {
         return StatusCode::NOT_FOUND.into_response();
     };
-    if membership.get("role").and_then(serde_json::Value::as_str) == Some("client_viewer") {
+    let role = membership.get("role").and_then(serde_json::Value::as_str).unwrap_or_default();
+    if !matches!(role, "tenant_administrator" | "engagement_manager" | "assessor" | "reviewer") {
         return StatusCode::FORBIDDEN.into_response();
     }
-    let payload = match state
-        .portal_findings(cookie, &tenant_id, &engagement_id)
-        .await
-    {
+    let cookie_header = match cookie.to_str() {
+        Ok(value) => value,
+        Err(_) => return StatusCode::UNAUTHORIZED.into_response(),
+    };
+    let csrf_token = global_line_assessment_portal::session_tokens::csrf_token_from_cookie_header(cookie_header);
+    let payload = match state.portal_findings(cookie, &tenant_id, &engagement_id).await {
         Ok(payload) => payload,
         Err(()) => {
-            return (
-                StatusCode::BAD_GATEWAY,
-                Html(render_findings(&identity, &tenant_id, &engagement_id, None)),
-            )
-                .into_response();
+            return (StatusCode::BAD_GATEWAY, Html(render_findings(&identity, &tenant_id, &engagement_id, None, csrf_token))).into_response();
         }
     };
-    Html(render_findings(
-        &identity,
-        &tenant_id,
-        &engagement_id,
-        Some(&payload),
-    ))
-    .into_response()
+    Html(render_findings(&identity, &tenant_id, &engagement_id, Some(&payload), csrf_token)).into_response()
+}
+
+async fn create_tenant_finding(
+    Path((tenant_id, engagement_id)): Path<(String, String)>,
+    State(state): State<bff::BffState>,
+    request: axum::extract::Request,
+) -> Response {
+    if !bff::valid_uuid(&tenant_id) || !bff::valid_uuid(&engagement_id) {
+        return StatusCode::BAD_REQUEST.into_response();
+    }
+    let Some(identity) = request.extensions().get::<serde_json::Value>().cloned() else {
+        return StatusCode::SERVICE_UNAVAILABLE.into_response();
+    };
+    let can_assess = identity.get("memberships").and_then(serde_json::Value::as_array).is_some_and(|items| {
+        items.iter().any(|item| item.get("tenantId").and_then(serde_json::Value::as_str) == Some(tenant_id.as_str())
+            && item.get("role").and_then(serde_json::Value::as_str).is_some_and(|role|
+                matches!(role, "tenant_administrator" | "engagement_manager" | "assessor")))
+    });
+    if !can_assess {
+        return StatusCode::FORBIDDEN.into_response();
+    }
+    let (parts, body) = request.into_parts();
+    let cookies = parts.headers.get_all(COOKIE).iter().collect::<Vec<_>>();
+    if cookies.len() != 1 {
+        return StatusCode::UNAUTHORIZED.into_response();
+    }
+    let Ok(cookie_header) = cookies[0].to_str() else {
+        return StatusCode::UNAUTHORIZED.into_response();
+    };
+    if global_line_assessment_portal::session_tokens::token_from_cookie_header(cookie_header).is_none() {
+        return StatusCode::UNAUTHORIZED.into_response();
+    }
+    let origins = parts.headers.get_all(ORIGIN).iter().collect::<Vec<_>>();
+    if origins.len() != 1 {
+        return StatusCode::FORBIDDEN.into_response();
+    }
+    let Ok(origin) = origins[0].to_str() else {
+        return StatusCode::FORBIDDEN.into_response();
+    };
+    let content_types = parts.headers.get_all(CONTENT_TYPE).iter().collect::<Vec<_>>();
+    if content_types.len() != 1 || content_types[0].to_str().ok().and_then(|v| v.split(';').next()).map(str::trim) != Some("application/x-www-form-urlencoded") {
+        return StatusCode::UNSUPPORTED_MEDIA_TYPE.into_response();
+    }
+    let body = match to_bytes(body, 16 * 1024).await {
+        Ok(body) => body,
+        Err(_) => return StatusCode::BAD_REQUEST.into_response(),
+    };
+    let Ok(form) = std::str::from_utf8(&body) else {
+        return StatusCode::BAD_REQUEST.into_response();
+    };
+    let (csrf, title, description, severity, likelihood, impact) = match parse_finding_create_form(form) {
+        Ok(values) => values,
+        Err(status) => return status.into_response(),
+    };
+    if !global_line_assessment_portal::session_tokens::csrf_token_matches(&[csrf.as_str()], cookie_header) {
+        return StatusCode::FORBIDDEN.into_response();
+    }
+    let mut payload = serde_json::json!({"title": title, "description": description, "severity": severity});
+    if let Some(value) = likelihood { payload["likelihood"] = serde_json::json!(value); }
+    if let Some(value) = impact { payload["impact"] = serde_json::json!(value); }
+    let upstream = match axum::http::Request::builder()
+        .method("POST")
+        .uri(format!("/api/v1/tenants/{tenant_id}/engagements/{engagement_id}/findings"))
+        .header(COOKIE, cookie_header)
+        .header(ORIGIN, origin)
+        .header(global_line_assessment_portal::session_tokens::CSRF_HEADER_NAME, csrf)
+        .header(CONTENT_TYPE, "application/json")
+        .body(Body::from(payload.to_string())) {
+            Ok(request) => request,
+            Err(_) => return StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+        };
+    let response = bff::proxy(upstream, state).await;
+    if response.status().is_success() {
+        Redirect::to(&format!("/portal/tenants/{tenant_id}/engagements/{engagement_id}/findings")).into_response()
+    } else {
+        response
+    }
 }
 
 async fn tenant_controls(
@@ -1434,6 +1549,7 @@ fn render_findings(
     tenant_id: &str,
     engagement_id: &str,
     payload: Option<&serde_json::Value>,
+    csrf_token: Option<&str>,
 ) -> String {
     let tenant_name = identity
         .get("memberships")
@@ -1482,11 +1598,15 @@ fn render_findings(
                 .to_owned()
         }
     };
+    let create_form = if let Some(token) = csrf_token {
+        format!("<section class=\"panel\"><h2>ثبت یافته جدید</h2><form method=\"post\" action=\"/portal/tenants/{}/{}/findings\"><input type=\"hidden\" name=\"csrf_token\" value=\"{}\"><label>عنوان یافته<input name=\"title\" minlength=\"3\" maxlength=\"200\" required></label><label>شرح یافته<textarea name=\"description\" minlength=\"10\" maxlength=\"10000\" required></textarea></label><label>شدت<select name=\"severity\" required><option value=\"low\">کم</option><option value=\"moderate\">متوسط</option><option value=\"high\" selected>زیاد</option><option value=\"critical\">بحرانی</option><option value=\"informational\">اطلاعاتی</option></select></label><label>احتمال (۱ تا ۵)<input type=\"number\" name=\"likelihood\" min=\"1\" max=\"5\"></label><label>اثر (۱ تا ۵)<input type=\"number\" name=\"impact\" min=\"1\" max=\"5\"></label><button type=\"submit\">ثبت یافته</button></form></section>", escape_html(tenant_id), escape_html(engagement_id), escape_html(token))
+    } else { String::new() };
     format!(
-        "<!doctype html><html lang=\"fa\" dir=\"rtl\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>یافته‌های امنیتی | Global Line</title><link rel=\"stylesheet\" href=\"/assets/app.css\"></head><body><main class=\"main\" id=\"main-content\"><a href=\"/portal/tenants/{}/engagements\">بازگشت به ارزیابی‌ها</a><section class=\"hero\"><h1>یافته‌های امنیتی</h1><p>سازمان: {}</p><p>شناسه ارزیابی: {}</p></section><section class=\"panel\"><h2>یافته‌های ارزیابی</h2><ul>{}</ul></section></main></body></html>",
+        "<!doctype html><html lang=\"fa\" dir=\"rtl\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>یافته‌های امنیتی | Global Line</title><link rel=\"stylesheet\" href=\"/assets/app.css\"></head><body><main class=\"main\" id=\"main-content\"><a href=\"/portal/tenants/{}/engagements\">بازگشت به ارزیابی‌ها</a><section class=\"hero\"><h1>یافته‌های امنیتی</h1><p>سازمان: {}</p><p>شناسه ارزیابی: {}</p></section>{}<section class=\"panel\"><h2>یافته‌های ارزیابی</h2><ul>{}</ul></section></main></body></html>",
         escape_html(tenant_id),
         escape_html(tenant_name),
         escape_html(engagement_id),
+        create_form,
         content
     )
 }
@@ -1662,7 +1782,7 @@ fn build_app(session_state: bff::BffState) -> Router {
         )
         .route(
             "/portal/tenants/{tenant_id}/engagements/{engagement_id}/findings",
-            get(tenant_findings),
+            get(tenant_findings).post(create_tenant_finding),
         )
         .route(
             "/portal/tenants/{tenant_id}/engagements/{engagement_id}/controls",
@@ -2447,6 +2567,7 @@ mod tests {
             "22222222-2222-4222-8222-222222222222",
             "33333333-3333-4333-8333-333333333333",
             Some(&payload),
+            None,
         );
         assert!(html.contains("&lt;img src=x onerror=alert(1)&gt;"));
         assert!(html.contains("&lt;svg onload=alert(1)&gt;"));
@@ -2478,6 +2599,7 @@ mod tests {
             "22222222-2222-4222-8222-222222222222",
             "33333333-3333-4333-8333-333333333333",
             Some(&payload),
+            None,
         );
         assert!(html.contains("&lt;script&gt;bad()&lt;/script&gt;"));
         assert!(html.contains("&lt;img src=x onerror=alert(1)&gt;"));
@@ -2508,6 +2630,7 @@ mod tests {
             "22222222-2222-4222-8222-222222222222",
             "33333333-3333-4333-8333-333333333333",
             Some(&payload),
+            None,
         );
         assert!(html.contains("&lt;script&gt;alert(1)&lt;/script&gt;"));
         assert!(html.contains("&lt;img src=x onerror=alert(1)&gt;"));
