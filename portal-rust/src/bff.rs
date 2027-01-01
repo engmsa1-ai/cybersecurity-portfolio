@@ -1634,6 +1634,47 @@ mod tests {
         }]})
     }
 
+    async fn mock_control_definitions(headers: HeaderMap) -> Response {
+        if headers.get(COOKIE).and_then(|value| value.to_str().ok()) != Some("__Host-gl_session=valid") {
+            return StatusCode::UNAUTHORIZED.into_response();
+        }
+        let body = serde_json::json!({"items":[{
+            "id":"66666666-6666-4666-8666-666666666666",
+            "framework":"ISO27001","framework_version":"2022","control_code":"A.5.1",
+            "title":"Security policy","description":"Define and approve policy."
+        }]}).to_string();
+        let content_length = body.len().to_string();
+        let mut response = body.into_response();
+        response.headers_mut().insert(CONTENT_TYPE, HeaderValue::from_static("application/json"));
+        response.headers_mut().insert(
+            axum::http::header::CONTENT_LENGTH,
+            HeaderValue::from_str(&content_length).unwrap(),
+        );
+        response
+    }
+
+    #[tokio::test]
+    async fn portal_control_definitions_use_authenticated_tenant_scoped_bff_contract() {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        let server = tokio::spawn(async move {
+            let app = Router::new().route(
+                "/api/v1/tenants/22222222-2222-4222-8222-222222222222/control-definitions",
+                get(mock_control_definitions),
+            );
+            axum::serve(listener, app).await.unwrap();
+        });
+        let state = BffState::new(Url::parse(&format!("http://{address}/")).unwrap()).unwrap();
+        let cookie = HeaderValue::from_static("__Host-gl_session=valid");
+        let payload = state.portal_control_definitions(
+            &cookie, "22222222-2222-4222-8222-222222222222"
+        ).await.unwrap();
+        assert_eq!(payload["items"][0]["control_code"], "A.5.1");
+        assert_eq!(payload["items"][0]["title"], "Security policy");
+        assert!(state.portal_control_definitions(&cookie, "../invalid").await.is_err());
+        server.abort();
+    }
+
     #[test]
     fn control_definition_contract_is_strict_bounded_and_rejects_duplicate_ids() {
         let valid = serde_json::json!({"items":[{
