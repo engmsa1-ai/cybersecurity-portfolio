@@ -2438,7 +2438,8 @@ mod tests {
             return StatusCode::UNAUTHORIZED.into_response();
         }
         if !uri.query().is_some_and(|query| query.contains("limit=50")
-            && (!query.contains("cursor=") || query.contains("cursor=2026-12-28T12%3A30%3A45.123456Z%2C33333333-3333-4333-8333-333333333333")))
+            && (!query.contains("cursor=") || (query.contains("cursor=2026-12-28T12%3A30%3A45.123456Z%2C33333333-3333-4333-8333-333333333333")
+                && query.contains("role=assessor") && query.contains("status=active"))))
         {
             return StatusCode::BAD_REQUEST.into_response();
         }
