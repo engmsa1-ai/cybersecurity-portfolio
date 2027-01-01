@@ -67,7 +67,6 @@ pub struct ControlReviewerList {
     pub items: Vec<ControlReviewer>,
 }
 
-
 #[derive(Debug, Serialize)]
 pub struct ControlAssessmentResponse {
     pub item: ControlAssessment,
