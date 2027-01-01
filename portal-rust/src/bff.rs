@@ -1805,6 +1805,59 @@ mod tests {
         server.abort();
     }
 
+    async fn mock_control_reviewers(headers: HeaderMap) -> Response {
+        if headers.get(COOKIE).and_then(|value| value.to_str().ok())
+            != Some("__Host-gl_session=valid")
+        {
+            return StatusCode::UNAUTHORIZED.into_response();
+        }
+        let body = serde_json::json!({"items":[{
+            "user_id":"77777777-7777-4777-8777-777777777777",
+            "display_name":"Review Member",
+            "email":"reviewer@example.invalid"
+        }]}).to_string();
+        let content_length = body.len().to_string();
+        let mut response = body.into_response();
+        response
+            .headers_mut()
+            .insert(CONTENT_TYPE, HeaderValue::from_static("application/json"));
+        response.headers_mut().insert(
+            axum::http::header::CONTENT_LENGTH,
+            HeaderValue::from_str(&content_length).unwrap(),
+        );
+        response
+    }
+
+    #[tokio::test]
+    async fn portal_control_reviewers_uses_authenticated_engagement_scoped_contract() {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        let server = tokio::spawn(async move {
+            let app = Router::new().route(
+                "/api/v1/tenants/22222222-2222-4222-8222-222222222222/engagements/33333333-3333-4333-8333-333333333333/control-reviewers",
+                get(mock_control_reviewers),
+            );
+            axum::serve(listener, app).await.unwrap();
+        });
+        let state = BffState::new(Url::parse(&format!("http://{address}/")).unwrap()).unwrap();
+        let cookie = HeaderValue::from_static("__Host-gl_session=valid");
+        let payload = state
+            .portal_control_reviewers(
+                &cookie,
+                "22222222-2222-4222-8222-222222222222",
+                "33333333-3333-4333-8333-333333333333",
+            )
+            .await
+            .unwrap();
+        assert_eq!(payload["items"][0]["display_name"], "Review Member");
+        assert_eq!(payload["items"][0]["user_id"], "77777777-7777-4777-8777-777777777777");
+        assert!(state
+            .portal_control_reviewers(&cookie, "../invalid", "33333333-3333-4333-8333-333333333333")
+            .await
+            .is_err());
+        server.abort();
+    }
+
     #[test]
     fn control_reviewer_contract_is_strict_bounded_and_rejects_duplicates() {
         let valid = serde_json::json!({"items":[{
