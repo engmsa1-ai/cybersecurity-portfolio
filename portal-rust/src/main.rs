@@ -2621,6 +2621,7 @@ mod tests {
             "cursor=one&cursor=two",
             "unexpected=value",
             "cursor=bad",
+            "cursor=2026-02-30T10%3A20%3A30.123456Z%2C11111111-2222-4333-8444-555555555555",
             "cursor=2026-12-26T10%3A20%3A30.123456Z%2Cnot-a-uuid",
             "cursor=2026-12-26T10%3A20%3A30.123456Z%2C11111111-2222-4333-8444-555555555555%2Cextra",
             "role=owner",
