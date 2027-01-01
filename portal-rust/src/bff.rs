@@ -2430,7 +2430,9 @@ mod tests {
         if headers.get(COOKIE).and_then(|value| value.to_str().ok()) != Some("__Host-gl_session=valid") {
             return StatusCode::UNAUTHORIZED.into_response();
         }
-        if !uri.query().is_some_and(|query| query.contains("limit=50")) {
+        if !uri.query().is_some_and(|query| query.contains("limit=50")
+            && (!query.contains("cursor=") || query.contains("cursor=2026-12-28T12%3A30%3A45.123456Z%2C33333333-3333-4333-8333-333333333333")))
+        {
             return StatusCode::BAD_REQUEST.into_response();
         }
         let body = serde_json::json!({
@@ -2472,6 +2474,9 @@ mod tests {
         assert_eq!(payload["items"][0]["role"], "assessor");
         assert_eq!(payload["items"][0]["status"], "active");
         assert!(payload["nextCursor"].as_str().is_some());
+        let next = "2026-12-28T12:30:45.123456Z,33333333-3333-4333-8333-333333333333";
+        let next_page = state.portal_members(&cookie, "22222222-2222-4222-8222-222222222222", Some(next)).await.unwrap();
+        assert_eq!(next_page["items"][0]["id"], "33333333-3333-4333-8333-333333333333");
         server.abort();
     }
 
