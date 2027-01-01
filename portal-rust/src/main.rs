@@ -2923,7 +2923,8 @@ mod tests {
                     "role": role
                 }]
             });
-            let html = render_engagements(&identity, tenant_id, Some(&serde_json::json!({"items": []})), csrf);
+            let payload = serde_json::json!({"items": []});
+            let html = render_engagements(&identity, tenant_id, Some(&payload), csrf);
             assert_eq!(
                 html.contains("name=\\"csrf_token\\""),
                 expected,
