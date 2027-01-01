@@ -2569,19 +2569,43 @@ fn render_controls(
         .and_then(|value| value.get("items"))
         .and_then(serde_json::Value::as_array)
         .map(|items| {
-            items.iter().map(|item| {
-                let user_id = item.get("user_id").and_then(serde_json::Value::as_str).unwrap_or_default();
-                let display_name = item.get("display_name").and_then(serde_json::Value::as_str).unwrap_or_default();
-                let email = item.get("email").and_then(serde_json::Value::as_str).unwrap_or_default();
-                let label = if email.is_empty() { display_name.to_owned() } else { format!("{display_name} · {email}") };
-                format!("<option value=\"{}\">{}</option>", escape_html(user_id), escape_html(&label))
-            }).collect::<Vec<_>>().join("\n")
+            items
+                .iter()
+                .map(|item| {
+                    let user_id = item
+                        .get("user_id")
+                        .and_then(serde_json::Value::as_str)
+                        .unwrap_or_default();
+                    let display_name = item
+                        .get("display_name")
+                        .and_then(serde_json::Value::as_str)
+                        .unwrap_or_default();
+                    let email = item
+                        .get("email")
+                        .and_then(serde_json::Value::as_str)
+                        .unwrap_or_default();
+                    let label = if email.is_empty() {
+                        display_name.to_owned()
+                    } else {
+                        format!("{display_name} · {email}")
+                    };
+                    format!(
+                        "<option value=\"{}\">{}</option>",
+                        escape_html(user_id),
+                        escape_html(&label)
+                    )
+                })
+                .collect::<Vec<_>>()
+                .join("\n")
         })
         .unwrap_or_default();
     let reviewer_select = if reviewer_options.is_empty() {
         "<p role=\"status\">بازبین فعال تخصیص‌یافته برای این ارزیابی پیدا نشد؛ ثبت ارزیابی جدید غیرفعال است.</p>".to_owned()
     } else {
-        format!("<label>بازبین تخصیص‌یافته<select name=\"assigned_reviewer_user_id\" required><option value=\"\">انتخاب بازبین</option>{}</select></label>", reviewer_options)
+        format!(
+            "<label>بازبین تخصیص‌یافته<select name=\"assigned_reviewer_user_id\" required><option value=\"\">انتخاب بازبین</option>{}</select></label>",
+            reviewer_options
+        )
     };
     let definition_select = if definition_options.is_empty() {
         "<p role=\"status\">فهرست تعریف‌های کنترل در دسترس نیست؛ ثبت ارزیابی جدید موقتاً غیرفعال است.</p>".to_owned()
@@ -2598,7 +2622,10 @@ fn render_controls(
             } else {
                 "بازبین فعال تخصیص‌یافته برای این ارزیابی پیدا نشد؛ ثبت ارزیابی جدید غیرفعال است."
             };
-            format!("<section class=\"panel\"><p role=\"status\">{}</p></section>", reason)
+            format!(
+                "<section class=\"panel\"><p role=\"status\">{}</p></section>",
+                reason
+            )
         } else {
             format!(
                 "<section class=\"panel\"><h2>ثبت ارزیابی کنترل جدید</h2><form method=\"post\" action=\"/portal/tenants/{}/engagements/{}/controls\"><input type=\"hidden\" name=\"csrf_token\" value=\"{}\">{}{}<label>شناسه مورد دامنه (اختیاری)<input name=\"scope_item_id\"></label><label>سطح بلوغ (۰ تا ۵)<input type=\"number\" min=\"0\" max=\"5\" name=\"maturity_level\"></label><label>وضعیت<select name=\"status\"><option value=\"in_progress\">در حال اجرا</option><option value=\"not_assessed\">ارزیابی‌نشده</option><option value=\"needs_improvement\">نیازمند بهبود</option><option value=\"meets_expectation\">مطابق انتظار</option><option value=\"out_of_scope\">خارج از دامنه</option></select></label><label>یادداشت<textarea name=\"notes\" maxlength=\"5000\"></textarea></label><button type=\"submit\">ثبت ارزیابی</button></form></section>",
