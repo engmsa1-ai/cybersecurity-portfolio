@@ -2761,9 +2761,9 @@ mod tests {
         }]});
         let definitions = serde_json::json!({"items":[{"id":"66666666-6666-4666-8666-666666666666","framework":"ISO27001","framework_version":"2022","control_code":"A.5.1","title":"Security policy","description":"Policy"}]});
         let assessor = render_controls(&identity, tenant_id, engagement_id, Some(&payload), Some(&definitions), Some("csrf-token"), "assessor");
-        assert!(assessor.contains("name=\"csrf_token\""));
+        assert!(assessor.contains(r#"name="csrf_token""#));
         assert!(assessor.contains("به‌روزرسانی ارزیابی"));
-        assert!(assessor.contains("name=\"control_definition_id\""));
+        assert!(assessor.contains(r#"name="control_definition_id""#));
         assert!(assessor.contains("ISO27001 · 2022 A.5.1 · Security policy"));
         assert!(assessor.contains("&lt;script&gt;bad()&lt;/script&gt;"));
         assert!(!assessor.contains("ثبت تصمیم بازبینی"));
