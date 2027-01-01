@@ -317,6 +317,71 @@ fn render_reports(
     )
 }
 
+async fn tenant_members(
+    Path(tenant_id): Path<String>,
+    State(state): State<bff::BffState>,
+    request: axum::extract::Request,
+) -> Response {
+    let mut cookies = request.headers().get_all(COOKIE).iter();
+    let Some(cookie) = cookies.next() else {
+        return Redirect::to("/auth/entra/start").into_response();
+    };
+    if cookies.next().is_some() { return StatusCode::BAD_REQUEST.into_response(); }
+    if !bff::valid_uuid(&tenant_id) { return StatusCode::BAD_REQUEST.into_response(); }
+    let Some(identity) = request.extensions().get::<serde_json::Value>().cloned() else {
+        return StatusCode::SERVICE_UNAVAILABLE.into_response();
+    };
+    let membership = identity.get("memberships")
+        .and_then(serde_json::Value::as_array)
+        .and_then(|memberships| memberships.iter().find(|membership| {
+            membership.get("tenantId").and_then(serde_json::Value::as_str) == Some(tenant_id.as_str())
+        }));
+    let Some(membership) = membership else { return StatusCode::NOT_FOUND.into_response(); };
+    if membership.get("role").and_then(serde_json::Value::as_str) != Some("tenant_administrator") {
+        return StatusCode::FORBIDDEN.into_response();
+    }
+    let payload = match state.portal_members(cookie, &tenant_id).await {
+        Ok(payload) => payload,
+        Err(()) => return (
+            StatusCode::BAD_GATEWAY,
+            Html(render_members(&identity, &tenant_id, None)),
+        ).into_response(),
+    };
+    Html(render_members(&identity, &tenant_id, Some(&payload))).into_response()
+}
+
+fn render_members(
+    identity: &serde_json::Value,
+    tenant_id: &str,
+    payload: Option<&serde_json::Value>,
+) -> String {
+    let tenant_name = identity.get("memberships")
+        .and_then(serde_json::Value::as_array)
+        .and_then(|items| items.iter().find(|item| {
+            item.get("tenantId").and_then(serde_json::Value::as_str) == Some(tenant_id)
+        }))
+        .and_then(|item| item.get("tenantName"))
+        .and_then(serde_json::Value::as_str)
+        .unwrap_or("سازمان");
+    let rows = match payload.and_then(|value| value.get("items")).and_then(serde_json::Value::as_array) {
+        Some(items) if items.is_empty() => "<tr><td colspan=\"5\">عضوی برای این سازمان ثبت نشده است.</td></tr>".to_owned(),
+        Some(items) => items.iter().map(|item| {
+            let field = |key: &str, fallback: &str| item.get(key).and_then(serde_json::Value::as_str).unwrap_or(fallback);
+            format!("<tr><td>{}</td><td>{}</td><td>{}</td><td>{}</td><td>{}</td></tr>",
+                escape_html(field("display_name", "—")),
+                escape_html(field("email", "—")),
+                escape_html(field("role", "—")),
+                escape_html(field("status", "—")),
+                escape_html(field("created_at", "—")))
+        }).collect::<Vec<_>>().join("\n"),
+        None => "<tr><td colspan=\"5\">دریافت فهرست اعضا ممکن نشد؛ اتصال سرویس یا سطح دسترسی مدیر سازمان را بررسی کنید.</td></tr>".to_owned(),
+    };
+    format!(
+        "<!doctype html><html lang=\"fa\" dir=\"rtl\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>اعضای سازمان | Global Line</title><link rel=\"stylesheet\" href=\"/assets/app.css\"></head><body><main class=\"main\" id=\"main-content\"><a href=\"/portal/overview\">بازگشت به نمای کلی</a><section class=\"hero\"><h1>اعضای سازمان</h1><p>سازمان: {}</p></section><section class=\"panel\"><p>این فهرست فقط‌خواندنی است؛ تغییر نقش یا وضعیت عضویت از این صفحه انجام نمی‌شود.</p><table><thead><tr><th>نام نمایشی</th><th>ایمیل</th><th>نقش</th><th>وضعیت</th><th>ایجاد (UTC)</th></tr></thead><tbody>{}</tbody></table></section></main></body></html>",
+        escape_html(tenant_name), rows
+    )
+}
+
 async fn tenant_audit(
     Path(tenant_id): Path<String>,
     State(state): State<bff::BffState>,
@@ -855,13 +920,18 @@ fn identity_summary(identity: Option<&serde_json::Value>) -> String {
                 .and_then(serde_json::Value::as_str)
                 .filter(|value| bff::valid_uuid(value))
                 .unwrap_or("");
+            let members_link = if role == "tenant_administrator" && !tenant_id.is_empty() {
+                format!("<a href=\"/portal/tenants/{}/members\">مدیریت اعضای سازمان</a>", escape_html(tenant_id))
+            } else {
+                String::new()
+            };
             let audit_link = if matches!(role, "tenant_administrator" | "reviewer") && !tenant_id.is_empty() {
                 format!("<a href=\"/portal/tenants/{}/audit\">مشاهده رویدادهای حسابرسی</a>", escape_html(tenant_id))
             } else {
                 String::new()
             };
             format!(
-                "<li><strong>{}</strong><span>{}</span><a href=\"/portal/tenants/{}/engagements\">مشاهده ارزیابی‌ها</a>{}</li>",
+                "<li><strong>{}</strong><span>{}</span><a href=\"/portal/tenants/{}/engagements\">مشاهده ارزیابی‌ها</a>{}{}</li>",
                 escape_html(tenant),
                 escape_html(role),
                 escape_html(tenant_id),
@@ -977,6 +1047,7 @@ fn build_app(session_state: bff::BffState) -> Router {
             "/portal/tenants/{tenant_id}/engagements/{engagement_id}/evidence",
             get(tenant_evidence),
         )
+        .route("/portal/tenants/{tenant_id}/members", get(tenant_members))
         .route("/portal/tenants/{tenant_id}/audit", get(tenant_audit))
         .route_layer(middleware::from_fn_with_state(
             session_state.clone(),
