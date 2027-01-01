@@ -56,7 +56,6 @@ The repository still contains `portal/` as a JavaScript/Vite reference implement
 
 This gate must be updated with commit-specific test evidence as workflows are migrated. A green compile or unit-test run alone does not satisfy feature parity.
 
-
 ## Commit-specific CI evidence
 
 Candidate: `5b1011b428ab3a2dbc3df7ce09addc3e3d3803d7`
