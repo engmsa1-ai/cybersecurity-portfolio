@@ -219,10 +219,18 @@ fn valid_engagement_list(payload: &serde_json::Value) -> bool {
 }
 
 fn valid_control_definition_list(payload: &serde_json::Value) -> bool {
-    let Some(object) = payload.as_object() else { return false; };
-    if !has_exact_keys(object, &["items"]) { return false; }
-    let Some(items) = object.get("items").and_then(serde_json::Value::as_array) else { return false; };
-    if items.len() > 1000 { return false; }
+    let Some(object) = payload.as_object() else {
+        return false;
+    };
+    if !has_exact_keys(object, &["items"]) {
+        return false;
+    }
+    let Some(items) = object.get("items").and_then(serde_json::Value::as_array) else {
+        return false;
+    };
+    if items.len() > 1000 {
+        return false;
+    }
     let mut ids = std::collections::HashSet::new();
     items.iter().all(|item| {
         let Some(item) = item.as_object() else { return false; };
@@ -1295,24 +1303,45 @@ impl BffState {
         cookie: &HeaderValue,
         tenant_id: &str,
     ) -> Result<serde_json::Value, ()> {
-        if !valid_uuid(tenant_id) { return Err(()); }
+        if !valid_uuid(tenant_id) {
+            return Err(());
+        }
         let path = format!("/api/v1/tenants/{tenant_id}/control-definitions");
         let target = self.target(&path).map_err(|_| ())?;
-        let response = self.client.get(target)
+        let response = self
+            .client
+            .get(target)
             .header(reqwest::header::COOKIE, cookie.as_bytes())
             .header(reqwest::header::ACCEPT, "application/json")
-            .send().await.map_err(|_| ())?;
-        if response.status() != StatusCode::OK { return Err(()); }
-        let content_type = response.headers().get(CONTENT_TYPE)
+            .send()
+            .await
+            .map_err(|_| ())?;
+        if response.status() != StatusCode::OK {
+            return Err(());
+        }
+        let content_type = response
+            .headers()
+            .get(CONTENT_TYPE)
             .and_then(|value| value.to_str().ok())
-            .and_then(|value| value.split(';').next()).map(str::trim);
-        if !content_type.is_some_and(|value| value.eq_ignore_ascii_case("application/json")) { return Err(()); }
-        let Some(length) = response.content_length() else { return Err(()); };
-        if length > 512 * 1024 { return Err(()); }
+            .and_then(|value| value.split(';').next())
+            .map(str::trim);
+        if !content_type.is_some_and(|value| value.eq_ignore_ascii_case("application/json")) {
+            return Err(());
+        }
+        let Some(length) = response.content_length() else {
+            return Err(());
+        };
+        if length > 512 * 1024 {
+            return Err(());
+        }
         let bytes = response.bytes().await.map_err(|_| ())?;
-        if bytes.len() > 512 * 1024 || bytes.len() as u64 != length { return Err(()); }
+        if bytes.len() > 512 * 1024 || bytes.len() as u64 != length {
+            return Err(());
+        }
         let payload: serde_json::Value = serde_json::from_slice(&bytes).map_err(|_| ())?;
-        if !valid_control_definition_list(&payload) { return Err(()); }
+        if !valid_control_definition_list(&payload) {
+            return Err(());
+        }
         Ok(payload)
     }
 
@@ -1635,17 +1664,22 @@ mod tests {
     }
 
     async fn mock_control_definitions(headers: HeaderMap) -> Response {
-        if headers.get(COOKIE).and_then(|value| value.to_str().ok()) != Some("__Host-gl_session=valid") {
+        if headers.get(COOKIE).and_then(|value| value.to_str().ok())
+            != Some("__Host-gl_session=valid")
+        {
             return StatusCode::UNAUTHORIZED.into_response();
         }
         let body = serde_json::json!({"items":[{
             "id":"66666666-6666-4666-8666-666666666666",
             "framework":"ISO27001","framework_version":"2022","control_code":"A.5.1",
             "title":"Security policy","description":"Define and approve policy."
-        }]}).to_string();
+        }]})
+        .to_string();
         let content_length = body.len().to_string();
         let mut response = body.into_response();
-        response.headers_mut().insert(CONTENT_TYPE, HeaderValue::from_static("application/json"));
+        response
+            .headers_mut()
+            .insert(CONTENT_TYPE, HeaderValue::from_static("application/json"));
         response.headers_mut().insert(
             axum::http::header::CONTENT_LENGTH,
             HeaderValue::from_str(&content_length).unwrap(),
@@ -1666,12 +1700,18 @@ mod tests {
         });
         let state = BffState::new(Url::parse(&format!("http://{address}/")).unwrap()).unwrap();
         let cookie = HeaderValue::from_static("__Host-gl_session=valid");
-        let payload = state.portal_control_definitions(
-            &cookie, "22222222-2222-4222-8222-222222222222"
-        ).await.unwrap();
+        let payload = state
+            .portal_control_definitions(&cookie, "22222222-2222-4222-8222-222222222222")
+            .await
+            .unwrap();
         assert_eq!(payload["items"][0]["control_code"], "A.5.1");
         assert_eq!(payload["items"][0]["title"], "Security policy");
-        assert!(state.portal_control_definitions(&cookie, "../invalid").await.is_err());
+        assert!(
+            state
+                .portal_control_definitions(&cookie, "../invalid")
+                .await
+                .is_err()
+        );
         server.abort();
     }
 
@@ -1683,12 +1723,17 @@ mod tests {
             "title":"Security policy","description":"Define and approve policy."
         }]});
         assert!(valid_control_definition_list(&valid));
-        assert!(valid_control_definition_list(&serde_json::json!({"items":[]})));
+        assert!(valid_control_definition_list(
+            &serde_json::json!({"items":[]})
+        ));
         let mut extra = valid.clone();
         extra["items"][0]["internal_notes"] = serde_json::json!("not public");
         assert!(!valid_control_definition_list(&extra));
         let mut duplicate = valid.clone();
-        duplicate["items"].as_array_mut().unwrap().push(valid["items"][0].clone());
+        duplicate["items"]
+            .as_array_mut()
+            .unwrap()
+            .push(valid["items"][0].clone());
         assert!(!valid_control_definition_list(&duplicate));
         let mut malformed = valid.clone();
         malformed["items"][0]["id"] = serde_json::json!("invalid");
