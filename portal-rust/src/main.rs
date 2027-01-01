@@ -1288,7 +1288,14 @@ async fn tenant_findings(
                 .into_response();
         }
     };
-    Html(render_findings(&identity, &tenant_id, &engagement_id, Some(&payload), csrf_token)).into_response()
+    Html(render_findings(
+        &identity,
+        &tenant_id,
+        &engagement_id,
+        Some(&payload),
+        csrf_token,
+    ))
+    .into_response()
 }
 
 async fn create_tenant_finding(
@@ -1307,13 +1314,15 @@ async fn create_tenant_finding(
         .and_then(serde_json::Value::as_array)
         .is_some_and(|items| {
             items.iter().any(|item| {
-                item.get("tenantId").and_then(serde_json::Value::as_str)
-                    == Some(tenant_id.as_str())
+                item.get("tenantId").and_then(serde_json::Value::as_str) == Some(tenant_id.as_str())
                     && item
                         .get("role")
                         .and_then(serde_json::Value::as_str)
                         .is_some_and(|role| {
-                            matches!(role, "tenant_administrator" | "engagement_manager" | "assessor")
+                            matches!(
+                                role,
+                                "tenant_administrator" | "engagement_manager" | "assessor"
+                            )
                         })
             })
         });
@@ -1373,23 +1382,37 @@ async fn create_tenant_finding(
     ) {
         return StatusCode::FORBIDDEN.into_response();
     }
-    let mut payload = serde_json::json!({"title": title, "description": description, "severity": severity});
-    if let Some(value) = likelihood { payload["likelihood"] = serde_json::json!(value); }
-    if let Some(value) = impact { payload["impact"] = serde_json::json!(value); }
+    let mut payload =
+        serde_json::json!({"title": title, "description": description, "severity": severity});
+    if let Some(value) = likelihood {
+        payload["likelihood"] = serde_json::json!(value);
+    }
+    if let Some(value) = impact {
+        payload["impact"] = serde_json::json!(value);
+    }
     let upstream = match axum::http::Request::builder()
         .method("POST")
-        .uri(format!("/api/v1/tenants/{tenant_id}/engagements/{engagement_id}/findings"))
+        .uri(format!(
+            "/api/v1/tenants/{tenant_id}/engagements/{engagement_id}/findings"
+        ))
         .header(COOKIE, cookie_header)
         .header(ORIGIN, origin)
-        .header(global_line_assessment_portal::session_tokens::CSRF_HEADER_NAME, csrf)
+        .header(
+            global_line_assessment_portal::session_tokens::CSRF_HEADER_NAME,
+            csrf,
+        )
         .header(CONTENT_TYPE, "application/json")
-        .body(Body::from(payload.to_string())) {
-            Ok(request) => request,
-            Err(_) => return StatusCode::INTERNAL_SERVER_ERROR.into_response(),
-        };
+        .body(Body::from(payload.to_string()))
+    {
+        Ok(request) => request,
+        Err(_) => return StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+    };
     let response = bff::proxy(upstream, state).await;
     if response.status().is_success() {
-        Redirect::to(&format!("/portal/tenants/{tenant_id}/engagements/{engagement_id}/findings")).into_response()
+        Redirect::to(&format!(
+            "/portal/tenants/{tenant_id}/engagements/{engagement_id}/findings"
+        ))
+        .into_response()
     } else {
         response
     }
