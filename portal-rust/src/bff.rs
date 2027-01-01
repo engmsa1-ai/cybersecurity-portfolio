@@ -242,7 +242,8 @@ fn valid_control_reviewer_list(payload: &serde_json::Value) -> bool {
         let Some(user_id) = item.get("user_id").and_then(serde_json::Value::as_str) else {
             return false;
         };
-        let Some(display_name) = item.get("display_name").and_then(serde_json::Value::as_str) else {
+        let Some(display_name) = item.get("display_name").and_then(serde_json::Value::as_str)
+        else {
             return false;
         };
         let email = item.get("email");
@@ -1394,9 +1395,8 @@ impl BffState {
         if !valid_uuid(tenant_id) || !valid_uuid(engagement_id) {
             return Err(());
         }
-        let path = format!(
-            "/api/v1/tenants/{tenant_id}/engagements/{engagement_id}/control-reviewers"
-        );
+        let path =
+            format!("/api/v1/tenants/{tenant_id}/engagements/{engagement_id}/control-reviewers");
         let target = self.target(&path).map_err(|_| ())?;
         let response = self
             .client
@@ -1815,7 +1815,8 @@ mod tests {
             "user_id":"77777777-7777-4777-8777-777777777777",
             "display_name":"Review Member",
             "email":"reviewer@example.invalid"
-        }]}).to_string();
+        }]})
+        .to_string();
         let content_length = body.len().to_string();
         let mut response = body.into_response();
         response
@@ -1850,11 +1851,20 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(payload["items"][0]["display_name"], "Review Member");
-        assert_eq!(payload["items"][0]["user_id"], "77777777-7777-4777-8777-777777777777");
-        assert!(state
-            .portal_control_reviewers(&cookie, "../invalid", "33333333-3333-4333-8333-333333333333")
-            .await
-            .is_err());
+        assert_eq!(
+            payload["items"][0]["user_id"],
+            "77777777-7777-4777-8777-777777777777"
+        );
+        assert!(
+            state
+                .portal_control_reviewers(
+                    &cookie,
+                    "../invalid",
+                    "33333333-3333-4333-8333-333333333333"
+                )
+                .await
+                .is_err()
+        );
         server.abort();
     }
 
@@ -1866,12 +1876,17 @@ mod tests {
             "email":"reviewer@example.invalid"
         }]});
         assert!(valid_control_reviewer_list(&valid));
-        assert!(valid_control_reviewer_list(&serde_json::json!({"items":[]})));
+        assert!(valid_control_reviewer_list(
+            &serde_json::json!({"items":[]})
+        ));
         let mut extra = valid.clone();
         extra["items"][0]["role"] = serde_json::json!("reviewer");
         assert!(!valid_control_reviewer_list(&extra));
         let mut duplicate = valid.clone();
-        duplicate["items"].as_array_mut().unwrap().push(valid["items"][0].clone());
+        duplicate["items"]
+            .as_array_mut()
+            .unwrap()
+            .push(valid["items"][0].clone());
         assert!(!valid_control_reviewer_list(&duplicate));
         let mut invalid_id = valid.clone();
         invalid_id["items"][0]["user_id"] = serde_json::json!("invalid");
