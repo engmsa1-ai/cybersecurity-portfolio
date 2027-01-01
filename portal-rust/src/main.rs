@@ -1876,14 +1876,17 @@ fn render_findings(
                         .unwrap_or(fallback)
                         .to_owned()
                 };
+                let finding_id = item.get("id").and_then(serde_json::Value::as_str).unwrap_or_default();
                 format!(
-                    "<li><h3>{}</h3><p>{}</p><span>شدت: {}</span><span>وضعیت: {}</span><span>احتمال: {}</span><span>اثر: {}</span></li>",
+                    "<li><h3>{}</h3><p>{}</p><span>شدت: {}</span><span>وضعیت: {}</span><span>احتمال: {}</span><span>اثر: {}</span><a href=\"/portal/tenants/{}/findings/{}/remediation-actions\">مشاهده اقدامات اصلاحی</a></li>",
                     escape_html(&field("title", "یافته")),
                     escape_html(&field("description", "—")),
                     escape_html(&field("severity", "نامشخص")),
                     escape_html(&field("status", "نامشخص")),
                     item.get("likelihood").and_then(serde_json::Value::as_i64).map(|v| v.to_string()).unwrap_or_else(|| "—".to_owned()),
-                    item.get("impact").and_then(serde_json::Value::as_i64).map(|v| v.to_string()).unwrap_or_else(|| "—".to_owned())
+                    item.get("impact").and_then(serde_json::Value::as_i64).map(|v| v.to_string()).unwrap_or_else(|| "—".to_owned()),
+                    escape_html(tenant_id),
+                    escape_html(finding_id)
                 )
             })
             .collect::<Vec<_>>()
