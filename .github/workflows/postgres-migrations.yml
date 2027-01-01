@@ -133,3 +133,15 @@ jobs:
           PORTAL_SESSION_TEST_DATABASE_URL: postgresql://portal_session_ci_login:ci-only-portal-session-password@127.0.0.1:5432/global_line_migration_test
         run: |
           cargo test -p global-line-assessment-portal --test session_store_postgres --locked
+      - name: Provision restricted membership runtime login and concurrency fixture
+        env:
+          PGPASSWORD: postgres
+        run: |
+          psql --host=127.0.0.1 --username=postgres --dbname=global_line_migration_test --set=ON_ERROR_STOP=1 --command="CREATE ROLE membership_ci_login LOGIN PASSWORD 'ci-only-membership-password' NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOBYPASSRLS"
+          psql --host=127.0.0.1 --username=postgres --dbname=global_line_migration_test --set=ON_ERROR_STOP=1 --command="GRANT assessment_api_runtime TO membership_ci_login"
+          psql --host=127.0.0.1 --username=postgres --dbname=global_line_migration_test --set=ON_ERROR_STOP=1 --file=database/tests/membership_concurrency_fixture.sql
+      - name: Verify concurrent tenant administrator demotions are serialized
+        env:
+          MEMBERSHIP_TEST_DATABASE_URL: postgresql://membership_ci_login:ci-only-membership-password@127.0.0.1:5432/global_line_migration_test
+        run: |
+          cargo test -p global-line-assessment-api --test membership_concurrency --locked
