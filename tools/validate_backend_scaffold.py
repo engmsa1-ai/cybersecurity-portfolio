@@ -93,10 +93,11 @@ if portal_dockerfile.is_file():
     for marker in ["COPY Cargo.toml Cargo.lock", "cargo build --locked --release",
                    "FROM rust:1.94.1-bookworm@sha256:4ec71e955e6c08aeb238885083222ddff79d82eb87654a96c76e38e94da1a53b AS runtime",
                    "COPY --from=builder --chown=10001:10001",
-                   
-                   "readelf -l", "COPY portal/public/config.js ./portal/public/config.js",
-                   "USER 10001:10001"]:
+                   "COPY portal-rust/assets ./portal-rust/assets",
+                   "readelf -l", "USER 10001:10001"]:
         require(marker in source, f"Rust portal container hardening marker missing: {marker}")
+    require("COPY portal/public/config.js ./portal/public/config.js" not in source,
+            "Rust portal image must not copy the legacy JavaScript configuration")
 
 for crate in ["backend-rust", "portal-rust"]:
     path = ROOT / crate
