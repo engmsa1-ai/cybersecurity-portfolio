@@ -277,3 +277,17 @@ Prioritize a server-validated tenant-selection flow and browser-level acceptance
 At source/documentation head `949b2ef0ade8f0ff4db431ec5da0ba1966bdfdcc`, the pull-request review audit returned no submitted reviews and no inline review threads. Both Vercel status contexts for this documentation commit report success. No independent human security approval is evidenced by the absence of review records; this is not a substitute for an independent review.
 
 PR #61 remains open and Draft. The exact-source release candidate evidence above remains tied to source head `851ff330f034013da29a41943b135a25f6890e3e`; commit `949b2ef` changes this ledger only. No production deployment or release authorization is recorded.
+
+
+## Membership lifecycle database contract gap — 2027-01-01
+
+A targeted review of the Rust membership write path found an unresolved database-contract blocker. `backend-rust/src/routes/memberships.rs` calls:
+
+- `membership_private.app_create_tenant_membership(uuid, uuid, text)`
+- `membership_private.app_update_tenant_membership(uuid, uuid, text, text)`
+
+The inspected migration set defines the base `memberships` table and row-level security in `001_initial_schema.sql`, engagement-assignment controls in `006_engagement_assignments.sql`, and portal/OIDC session functions in migrations 007–012. The inspected migration files and `database/deployment/production-runtime-grants.sql` do not define either `membership_private` function or grant the API runtime role execution on them. The deployment grants file instead grants direct SELECT/INSERT/UPDATE on `memberships`. The Rust handler also relies on a database-side atomic administrator guard, but no corresponding membership lifecycle function definition was found in the inspected SQL.
+
+This is a **release-blocking verification gap**, not proof that the functions are absent from every possible deployment artifact. Before membership create/update can be treated as operational, reconcile the complete ordered migration set and deployed schema; add reviewed, versioned definitions for both functions (or replace the Rust calls with an equivalently safe transaction design); enforce tenant scope and administrator authority inside the database boundary; append audit events transactionally; preserve the last-active-administrator invariant under concurrent updates; and grant only the exact required EXECUTE privileges to a restricted runtime role. Add disposable-PostgreSQL integration tests for successful create/update, duplicate membership, non-admin denial, cross-tenant denial, invalid role/status, and concurrent last-admin protection.
+
+No membership SQL or API code was changed in this audit because the complete migration contract and intended privilege model must be established first. No passing integration test is claimed for this gap. Keep PR #61 Draft and unmerged; do not deploy.
