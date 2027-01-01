@@ -4353,6 +4353,11 @@ mod tests {
             .expect("valid status update");
         assert_eq!(csrf, "token");
         assert_eq!(payload["status"], "in_progress");
+        let (_, description_only) = parse_remediation_update_form(
+            "csrf_token=token&description=Updated+remediation&status="
+        ).expect("blank status must not overwrite an existing value");
+        assert!(description_only.get("status").is_none());
+        assert_eq!(description_only["description"], "Updated remediation");
         assert!(parse_remediation_update_form("csrf_token=token").is_err());
         assert!(parse_remediation_update_form("csrf_token=token&status=done").is_err());
         assert!(
