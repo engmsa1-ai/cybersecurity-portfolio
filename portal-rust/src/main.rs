@@ -2601,12 +2601,12 @@ fn render_controls(
             format!("<section class=\"panel\"><p role=\"status\">{}</p></section>", reason)
         } else {
             format!(
-                "<section class=\"panel\"><h2>ثبت ارزیابی کنترل جدید</h2><form method=\"post\" action=\"/portal/tenants/{}/engagements/{}/controls\"><input type=\"hidden\" name=\"csrf_token\" value=\"{}\">{}<label>بازبین تخصیص‌یافته<select name=\"assigned_reviewer_user_id\" required><option value=\"\">انتخاب بازبین</option>{}</select></label><label>شناسه مورد دامنه (اختیاری)<input name=\"scope_item_id\"></label><label>سطح بلوغ (۰ تا ۵)<input type=\"number\" min=\"0\" max=\"5\" name=\"maturity_level\"></label><label>وضعیت<select name=\"status\"><option value=\"in_progress\">در حال اجرا</option><option value=\"not_assessed\">ارزیابی‌نشده</option><option value=\"needs_improvement\">نیازمند بهبود</option><option value=\"meets_expectation\">مطابق انتظار</option><option value=\"out_of_scope\">خارج از دامنه</option></select></label><label>یادداشت<textarea name=\"notes\" maxlength=\"5000\"></textarea></label><button type=\"submit\">ثبت ارزیابی</button></form></section>",
+                "<section class=\"panel\"><h2>ثبت ارزیابی کنترل جدید</h2><form method=\"post\" action=\"/portal/tenants/{}/engagements/{}/controls\"><input type=\"hidden\" name=\"csrf_token\" value=\"{}\">{}{}<label>شناسه مورد دامنه (اختیاری)<input name=\"scope_item_id\"></label><label>سطح بلوغ (۰ تا ۵)<input type=\"number\" min=\"0\" max=\"5\" name=\"maturity_level\"></label><label>وضعیت<select name=\"status\"><option value=\"in_progress\">در حال اجرا</option><option value=\"not_assessed\">ارزیابی‌نشده</option><option value=\"needs_improvement\">نیازمند بهبود</option><option value=\"meets_expectation\">مطابق انتظار</option><option value=\"out_of_scope\">خارج از دامنه</option></select></label><label>یادداشت<textarea name=\"notes\" maxlength=\"5000\"></textarea></label><button type=\"submit\">ثبت ارزیابی</button></form></section>",
                 escape_html(tenant_id),
                 escape_html(engagement_id),
                 csrf,
                 definition_select,
-                reviewer_options
+                reviewer_select
             )
         }
     } else {
@@ -3035,6 +3035,18 @@ mod tests {
         assert!(assessor.contains("ISO27001 · 2022 A.5.1 · Security policy"));
         assert!(assessor.contains("Review Member · reviewer@example.invalid"));
         assert!(assessor.contains("77777777-7777-4777-8777-777777777777"));
+        let no_reviewers = render_controls(
+            &identity,
+            tenant_id,
+            engagement_id,
+            Some(&payload),
+            Some(&definitions),
+            Some(&serde_json::json!({"items":[]})),
+            Some("csrf-token"),
+            "assessor",
+        );
+        assert!(!no_reviewers.contains("ثبت ارزیابی کنترل جدید"));
+        assert!(no_reviewers.contains("بازبین فعال تخصیص‌یافته"));
         assert!(assessor.contains("&lt;script&gt;bad()&lt;/script&gt;"));
         assert!(!assessor.contains("ثبت تصمیم بازبینی"));
         let reviewer = render_controls(
