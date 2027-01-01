@@ -412,26 +412,38 @@ async fn update_tenant_member(
     }
 }
 
-fn parse_member_cursor(query: Option<&str>) -> Result<Option<String>, StatusCode> {
-    let Some(query) = query else { return Ok(None); };
-    let mut cursor: Option<String> = None;
+#[derive(Default)]
+struct MemberDirectoryQuery {
+    cursor: Option<String>,
+    role: Option<String>,
+    status: Option<String>,
+}
+
+fn parse_member_directory_query(query: Option<&str>) -> Result<MemberDirectoryQuery, StatusCode> {
+    let mut parsed = MemberDirectoryQuery::default();
+    let Some(query) = query else { return Ok(parsed); };
     for (key, value) in url::form_urlencoded::parse(query.as_bytes()) {
-        if key != "cursor" || cursor.replace(value.into_owned()).is_some() {
-            return Err(StatusCode::BAD_REQUEST);
-        }
-    }
-    if let Some(value) = cursor.as_deref() {
-        let Some((timestamp, id)) = value.split_once(',') else {
-            return Err(StatusCode::BAD_REQUEST);
+        let value = value.into_owned();
+        let target = match key.as_ref() {
+            "cursor" => &mut parsed.cursor,
+            "role" => &mut parsed.role,
+            "status" => &mut parsed.status,
+            _ => return Err(StatusCode::BAD_REQUEST),
         };
+        if target.replace(value).is_some() { return Err(StatusCode::BAD_REQUEST); }
+    }
+    if let Some(value) = parsed.cursor.as_deref() {
+        let Some((timestamp, id)) = value.split_once(',') else { return Err(StatusCode::BAD_REQUEST); };
         if timestamp.len() != 27 || !timestamp.ends_with('Z') || !bff::valid_uuid(id)
             || value.matches(',').count() != 1
-        {
-            return Err(StatusCode::BAD_REQUEST);
-        }
+        { return Err(StatusCode::BAD_REQUEST); }
     }
-    Ok(cursor)
+    if parsed.role.as_deref().is_some_and(|v| !["tenant_administrator", "engagement_manager", "assessor", "reviewer", "client_viewer"].contains(&v))
+        || parsed.status.as_deref().is_some_and(|v| !["active", "suspended", "revoked"].contains(&v))
+    { return Err(StatusCode::BAD_REQUEST); }
+    Ok(parsed)
 }
+
 
 async fn tenant_members(
     Path(tenant_id): Path<String>,
@@ -459,11 +471,13 @@ async fn tenant_members(
     let csrf_token = cookie.to_str().ok().and_then(
         global_line_assessment_portal::session_tokens::csrf_token_from_cookie_header,
     );
-    let cursor = match parse_member_cursor(request.uri().query()) {
-        Ok(cursor) => cursor,
+    let filters = match parse_member_directory_query(request.uri().query()) {
+        Ok(filters) => filters,
         Err(status) => return status.into_response(),
     };
-    let payload = match state.portal_members(cookie, &tenant_id, cursor.as_deref()).await {
+    let payload = match state.portal_members(
+        cookie, &tenant_id, filters.cursor.as_deref(), filters.role.as_deref(), filters.status.as_deref()
+    ).await {
         Ok(payload) => payload,
         Err(()) => return (
             StatusCode::BAD_GATEWAY,
@@ -2583,22 +2597,25 @@ mod tests {
     }
 
     #[test]
-    fn member_cursor_query_rejects_duplicates_unknown_keys_and_malformed_values() {
-        let valid = "cursor=2026-12-26T10%3A20%3A30.123456Z%2C11111111-2222-4333-8444-555555555555";
-        assert!(parse_member_cursor(Some(valid)).unwrap().is_some());
-        assert!(parse_member_cursor(None).unwrap().is_none());
+    fn member_directory_query_validates_cursor_role_status_and_duplicates() {
+        let valid = "cursor=2026-12-26T10%3A20%3A30.123456Z%2C11111111-2222-4333-8444-555555555555&role=assessor&status=active";
+        let parsed = parse_member_directory_query(Some(valid)).unwrap();
+        assert!(parsed.cursor.is_some());
+        assert_eq!(parsed.role.as_deref(), Some("assessor"));
+        assert_eq!(parsed.status.as_deref(), Some("active"));
+        assert!(parse_member_directory_query(None).unwrap().cursor.is_none());
         for invalid in [
             "cursor=one&cursor=two",
             "unexpected=value",
             "cursor=bad",
             "cursor=2026-12-26T10%3A20%3A30.123456Z%2Cnot-a-uuid",
             "cursor=2026-12-26T10%3A20%3A30.123456Z%2C11111111-2222-4333-8444-555555555555%2Cextra",
+            "role=owner",
+            "status=pending",
+            "role=assessor&role=reviewer",
+            "status=active&status=revoked",
         ] {
-            assert_eq!(
-                parse_member_cursor(Some(invalid)),
-                Err(StatusCode::BAD_REQUEST),
-                "{invalid}"
-            );
+            assert_eq!(parse_member_directory_query(Some(invalid)).unwrap_err(), StatusCode::BAD_REQUEST, "{invalid}");
         }
     }
 
