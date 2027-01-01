@@ -55,6 +55,21 @@ async fn attempt_demotion(
     .await
     .map_err(|error| error.to_string())?;
 
+    // Match begin_for_tenant_with_membership_lock: only after the tenant lock
+    // is held may this request take a share lock on its own membership row.
+    sqlx::query(
+        "SELECT id
+           FROM memberships
+          WHERE tenant_id = $1::uuid AND user_id = $2::uuid
+            AND status = 'active'
+          FOR SHARE",
+    )
+    .bind(TENANT_ID)
+    .bind(actor_id)
+    .fetch_one(&mut *transaction)
+    .await
+    .map_err(|error| error.to_string())?;
+
     let result = sqlx::query_scalar::<_, String>(
         "SELECT membership_private.app_update_tenant_membership(
              $1::uuid, $2::uuid, 'assessor', 'active'
