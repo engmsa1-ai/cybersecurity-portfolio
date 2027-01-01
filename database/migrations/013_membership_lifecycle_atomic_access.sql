@@ -126,7 +126,7 @@ SET search_path = pg_catalog, public, membership_private
 AS $function$
 DECLARE
   actor_id uuid;
-  current_role text;
+  existing_role text;
   current_status text;
   target_user_id uuid;
   other_active_administrators bigint;
@@ -165,7 +165,7 @@ BEGIN
   END IF;
 
   SELECT target.role, target.status, target.user_id
-    INTO current_role, current_status, target_user_id
+    INTO existing_role, current_status, target_user_id
     FROM public.memberships target
    WHERE target.tenant_id = p_tenant_id
      AND target.id = p_membership_id
@@ -176,7 +176,7 @@ BEGIN
       USING ERRCODE = 'P0002';
   END IF;
 
-  IF current_role = 'tenant_administrator'
+  IF existing_role = 'tenant_administrator'
      AND current_status = 'active'
      AND NOT (p_role = 'tenant_administrator' AND p_status = 'active') THEN
     SELECT count(*)
@@ -207,7 +207,7 @@ BEGIN
     p_membership_id, nullif(current_setting('app.request_id', true), ''),
     'success', jsonb_build_object(
       'user_id', target_user_id,
-      'previous_role', current_role,
+      'previous_role', existing_role,
       'previous_status', current_status,
       'role', p_role,
       'status', p_status
