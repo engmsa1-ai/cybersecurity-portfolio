@@ -134,7 +134,7 @@ fn valid_iso_date(value: &str) -> bool {
     };
     year > 0 && day > 0 && day <= max_day
 }
-fn valid_created_at(value: &str) -> bool {
+pub fn valid_created_at(value: &str) -> bool {
     let b = value.as_bytes();
     b.len() == 27
         && b[4] == b'-'
