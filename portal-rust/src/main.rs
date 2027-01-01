@@ -2089,7 +2089,11 @@ async fn tenant_controls(
                     &identity,
                     &tenant_id,
                     &engagement_id,
-                    ControlRenderData { payload: None, definitions: None, reviewers: None },
+                    ControlRenderData {
+                        payload: None,
+                        definitions: None,
+                        reviewers: None,
+                    },
                     csrf_token,
                     role,
                 )),
@@ -2109,7 +2113,11 @@ async fn tenant_controls(
         &identity,
         &tenant_id,
         &engagement_id,
-        ControlRenderData { payload: Some(&payload), definitions: definitions.as_ref(), reviewers: reviewers.as_ref() },
+        ControlRenderData {
+            payload: Some(&payload),
+            definitions: definitions.as_ref(),
+            reviewers: reviewers.as_ref(),
+        },
         csrf_token,
         role,
     ))
@@ -2487,7 +2495,11 @@ fn render_controls(
     csrf_token: Option<&str>,
     role: &str,
 ) -> String {
-    let ControlRenderData { payload, definitions, reviewers } = data;
+    let ControlRenderData {
+        payload,
+        definitions,
+        reviewers,
+    } = data;
     let tenant_name = identity
         .get("memberships")
         .and_then(serde_json::Value::as_array)
@@ -3051,7 +3063,11 @@ mod tests {
             &identity,
             tenant_id,
             engagement_id,
-            ControlRenderData { payload: Some(&payload), definitions: Some(&definitions), reviewers: Some(&reviewers) },
+            ControlRenderData {
+                payload: Some(&payload),
+                definitions: Some(&definitions),
+                reviewers: Some(&reviewers),
+            },
             Some("csrf-token"),
             "assessor",
         );
@@ -3065,7 +3081,11 @@ mod tests {
             &identity,
             tenant_id,
             engagement_id,
-            ControlRenderData { payload: Some(&payload), definitions: Some(&definitions), reviewers: Some(&serde_json::json!({"items":[]})) },
+            ControlRenderData {
+                payload: Some(&payload),
+                definitions: Some(&definitions),
+                reviewers: Some(&serde_json::json!({"items":[]})),
+            },
             Some("csrf-token"),
             "assessor",
         );
@@ -3077,7 +3097,11 @@ mod tests {
             &identity,
             tenant_id,
             engagement_id,
-            ControlRenderData { payload: Some(&payload), definitions: Some(&definitions), reviewers: Some(&reviewers) },
+            ControlRenderData {
+                payload: Some(&payload),
+                definitions: Some(&definitions),
+                reviewers: Some(&reviewers),
+            },
             Some("csrf-token"),
             "reviewer",
         );
@@ -3087,7 +3111,11 @@ mod tests {
             &identity,
             tenant_id,
             engagement_id,
-            ControlRenderData { payload: Some(&payload), definitions: Some(&definitions), reviewers: Some(&reviewers) },
+            ControlRenderData {
+                payload: Some(&payload),
+                definitions: Some(&definitions),
+                reviewers: Some(&reviewers),
+            },
             None,
             "assessor",
         );
@@ -3096,7 +3124,11 @@ mod tests {
             &identity,
             tenant_id,
             engagement_id,
-            ControlRenderData { payload: Some(&payload), definitions: None, reviewers: None },
+            ControlRenderData {
+                payload: Some(&payload),
+                definitions: None,
+                reviewers: None,
+            },
             Some("csrf-token"),
             "assessor",
         );
@@ -3903,7 +3935,11 @@ mod tests {
             &identity,
             "22222222-2222-4222-8222-222222222222",
             "33333333-3333-4333-8333-333333333333",
-            ControlRenderData { payload: Some(&payload), definitions: None, reviewers: None },
+            ControlRenderData {
+                payload: Some(&payload),
+                definitions: None,
+                reviewers: None,
+            },
             Some("csrf-test"),
             "assessor",
         );
