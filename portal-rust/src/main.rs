@@ -487,24 +487,29 @@ fn render_members(
     let rows = match payload.and_then(|value| value.get("items")).and_then(serde_json::Value::as_array) {
         Some(items) if items.is_empty() => "<tr><td colspan=\"6\">عضوی برای این سازمان ثبت نشده است.</td></tr>".to_owned(),
         Some(items) => items.iter().map(|item| {
-            let field = |key: &str, fallback: &str| item.get(key).and_then(serde_json::Value::as_str).unwrap_or(fallback);
+            let field = |key: &str, fallback: &str| -> String {
+                item.get(key)
+                    .and_then(serde_json::Value::as_str)
+                    .unwrap_or(fallback)
+                    .to_owned()
+            };
             let membership_id = field("id", "");
             let role = field("role", "");
             let status = field("status", "");
-            let form = if csrf_token.is_some() && bff::valid_uuid(membership_id) {
+            let form = if csrf_token.is_some() && bff::valid_uuid(&membership_id) {
                 let role_options = ["tenant_administrator", "engagement_manager", "assessor", "reviewer", "client_viewer"]
-                    .iter().map(|value| format!("<option value=\"{value}\"{}>{value}</option>", if *value == role { " selected" } else { "" })).collect::<String>();
+                    .iter().map(|value| format!("<option value=\"{value}\"{}>{value}</option>", if *value == role.as_str() { " selected" } else { "" })).collect::<String>();
                 let status_options = ["active", "suspended", "revoked"]
-                    .iter().map(|value| format!("<option value=\"{value}\"{}>{value}</option>", if *value == status { " selected" } else { "" })).collect::<String>();
+                    .iter().map(|value| format!("<option value=\"{value}\"{}>{value}</option>", if *value == status.as_str() { " selected" } else { "" })).collect::<String>();
                 format!("<form method=\"post\" action=\"/portal/tenants/{}/members/{}\"><input type=\"hidden\" name=\"csrf_token\" value=\"{}\"><label>نقش <select name=\"role\">{}</select></label><label>وضعیت <select name=\"status\">{}</select></label><button type=\"submit\">ذخیره تغییرات</button></form>",
-                    escape_html(tenant_id), escape_html(membership_id), escape_html(csrf_token.unwrap_or_default()), role_options, status_options)
+                    escape_html(tenant_id), escape_html(&membership_id), escape_html(csrf_token.unwrap_or_default()), role_options, status_options)
             } else { "—".to_owned() };
             format!("<tr><td>{}</td><td>{}</td><td>{}</td><td>{}</td><td>{}</td><td>{}</td></tr>",
-                escape_html(field("display_name", "—")),
-                escape_html(field("email", "—")),
-                escape_html(role),
-                escape_html(status),
-                escape_html(field("created_at", "—")),
+                escape_html(&field("display_name", "—")),
+                escape_html(&field("email", "—")),
+                escape_html(&role),
+                escape_html(&status),
+                escape_html(&field("created_at", "—")),
                 form)
         }).collect::<Vec<_>>().join("\n"),
         None => "<tr><td colspan=\"6\">دریافت فهرست اعضا ممکن نشد؛ اتصال سرویس یا سطح دسترسی مدیر سازمان را بررسی کنید.</td></tr>".to_owned(),
@@ -1185,7 +1190,10 @@ fn build_app(session_state: bff::BffState) -> Router {
             get(tenant_evidence),
         )
         .route("/portal/tenants/{tenant_id}/members", get(tenant_members))
-        .route("/portal/tenants/{tenant_id}/members/{membership_id}", post(update_tenant_member))
+        .route(
+            "/portal/tenants/{tenant_id}/members/{membership_id}",
+            post(update_tenant_member),
+        )
         .route("/portal/tenants/{tenant_id}/audit", get(tenant_audit))
         .route_layer(middleware::from_fn_with_state(
             session_state.clone(),
@@ -2553,7 +2561,11 @@ mod tests {
         let valid = "csrf_token=token&role=reviewer&status=suspended";
         assert_eq!(
             parse_membership_update_form(valid).unwrap(),
-            ("token".to_owned(), "reviewer".to_owned(), "suspended".to_owned())
+            (
+                "token".to_owned(),
+                "reviewer".to_owned(),
+                "suspended".to_owned()
+            )
         );
         for invalid in [
             "csrf_token=token&role=reviewer&status=active&role=assessor",
@@ -2578,7 +2590,11 @@ mod tests {
             "cursor=2026-12-26T10%3A20%3A30.123456Z%2Cnot-a-uuid",
             "cursor=2026-12-26T10%3A20%3A30.123456Z%2C11111111-2222-4333-8444-555555555555%2Cextra",
         ] {
-            assert_eq!(parse_member_cursor(Some(invalid)), Err(StatusCode::BAD_REQUEST), "{invalid}");
+            assert_eq!(
+                parse_member_cursor(Some(invalid)),
+                Err(StatusCode::BAD_REQUEST),
+                "{invalid}"
+            );
         }
     }
 
@@ -2605,7 +2621,12 @@ mod tests {
                 "created_at": "2026-12-28T12:30:45.123456Z"
             }]
         });
-        let html = render_members(&identity, tenant_id, Some(&payload), Some("csrf-test-token"));
+        let html = render_members(
+            &identity,
+            tenant_id,
+            Some(&payload),
+            Some("csrf-test-token"),
+        );
         assert!(html.contains("&lt;img src=x onerror=alert(1)&gt;"));
         assert!(html.contains("&lt;script&gt;alert(1)&lt;/script&gt;"));
         assert!(!html.contains("<script>alert(1)</script>"));
@@ -2615,7 +2636,9 @@ mod tests {
         assert!(html.contains("name=\"role\""));
         assert!(html.contains("name=\"status\""));
         assert!(html.contains("rel=\"next\""));
-        assert!(html.contains("cursor=2026-12-28T12%3A30%3A45.123456Z%2C33333333-3333-4333-8333-333333333333"));
+        assert!(html.contains(
+            "cursor=2026-12-28T12%3A30%3A45.123456Z%2C33333333-3333-4333-8333-333333333333"
+        ));
     }
 
     #[test]
