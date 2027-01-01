@@ -218,6 +218,31 @@ fn valid_engagement_list(payload: &serde_json::Value) -> bool {
     })
 }
 
+fn valid_control_definition_list(payload: &serde_json::Value) -> bool {
+    let Some(object) = payload.as_object() else { return false; };
+    if !has_exact_keys(object, &["items"]) { return false; }
+    let Some(items) = object.get("items").and_then(serde_json::Value::as_array) else { return false; };
+    if items.len() > 1000 { return false; }
+    let mut ids = std::collections::HashSet::new();
+    items.iter().all(|item| {
+        let Some(item) = item.as_object() else { return false; };
+        if !has_exact_keys(item, &["id", "framework", "framework_version", "control_code", "title", "description"]) {
+            return false;
+        }
+        let field = |key: &str| item.get(key).and_then(serde_json::Value::as_str);
+        let (Some(id), Some(framework), Some(version), Some(code), Some(title), Some(description)) =
+            (field("id"), field("framework"), field("framework_version"), field("control_code"), field("title"), field("description")) else {
+                return false;
+            };
+        valid_uuid(id) && ids.insert(id)
+            && !framework.trim().is_empty() && framework.chars().count() <= 80
+            && !version.trim().is_empty() && version.chars().count() <= 40
+            && !code.trim().is_empty() && code.chars().count() <= 80
+            && !title.trim().is_empty() && title.chars().count() <= 300
+            && description.chars().count() <= 5000
+    })
+}
+
 fn valid_control_assessment_list(
     payload: &serde_json::Value,
     tenant_id: &str,
@@ -1265,6 +1290,32 @@ impl BffState {
         Ok(payload)
     }
 
+    pub async fn portal_control_definitions(
+        &self,
+        cookie: &HeaderValue,
+        tenant_id: &str,
+    ) -> Result<serde_json::Value, ()> {
+        if !valid_uuid(tenant_id) { return Err(()); }
+        let path = format!("/api/v1/tenants/{tenant_id}/control-definitions");
+        let target = self.target(&path).map_err(|_| ())?;
+        let response = self.client.get(target)
+            .header(reqwest::header::COOKIE, cookie.as_bytes())
+            .header(reqwest::header::ACCEPT, "application/json")
+            .send().await.map_err(|_| ())?;
+        if response.status() != StatusCode::OK { return Err(()); }
+        let content_type = response.headers().get(CONTENT_TYPE)
+            .and_then(|value| value.to_str().ok())
+            .and_then(|value| value.split(';').next()).map(str::trim);
+        if !content_type.is_some_and(|value| value.eq_ignore_ascii_case("application/json")) { return Err(()); }
+        let Some(length) = response.content_length() else { return Err(()); };
+        if length > 512 * 1024 { return Err(()); }
+        let bytes = response.bytes().await.map_err(|_| ())?;
+        if bytes.len() > 512 * 1024 || bytes.len() as u64 != length { return Err(()); }
+        let payload: serde_json::Value = serde_json::from_slice(&bytes).map_err(|_| ())?;
+        if !valid_control_definition_list(&payload) { return Err(()); }
+        Ok(payload)
+    }
+
     pub async fn portal_control_assessments(
         &self,
         cookie: &HeaderValue,
@@ -1581,6 +1632,28 @@ mod tests {
             "review_notes":null,
             "created_at":"2026-01-01T12:30:45.123456Z"
         }]})
+    }
+
+    #[test]
+    fn control_definition_contract_is_strict_bounded_and_rejects_duplicate_ids() {
+        let valid = serde_json::json!({"items":[{
+            "id":"66666666-6666-4666-8666-666666666666",
+            "framework":"ISO27001","framework_version":"2022","control_code":"A.5.1",
+            "title":"Security policy","description":"Define and approve policy."
+        }]});
+        assert!(valid_control_definition_list(&valid));
+        assert!(valid_control_definition_list(&serde_json::json!({"items":[]})));
+        let mut extra = valid.clone();
+        extra["items"][0]["internal_notes"] = serde_json::json!("not public");
+        assert!(!valid_control_definition_list(&extra));
+        let mut duplicate = valid.clone();
+        duplicate["items"].as_array_mut().unwrap().push(valid["items"][0].clone());
+        assert!(!valid_control_definition_list(&duplicate));
+        let mut malformed = valid.clone();
+        malformed["items"][0]["id"] = serde_json::json!("invalid");
+        assert!(!valid_control_definition_list(&malformed));
+        let oversized = serde_json::json!({"items":vec![valid["items"][0].clone();1001]});
+        assert!(!valid_control_definition_list(&oversized));
     }
 
     #[test]
