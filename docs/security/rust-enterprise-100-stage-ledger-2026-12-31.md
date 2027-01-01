@@ -204,3 +204,46 @@ This change has been committed but is not yet verified by exact-head CI. The tes
 ### Compile correction for request-scoped identity middleware (2026-12-31)
 
 The first Rust workspace run after the request-extension change reached compilation and failed because the middleware request binding was not mutable before calling `extensions_mut()`. The compiler identified the exact fix. Commit `e09410e4397384171d0c3a94b06a74d6d1423d5a` adds `mut` to that binding. This is a compile-time correction; no passing CI result is claimed for the corrected head because the GitHub Actions connector did not return a workflow run for that exact commit at the time of inspection. The prior run's Clippy/test steps are not evidence for the corrected commit.
+
+
+## Evidence reconciliation — 2027-01-01
+
+This addendum supersedes older progress statements above where they conflict with the exact-head evidence below. Historical notes are retained for auditability; do not use them as the current status.
+
+### Exact source-head CI evidence
+
+The Rust source and release-candidate workflow completed on PR source head `f72040fb053d639625b3a6f8ceb183fb0ae988bb`:
+
+- Rust workspace quality and security: success (format, Clippy with warnings denied, tests, build, dependency audit).
+- PostgreSQL migration validation: success, including restricted-role OIDC transaction and portal-session integration coverage.
+- Dependency and supply-chain checks: success for Rust and transitional portal npm dependencies.
+- Full Git-history secret scan: success.
+- Repository quality: success, including tenant RLS integration and defensive artifact validation.
+- Release-candidate packaging: success; all 18 job steps completed, including hardened API and portal container builds, non-root portal runtime checks, portal smoke tests, bundle assembly, checksum verification, and artifact upload.
+
+Release workflow run: `53106249207`. Artifact: `global-line-assessment-rust-release-d243858dce4b966289502d8036f3869c8b74f2b9` (ID `18387838343`). SHA-256: `6488b9a30aff30f084feb8052ff477d9ad3e862b152e142958116d2453bafe67`. The workflow built merge ref `d243858dce4b966289502d8036f3869c8b74f2b9`; this is CI's test merge ref, not a merge of PR #61. The bundle records `deployment_status=not_deployed` and `production_release_authorized=false`.
+
+A documentation-only update was subsequently committed to the PR branch as `846d85a69c9a3e41777632f4149911b99e052f62`. PR #61 remains open and Draft, unmerged. At the time of this addendum, the two Vercel status contexts for that documentation commit were successful; the Rust/PostgreSQL CI evidence above is for the exact source head `f72040f`, not a newly rerun suite on the documentation-only commit.
+
+### Corrected implementation boundary
+
+- The Rust API implements Entra Authorization Code + PKCE callback processing, one-time OIDC transaction consumption, ID-token validation, active local-account resolution, and opaque server-side session issuance. The Rust portal relays Entra start/callback/logout and API requests through its same-origin BFF.
+- Root and portal section routes are protected by middleware that resolves the session through `/api/v1/me`; upstream identity-service failure is fail-closed. Logout uses a separate CSRF-protected relay and server-side revocation.
+- Tenant-scoped read views exist for selected engagement, finding, control, and evidence-metadata workflows. This is not full feature parity.
+- Outstanding portal/API work includes tenant switching, complete create/update/review/admin workflows, comprehensive role-negative and cross-tenant tests across every resource, browser E2E coverage, private evidence object storage and malware scanning, and immutable report archive/publication gates.
+- Existing browser portal JavaScript/Vite assets and Node build remain. The TypeScript backend sources were removed from the migration branch, but complete JavaScript/Node/Vite removal is not verified and must not be claimed.
+- No staging acceptance, independent security review, production deployment, or production release authorization is evidenced.
+
+### Next execution order
+
+1. Build the tenant-selection flow from server-resolved membership; reject client-supplied tenant IDs unless membership is revalidated for every request.
+2. Complete the portal workflow parity matrix one workflow at a time, beginning with engagement create/list/select and then findings/remediation and control assessment/reviewer separation.
+3. Add negative authorization tests for every route and nested resource using the restricted runtime database role, including cross-tenant read/write and role escalation attempts.
+4. Implement private evidence storage, tenant-bound upload/download authorization, quarantine, and malware scanning before exposing content upload.
+5. Complete report preview/download/review and immutable archive gates; keep publication disabled until integrity and separation-of-duties tests pass.
+6. Add browser E2E and accessibility/RTL acceptance for login, callback, session expiry, logout, tenant switching, and business workflows.
+7. Only after parity, review every remaining JS/TS/Node/Vite reference and prove a clean build without Node before retiring legacy frontend assets.
+
+### Release decision
+
+NOT APPROVED FOR PRODUCTION. Keep PR #61 Draft and unmerged. Do not remove the transitional frontend or promote the release-candidate artifact without completed parity, staging, independent review, rollback evidence, and explicit authorization.
