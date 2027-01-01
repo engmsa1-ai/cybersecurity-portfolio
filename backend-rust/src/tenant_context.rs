@@ -122,6 +122,26 @@ pub async fn begin_for_tenant(
     principal: &Principal,
     requested_tenant_id: &str,
 ) -> Result<TenantScopedTransaction, TenantContextError> {
+    begin_for_tenant_inner(pool, principal, requested_tenant_id, false).await
+}
+
+/// Begin an administrator transaction after serializing membership lifecycle
+/// operations. The tenant lock is acquired before the caller's membership row
+/// is locked, preventing reciprocal admin updates from deadlocking.
+pub async fn begin_for_tenant_with_membership_lock(
+    pool: &PgPool,
+    principal: &Principal,
+    requested_tenant_id: &str,
+) -> Result<TenantScopedTransaction, TenantContextError> {
+    begin_for_tenant_inner(pool, principal, requested_tenant_id, true).await
+}
+
+async fn begin_for_tenant_inner(
+    pool: &PgPool,
+    principal: &Principal,
+    requested_tenant_id: &str,
+    serialize_membership_lifecycle: bool,
+) -> Result<TenantScopedTransaction, TenantContextError> {
     if !is_uuid(requested_tenant_id) {
         return Err(TenantContextError::Forbidden);
     }
@@ -146,6 +166,17 @@ pub async fn begin_for_tenant(
         .bind(&user_id)
         .execute(&mut *tx)
         .await?;
+
+    if serialize_membership_lifecycle {
+        sqlx::query(
+            "SELECT pg_catalog.pg_advisory_xact_lock(
+                 pg_catalog.hashtextextended('tenant-membership:' || $1::uuid::text, 0)
+             )",
+        )
+        .bind(requested_tenant_id)
+        .execute(&mut *tx)
+        .await?;
+    }
 
     // Before app.tenant_id is set, the membership RLS policy exposes only
     // rows belonging to app.user_id.
