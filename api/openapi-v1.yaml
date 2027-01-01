@@ -20,6 +20,7 @@ tags:
   - name: Evidence
   - name: Reports
   - name: Audit
+  - name: Memberships
 paths:
   /me:
     get:
@@ -347,6 +348,159 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+  /tenants/{tenantId}/memberships:
+    parameters:
+      - name: tenantId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      tags: [Memberships]
+      summary: List tenant memberships for tenant administrators
+      operationId: listTenantMemberships
+      parameters:
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 50
+        - name: role
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [tenant_administrator, engagement_manager, assessor, reviewer, client_viewer]
+        - name: status
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [active, suspended, revoked]
+        - name: cursor
+          in: query
+          required: false
+          description: Opaque keyset cursor returned as nextCursor; URL-encode the complete value.
+          schema:
+            type: string
+            maxLength: 128
+      responses:
+        '200':
+          description: Keyset-paginated tenant membership directory
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [items, nextCursor]
+                properties:
+                  items:
+                    type: array
+                    maxItems: 100
+                    items:
+                      $ref: '#/components/schemas/TenantMembership'
+                  nextCursor:
+                    type: [string, 'null']
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    post:
+      tags: [Memberships]
+      summary: Create an active membership for an existing active account
+      operationId: createTenantMembership
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [userId, role]
+              properties:
+                userId:
+                  type: string
+                  format: uuid
+                role:
+                  type: string
+                  enum: [tenant_administrator, engagement_manager, assessor, reviewer, client_viewer]
+      responses:
+        '201':
+          description: Membership created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TenantMembershipMutation'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: Membership already exists or lifecycle conflict
+        '422':
+          description: Account or membership constraints were not satisfied
+  /tenants/{tenantId}/memberships/{membershipId}:
+    parameters:
+      - name: tenantId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: membershipId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    patch:
+      tags: [Memberships]
+      summary: Update a tenant membership role or status
+      operationId: updateTenantMembership
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              minProperties: 1
+              properties:
+                role:
+                  type: string
+                  enum: [tenant_administrator, engagement_manager, assessor, reviewer, client_viewer]
+                status:
+                  type: string
+                  enum: [active, suspended, revoked]
+      responses:
+        '200':
+          description: Updated membership
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TenantMembershipMutation'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: Membership lifecycle conflict
+        '422':
+          description: Membership lifecycle constraints were not satisfied
   /audit-events:
     get:
       tags: [Audit]
@@ -544,6 +698,55 @@ components:
         status:
           type: string
           enum: [invited, active, suspended, revoked]
+    TenantMembership:
+      type: object
+      additionalProperties: false
+      required: [id, user_id, email, display_name, role, status, created_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        user_id:
+          type: string
+          format: uuid
+        email:
+          type: [string, 'null']
+        display_name:
+          type: [string, 'null']
+        role:
+          type: string
+          enum: [tenant_administrator, engagement_manager, assessor, reviewer, client_viewer]
+        status:
+          type: string
+          enum: [active, suspended, revoked]
+        created_at:
+          type: string
+          format: date-time
+    TenantMembershipMutation:
+      type: object
+      additionalProperties: false
+      required: [item]
+      properties:
+        item:
+          type: object
+          additionalProperties: false
+          required: [id, user_id, role, status, created_at]
+          properties:
+            id:
+              type: string
+              format: uuid
+            user_id:
+              type: string
+              format: uuid
+            role:
+              type: string
+              enum: [tenant_administrator, engagement_manager, assessor, reviewer, client_viewer]
+            status:
+              type: string
+              enum: [active, suspended, revoked]
+            created_at:
+              type: string
+              format: date-time
     EngagementCreate:
       type: object
       additionalProperties: false
