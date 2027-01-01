@@ -2073,9 +2073,10 @@ async fn tenant_controls(
     let csrf_token = cookie.to_str().ok().and_then(global_line_assessment_portal::session_tokens::csrf_token_from_cookie_header);
     let payload = match state.portal_control_assessments(cookie, &tenant_id, &engagement_id).await {
         Ok(payload) => payload,
-        Err(()) => return (StatusCode::BAD_GATEWAY, Html(render_controls(&identity, &tenant_id, &engagement_id, None, csrf_token, role))).into_response(),
+        Err(()) => return (StatusCode::BAD_GATEWAY, Html(render_controls(&identity, &tenant_id, &engagement_id, None, None, csrf_token, role))).into_response(),
     };
-    Html(render_controls(&identity, &tenant_id, &engagement_id, Some(&payload), csrf_token, role)).into_response()
+    let definitions = state.portal_control_definitions(cookie, &tenant_id).await.ok();
+    Html(render_controls(&identity, &tenant_id, &engagement_id, Some(&payload), definitions.as_ref(), csrf_token, role)).into_response()
 }
 
 
@@ -2319,7 +2320,8 @@ fn render_evidence(
 
 fn render_controls(
     identity: &serde_json::Value, tenant_id: &str, engagement_id: &str,
-    payload: Option<&serde_json::Value>, csrf_token: Option<&str>, role: &str,
+    payload: Option<&serde_json::Value>, definitions: Option<&serde_json::Value>,
+    csrf_token: Option<&str>, role: &str,
 ) -> String {
     let tenant_name = identity.get("memberships").and_then(serde_json::Value::as_array)
         .and_then(|items| items.iter().find(|item| item.get("tenantId").and_then(serde_json::Value::as_str) == Some(tenant_id)))
@@ -2348,8 +2350,26 @@ fn render_controls(
         }).collect::<Vec<_>>().join("\n"),
         None => "<p>دریافت کنترل‌ها ممکن نشد؛ دسترسی یا اتصال سرویس را بررسی کنید.</p>".to_owned(),
     };
-    let create_form = if can_assess && csrf_token.is_some() {
-        format!("<section class=\"panel\"><h2>ثبت ارزیابی کنترل جدید</h2><form method=\"post\" action=\"/portal/tenants/{}/engagements/{}/controls\"><input type=\"hidden\" name=\"csrf_token\" value=\"{}\"><label>شناسه تعریف کنترل (UUID)<input name=\"control_definition_id\" required></label><label>شناسه کاربر بازبین تخصیص‌یافته (UUID)<input name=\"assigned_reviewer_user_id\" required></label><label>شناسه مورد دامنه (اختیاری)<input name=\"scope_item_id\"></label><label>سطح بلوغ (۰ تا ۵)<input type=\"number\" min=\"0\" max=\"5\" name=\"maturity_level\"></label><label>وضعیت<select name=\"status\"><option value=\"in_progress\">در حال اجرا</option><option value=\"not_assessed\">ارزیابی‌نشده</option><option value=\"needs_improvement\">نیازمند بهبود</option><option value=\"meets_expectation\">مطابق انتظار</option><option value=\"out_of_scope\">خارج از دامنه</option></select></label><label>یادداشت<textarea name=\"notes\" maxlength=\"5000\"></textarea></label><button type=\"submit\">ثبت ارزیابی</button></form></section>", escape_html(tenant_id), escape_html(engagement_id), csrf)
+    let definition_options = definitions
+        .and_then(|value| value.get("items"))
+        .and_then(serde_json::Value::as_array)
+        .map(|items| items.iter().map(|item| {
+            let id = item.get("id").and_then(serde_json::Value::as_str).unwrap_or_default();
+            let framework = item.get("framework").and_then(serde_json::Value::as_str).unwrap_or_default();
+            let version = item.get("framework_version").and_then(serde_json::Value::as_str).unwrap_or_default();
+            let code = item.get("control_code").and_then(serde_json::Value::as_str).unwrap_or_default();
+            let title = item.get("title").and_then(serde_json::Value::as_str).unwrap_or_default();
+            format!("<option value=\"{}\">{} · {} {} · {}</option>",
+                escape_html(id), escape_html(framework), escape_html(version), escape_html(code), escape_html(title))
+        }).collect::<Vec<_>>().join("\n"))
+        .unwrap_or_default();
+    let definition_select = if definition_options.is_empty() {
+        "<p role=\"status\">فهرست تعریف‌های کنترل در دسترس نیست؛ ثبت ارزیابی جدید موقتاً غیرفعال است.</p>".to_owned()
+    } else {
+        format!("<label>تعریف کنترل<select name=\"control_definition_id\" required><option value=\"\">انتخاب کنید</option>{}</select></label>", definition_options)
+    };
+    let create_form = if can_assess && csrf_token.is_some() && !definition_options.is_empty() {
+        format!("<section class=\"panel\"><h2>ثبت ارزیابی کنترل جدید</h2><form method=\"post\" action=\"/portal/tenants/{}/engagements/{}/controls\"><input type=\"hidden\" name=\"csrf_token\" value=\"{}\">{}<label>شناسه کاربر بازبین تخصیص‌یافته (UUID)<input name=\"assigned_reviewer_user_id\" required></label><label>شناسه مورد دامنه (اختیاری)<input name=\"scope_item_id\"></label><label>سطح بلوغ (۰ تا ۵)<input type=\"number\" min=\"0\" max=\"5\" name=\"maturity_level\"></label><label>وضعیت<select name=\"status\"><option value=\"in_progress\">در حال اجرا</option><option value=\"not_assessed\">ارزیابی‌نشده</option><option value=\"needs_improvement\">نیازمند بهبود</option><option value=\"meets_expectation\">مطابق انتظار</option><option value=\"out_of_scope\">خارج از دامنه</option></select></label><label>یادداشت<textarea name=\"notes\" maxlength=\"5000\"></textarea></label><button type=\"submit\">ثبت ارزیابی</button></form></section>", escape_html(tenant_id), escape_html(engagement_id), csrf, definition_select)
     } else { String::new() };
     format!("<!doctype html><html lang=\"fa\" dir=\"rtl\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>کنترل‌های امنیتی | Global Line</title><link rel=\"stylesheet\" href=\"/assets/app.css\"></head><body><main class=\"main\" id=\"main-content\"><a href=\"/portal/tenants/{}/engagements\">بازگشت به ارزیابی‌ها</a><section class=\"hero\"><h1>ارزیابی کنترل‌های امنیتی</h1><p>سازمان: {}</p><p>شناسه ارزیابی: {}</p></section><section class=\"panel\"><h2>کنترل‌های ثبت‌شده</h2><ul>{}</ul></section>{}</main></body></html>",
         escape_html(tenant_id), escape_html(tenant_name), escape_html(engagement_id), content, create_form)
@@ -2735,15 +2755,16 @@ mod tests {
             "review_status":"pending","assessor_user_id":"11111111-1111-4111-8111-111111111111",
             "notes":"safe note"
         }]});
-        let assessor = render_controls(&identity, tenant_id, engagement_id, Some(&payload), Some("csrf-token"), "assessor");
+        let definitions = serde_json::json!({"items":[{"id":"66666666-6666-4666-8666-666666666666","framework":"ISO27001","framework_version":"2022","control_code":"A.5.1","title":"Security policy","description":"Policy"}]});
+        let assessor = render_controls(&identity, tenant_id, engagement_id, Some(&payload), Some(&definitions), Some("csrf-token"), "assessor");
         assert!(assessor.contains("name=\"csrf_token\""));
         assert!(assessor.contains("به‌روزرسانی ارزیابی"));
         assert!(assessor.contains("&lt;script&gt;bad()&lt;/script&gt;"));
         assert!(!assessor.contains("ثبت تصمیم بازبینی"));
-        let reviewer = render_controls(&identity, tenant_id, engagement_id, Some(&payload), Some("csrf-token"), "reviewer");
+        let reviewer = render_controls(&identity, tenant_id, engagement_id, Some(&payload), Some(&definitions), Some("csrf-token"), "reviewer");
         assert!(reviewer.contains("ثبت تصمیم بازبینی"));
         assert!(!reviewer.contains("ثبت ارزیابی کنترل جدید"));
-        let no_csrf = render_controls(&identity, tenant_id, engagement_id, Some(&payload), None, "assessor");
+        let no_csrf = render_controls(&identity, tenant_id, engagement_id, Some(&payload), Some(&definitions), None, "assessor");
         assert!(!no_csrf.contains("ثبت ارزیابی کنترل جدید"));
     }
 
