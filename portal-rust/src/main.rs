@@ -3888,7 +3888,6 @@ mod tests {
             Some(&payload),
             None,
             None,
-            None,
             Some("csrf-test"),
             "assessor",
         );
