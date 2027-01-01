@@ -493,7 +493,10 @@ async fn tenant_reports(
         Err(_) => return StatusCode::UNAUTHORIZED.into_response(),
     };
     let role = membership_role(&identity, &tenant_id).unwrap_or_default();
-    let csrf_token = if matches!(role, "tenant_administrator" | "engagement_manager" | "assessor") {
+    let csrf_token = if matches!(
+        role,
+        "tenant_administrator" | "engagement_manager" | "assessor"
+    ) {
         global_line_assessment_portal::session_tokens::csrf_token_from_cookie_header(cookie_header)
     } else {
         None
@@ -506,7 +509,13 @@ async fn tenant_reports(
         Err(()) => {
             return (
                 StatusCode::BAD_GATEWAY,
-                Html(render_reports(&identity, &tenant_id, &engagement_id, None, csrf_token)),
+                Html(render_reports(
+                    &identity,
+                    &tenant_id,
+                    &engagement_id,
+                    None,
+                    csrf_token,
+                )),
             )
                 .into_response();
         }
@@ -526,7 +535,12 @@ fn membership_role<'a>(identity: &'a serde_json::Value, tenant_id: &str) -> Opti
         .get("memberships")?
         .as_array()?
         .iter()
-        .find(|membership| membership.get("tenantId").and_then(serde_json::Value::as_str) == Some(tenant_id))?
+        .find(|membership| {
+            membership
+                .get("tenantId")
+                .and_then(serde_json::Value::as_str)
+                == Some(tenant_id)
+        })?
         .get("role")?
         .as_str()
 }
@@ -555,7 +569,9 @@ async fn create_tenant_report(
     let Ok(cookie_header) = cookies[0].to_str().map(str::to_owned) else {
         return StatusCode::UNAUTHORIZED.into_response();
     };
-    if global_line_assessment_portal::session_tokens::token_from_cookie_header(&cookie_header).is_none() {
+    if global_line_assessment_portal::session_tokens::token_from_cookie_header(&cookie_header)
+        .is_none()
+    {
         return StatusCode::UNAUTHORIZED.into_response();
     }
     let origins = request.headers().get_all(ORIGIN).iter().collect::<Vec<_>>();
@@ -565,7 +581,11 @@ async fn create_tenant_report(
     let Ok(origin) = origins[0].to_str().map(str::to_owned) else {
         return StatusCode::FORBIDDEN.into_response();
     };
-    let content_types = request.headers().get_all(CONTENT_TYPE).iter().collect::<Vec<_>>();
+    let content_types = request
+        .headers()
+        .get_all(CONTENT_TYPE)
+        .iter()
+        .collect::<Vec<_>>();
     if content_types.len() != 1
         || content_types[0]
             .to_str()
