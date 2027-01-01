@@ -434,7 +434,7 @@ fn parse_member_directory_query(query: Option<&str>) -> Result<MemberDirectoryQu
     }
     if let Some(value) = parsed.cursor.as_deref() {
         let Some((timestamp, id)) = value.split_once(',') else { return Err(StatusCode::BAD_REQUEST); };
-        if timestamp.len() != 27 || !timestamp.ends_with('Z') || !bff::valid_uuid(id)
+        if !bff::valid_created_at(timestamp) || !bff::valid_uuid(id)
             || value.matches(',').count() != 1
         { return Err(StatusCode::BAD_REQUEST); }
     }
