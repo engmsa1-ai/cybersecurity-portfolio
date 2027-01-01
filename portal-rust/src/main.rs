@@ -245,7 +245,13 @@ async fn tenant_engagements(
                 .into_response();
         }
     };
-    Html(render_engagements(&identity, &tenant_id, Some(&payload), csrf_token)).into_response()
+    Html(render_engagements(
+        &identity,
+        &tenant_id,
+        Some(&payload),
+        csrf_token,
+    ))
+    .into_response()
 }
 
 fn parse_engagement_create_form(
@@ -279,13 +285,25 @@ fn parse_engagement_create_form(
         if bytes.len() != 10 || bytes[4] != b'-' || bytes[7] != b'-' {
             return false;
         }
-        if !bytes.iter().enumerate().all(|(i, b)| i == 4 || i == 7 || b.is_ascii_digit()) {
+        if !bytes
+            .iter()
+            .enumerate()
+            .all(|(i, b)| i == 4 || i == 7 || b.is_ascii_digit())
+        {
             return false;
         }
-        let Ok(year) = value[0..4].parse::<u32>() else { return false };
-        let Ok(month) = value[5..7].parse::<u32>() else { return false };
-        let Ok(day) = value[8..10].parse::<u32>() else { return false };
-        if year == 0 || !(1..=12).contains(&month) || day == 0 { return false; }
+        let Ok(year) = value[0..4].parse::<u32>() else {
+            return false;
+        };
+        let Ok(month) = value[5..7].parse::<u32>() else {
+            return false;
+        };
+        let Ok(day) = value[8..10].parse::<u32>() else {
+            return false;
+        };
+        if year == 0 || !(1..=12).contains(&month) || day == 0 {
+            return false;
+        }
         let leap = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0);
         let days = match month {
             1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
@@ -296,13 +314,25 @@ fn parse_engagement_create_form(
         };
         day <= days
     };
-    for date in [start_date.as_deref(), end_date.as_deref()].into_iter().flatten() {
-        if !valid_date(date) { return Err(StatusCode::BAD_REQUEST); }
+    for date in [start_date.as_deref(), end_date.as_deref()]
+        .into_iter()
+        .flatten()
+    {
+        if !valid_date(date) {
+            return Err(StatusCode::BAD_REQUEST);
+        }
     }
     if let (Some(start), Some(end)) = (start_date.as_deref(), end_date.as_deref()) {
-        if end < start { return Err(StatusCode::BAD_REQUEST); }
+        if end < start {
+            return Err(StatusCode::BAD_REQUEST);
+        }
     }
-    Ok((csrf_token, name, start_date.filter(|v| !v.is_empty()), end_date.filter(|v| !v.is_empty())))
+    Ok((
+        csrf_token,
+        name,
+        start_date.filter(|v| !v.is_empty()),
+        end_date.filter(|v| !v.is_empty()),
+    ))
 }
 
 async fn create_tenant_engagement(
@@ -319,55 +349,93 @@ async fn create_tenant_engagement(
     let can_manage = identity
         .get("memberships")
         .and_then(serde_json::Value::as_array)
-        .is_some_and(|items| items.iter().any(|item| {
-            item.get("tenantId").and_then(serde_json::Value::as_str) == Some(tenant_id.as_str())
-                && item.get("role").and_then(serde_json::Value::as_str)
-                    .is_some_and(|role| matches!(role, "tenant_administrator" | "engagement_manager"))
-        }));
+        .is_some_and(|items| {
+            items.iter().any(|item| {
+                item.get("tenantId").and_then(serde_json::Value::as_str)
+                    == Some(tenant_id.as_str())
+                    && item
+                        .get("role")
+                        .and_then(serde_json::Value::as_str)
+                        .is_some_and(|role| {
+                            matches!(role, "tenant_administrator" | "engagement_manager")
+                        })
+            })
+        });
     if !can_manage {
         return StatusCode::FORBIDDEN.into_response();
     }
 
     let (parts, body) = request.into_parts();
     let cookies = parts.headers.get_all(COOKIE).iter().collect::<Vec<_>>();
-    if cookies.len() != 1 { return StatusCode::UNAUTHORIZED.into_response(); }
-    let Ok(cookie_header) = cookies[0].to_str() else { return StatusCode::UNAUTHORIZED.into_response(); };
-    if global_line_assessment_portal::session_tokens::token_from_cookie_header(cookie_header).is_none() {
+    if cookies.len() != 1 {
+        return StatusCode::UNAUTHORIZED.into_response();
+    }
+    let Ok(cookie_header) = cookies[0].to_str() else {
+        return StatusCode::UNAUTHORIZED.into_response();
+    };
+    if global_line_assessment_portal::session_tokens::token_from_cookie_header(cookie_header)
+        .is_none()
+    {
         return StatusCode::UNAUTHORIZED.into_response();
     }
     let origins = parts.headers.get_all(ORIGIN).iter().collect::<Vec<_>>();
-    if origins.len() != 1 { return StatusCode::FORBIDDEN.into_response(); }
-    let Ok(origin) = origins[0].to_str() else { return StatusCode::FORBIDDEN.into_response(); };
-    let content_types = parts.headers.get_all(CONTENT_TYPE).iter().collect::<Vec<_>>();
-    if content_types.len() != 1 || content_types[0].to_str().ok()
-        .and_then(|v| v.split(';').next()).map(str::trim) != Some("application/x-www-form-urlencoded") {
+    if origins.len() != 1 {
+        return StatusCode::FORBIDDEN.into_response();
+    }
+    let Ok(origin) = origins[0].to_str() else {
+        return StatusCode::FORBIDDEN.into_response();
+    };
+    let content_types = parts
+        .headers
+        .get_all(CONTENT_TYPE)
+        .iter()
+        .collect::<Vec<_>>();
+    if content_types.len() != 1
+        || content_types[0]
+            .to_str()
+            .ok()
+            .and_then(|v| v.split(';').next())
+            .map(str::trim)
+            != Some("application/x-www-form-urlencoded")
+    {
         return StatusCode::UNSUPPORTED_MEDIA_TYPE.into_response();
     }
     let body = match to_bytes(body, 8 * 1024).await {
         Ok(body) => body,
         Err(_) => return StatusCode::BAD_REQUEST.into_response(),
     };
-    let Ok(form) = std::str::from_utf8(&body) else { return StatusCode::BAD_REQUEST.into_response(); };
+    let Ok(form) = std::str::from_utf8(&body) else {
+        return StatusCode::BAD_REQUEST.into_response();
+    };
     let (csrf_token, name, start_date, end_date) = match parse_engagement_create_form(form) {
         Ok(values) => values,
         Err(status) => return status.into_response(),
     };
     if !global_line_assessment_portal::session_tokens::csrf_token_matches(
-        &[csrf_token.as_str()], cookie_header,
+        &[csrf_token.as_str()],
+        cookie_header,
     ) {
         return StatusCode::FORBIDDEN.into_response();
     }
     let mut payload = serde_json::json!({"name": name});
-    if let Some(date) = start_date { payload["startDate"] = serde_json::Value::String(date); }
-    if let Some(date) = end_date { payload["endDate"] = serde_json::Value::String(date); }
+    if let Some(date) = start_date {
+        payload["startDate"] = serde_json::Value::String(date);
+    }
+    if let Some(date) = end_date {
+        payload["endDate"] = serde_json::Value::String(date);
+    }
     let upstream = match axum::http::Request::builder()
         .method("POST")
         .uri(format!("/api/v1/tenants/{tenant_id}/engagements"))
         .header(COOKIE, cookie_header)
         .header(ORIGIN, origin)
-        .header(global_line_assessment_portal::session_tokens::CSRF_HEADER_NAME, csrf_token)
+        .header(
+            global_line_assessment_portal::session_tokens::CSRF_HEADER_NAME,
+            csrf_token,
+        )
         .header(CONTENT_TYPE, "application/json")
-        .body(Body::from(payload.to_string())) {
+        .body(Body::from(payload.to_string()))
+    {
         Ok(request) => request,
         Err(_) => return StatusCode::INTERNAL_SERVER_ERROR.into_response(),
     };
@@ -2931,7 +2999,9 @@ mod tests {
                 "unexpected create form visibility for role={role}, csrf={csrf:?}"
             );
             assert_eq!(
-                html.contains("action=\"/portal/tenants/22222222-2222-4222-8222-222222222222/engagements\""),
+                html.contains(
+                    "action=\"/portal/tenants/22222222-2222-4222-8222-222222222222/engagements\""
+                ),
                 expected
             );
         }
