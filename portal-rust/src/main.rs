@@ -288,11 +288,14 @@ fn render_reports(
     engagement_id: &str,
     payload: Option<&serde_json::Value>,
 ) -> String {
-    let tenant_name = identity.get("memberships")
+    let tenant_name = identity
+        .get("memberships")
         .and_then(serde_json::Value::as_array)
-        .and_then(|items| items.iter().find(|item| {
-            item.get("tenantId").and_then(serde_json::Value::as_str) == Some(tenant_id)
-        }))
+        .and_then(|items| {
+            items.iter().find(|item| {
+                item.get("tenantId").and_then(serde_json::Value::as_str) == Some(tenant_id)
+            })
+        })
         .and_then(|item| item.get("tenantName"))
         .and_then(serde_json::Value::as_str)
         .unwrap_or("سازمان");
@@ -591,7 +594,8 @@ fn render_audit(
     };
     format!(
         "<!doctype html><html lang=\"fa\" dir=\"rtl\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>حسابرسی سازمان | Global Line</title><link rel=\"stylesheet\" href=\"/assets/app.css\"></head><body><main class=\"main\" id=\"main-content\"><a href=\"/portal/overview\">بازگشت به نمای کلی</a><section class=\"hero\"><h1>رویدادهای حسابرسی</h1><p>سازمان: {}</p></section><section class=\"panel\"><table><thead><tr><th>عملیات</th><th>منبع</th><th>نتیجه</th><th>زمان (UTC)</th></tr></thead><tbody>{}</tbody></table></section></main></body></html>",
-        escape_html(tenant_name), rows
+        escape_html(tenant_name),
+        rows
     )
 }
 
