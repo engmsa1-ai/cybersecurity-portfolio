@@ -1155,9 +1155,9 @@ fn render_engagements(
     )
 }
 
-fn parse_finding_create_form(
-    form: &str,
-) -> Result<(String, String, String, String, Option<i16>, Option<i16>), StatusCode> {
+type FindingCreateForm = (String, String, String, String, Option<i16>, Option<i16>);
+
+fn parse_finding_create_form(form: &str) -> Result<FindingCreateForm, StatusCode> {
     let mut csrf = None;
     let mut title = None;
     let mut description = None;
@@ -2706,7 +2706,6 @@ mod tests {
             "22222222-2222-4222-8222-222222222222",
             "33333333-3333-4333-8333-333333333333",
             Some(&payload),
-            None,
         );
         assert!(html.contains("&lt;img src=x onerror=alert(1)&gt;"));
         assert!(html.contains("&lt;svg onload=alert(1)&gt;"));
@@ -2738,7 +2737,6 @@ mod tests {
             "22222222-2222-4222-8222-222222222222",
             "33333333-3333-4333-8333-333333333333",
             Some(&payload),
-            None,
         );
         assert!(html.contains("&lt;script&gt;bad()&lt;/script&gt;"));
         assert!(html.contains("&lt;img src=x onerror=alert(1)&gt;"));
