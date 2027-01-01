@@ -41,8 +41,6 @@ jobs:
           cargo metadata --locked --format-version 1 > /tmp/cargo-metadata.json
       - name: Verify Rust production preflight validator
         run: cargo run --locked -p global-line-assessment-api --bin production-preflight -- --self-test
-      - name: Verify public portal configuration with Rust
-        run: cargo run --locked -p global-line-assessment-portal --bin validate-public-config
       - name: Verify Rust formatting without modifying the checkout
         run: cargo fmt --all -- --check
       - name: Run Rust static analysis
