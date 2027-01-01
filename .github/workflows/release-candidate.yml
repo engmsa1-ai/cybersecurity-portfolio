@@ -29,10 +29,6 @@ jobs:
           rustup default 1.94.1
           rustc --version | grep -q '^rustc 1.94.1 '
           cargo --version | grep -q '^cargo 1.94.1 '
-      - name: Set up Node.js for the transitional portal only
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
-        with:
-          node-version: "22"
       - name: Resolve the reviewed workspace lockfile
         shell: bash
         run: |
@@ -55,12 +51,6 @@ jobs:
         run: cargo test --workspace --locked
       - name: Build Rust workspace
         run: cargo build --workspace --release --locked
-      - name: Build existing portal assets
-        working-directory: portal
-        run: |
-          npm ci --ignore-scripts --no-audit --no-fund
-          npm audit --audit-level=high
-          npm run build
       - name: Build hardened Rust API container
         run: docker build --pull --build-arg VCS_REF=${GITHUB_SHA} --file backend-rust/Dockerfile --tag global-line-assessment-api:${GITHUB_SHA} .
       - name: Build hardened Rust portal container
@@ -136,13 +126,11 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          mkdir -p release/bin release/portal
+          mkdir -p release/bin
           cp target/release/global-line-assessment-api release/bin/
           cp target/release/global-line-assessment-portal release/bin/
           cp Cargo.lock release/
           cargo metadata --locked --format-version 1 > release/cargo-metadata.json
-          npm --prefix portal sbom --sbom-format=cyclonedx > release/portal-sbom.cdx.json
-          cp -R portal/dist/. release/portal/
           docker save "global-line-assessment-api:${GITHUB_SHA}" -o release/backend-image.tar
           docker save "global-line-assessment-portal:${GITHUB_SHA}" -o release/portal-image.tar
           cat > release/RELEASE-METADATA.txt <<EOF
@@ -153,12 +141,10 @@ jobs:
           built_at_utc=$(date -u +%Y-%m-%dT%H:%M:%SZ)
           backend_runtime=Rust_Axum
           portal_runtime=Rust_Axum_server_rendered_candidate
-          legacy_portal_assets=transitional_validation_only
+          legacy_portal_assets=source_retained_for_feature_parity_review_not_packaged
           deployment_status=not_deployed
           production_release_authorized=false
           EOF
-          tar -czf release/portal-dist.tar.gz -C release/portal .
-          rm -rf release/portal
           (
             cd release
             find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS
