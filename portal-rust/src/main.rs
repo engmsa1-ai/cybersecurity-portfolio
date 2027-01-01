@@ -412,7 +412,7 @@ async fn update_tenant_member(
     }
 }
 
-#[derive(Default)]
+#[derive(Debug, Default)]
 struct MemberDirectoryQuery {
     cursor: Option<String>,
     role: Option<String>,
