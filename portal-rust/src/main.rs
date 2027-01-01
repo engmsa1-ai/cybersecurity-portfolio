@@ -2539,7 +2539,10 @@ mod tests {
         assert!(html.contains("&lt;script&gt;alert(1)&lt;/script&gt;"));
         assert!(!html.contains("<script>alert(1)</script>"));
         assert!(html.contains("member@example.org"));
-        assert!(html.contains("حفاظت CSRF"));\n        assert!(html.contains("name=\\"csrf_token\\""));
+        assert!(html.contains("حفاظت CSRF"));
+        assert!(html.contains("name=\"csrf_token\""));
+        assert!(html.contains("name=\"role\""));
+        assert!(html.contains("name=\"status\""));
     }
 
     #[test]
