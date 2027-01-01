@@ -16,6 +16,12 @@ async fn attempt_demotion(
     barrier: Arc<Barrier>,
 ) -> Result<(), String> {
     let mut transaction = pool.begin().await.map_err(|error| error.to_string())?;
+    // The API relies on READ COMMITTED so the authorization check following
+    // the tenant advisory lock observes a transaction that just committed.
+    sqlx::query("SET TRANSACTION ISOLATION LEVEL READ COMMITTED")
+        .execute(&mut *transaction)
+        .await
+        .map_err(|error| error.to_string())?;
     sqlx::query("SET LOCAL ROLE assessment_api_runtime")
         .execute(&mut *transaction)
         .await
