@@ -769,6 +769,65 @@ impl BffState {
 
     /// Fetch report summaries for one tenant engagement through the authenticated BFF.
     /// Response fields are validated before they can reach server-rendered HTML.
+    /// Fetch the legacy-compatible tenant membership directory through the authenticated BFF.
+    /// The API enforces tenant-administrator authorization; exact fields are checked before rendering.
+    pub async fn portal_members(
+        &self,
+        cookie: &HeaderValue,
+        tenant_id: &str,
+    ) -> Result<serde_json::Value, ()> {
+        if !valid_uuid(tenant_id) {
+            return Err(());
+        }
+        let path = format!("/api/v1/tenants/{tenant_id}/members");
+        let target = self.target(&path).map_err(|_| ())?;
+        let response = self.client.get(target)
+            .header(reqwest::header::COOKIE, cookie.as_bytes())
+            .header(reqwest::header::ACCEPT, "application/json")
+            .send().await.map_err(|_| ())?;
+        if response.status() != StatusCode::OK {
+            return Err(());
+        }
+        let content_type = response.headers().get(CONTENT_TYPE)
+            .and_then(|value| value.to_str().ok())
+            .and_then(|value| value.split(';').next())
+            .map(str::trim);
+        if !content_type.is_some_and(|value| value.eq_ignore_ascii_case("application/json")) {
+            return Err(());
+        }
+        let Some(length) = response.content_length() else { return Err(()); };
+        if length > 512 * 1024 { return Err(()); }
+        let bytes = response.bytes().await.map_err(|_| ())?;
+        if bytes.len() > 512 * 1024 || bytes.len() as u64 != length { return Err(()); }
+        let payload: serde_json::Value = serde_json::from_slice(&bytes).map_err(|_| ())?;
+        let Some(object) = payload.as_object() else { return Err(()); };
+        if !has_exact_keys(object, &["items"]) { return Err(()); }
+        let Some(items) = object.get("items").and_then(serde_json::Value::as_array) else { return Err(()); };
+        if items.len() > 500 { return Err(()); }
+        let mut ids = std::collections::HashSet::new();
+        let valid_roles = ["tenant_administrator", "engagement_manager", "assessor", "reviewer", "client_viewer"];
+        let valid_statuses = ["active", "suspended", "revoked"];
+        for item in items {
+            let Some(item) = item.as_object() else { return Err(()); };
+            if !has_exact_keys(item, &["id", "user_id", "email", "display_name", "role", "status", "created_at"]) {
+                return Err(());
+            }
+            let (Some(id), Some(user_id), Some(role), Some(status), Some(created_at)) = (
+                item.get("id").and_then(serde_json::Value::as_str),
+                item.get("user_id").and_then(serde_json::Value::as_str),
+                item.get("role").and_then(serde_json::Value::as_str),
+                item.get("status").and_then(serde_json::Value::as_str),
+                item.get("created_at").and_then(serde_json::Value::as_str),
+            ) else { return Err(()); };
+            if !valid_uuid(id) || !valid_uuid(user_id) || !ids.insert(id.to_owned())
+                || !valid_roles.contains(&role) || !valid_statuses.contains(&status)
+                || !valid_created_at(created_at)
+                || !["email", "display_name"].iter().all(|key| item.get(*key).is_some_and(|v| v.is_null() || v.is_string()))
+            { return Err(()); }
+        }
+        Ok(payload)
+    }
+
     pub async fn portal_reports(
         &self,
         cookie: &HeaderValue,
