@@ -2763,7 +2763,7 @@ mod tests {
         let assessor = render_controls(&identity, tenant_id, engagement_id, Some(&payload), Some(&definitions), Some("csrf-token"), "assessor");
         assert!(assessor.contains("name=\"csrf_token\""));
         assert!(assessor.contains("به‌روزرسانی ارزیابی"));
-        assert!(assessor.contains("name=\\"control_definition_id\\""));
+        assert!(assessor.contains("name=\"control_definition_id\""));
         assert!(assessor.contains("ISO27001 · 2022 A.5.1 · Security policy"));
         assert!(assessor.contains("&lt;script&gt;bad()&lt;/script&gt;"));
         assert!(!assessor.contains("ثبت تصمیم بازبینی"));
