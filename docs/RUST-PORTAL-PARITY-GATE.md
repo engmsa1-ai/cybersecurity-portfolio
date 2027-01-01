@@ -52,6 +52,26 @@ A migration reviewer must verify all items against the same candidate commit:
 
 ## Current verified state
 
-The repository still contains `portal/` as a JavaScript/Vite reference implementation and `portal-rust/` as the Rust/Axum candidate. TypeScript source/compiler configuration has been removed. The release-candidate workflow and dependency-security workflow have now stopped installing Node.js, running npm audit, building Vite assets, or packaging the legacy browser bundle; the Rust portal container no longer copies the legacy JavaScript config, and its runtime uses `APP_ENV` rather than the Node-specific `NODE_ENV`. The legacy `portal/` source, `package.json`, lockfile, Vite config, and browser JavaScript are intentionally retained only as a feature-parity reference until the Rust workflows pass the acceptance gates above. Therefore Node.js/Vite are removed from the current Rust release pipeline, but JavaScript/Vite source has not yet been fully deleted from the repository. CI for these latest commits is still running; browser-level parity and staging validation are not complete.
+The repository still contains `portal/` as a JavaScript/Vite reference implementation and `portal-rust/` as the Rust/Axum candidate. TypeScript source/compiler configuration has been removed. The release-candidate workflow and dependency-security workflow have now stopped installing Node.js, running npm audit, building Vite assets, or packaging the legacy browser bundle; the Rust portal container no longer copies the legacy JavaScript config, and its runtime uses `APP_ENV` rather than the Node-specific `NODE_ENV`. The legacy `portal/` source, `package.json`, lockfile, Vite config, and browser JavaScript are intentionally retained only as a feature-parity reference until the Rust workflows pass the acceptance gates above. Therefore Node.js/Vite are removed from the current Rust release pipeline, but JavaScript/Vite source has not yet been fully deleted from the repository. For candidate commit `5b1011b428ab3a2dbc3df7ce09addc3e3d3803d7` (2027-01-02 verification), the Rust workspace quality/security workflow, dependency and supply-chain checks, PostgreSQL migration validation, repository quality, and full-history secret scan completed successfully. The release-candidate workflow was still pending at verification time. Browser-level parity and staging validation are not complete.
 
 This gate must be updated with commit-specific test evidence as workflows are migrated. A green compile or unit-test run alone does not satisfy feature parity.
+
+
+## Commit-specific CI evidence
+
+Candidate: `5b1011b428ab3a2dbc3df7ce09addc3e3d3803d7`
+
+Verified GitHub Actions results on 2027-01-02:
+
+| Workflow | Result | Evidence |
+|---|---|---|
+| Rust workspace quality and security | Passed | Formatting, whitespace, Clippy with warnings denied, all workspace tests, all workspace targets build, Rust dependency audit |
+| Dependency and supply-chain checks | Passed | Rust dependency audit |
+| PostgreSQL migration validation | Passed | Ordered migrations, required schema/security controls, OIDC/session integration, tenant-administrator concurrency test |
+| Repository quality | Passed | Workflow conclusion: success |
+| Full Git history secret scan | Passed | Workflow conclusion: success |
+| Build release candidate | Pending | No successful release-candidate result available at verification time |
+
+These results validate the Rust workspace and database migration checks for this candidate commit; they do **not** establish full portal feature parity, Entra end-to-end behavior, browser accessibility, staging readiness, or permission to remove the legacy portal.
+
+The legacy `portal/` JavaScript/Vite reference remains in the branch, including `portal/package.json` and `portal/vite.config.js`. Do not delete it until the parity and cutover checklist above is satisfied.
