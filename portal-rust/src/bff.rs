@@ -2470,7 +2470,8 @@ mod tests {
         let cookie = HeaderValue::from_static("__Host-gl_session=valid");
         let payload = state.portal_members(&cookie, "22222222-2222-4222-8222-222222222222", None).await.unwrap();
         assert_eq!(payload["items"][0]["role"], "assessor");
-        assert_eq!(payload["items"][0]["status"], "active");\n        assert!(payload["nextCursor"].as_str().is_some());
+        assert_eq!(payload["items"][0]["status"], "active");
+        assert!(payload["nextCursor"].as_str().is_some());
         server.abort();
     }
 
