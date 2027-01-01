@@ -35,6 +35,20 @@ async fn attempt_demotion(
 
     barrier.wait().await;
 
+    // Match the API transaction boundary: acquire the tenant lock in its own
+    // statement before invoking the SECURITY DEFINER function. PostgreSQL
+    // establishes a fresh READ COMMITTED snapshot for the function statement
+    // after a blocked lock acquisition has completed.
+    sqlx::query(
+        "SELECT pg_catalog.pg_advisory_xact_lock(
+             pg_catalog.hashtextextended('tenant-membership:' || $1::uuid::text, 0)
+         )",
+    )
+    .bind(TENANT_ID)
+    .execute(&mut *transaction)
+    .await
+    .map_err(|error| error.to_string())?;
+
     let result = sqlx::query_scalar::<_, String>(
         "SELECT membership_private.app_update_tenant_membership(
              $1::uuid, $2::uuid, 'assessor', 'active'
