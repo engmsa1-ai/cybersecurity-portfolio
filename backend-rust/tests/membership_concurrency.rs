@@ -150,6 +150,16 @@ async fn concurrent_admin_demotions_cannot_remove_both_active_administrators() {
         .execute(&mut *verification)
         .await
         .expect("assume restricted runtime role for final verification");
+    sqlx::query(
+        "SELECT set_config('app.tenant_id', $1, true),
+                set_config('app.user_id', $2, true),
+                set_config('app.request_id', 'membership-race-verification', true)",
+    )
+    .bind(TENANT_ID)
+    .bind(ADMIN_ONE_ID)
+    .execute(&mut *verification)
+    .await
+    .expect("set tenant-scoped RLS identity for final verification");
     let active_administrators = sqlx::query_scalar::<_, i64>(
         "SELECT count(*)
            FROM memberships
