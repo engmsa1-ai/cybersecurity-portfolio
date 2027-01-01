@@ -2186,6 +2186,48 @@ mod tests {
     }
 
     #[test]
+    fn tenant_audit_navigation_is_visible_only_to_authorized_roles() {
+        let tenant_id = "22222222-2222-4222-8222-222222222222";
+        for (role, expected) in [
+            ("tenant_administrator", true),
+            ("reviewer", true),
+            ("assessor", false),
+            ("client_viewer", false),
+        ] {
+            let identity = serde_json::json!({
+                "user": {"displayName": "Portal User", "email": "user@example.org"},
+                "memberships": [{
+                    "tenantId": tenant_id,
+                    "tenantName": "Example Tenant",
+                    "role": role
+                }]
+            });
+            let html = identity_summary(Some(&identity));
+            assert_eq!(
+                html.contains(&format!("/portal/tenants/{tenant_id}/audit")),
+                expected,
+                "incorrect audit navigation visibility for role {role}"
+            );
+        }
+    }
+
+    #[test]
+    fn tenant_audit_navigation_escapes_untrusted_tenant_names() {
+        let identity = serde_json::json!({
+            "user": {"displayName": "Portal User", "email": "user@example.org"},
+            "memberships": [{
+                "tenantId": "22222222-2222-4222-8222-222222222222",
+                "tenantName": "<img src=x onerror=alert(1)>",
+                "role": "reviewer"
+            }]
+        });
+        let html = identity_summary(Some(&identity));
+        assert!(html.contains("&lt;img src=x onerror=alert(1)&gt;"));
+        assert!(!html.contains("<img src=x onerror=alert(1)>"));
+        assert!(html.contains("/portal/tenants/22222222-2222-4222-8222-222222222222/audit"));
+    }
+
+    #[test]
     fn empty_membership_identity_is_rendered_without_fabricated_tenant() {
         let identity = serde_json::json!({
             "user": {
