@@ -2685,7 +2685,7 @@ mod tests {
         assert!(html.contains("lang=\"fa\" dir=\"rtl\""));
         assert!(!html.contains("<script"));
         assert!(html.contains("action=\"/auth/logout\""));
-                html.contains("name=\"csrf_token\""),
+        assert!(html.contains("name=\"csrf_token\""));
         assert!(html.contains(&format!("value=\"{}\"", "Q".repeat(43))));
         upstream_task.abort();
     }
@@ -3244,9 +3244,9 @@ mod tests {
         assert!(!html.contains("<script>alert(1)</script>"));
         assert!(html.contains("member@example.org"));
         assert!(html.contains("حفاظت CSRF"));
-                html.contains("name=\"csrf_token\""),
-                html.contains("name=\"csrf_token\""),
-                html.contains("name=\"csrf_token\""),
+        assert!(html.contains("name=\"csrf_token\""));
+        assert!(html.contains("name=\"role\""));
+        assert!(html.contains("name=\"status\""));
         assert!(html.contains("aria-label=\"فیلتر اعضا\""));
         assert!(html.contains("value=\"assessor\" selected"));
         assert!(html.contains("value=\"active\" selected"));
