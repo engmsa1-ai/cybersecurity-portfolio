@@ -592,7 +592,9 @@ async fn tenant_members(
         Err(()) => {
             return (
                 StatusCode::BAD_GATEWAY,
-                Html(render_members(&identity, &tenant_id, None, csrf_token, None, None)),
+                Html(render_members(
+                    &identity, &tenant_id, None, csrf_token, None, None,
+                )),
             )
                 .into_response();
         }
