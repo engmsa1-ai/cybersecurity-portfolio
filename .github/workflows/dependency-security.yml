@@ -9,8 +9,6 @@ on:
       - "rust-toolchain.toml"
       - "backend-rust/**"
       - "portal-rust/**"
-      - "portal/package.json"
-      - "portal/package-lock.json"
       - ".github/workflows/dependency-security.yml"
   pull_request:
     branches: [main]
@@ -58,20 +56,3 @@ jobs:
       - name: Audit Rust dependencies
         run: cargo audit --deny warnings
 
-  portal-audit:
-    name: Audit existing portal npm dependencies
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: portal
-    steps:
-      - name: Check out repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - name: Set up Node.js 22
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
-        with:
-          node-version: "22"
-      - name: Install exact dependencies from committed lockfile
-        run: npm ci --ignore-scripts --no-audit --no-fund
-      - name: Audit installed dependency tree
-        run: npm audit --audit-level=high
