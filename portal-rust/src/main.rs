@@ -1883,9 +1883,9 @@ mod tests {
             Some(&payload),
             Some("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"),
         );
-        assert!(html.contains("name=\\"csrf_token\\""));
-        assert!(html.contains("name=\\"title\\""));
-        assert!(html.contains("name=\\"description\\""));
+        assert!(html.contains("name=\"csrf_token\""));
+        assert!(html.contains("name=\"title\""));
+        assert!(html.contains("name=\"description\""));
 
         let read_only = render_findings(
             &identity,
