@@ -3547,6 +3547,8 @@ mod tests {
             "22222222-2222-4222-8222-222222222222",
             "33333333-3333-4333-8333-333333333333",
             Some(&payload),
+            Some("csrf-test"),
+            "assessor",
         );
         assert!(html.contains("&lt;script&gt;bad()&lt;/script&gt;"));
         assert!(html.contains("&lt;img src=x onerror=alert(1)&gt;"));
