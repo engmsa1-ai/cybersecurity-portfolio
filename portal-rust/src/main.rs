@@ -446,6 +446,16 @@ async fn create_tenant_engagement(
     }
 }
 
+fn parse_report_create_form(form: &str) -> Result<String, StatusCode> {
+    let mut csrf_token = None;
+    for (key, value) in url::form_urlencoded::parse(form.as_bytes()) {
+        if key != "csrf_token" || csrf_token.replace(value.into_owned()).is_some() {
+            return Err(StatusCode::FORBIDDEN);
+        }
+    }
+    csrf_token.ok_or(StatusCode::BAD_REQUEST)
+}
+
 async fn tenant_reports(
     Path((tenant_id, engagement_id)): Path<(String, String)>,
     State(state): State<bff::BffState>,
@@ -478,6 +488,16 @@ async fn tenant_reports(
     if !member {
         return StatusCode::NOT_FOUND.into_response();
     }
+    let cookie_header = match cookie.to_str() {
+        Ok(value) => value,
+        Err(_) => return StatusCode::UNAUTHORIZED.into_response(),
+    };
+    let role = membership_role(&identity, &tenant_id).unwrap_or_default();
+    let csrf_token = if matches!(role, "tenant_administrator" | "engagement_manager" | "assessor") {
+        global_line_assessment_portal::session_tokens::csrf_token_from_cookie_header(cookie_header)
+    } else {
+        None
+    };
     let payload = match state
         .portal_reports(cookie, &tenant_id, &engagement_id)
         .await
@@ -486,7 +506,7 @@ async fn tenant_reports(
         Err(()) => {
             return (
                 StatusCode::BAD_GATEWAY,
-                Html(render_reports(&identity, &tenant_id, &engagement_id, None)),
+                Html(render_reports(&identity, &tenant_id, &engagement_id, None, csrf_token)),
             )
                 .into_response();
         }
@@ -496,8 +516,95 @@ async fn tenant_reports(
         &tenant_id,
         &engagement_id,
         Some(&payload),
+        csrf_token,
     ))
     .into_response()
+}
+
+fn membership_role<'a>(identity: &'a serde_json::Value, tenant_id: &str) -> Option<&'a str> {
+    identity
+        .get("memberships")?
+        .as_array()?
+        .iter()
+        .find(|membership| membership.get("tenantId").and_then(serde_json::Value::as_str) == Some(tenant_id))?
+        .get("role")?
+        .as_str()
+}
+
+async fn create_tenant_report(
+    Path((tenant_id, engagement_id)): Path<(String, String)>,
+    State(state): State<bff::BffState>,
+    request: axum::extract::Request,
+) -> Response {
+    if !bff::valid_uuid(&tenant_id) || !bff::valid_uuid(&engagement_id) {
+        return StatusCode::BAD_REQUEST.into_response();
+    }
+    let Some(identity) = request.extensions().get::<serde_json::Value>().cloned() else {
+        return StatusCode::SERVICE_UNAVAILABLE.into_response();
+    };
+    if !matches!(membership_role(&identity, &tenant_id), Some("tenant_administrator" | "engagement_manager" | "assessor")) {
+        return StatusCode::FORBIDDEN.into_response();
+    }
+    let cookies = request.headers().get_all(COOKIE).iter().collect::<Vec<_>>();
+    if cookies.len() != 1 {
+        return StatusCode::UNAUTHORIZED.into_response();
+    }
+    let Ok(cookie_header) = cookies[0].to_str() else {
+        return StatusCode::UNAUTHORIZED.into_response();
+    };
+    if global_line_assessment_portal::session_tokens::token_from_cookie_header(cookie_header).is_none() {
+        return StatusCode::UNAUTHORIZED.into_response();
+    }
+    let origins = request.headers().get_all(ORIGIN).iter().collect::<Vec<_>>();
+    if origins.len() != 1 {
+        return StatusCode::FORBIDDEN.into_response();
+    }
+    let Ok(origin) = origins[0].to_str() else {
+        return StatusCode::FORBIDDEN.into_response();
+    };
+    let content_types = request.headers().get_all(CONTENT_TYPE).iter().collect::<Vec<_>>();
+    if content_types.len() != 1
+        || content_types[0].to_str().ok().and_then(|v| v.split(';').next()).map(str::trim)
+            != Some("application/x-www-form-urlencoded")
+    {
+        return StatusCode::UNSUPPORTED_MEDIA_TYPE.into_response();
+    }
+    let (parts, body) = request.into_parts();
+    let body = match to_bytes(body, 8 * 1024).await {
+        Ok(body) => body,
+        Err(_) => return StatusCode::BAD_REQUEST.into_response(),
+    };
+    let Ok(form) = std::str::from_utf8(&body) else {
+        return StatusCode::BAD_REQUEST.into_response();
+    };
+    let csrf = match parse_report_create_form(form) {
+        Ok(value) => value,
+        Err(status) => return status.into_response(),
+    };
+    if !global_line_assessment_portal::session_tokens::csrf_token_matches(
+        &[csrf.as_str()],
+        cookie_header,
+    ) {
+        return StatusCode::FORBIDDEN.into_response();
+    }
+    let upstream = match axum::http::Request::builder()
+        .method("POST")
+        .uri(format!("/api/v1/tenants/{tenant_id}/engagements/{engagement_id}/reports"))
+        .header(COOKIE, cookie_header)
+        .header(ORIGIN, origin)
+        .header(global_line_assessment_portal::session_tokens::CSRF_HEADER_NAME, csrf)
+        .header(CONTENT_TYPE, "application/json")
+        .body(Body::from("{}"))
+    {
+        Ok(request) => request,
+        Err(_) => return StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+    };
+    let response = bff::proxy(upstream, state).await;
+    if response.status().is_success() {
+        Redirect::to(&format!("/portal/tenants/{tenant_id}/engagements/{engagement_id}/reports")).into_response()
+    } else {
+        response
+    }
 }
 
 fn render_reports(
@@ -505,6 +612,7 @@ fn render_reports(
     tenant_id: &str,
     engagement_id: &str,
     payload: Option<&serde_json::Value>,
+    csrf_token: Option<&str>,
 ) -> String {
     let tenant_name = identity
         .get("memberships")
@@ -517,6 +625,14 @@ fn render_reports(
         .and_then(|item| item.get("tenantName"))
         .and_then(serde_json::Value::as_str)
         .unwrap_or("سازمان");
+    let can_create = matches!(membership_role(identity, tenant_id), Some("tenant_administrator" | "engagement_manager" | "assessor"));
+    let create_form = match (can_create, csrf_token) {
+        (true, Some(token)) => format!(
+            "<section class=\"panel\"><h2>ایجاد پیش‌نویس گزارش</h2><p>گزارش در وضعیت پیش‌نویس ساخته می‌شود و برای بازبینی باید جداگانه ارسال شود.</p><form method=\"post\" action=\"/portal/tenants/{}/{}/reports\"><input type=\"hidden\" name=\"csrf_token\" value=\"{}\"><button type=\"submit\">ایجاد پیش‌نویس گزارش</button></form></section>",
+            escape_html(tenant_id), escape_html(engagement_id), escape_html(token)
+        ),
+        _ => String::new(),
+    };
     let rows = match payload.and_then(|value| value.get("items")).and_then(serde_json::Value::as_array) {
         Some(items) if items.is_empty() => "<tr><td colspan=\"5\">هنوز گزارشی برای این ارزیابی ثبت نشده است.</td></tr>".to_owned(),
         Some(items) => items.iter().map(|item| {
@@ -533,10 +649,11 @@ fn render_reports(
         None => "<tr><td colspan=\"5\">دریافت گزارش‌ها ممکن نشد؛ اتصال سرویس یا سطح دسترسی را بررسی کنید.</td></tr>".to_owned(),
     };
     format!(
-        "<!doctype html><html lang=\"fa\" dir=\"rtl\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>گزارش‌های ارزیابی | Global Line</title><link rel=\"stylesheet\" href=\"/assets/app.css\"></head><body><main class=\"main\" id=\"main-content\"><a href=\"/portal/tenants/{}/engagements\">بازگشت به ارزیابی‌ها</a><section class=\"hero\"><h1>گزارش‌های ارزیابی</h1><p>سازمان: {}</p><p>شناسه ارزیابی: {}</p></section><section class=\"panel\"><table><thead><tr><th>نسخه</th><th>وضعیت</th><th>ایجاد (UTC)</th><th>دسترسی</th><th>شناسه</th></tr></thead><tbody>{}</tbody></table><p>انتشار نهایی تا راه‌اندازی آرشیو تغییرناپذیر غیرفعال است.</p></section></main></body></html>",
+        "<!doctype html><html lang=\"fa\" dir=\"rtl\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>گزارش‌های ارزیابی | Global Line</title><link rel=\"stylesheet\" href=\"/assets/app.css\"></head><body><main class=\"main\" id=\"main-content\"><a href=\"/portal/tenants/{}/engagements\">بازگشت به ارزیابی‌ها</a><section class=\"hero\"><h1>گزارش‌های ارزیابی</h1><p>سازمان: {}</p><p>شناسه ارزیابی: {}</p></section>{create_form}<section class=\"panel\"><table><thead><tr><th>نسخه</th><th>وضعیت</th><th>ایجاد (UTC)</th><th>دسترسی</th><th>شناسه</th></tr></thead><tbody>{}</tbody></table><p>انتشار نهایی تا راه‌اندازی آرشیو تغییرناپذیر غیرفعال است.</p></section></main></body></html>",
         escape_html(tenant_id),
         escape_html(tenant_name),
         escape_html(engagement_id),
+        create_form,
         rows
     )
 }
@@ -1876,7 +1993,7 @@ fn build_app(session_state: bff::BffState) -> Router {
         )
         .route(
             "/portal/tenants/{tenant_id}/engagements/{engagement_id}/reports",
-            get(tenant_reports),
+            get(tenant_reports).post(create_tenant_report),
         )
         .route(
             "/portal/tenants/{tenant_id}/engagements/{engagement_id}/findings",
@@ -3383,7 +3500,7 @@ mod tests {
                 "created_at": "2026-12-28T00:00:00.000000Z"
             }]
         });
-        let html = render_reports(&identity, tenant_id, engagement_id, Some(&payload));
+        let html = render_reports(&identity, tenant_id, engagement_id, Some(&payload), None);
         assert!(html.contains("&lt;img src=x onerror=alert(1)&gt;"));
         assert!(html.contains("&lt;script&gt;alert(1)&lt;/script&gt;"));
         assert!(!html.contains("<script>alert(1)</script>"));
