@@ -774,19 +774,26 @@ impl BffState {
         cookie: &HeaderValue,
         tenant_id: &str,
         cursor: Option<&str>,
+        role: Option<&str>,
+        status: Option<&str>,
     ) -> Result<serde_json::Value, ()> {
         if !valid_uuid(tenant_id) {
             return Err(());
         }
         let path = format!("/api/v1/tenants/{tenant_id}/memberships");
         let target = self.target(&path).map_err(|_| ())?;
+        if role.is_some_and(|value| !["tenant_administrator", "engagement_manager", "assessor", "reviewer", "client_viewer"].contains(&value))
+            || status.is_some_and(|value| !["active", "suspended", "revoked"].contains(&value))
+        {
+            return Err(());
+        }
         let mut request = self.client.get(target)
             .query(&[("limit", "50")])
             .header(reqwest::header::COOKIE, cookie.as_bytes())
             .header(reqwest::header::ACCEPT, "application/json");
-        if let Some(cursor) = cursor {
-            request = request.query(&[("cursor", cursor)]);
-        }
+        if let Some(cursor) = cursor { request = request.query(&[("cursor", cursor)]); }
+        if let Some(role) = role { request = request.query(&[("role", role)]); }
+        if let Some(status) = status { request = request.query(&[("status", status)]); }
         let response = request.send().await.map_err(|_| ())?;
         if response.status() != StatusCode::OK {
             return Err(());
@@ -2470,12 +2477,12 @@ mod tests {
         });
         let state = BffState::new(Url::parse(&format!("http://{address}/")).unwrap()).unwrap();
         let cookie = HeaderValue::from_static("__Host-gl_session=valid");
-        let payload = state.portal_members(&cookie, "22222222-2222-4222-8222-222222222222", None).await.unwrap();
+        let payload = state.portal_members(&cookie, "22222222-2222-4222-8222-222222222222", None, None, None).await.unwrap();
         assert_eq!(payload["items"][0]["role"], "assessor");
         assert_eq!(payload["items"][0]["status"], "active");
         assert!(payload["nextCursor"].as_str().is_some());
         let next = "2026-12-28T12:30:45.123456Z,33333333-3333-4333-8333-333333333333";
-        let next_page = state.portal_members(&cookie, "22222222-2222-4222-8222-222222222222", Some(next)).await.unwrap();
+        let next_page = state.portal_members(&cookie, "22222222-2222-4222-8222-222222222222", Some(next), Some("assessor"), Some("active")).await.unwrap();
         assert_eq!(next_page["items"][0]["id"], "33333333-3333-4333-8333-333333333333");
         server.abort();
     }
@@ -2484,7 +2491,7 @@ mod tests {
     async fn portal_member_directory_rejects_invalid_tenant_ids_before_network_access() {
         let state = BffState::new(Url::parse("http://127.0.0.1:1/").unwrap()).unwrap();
         let cookie = HeaderValue::from_static("__Host-gl_session=valid");
-        assert!(state.portal_members(&cookie, "../members", None).await.is_err());
+        assert!(state.portal_members(&cookie, "../members", None, None, None).await.is_err());
     }
 
     async fn mock_report_list(headers: HeaderMap) -> Response {
