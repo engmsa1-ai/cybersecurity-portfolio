@@ -3897,4 +3897,26 @@ mod tests {
         assert!(html.contains("عضویت فعال سازمانی ثبت نشده است"));
         assert!(!html.contains("سازمان بدون نام"));
     }
+
+    #[test]
+    fn remediation_page_escapes_untrusted_fields_and_handles_empty_lists() {
+        let tenant_id = "22222222-2222-4222-8222-222222222222";
+        let finding_id = "55555555-5555-4555-8555-555555555555";
+        let identity = serde_json::json!({"memberships":[{"tenantId":tenant_id,"tenantName":"<img src=x onerror=alert(1)>","role":"assessor"}]});
+        let payload = serde_json::json!({"items":[{
+            "description":"<script>alert(1)</script>",
+            "status":"in_progress",
+            "owner_user_id":null,
+            "due_date":"2027-01-31",
+            "completed_at":null
+        }]});
+        let html = render_remediation_actions(&identity, tenant_id, finding_id, Some(&payload));
+        assert!(html.contains("&lt;img src=x onerror=alert(1)&gt;"));
+        assert!(html.contains("&lt;script&gt;alert(1)&lt;/script&gt;"));
+        assert!(!html.contains("<script>alert(1)</script>"));
+        assert!(html.contains("2027-01-31"));
+        let empty = render_remediation_actions(&identity, tenant_id, finding_id, Some(&serde_json::json!({"items":[]})));
+        assert!(empty.contains("برای این یافته اقدام اصلاحی ثبت نشده است"));
+    }
+
 }
