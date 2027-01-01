@@ -1867,6 +1867,37 @@ mod tests {
     use super::*;
 
     #[test]
+    fn findings_renderer_only_emits_create_form_when_authorized_csrf_is_available() {
+        let identity = serde_json::json!({
+            "memberships": [{
+                "tenantId": "22222222-2222-4222-8222-222222222222",
+                "tenantName": "Example",
+                "role": "assessor"
+            }]
+        });
+        let payload = serde_json::json!({"items":[]});
+        let html = render_findings(
+            &identity,
+            "22222222-2222-4222-8222-222222222222",
+            "33333333-3333-4333-8333-333333333333",
+            Some(&payload),
+            Some("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"),
+        );
+        assert!(html.contains("name=\\"csrf_token\\""));
+        assert!(html.contains("name=\\"title\\""));
+        assert!(html.contains("name=\\"description\\""));
+
+        let read_only = render_findings(
+            &identity,
+            "22222222-2222-4222-8222-222222222222",
+            "33333333-3333-4333-8333-333333333333",
+            Some(&payload),
+            None,
+        );
+        assert!(!read_only.contains("ثبت یافته جدید"));
+    }
+
+    #[test]
     fn finding_create_form_rejects_unknown_duplicate_and_invalid_fields() {
         let valid = "csrf_token=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA&title=Test+finding&description=A+valid+security+finding+description&severity=high&likelihood=3&impact=4";
         let parsed = parse_finding_create_form(valid).expect("valid finding form");
