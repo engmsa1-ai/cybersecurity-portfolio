@@ -322,10 +322,10 @@ fn parse_engagement_create_form(
             return Err(StatusCode::BAD_REQUEST);
         }
     }
-    if let (Some(start), Some(end)) = (start_date.as_deref(), end_date.as_deref()) {
-        if end < start {
-            return Err(StatusCode::BAD_REQUEST);
-        }
+    if let (Some(start), Some(end)) = (start_date.as_deref(), end_date.as_deref())
+        && end < start
+    {
+        return Err(StatusCode::BAD_REQUEST);
     }
     Ok((
         csrf_token,
@@ -351,8 +351,7 @@ async fn create_tenant_engagement(
         .and_then(serde_json::Value::as_array)
         .is_some_and(|items| {
             items.iter().any(|item| {
-                item.get("tenantId").and_then(serde_json::Value::as_str)
-                    == Some(tenant_id.as_str())
+                item.get("tenantId").and_then(serde_json::Value::as_str) == Some(tenant_id.as_str())
                     && item
                         .get("role")
                         .and_then(serde_json::Value::as_str)
@@ -1132,9 +1131,11 @@ fn render_engagements(
     let can_create = identity
         .get("memberships")
         .and_then(serde_json::Value::as_array)
-        .and_then(|items| items.iter().find(|item| {
-            item.get("tenantId").and_then(serde_json::Value::as_str) == Some(tenant_id)
-        }))
+        .and_then(|items| {
+            items.iter().find(|item| {
+                item.get("tenantId").and_then(serde_json::Value::as_str) == Some(tenant_id)
+            })
+        })
         .and_then(|item| item.get("role"))
         .and_then(serde_json::Value::as_str)
         .is_some_and(|role| matches!(role, "tenant_administrator" | "engagement_manager"));
