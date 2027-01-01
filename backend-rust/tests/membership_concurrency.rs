@@ -46,14 +46,20 @@ async fn attempt_demotion(
     .await;
 
     match result {
-        Ok(_) => transaction.commit().await.map_err(|error| error.to_string()),
+        Ok(_) => transaction
+            .commit()
+            .await
+            .map_err(|error| error.to_string()),
         Err(error) => {
             let code = error
                 .as_database_error()
                 .and_then(|database_error| database_error.code())
                 .map(|value| value.to_string())
                 .unwrap_or_else(|| "NO_SQLSTATE".to_owned());
-            transaction.rollback().await.map_err(|rollback| rollback.to_string())?;
+            transaction
+                .rollback()
+                .await
+                .map_err(|rollback| rollback.to_string())?;
             Err(code)
         }
     }
@@ -89,8 +95,7 @@ async fn concurrent_admin_demotions_cannot_remove_both_active_administrators() {
 
     let first = first.await.expect("first concurrent task");
     let second = second.await.expect("second concurrent task");
-    let successes = (if first.is_ok() { 1 } else { 0 })
-        + (if second.is_ok() { 1 } else { 0 });
+    let successes = (if first.is_ok() { 1 } else { 0 }) + (if second.is_ok() { 1 } else { 0 });
     assert_eq!(
         successes, 1,
         "exactly one demotion may commit; the tenant must retain one active administrator: {first:?}, {second:?}"
@@ -121,7 +126,10 @@ async fn concurrent_admin_demotions_cannot_remove_both_active_administrators() {
     .fetch_one(&mut *verification)
     .await
     .expect("read final active administrator count");
-    verification.commit().await.expect("commit final verification");
+    verification
+        .commit()
+        .await
+        .expect("commit final verification");
 
     assert_eq!(
         active_administrators, 1,
