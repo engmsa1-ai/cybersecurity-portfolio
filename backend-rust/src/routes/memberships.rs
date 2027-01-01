@@ -107,7 +107,8 @@ async fn begin_admin_tenant(
         return Err(StatusCode::BAD_REQUEST);
     }
 
-    let scoped = match begin_for_tenant_with_membership_lock(&state.db, principal, tenant_id).await {
+    let scoped = match begin_for_tenant_with_membership_lock(&state.db, principal, tenant_id).await
+    {
         Ok(scoped) => scoped,
         Err(TenantContextError::Forbidden) => return Err(StatusCode::NOT_FOUND),
         Err(TenantContextError::Database(error)) => {
