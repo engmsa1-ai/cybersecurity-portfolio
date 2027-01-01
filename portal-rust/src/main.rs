@@ -569,8 +569,7 @@ async fn create_tenant_report(
     {
         return StatusCode::UNSUPPORTED_MEDIA_TYPE.into_response();
     }
-    let (parts, body) = request.into_parts();
-    let body = match to_bytes(body, 8 * 1024).await {
+    let body = match to_bytes(request.into_body(), 8 * 1024).await {
         Ok(body) => body,
         Err(_) => return StatusCode::BAD_REQUEST.into_response(),
     };
@@ -3476,6 +3475,21 @@ mod tests {
     }
 
     #[test]
+    fn report_create_form_parser_rejects_unknown_duplicate_and_missing_fields() {
+        assert_eq!(
+            parse_report_create_form("csrf_token=valid-token").unwrap(),
+            "valid-token"
+        );
+        for invalid in [
+            "",
+            "csrf_token=one&csrf_token=two",
+            "csrf_token=valid-token&unexpected=value",
+        ] {
+            assert!(parse_report_create_form(invalid).is_err(), "{invalid}");
+        }
+    }
+
+    #[test]
     fn tenant_report_page_escapes_api_fields_and_links_only_valid_report_ids() {
         let tenant_id = "22222222-2222-4222-8222-222222222222";
         let engagement_id = "33333333-3333-4333-8333-333333333333";
@@ -3506,6 +3520,25 @@ mod tests {
         assert!(!html.contains("<script>alert(1)</script>"));
         assert!(html.contains("/api/v1/tenants/22222222-2222-4222-8222-222222222222/reports/44444444-4444-4444-8444-444444444444/preview"));
         assert!(html.contains("انتشار نهایی"));
+        assert!(!html.contains("ایجاد پیش‌نویس گزارش"));
+
+        let assessor_identity = serde_json::json!({
+            "memberships": [{
+                "tenantId": tenant_id,
+                "tenantName": "Example Tenant",
+                "role": "assessor"
+            }]
+        });
+        let create_html = render_reports(
+            &assessor_identity,
+            tenant_id,
+            engagement_id,
+            Some(&serde_json::json!({"items": []})),
+            Some("csrf-report-token"),
+        );
+        assert!(create_html.contains("ایجاد پیش‌نویس گزارش"));
+        assert!(create_html.contains("name=\"csrf_token\""));
+        assert!(create_html.contains("csrf-report-token"));
     }
 
     #[test]
