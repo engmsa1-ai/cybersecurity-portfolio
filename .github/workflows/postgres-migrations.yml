@@ -104,8 +104,6 @@ jobs:
         env:
           PGPASSWORD: postgres
         run: |
-          psql --host=127.0.0.1 --username=postgres --dbname=global_line_migration_test --set=ON_ERROR_STOP=1 --command="CREATE ROLE membership_ci_login LOGIN PASSWORD 'ci-only-membership-password' NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOBYPASSRLS"
-          psql --host=127.0.0.1 --username=postgres --dbname=global_line_migration_test --set=ON_ERROR_STOP=1 --command="GRANT assessment_api_runtime TO membership_ci_login"
           psql --host=127.0.0.1 --username=postgres --dbname=global_line_migration_test --set=ON_ERROR_STOP=1 --file=database/tests/membership_lifecycle_functions.sql
       - name: Provision a restricted application login for Rust integration tests
         env:
