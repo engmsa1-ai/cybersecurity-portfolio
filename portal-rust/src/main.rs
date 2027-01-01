@@ -2939,10 +2939,7 @@ mod tests {
             )))
             .unwrap();
 
-        let response = build_app(state)
-            .oneshot(request)
-            .await
-            .unwrap();
+        let response = build_app(state).oneshot(request).await.unwrap();
         assert_eq!(response.status(), StatusCode::FORBIDDEN);
         assert!(
             captured.lock().expect("capture mutex").is_none(),
