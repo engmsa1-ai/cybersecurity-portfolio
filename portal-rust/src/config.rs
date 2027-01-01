@@ -12,7 +12,7 @@ pub struct PortalConfig {
 
 impl PortalConfig {
     pub fn from_env() -> Result<Self, PortalConfigError> {
-        let environment = env::var("NODE_ENV").unwrap_or_else(|_| "development".to_owned());
+        let environment = env::var("APP_ENV").unwrap_or_else(|_| "development".to_owned());
         let mut config = Self::parse(
             env::var("PORTAL_BIND_ADDRESS").ok().as_deref(),
             env::var("PORTAL_PORT").ok().as_deref(),
@@ -28,9 +28,9 @@ impl PortalConfig {
     fn parse(
         bind_address: Option<&str>,
         port: Option<&str>,
-        node_env: Option<&str>,
+        app_env: Option<&str>,
     ) -> Result<Self, PortalConfigError> {
-        let environment = node_env.unwrap_or("development");
+        let environment = app_env.unwrap_or("development");
         if !["development", "test", "production"].contains(&environment) {
             return Err(PortalConfigError::InvalidEnvironment);
         }
@@ -64,7 +64,7 @@ impl PortalConfig {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
 pub enum PortalConfigError {
-    #[error("NODE_ENV must be development, test, or production")]
+    #[error("APP_ENV must be development, test, or production")]
     InvalidEnvironment,
     #[error("PORTAL_BIND_ADDRESS must be a valid IP address")]
     InvalidBindAddress,
