@@ -1188,7 +1188,10 @@ fn parse_finding_create_form(
     let severity = severity.trim().to_owned();
     if !(3..=200).contains(&title.encode_utf16().count())
         || !(10..=10_000).contains(&description.encode_utf16().count())
-        || !matches!(severity.as_str(), "informational" | "low" | "moderate" | "high" | "critical")
+        || !matches!(
+            severity.as_str(),
+            "informational" | "low" | "moderate" | "high" | "critical"
+        )
     {
         return Err(StatusCode::BAD_REQUEST);
     }
@@ -1202,7 +1205,14 @@ fn parse_finding_create_form(
         }
         Ok(Some(score))
     };
-    Ok((csrf, title, description, severity, parse_score(likelihood)?, parse_score(impact)?))
+    Ok((
+        csrf,
+        title,
+        description,
+        severity,
+        parse_score(likelihood)?,
+        parse_score(impact)?,
+    ))
 }
 
 async fn tenant_findings(
@@ -1226,29 +1236,56 @@ async fn tenant_findings(
     let membership = identity
         .get("memberships")
         .and_then(serde_json::Value::as_array)
-        .and_then(|memberships| memberships.iter().find(|membership| {
-            membership.get("tenantId").and_then(serde_json::Value::as_str) == Some(tenant_id.as_str())
-        }));
+        .and_then(|memberships| {
+            memberships.iter().find(|membership| {
+                membership
+                    .get("tenantId")
+                    .and_then(serde_json::Value::as_str)
+                    == Some(tenant_id.as_str())
+            })
+        });
     let Some(membership) = membership else {
         return StatusCode::NOT_FOUND.into_response();
     };
-    let role = membership.get("role").and_then(serde_json::Value::as_str).unwrap_or_default();
-    if !matches!(role, "tenant_administrator" | "engagement_manager" | "assessor" | "reviewer") {
+    let role = membership
+        .get("role")
+        .and_then(serde_json::Value::as_str)
+        .unwrap_or_default();
+    if !matches!(
+        role,
+        "tenant_administrator" | "engagement_manager" | "assessor" | "reviewer"
+    ) {
         return StatusCode::FORBIDDEN.into_response();
     }
     let cookie_header = match cookie.to_str() {
         Ok(value) => value,
         Err(_) => return StatusCode::UNAUTHORIZED.into_response(),
     };
-    let csrf_token = if matches!(role, "tenant_administrator" | "engagement_manager" | "assessor") {
+    let csrf_token = if matches!(
+        role,
+        "tenant_administrator" | "engagement_manager" | "assessor"
+    ) {
         global_line_assessment_portal::session_tokens::csrf_token_from_cookie_header(cookie_header)
     } else {
         None
     };
-    let payload = match state.portal_findings(cookie, &tenant_id, &engagement_id).await {
+    let payload = match state
+        .portal_findings(cookie, &tenant_id, &engagement_id)
+        .await
+    {
         Ok(payload) => payload,
         Err(()) => {
-            return (StatusCode::BAD_GATEWAY, Html(render_findings(&identity, &tenant_id, &engagement_id, None, csrf_token))).into_response();
+            return (
+                StatusCode::BAD_GATEWAY,
+                Html(render_findings(
+                    &identity,
+                    &tenant_id,
+                    &engagement_id,
+                    None,
+                    csrf_token,
+                )),
+            )
+                .into_response();
         }
     };
     Html(render_findings(&identity, &tenant_id, &engagement_id, Some(&payload), csrf_token)).into_response()
@@ -1265,11 +1302,21 @@ async fn create_tenant_finding(
     let Some(identity) = request.extensions().get::<serde_json::Value>().cloned() else {
         return StatusCode::SERVICE_UNAVAILABLE.into_response();
     };
-    let can_assess = identity.get("memberships").and_then(serde_json::Value::as_array).is_some_and(|items| {
-        items.iter().any(|item| item.get("tenantId").and_then(serde_json::Value::as_str) == Some(tenant_id.as_str())
-            && item.get("role").and_then(serde_json::Value::as_str).is_some_and(|role|
-                matches!(role, "tenant_administrator" | "engagement_manager" | "assessor")))
-    });
+    let can_assess = identity
+        .get("memberships")
+        .and_then(serde_json::Value::as_array)
+        .is_some_and(|items| {
+            items.iter().any(|item| {
+                item.get("tenantId").and_then(serde_json::Value::as_str)
+                    == Some(tenant_id.as_str())
+                    && item
+                        .get("role")
+                        .and_then(serde_json::Value::as_str)
+                        .is_some_and(|role| {
+                            matches!(role, "tenant_administrator" | "engagement_manager" | "assessor")
+                        })
+            })
+        });
     if !can_assess {
         return StatusCode::FORBIDDEN.into_response();
     }
@@ -1281,7 +1328,9 @@ async fn create_tenant_finding(
     let Ok(cookie_header) = cookies[0].to_str() else {
         return StatusCode::UNAUTHORIZED.into_response();
     };
-    if global_line_assessment_portal::session_tokens::token_from_cookie_header(cookie_header).is_none() {
+    if global_line_assessment_portal::session_tokens::token_from_cookie_header(cookie_header)
+        .is_none()
+    {
         return StatusCode::UNAUTHORIZED.into_response();
     }
     let origins = parts.headers.get_all(ORIGIN).iter().collect::<Vec<_>>();
@@ -1291,8 +1340,19 @@ async fn create_tenant_finding(
     let Ok(origin) = origins[0].to_str() else {
         return StatusCode::FORBIDDEN.into_response();
     };
-    let content_types = parts.headers.get_all(CONTENT_TYPE).iter().collect::<Vec<_>>();
-    if content_types.len() != 1 || content_types[0].to_str().ok().and_then(|v| v.split(';').next()).map(str::trim) != Some("application/x-www-form-urlencoded") {
+    let content_types = parts
+        .headers
+        .get_all(CONTENT_TYPE)
+        .iter()
+        .collect::<Vec<_>>();
+    if content_types.len() != 1
+        || content_types[0]
+            .to_str()
+            .ok()
+            .and_then(|v| v.split(';').next())
+            .map(str::trim)
+            != Some("application/x-www-form-urlencoded")
+    {
         return StatusCode::UNSUPPORTED_MEDIA_TYPE.into_response();
     }
     let body = match to_bytes(body, 16 * 1024).await {
@@ -1302,11 +1362,15 @@ async fn create_tenant_finding(
     let Ok(form) = std::str::from_utf8(&body) else {
         return StatusCode::BAD_REQUEST.into_response();
     };
-    let (csrf, title, description, severity, likelihood, impact) = match parse_finding_create_form(form) {
-        Ok(values) => values,
-        Err(status) => return status.into_response(),
-    };
-    if !global_line_assessment_portal::session_tokens::csrf_token_matches(&[csrf.as_str()], cookie_header) {
+    let (csrf, title, description, severity, likelihood, impact) =
+        match parse_finding_create_form(form) {
+            Ok(values) => values,
+            Err(status) => return status.into_response(),
+        };
+    if !global_line_assessment_portal::session_tokens::csrf_token_matches(
+        &[csrf.as_str()],
+        cookie_header,
+    ) {
         return StatusCode::FORBIDDEN.into_response();
     }
     let mut payload = serde_json::json!({"title": title, "description": description, "severity": severity});
@@ -1603,8 +1667,15 @@ fn render_findings(
         }
     };
     let create_form = if let Some(token) = csrf_token {
-        format!("<section class=\"panel\"><h2>ثبت یافته جدید</h2><form method=\"post\" action=\"/portal/tenants/{}/{}/findings\"><input type=\"hidden\" name=\"csrf_token\" value=\"{}\"><label>عنوان یافته<input name=\"title\" minlength=\"3\" maxlength=\"200\" required></label><label>شرح یافته<textarea name=\"description\" minlength=\"10\" maxlength=\"10000\" required></textarea></label><label>شدت<select name=\"severity\" required><option value=\"low\">کم</option><option value=\"moderate\">متوسط</option><option value=\"high\" selected>زیاد</option><option value=\"critical\">بحرانی</option><option value=\"informational\">اطلاعاتی</option></select></label><label>احتمال (۱ تا ۵)<input type=\"number\" name=\"likelihood\" min=\"1\" max=\"5\"></label><label>اثر (۱ تا ۵)<input type=\"number\" name=\"impact\" min=\"1\" max=\"5\"></label><button type=\"submit\">ثبت یافته</button></form></section>", escape_html(tenant_id), escape_html(engagement_id), escape_html(token))
-    } else { String::new() };
+        format!(
+            "<section class=\"panel\"><h2>ثبت یافته جدید</h2><form method=\"post\" action=\"/portal/tenants/{}/{}/findings\"><input type=\"hidden\" name=\"csrf_token\" value=\"{}\"><label>عنوان یافته<input name=\"title\" minlength=\"3\" maxlength=\"200\" required></label><label>شرح یافته<textarea name=\"description\" minlength=\"10\" maxlength=\"10000\" required></textarea></label><label>شدت<select name=\"severity\" required><option value=\"low\">کم</option><option value=\"moderate\">متوسط</option><option value=\"high\" selected>زیاد</option><option value=\"critical\">بحرانی</option><option value=\"informational\">اطلاعاتی</option></select></label><label>احتمال (۱ تا ۵)<input type=\"number\" name=\"likelihood\" min=\"1\" max=\"5\"></label><label>اثر (۱ تا ۵)<input type=\"number\" name=\"impact\" min=\"1\" max=\"5\"></label><button type=\"submit\">ثبت یافته</button></form></section>",
+            escape_html(tenant_id),
+            escape_html(engagement_id),
+            escape_html(token)
+        )
+    } else {
+        String::new()
+    };
     format!(
         "<!doctype html><html lang=\"fa\" dir=\"rtl\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>یافته‌های امنیتی | Global Line</title><link rel=\"stylesheet\" href=\"/assets/app.css\"></head><body><main class=\"main\" id=\"main-content\"><a href=\"/portal/tenants/{}/engagements\">بازگشت به ارزیابی‌ها</a><section class=\"hero\"><h1>یافته‌های امنیتی</h1><p>سازمان: {}</p><p>شناسه ارزیابی: {}</p></section>{}<section class=\"panel\"><h2>یافته‌های ارزیابی</h2><ul>{}</ul></section></main></body></html>",
         escape_html(tenant_id),
@@ -1907,11 +1978,15 @@ mod tests {
         assert_eq!(parsed.5, Some(4));
 
         assert_eq!(
-            parse_finding_create_form("csrf_token=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA&title=One&title=Two&description=Long+enough+description&severity=high"),
+            parse_finding_create_form(
+                "csrf_token=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA&title=One&title=Two&description=Long+enough+description&severity=high"
+            ),
             Err(StatusCode::FORBIDDEN)
         );
         assert_eq!(
-            parse_finding_create_form("csrf_token=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA&title=Valid&description=Long+enough+description&severity=high&unexpected=x"),
+            parse_finding_create_form(
+                "csrf_token=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA&title=Valid&description=Long+enough+description&severity=high&unexpected=x"
+            ),
             Err(StatusCode::FORBIDDEN)
         );
         for invalid in [
@@ -1919,7 +1994,10 @@ mod tests {
             "csrf_token=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA&title=Valid&description=Long+enough+description&severity=high&likelihood=6",
             "csrf_token=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA&title=Valid&description=Long+enough+description&severity=high&impact=0",
         ] {
-            assert_eq!(parse_finding_create_form(invalid), Err(StatusCode::BAD_REQUEST));
+            assert_eq!(
+                parse_finding_create_form(invalid),
+                Err(StatusCode::BAD_REQUEST)
+            );
         }
     }
 
