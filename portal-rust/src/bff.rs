@@ -1586,8 +1586,8 @@ fn copy_response_headers(source: &reqwest::header::HeaderMap, target: &mut Heade
 
 pub async fn proxy(request: Request<Body>, state: BffState) -> Response {
     let method = request.method().clone();
-    let path = request.uri().path();
-    if !route_method_allowed(path, &method) {
+    let path = request.uri().path().to_owned();
+    if !route_method_allowed(&path, &method) {
         return StatusCode::METHOD_NOT_ALLOWED.into_response();
     }
     let path_and_query = request
@@ -1648,11 +1648,11 @@ pub async fn proxy(request: Request<Body>, state: BffState) -> Response {
         return output;
     }
 
-    if !valid_pdf_download_headers(path, &response_headers) {
-        tracing::warn!(path, "upstream PDF response headers failed the portal contract");
+    if !valid_pdf_download_headers(&path, &response_headers) {
+        tracing::warn!(path = %path, "upstream PDF response headers failed the portal contract");
         return StatusCode::BAD_GATEWAY.into_response();
     }
-    if is_pdf_download_path(path).is_some() {
+    if is_pdf_download_path(&path).is_some() {
         response_headers.insert(CACHE_CONTROL, HeaderValue::from_static("no-store, private"));
         response_headers.insert("x-content-type-options", HeaderValue::from_static("nosniff"));
     }
