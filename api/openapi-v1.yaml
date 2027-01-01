@@ -227,6 +227,51 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '403':
           $ref: '#/components/responses/Forbidden'
+  /tenants/{tenantId}/engagements/{engagementId}/reports:
+    parameters:
+      - name: tenantId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: engagementId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      tags: [Reports]
+      summary: List reports for an authorized tenant engagement
+      operationId: listEngagementReports
+      responses:
+        '200':
+          description: Report list
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    post:
+      tags: [Reports]
+      summary: Create a draft assessment report
+      operationId: createEngagementReport
+      description: Creates a draft only; publication remains disabled until immutable archival is configured.
+      responses:
+        '201':
+          description: Draft report created
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: Report version conflict
   /tenants/{tenantId}/reports/{reportId}/preview:
     parameters:
       - name: tenantId
