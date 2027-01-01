@@ -2594,6 +2594,7 @@ mod tests {
             }]
         });
         let payload = serde_json::json!({
+            "nextCursor": "2026-12-28T12:30:45.123456Z,33333333-3333-4333-8333-333333333333",
             "items": [{
                 "id": "33333333-3333-4333-8333-333333333333",
                 "user_id": "44444444-4444-4444-8444-444444444444",
@@ -2613,6 +2614,8 @@ mod tests {
         assert!(html.contains("name=\"csrf_token\""));
         assert!(html.contains("name=\"role\""));
         assert!(html.contains("name=\"status\""));
+        assert!(html.contains("rel=\"next\""));
+        assert!(html.contains("cursor=2026-12-28T12%3A30%3A45.123456Z%2C33333333-3333-4333-8333-333333333333"));
     }
 
     #[test]
