@@ -265,21 +265,37 @@ async fn tenant_reports(
     let member = identity
         .get("memberships")
         .and_then(serde_json::Value::as_array)
-        .is_some_and(|memberships| memberships.iter().any(|membership| {
-            membership.get("tenantId").and_then(serde_json::Value::as_str)
-                == Some(tenant_id.as_str())
-        }));
+        .is_some_and(|memberships| {
+            memberships.iter().any(|membership| {
+                membership
+                    .get("tenantId")
+                    .and_then(serde_json::Value::as_str)
+                    == Some(tenant_id.as_str())
+            })
+        });
     if !member {
         return StatusCode::NOT_FOUND.into_response();
     }
-    let payload = match state.portal_reports(cookie, &tenant_id, &engagement_id).await {
+    let payload = match state
+        .portal_reports(cookie, &tenant_id, &engagement_id)
+        .await
+    {
         Ok(payload) => payload,
-        Err(()) => return (
-            StatusCode::BAD_GATEWAY,
-            Html(render_reports(&identity, &tenant_id, &engagement_id, None)),
-        ).into_response(),
+        Err(()) => {
+            return (
+                StatusCode::BAD_GATEWAY,
+                Html(render_reports(&identity, &tenant_id, &engagement_id, None)),
+            )
+                .into_response();
+        }
     };
-    Html(render_reports(&identity, &tenant_id, &engagement_id, Some(&payload))).into_response()
+    Html(render_reports(
+        &identity,
+        &tenant_id,
+        &engagement_id,
+        Some(&payload),
+    ))
+    .into_response()
 }
 
 fn render_reports(
@@ -316,7 +332,10 @@ fn render_reports(
     };
     format!(
         "<!doctype html><html lang=\"fa\" dir=\"rtl\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>گزارش‌های ارزیابی | Global Line</title><link rel=\"stylesheet\" href=\"/assets/app.css\"></head><body><main class=\"main\" id=\"main-content\"><a href=\"/portal/tenants/{}/engagements\">بازگشت به ارزیابی‌ها</a><section class=\"hero\"><h1>گزارش‌های ارزیابی</h1><p>سازمان: {}</p><p>شناسه ارزیابی: {}</p></section><section class=\"panel\"><table><thead><tr><th>نسخه</th><th>وضعیت</th><th>ایجاد (UTC)</th><th>دسترسی</th><th>شناسه</th></tr></thead><tbody>{}</tbody></table><p>انتشار نهایی تا راه‌اندازی آرشیو تغییرناپذیر غیرفعال است.</p></section></main></body></html>",
-        escape_html(tenant_id), escape_html(tenant_name), escape_html(engagement_id), rows
+        escape_html(tenant_id),
+        escape_html(tenant_name),
+        escape_html(engagement_id),
+        rows
     )
 }
 
@@ -338,8 +357,16 @@ fn parse_membership_update_form(form: &str) -> Result<(String, String, String), 
     let (Some(csrf_token), Some(role), Some(status)) = (csrf_token, role, status) else {
         return Err(StatusCode::BAD_REQUEST);
     };
-    if !["tenant_administrator", "engagement_manager", "assessor", "reviewer", "client_viewer"].contains(&role.as_str())
-        || !["active", "suspended", "revoked"].contains(&status.as_str()) {
+    if ![
+        "tenant_administrator",
+        "engagement_manager",
+        "assessor",
+        "reviewer",
+        "client_viewer",
+    ]
+    .contains(&role.as_str())
+        || !["active", "suspended", "revoked"].contains(&status.as_str())
+    {
         return Err(StatusCode::BAD_REQUEST);
     }
     Ok((csrf_token, role, status))
@@ -356,54 +383,90 @@ async fn update_tenant_member(
     let Some(identity) = request.extensions().get::<serde_json::Value>().cloned() else {
         return StatusCode::SERVICE_UNAVAILABLE.into_response();
     };
-    let is_admin = identity.get("memberships")
+    let is_admin = identity
+        .get("memberships")
         .and_then(serde_json::Value::as_array)
-        .is_some_and(|items| items.iter().any(|item| {
-            item.get("tenantId").and_then(serde_json::Value::as_str) == Some(tenant_id.as_str())
-                && item.get("role").and_then(serde_json::Value::as_str) == Some("tenant_administrator")
-        }));
-    if !is_admin { return StatusCode::FORBIDDEN.into_response(); }
+        .is_some_and(|items| {
+            items.iter().any(|item| {
+                item.get("tenantId").and_then(serde_json::Value::as_str) == Some(tenant_id.as_str())
+                    && item.get("role").and_then(serde_json::Value::as_str)
+                        == Some("tenant_administrator")
+            })
+        });
+    if !is_admin {
+        return StatusCode::FORBIDDEN.into_response();
+    }
 
     let (parts, body) = request.into_parts();
     let cookies = parts.headers.get_all(COOKIE).iter().collect::<Vec<_>>();
-    if cookies.len() != 1 { return StatusCode::UNAUTHORIZED.into_response(); }
-    let Ok(cookie_header) = cookies[0].to_str() else { return StatusCode::UNAUTHORIZED.into_response(); };
-    if global_line_assessment_portal::session_tokens::token_from_cookie_header(cookie_header).is_none() {
+    if cookies.len() != 1 {
+        return StatusCode::UNAUTHORIZED.into_response();
+    }
+    let Ok(cookie_header) = cookies[0].to_str() else {
+        return StatusCode::UNAUTHORIZED.into_response();
+    };
+    if global_line_assessment_portal::session_tokens::token_from_cookie_header(cookie_header)
+        .is_none()
+    {
         return StatusCode::UNAUTHORIZED.into_response();
     }
     let origins = parts.headers.get_all(ORIGIN).iter().collect::<Vec<_>>();
-    if origins.len() != 1 { return StatusCode::FORBIDDEN.into_response(); }
-    let Ok(origin) = origins[0].to_str() else { return StatusCode::FORBIDDEN.into_response(); };
-    let content_types = parts.headers.get_all(CONTENT_TYPE).iter().collect::<Vec<_>>();
-    if content_types.len() != 1 || content_types[0].to_str().ok()
-        .and_then(|value| value.split(';').next()).map(str::trim)
-        != Some("application/x-www-form-urlencoded") {
+    if origins.len() != 1 {
+        return StatusCode::FORBIDDEN.into_response();
+    }
+    let Ok(origin) = origins[0].to_str() else {
+        return StatusCode::FORBIDDEN.into_response();
+    };
+    let content_types = parts
+        .headers
+        .get_all(CONTENT_TYPE)
+        .iter()
+        .collect::<Vec<_>>();
+    if content_types.len() != 1
+        || content_types[0]
+            .to_str()
+            .ok()
+            .and_then(|value| value.split(';').next())
+            .map(str::trim)
+            != Some("application/x-www-form-urlencoded")
+    {
         return StatusCode::UNSUPPORTED_MEDIA_TYPE.into_response();
     }
     let body = match to_bytes(body, 8 * 1024).await {
         Ok(body) => body,
         Err(_) => return StatusCode::BAD_REQUEST.into_response(),
     };
-    let Ok(form) = std::str::from_utf8(&body) else { return StatusCode::BAD_REQUEST.into_response(); };
+    let Ok(form) = std::str::from_utf8(&body) else {
+        return StatusCode::BAD_REQUEST.into_response();
+    };
     let (csrf_token, role, status) = match parse_membership_update_form(form) {
         Ok(values) => values,
         Err(status) => return status.into_response(),
     };
     if !global_line_assessment_portal::session_tokens::csrf_token_matches(
-        &[csrf_token.as_str()], cookie_header
-    ) { return StatusCode::FORBIDDEN.into_response(); }
+        &[csrf_token.as_str()],
+        cookie_header,
+    ) {
+        return StatusCode::FORBIDDEN.into_response();
+    }
     let payload = serde_json::json!({"role": role, "status": status});
     let upstream = match axum::http::Request::builder()
         .method("PATCH")
-        .uri(format!("/api/v1/tenants/{tenant_id}/memberships/{membership_id}"))
+        .uri(format!(
+            "/api/v1/tenants/{tenant_id}/memberships/{membership_id}"
+        ))
         .header(COOKIE, cookie_header)
         .header(ORIGIN, origin)
-        .header(global_line_assessment_portal::session_tokens::CSRF_HEADER_NAME, csrf_token)
+        .header(
+            global_line_assessment_portal::session_tokens::CSRF_HEADER_NAME,
+            csrf_token,
+        )
         .header(CONTENT_TYPE, "application/json")
-        .body(Body::from(payload.to_string())) {
-            Ok(request) => request,
-            Err(_) => return StatusCode::INTERNAL_SERVER_ERROR.into_response(),
-        };
+        .body(Body::from(payload.to_string()))
+    {
+        Ok(request) => request,
+        Err(_) => return StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+    };
     let response = bff::proxy(upstream, state).await;
     if response.status().is_success() {
         Redirect::to(&format!("/portal/tenants/{tenant_id}/members")).into_response()
@@ -421,7 +484,9 @@ struct MemberDirectoryQuery {
 
 fn parse_member_directory_query(query: Option<&str>) -> Result<MemberDirectoryQuery, StatusCode> {
     let mut parsed = MemberDirectoryQuery::default();
-    let Some(query) = query else { return Ok(parsed); };
+    let Some(query) = query else {
+        return Ok(parsed);
+    };
     for (key, value) in url::form_urlencoded::parse(query.as_bytes()) {
         let value = value.into_owned();
         let target = match key.as_ref() {
@@ -430,19 +495,43 @@ fn parse_member_directory_query(query: Option<&str>) -> Result<MemberDirectoryQu
             "status" => &mut parsed.status,
             _ => return Err(StatusCode::BAD_REQUEST),
         };
-        if target.replace(value).is_some() { return Err(StatusCode::BAD_REQUEST); }
+        if target.replace(value).is_some() {
+            return Err(StatusCode::BAD_REQUEST);
+        }
     }
     if let Some(value) = parsed.cursor.as_deref() {
-        let Some((timestamp, id)) = value.split_once(',') else { return Err(StatusCode::BAD_REQUEST); };
-        if !bff::valid_created_at(timestamp) || !bff::valid_uuid(id)
+        let Some((timestamp, id)) = value.split_once(',') else {
+            return Err(StatusCode::BAD_REQUEST);
+        };
+        if !bff::valid_created_at(timestamp)
+            || !bff::valid_uuid(id)
             || value.matches(',').count() != 1
-        { return Err(StatusCode::BAD_REQUEST); }
+        {
+            return Err(StatusCode::BAD_REQUEST);
+        }
     }
-    if parsed.role.as_deref() == Some("") { parsed.role = None; }
-    if parsed.status.as_deref() == Some("") { parsed.status = None; }
-    if parsed.role.as_deref().is_some_and(|v| !["tenant_administrator", "engagement_manager", "assessor", "reviewer", "client_viewer"].contains(&v))
-        || parsed.status.as_deref().is_some_and(|v| !["active", "suspended", "revoked"].contains(&v))
-    { return Err(StatusCode::BAD_REQUEST); }
+    if parsed.role.as_deref() == Some("") {
+        parsed.role = None;
+    }
+    if parsed.status.as_deref() == Some("") {
+        parsed.status = None;
+    }
+    if parsed.role.as_deref().is_some_and(|v| {
+        ![
+            "tenant_administrator",
+            "engagement_manager",
+            "assessor",
+            "reviewer",
+            "client_viewer",
+        ]
+        .contains(&v)
+    }) || parsed
+        .status
+        .as_deref()
+        .is_some_and(|v| !["active", "suspended", "revoked"].contains(&v))
+    {
+        return Err(StatusCode::BAD_REQUEST);
+    }
     Ok(parsed)
 }
 
@@ -456,37 +545,75 @@ async fn tenant_members(
     let Some(cookie) = cookies.next() else {
         return Redirect::to("/auth/entra/start").into_response();
     };
-    if cookies.next().is_some() { return StatusCode::BAD_REQUEST.into_response(); }
-    if !bff::valid_uuid(&tenant_id) { return StatusCode::BAD_REQUEST.into_response(); }
+    if cookies.next().is_some() {
+        return StatusCode::BAD_REQUEST.into_response();
+    }
+    if !bff::valid_uuid(&tenant_id) {
+        return StatusCode::BAD_REQUEST.into_response();
+    }
     let Some(identity) = request.extensions().get::<serde_json::Value>().cloned() else {
         return StatusCode::SERVICE_UNAVAILABLE.into_response();
     };
-    let membership = identity.get("memberships")
+    let membership = identity
+        .get("memberships")
         .and_then(serde_json::Value::as_array)
-        .and_then(|memberships| memberships.iter().find(|membership| {
-            membership.get("tenantId").and_then(serde_json::Value::as_str) == Some(tenant_id.as_str())
-        }));
-    let Some(membership) = membership else { return StatusCode::NOT_FOUND.into_response(); };
+        .and_then(|memberships| {
+            memberships.iter().find(|membership| {
+                membership
+                    .get("tenantId")
+                    .and_then(serde_json::Value::as_str)
+                    == Some(tenant_id.as_str())
+            })
+        });
+    let Some(membership) = membership else {
+        return StatusCode::NOT_FOUND.into_response();
+    };
     if membership.get("role").and_then(serde_json::Value::as_str) != Some("tenant_administrator") {
         return StatusCode::FORBIDDEN.into_response();
     }
-    let csrf_token = cookie.to_str().ok().and_then(
-        global_line_assessment_portal::session_tokens::csrf_token_from_cookie_header,
-    );
+    let csrf_token = cookie
+        .to_str()
+        .ok()
+        .and_then(global_line_assessment_portal::session_tokens::csrf_token_from_cookie_header);
     let filters = match parse_member_directory_query(request.uri().query()) {
         Ok(filters) => filters,
         Err(status) => return status.into_response(),
     };
-    let payload = match state.portal_members(
-        cookie, &tenant_id, filters.cursor.as_deref(), filters.role.as_deref(), filters.status.as_deref()
-    ).await {
+    let payload = match state
+        .portal_members(
+            cookie,
+            &tenant_id,
+            filters.cursor.as_deref(),
+            filters.role.as_deref(),
+            filters.status.as_deref(),
+        )
+        .await
+    {
         Ok(payload) => payload,
-        Err(()) => return (
-            StatusCode::BAD_GATEWAY,
-            Html(render_members(&identity, &tenant_id, None, csrf_token.as_deref(), None, None)),
-        ).into_response(),
+        Err(()) => {
+            return (
+                StatusCode::BAD_GATEWAY,
+                Html(render_members(
+                    &identity,
+                    &tenant_id,
+                    None,
+                    csrf_token.as_deref(),
+                    None,
+                    None,
+                )),
+            )
+                .into_response();
+        }
     };
-    Html(render_members(&identity, &tenant_id, Some(&payload), csrf_token.as_deref(), filters.role.as_deref(), filters.status.as_deref())).into_response()
+    Html(render_members(
+        &identity,
+        &tenant_id,
+        Some(&payload),
+        csrf_token.as_deref(),
+        filters.role.as_deref(),
+        filters.status.as_deref(),
+    ))
+    .into_response()
 }
 
 fn render_members(
@@ -668,12 +795,17 @@ async fn tenant_audit(
     let Some(identity) = request.extensions().get::<serde_json::Value>().cloned() else {
         return StatusCode::SERVICE_UNAVAILABLE.into_response();
     };
-    let membership = identity.get("memberships")
+    let membership = identity
+        .get("memberships")
         .and_then(serde_json::Value::as_array)
-        .and_then(|memberships| memberships.iter().find(|membership| {
-            membership.get("tenantId").and_then(serde_json::Value::as_str)
-                == Some(tenant_id.as_str())
-        }));
+        .and_then(|memberships| {
+            memberships.iter().find(|membership| {
+                membership
+                    .get("tenantId")
+                    .and_then(serde_json::Value::as_str)
+                    == Some(tenant_id.as_str())
+            })
+        });
     let Some(membership) = membership else {
         return StatusCode::NOT_FOUND.into_response();
     };
@@ -683,10 +815,13 @@ async fn tenant_audit(
     }
     let payload = match state.portal_audit_events(cookie, &tenant_id).await {
         Ok(payload) => payload,
-        Err(()) => return (
-            StatusCode::BAD_GATEWAY,
-            Html(render_audit(&identity, &tenant_id, None)),
-        ).into_response(),
+        Err(()) => {
+            return (
+                StatusCode::BAD_GATEWAY,
+                Html(render_audit(&identity, &tenant_id, None)),
+            )
+                .into_response();
+        }
     };
     Html(render_audit(&identity, &tenant_id, Some(&payload))).into_response()
 }
@@ -2728,7 +2863,11 @@ mod tests {
             "role=assessor&role=reviewer",
             "status=active&status=revoked",
         ] {
-            assert_eq!(parse_member_directory_query(Some(invalid)).unwrap_err(), StatusCode::BAD_REQUEST, "{invalid}");
+            assert_eq!(
+                parse_member_directory_query(Some(invalid)).unwrap_err(),
+                StatusCode::BAD_REQUEST,
+                "{invalid}"
+            );
         }
     }
 
