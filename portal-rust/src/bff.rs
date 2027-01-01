@@ -6,8 +6,8 @@ use axum::{
     http::{
         HeaderMap, HeaderName, HeaderValue, Method, Request, StatusCode,
         header::{
-            ACCEPT, AUTHORIZATION, CACHE_CONTROL, CONTENT_TYPE, COOKIE, LOCATION, ORIGIN,
-            CONTENT_DISPOSITION, RETRY_AFTER, SET_COOKIE, WWW_AUTHENTICATE,
+            ACCEPT, AUTHORIZATION, CACHE_CONTROL, CONTENT_DISPOSITION, CONTENT_TYPE, COOKIE,
+            LOCATION, ORIGIN, RETRY_AFTER, SET_COOKIE, WWW_AUTHENTICATE,
         },
     },
     response::{IntoResponse, Response},
@@ -1539,10 +1539,20 @@ fn copy_request_headers(source: &HeaderMap, target: &mut reqwest::header::Header
 }
 
 fn is_pdf_download_path(path: &str) -> Option<&str> {
-    let segments = path.split('/').filter(|segment| !segment.is_empty()).collect::<Vec<_>>();
+    let segments = path
+        .split('/')
+        .filter(|segment| !segment.is_empty())
+        .collect::<Vec<_>>();
     match segments.as_slice() {
-        ["api", "v1", "tenants", tenant_id, "reports", report_id, "pdf"]
-            if valid_uuid(tenant_id) && valid_uuid(report_id) => Some(report_id),
+        [
+            "api",
+            "v1",
+            "tenants",
+            tenant_id,
+            "reports",
+            report_id,
+            "pdf",
+        ] if valid_uuid(tenant_id) && valid_uuid(report_id) => Some(report_id),
         _ => None,
     }
 }
@@ -1649,12 +1659,18 @@ pub async fn proxy(request: Request<Body>, state: BffState) -> Response {
     }
 
     if !valid_pdf_download_headers(&path, &response_headers) {
-        tracing::warn!(path = %path, "upstream PDF response headers failed the portal contract");
+        tracing::warn!(
+            path = %path,
+            "upstream PDF response headers failed the portal contract"
+        );
         return StatusCode::BAD_GATEWAY.into_response();
     }
     if is_pdf_download_path(&path).is_some() {
         response_headers.insert(CACHE_CONTROL, HeaderValue::from_static("no-store, private"));
-        response_headers.insert("x-content-type-options", HeaderValue::from_static("nosniff"));
+        response_headers.insert(
+            "x-content-type-options",
+            HeaderValue::from_static("nosniff"),
+        );
     }
 
     let Some(declared_length) = response.content_length() else {
@@ -1714,12 +1730,23 @@ mod tests {
     #[test]
     fn pdf_download_path_requires_exact_tenant_and_report_uuid_route() {
         assert_eq!(
-            is_pdf_download_path("/api/v1/tenants/22222222-2222-4222-8222-222222222222/reports/44444444-4444-4444-8444-444444444444/pdf"),
+            is_pdf_download_path(
+                "/api/v1/tenants/22222222-2222-4222-8222-222222222222/reports/44444444-4444-4444-8444-444444444444/pdf"
+            ),
             Some("44444444-4444-4444-8444-444444444444")
         );
-        assert!(is_pdf_download_path("/api/v1/tenants/not-a-uuid/reports/44444444-4444-4444-8444-444444444444/pdf").is_none());
-        assert!(is_pdf_download_path("/api/v1/tenants/22222222-2222-4222-8222-222222222222/reports/44444444-4444-4444-8444-444444444444/preview").is_none());
-        assert!(is_pdf_download_path("/api/v1/tenants/22222222-2222-4222-8222-222222222222/reports/44444444-4444-4444-8444-444444444444/pdf/extra").is_none());
+        assert!(
+            is_pdf_download_path(
+                "/api/v1/tenants/not-a-uuid/reports/44444444-4444-4444-8444-444444444444/pdf"
+            )
+            .is_none()
+        );
+        assert!(is_pdf_download_path(
+            "/api/v1/tenants/22222222-2222-4222-8222-222222222222/reports/44444444-4444-4444-8444-444444444444/preview"
+        ).is_none());
+        assert!(is_pdf_download_path(
+            "/api/v1/tenants/22222222-2222-4222-8222-222222222222/reports/44444444-4444-4444-8444-444444444444/pdf/extra"
+        ).is_none());
     }
 
     #[test]
@@ -1727,15 +1754,27 @@ mod tests {
         let path = "/api/v1/tenants/22222222-2222-4222-8222-222222222222/reports/44444444-4444-4444-8444-444444444444/pdf";
         let mut headers = HeaderMap::new();
         headers.insert(CONTENT_TYPE, HeaderValue::from_static("application/pdf"));
-        let disposition = format!("attachment; filename={:?}", "global-line-assessment-44444444-4444-4444-8444-444444444444.pdf");
-        headers.insert(CONTENT_DISPOSITION, HeaderValue::from_str(&disposition).unwrap());
+        let disposition = format!(
+            "attachment; filename={:?}",
+            "global-line-assessment-44444444-4444-4444-8444-444444444444.pdf"
+        );
+        headers.insert(
+            CONTENT_DISPOSITION,
+            HeaderValue::from_str(&disposition).unwrap(),
+        );
         assert!(valid_pdf_download_headers(path, &headers));
         headers.insert(CONTENT_TYPE, HeaderValue::from_static("text/html"));
         assert!(!valid_pdf_download_headers(path, &headers));
         headers.insert(CONTENT_TYPE, HeaderValue::from_static("application/pdf"));
-        headers.insert(CONTENT_DISPOSITION, HeaderValue::from_static("attachment; filename=unsafe.pdf"));
+        headers.insert(
+            CONTENT_DISPOSITION,
+            HeaderValue::from_static("attachment; filename=unsafe.pdf"),
+        );
         assert!(!valid_pdf_download_headers(path, &headers));
-        assert!(valid_pdf_download_headers("/api/v1/tenants/x/engagements", &HeaderMap::new()));
+        assert!(valid_pdf_download_headers(
+            "/api/v1/tenants/x/engagements",
+            &HeaderMap::new()
+        ));
     }
 
     #[test]
