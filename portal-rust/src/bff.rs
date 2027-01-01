@@ -561,6 +561,34 @@ fn valid_finding_list(payload: &serde_json::Value, tenant_id: &str, engagement_i
     })
 }
 
+
+fn valid_remediation_list(payload: &serde_json::Value, tenant_id: &str, finding_id: &str) -> bool {
+    let Some(object) = payload.as_object() else { return false; };
+    if !has_exact_keys(object, &["items"]) { return false; }
+    let Some(items) = object.get("items").and_then(serde_json::Value::as_array) else { return false; };
+    if items.len() > 200 { return false; }
+    let mut ids = std::collections::HashSet::new();
+    items.iter().all(|item| {
+        let Some(item) = item.as_object() else { return false; };
+        if !has_exact_keys(item, &["id", "tenant_id", "finding_id", "description", "owner_user_id", "due_date", "status", "completed_at", "created_at"]) { return false; }
+        let string = |key: &str| item.get(key).and_then(serde_json::Value::as_str);
+        let Some(id) = string("id") else { return false; };
+        let Some(item_tenant) = string("tenant_id") else { return false; };
+        let Some(item_finding) = string("finding_id") else { return false; };
+        let Some(description) = string("description") else { return false; };
+        let Some(status) = string("status") else { return false; };
+        let Some(created_at) = string("created_at") else { return false; };
+        let optional_uuid = |key: &str| item.get(key).is_some_and(|v| v.is_null() || v.as_str().is_some_and(valid_uuid));
+        let optional_date = |key: &str| item.get(key).is_some_and(|v| v.is_null() || v.as_str().is_some_and(valid_iso_date));
+        let optional_timestamp = |key: &str| item.get(key).is_some_and(|v| v.is_null() || v.as_str().is_some_and(valid_created_at));
+        valid_uuid(id) && ids.insert(id) && item_tenant == tenant_id && item_finding == finding_id
+            && (5..=5000).contains(&description.trim().encode_utf16().count())
+            && matches!(status, "planned" | "in_progress" | "blocked" | "completed" | "cancelled")
+            && optional_uuid("owner_user_id") && optional_date("due_date")
+            && optional_timestamp("completed_at") && valid_created_at(created_at)
+    })
+}
+
 #[derive(Debug)]
 struct InvalidUpstreamTarget;
 
@@ -1085,6 +1113,34 @@ impl BffState {
         if !valid_finding_list(&payload, tenant_id, engagement_id) {
             return Err(());
         }
+        Ok(payload)
+    }
+
+
+    pub async fn portal_remediation_actions(
+        &self,
+        cookie: &HeaderValue,
+        tenant_id: &str,
+        finding_id: &str,
+    ) -> Result<serde_json::Value, ()> {
+        if !valid_uuid(tenant_id) || !valid_uuid(finding_id) { return Err(()); }
+        let path = format!("/api/v1/tenants/{tenant_id}/findings/{finding_id}/remediation-actions");
+        let target = self.target(&path).map_err(|_| ())?;
+        let response = self.client.get(target)
+            .header(reqwest::header::COOKIE, cookie.as_bytes())
+            .header(reqwest::header::ACCEPT, "application/json")
+            .send().await.map_err(|_| ())?;
+        if response.status() != StatusCode::OK { return Err(()); }
+        let content_type = response.headers().get(CONTENT_TYPE)
+            .and_then(|value| value.to_str().ok())
+            .and_then(|value| value.split(';').next()).map(str::trim);
+        if !content_type.is_some_and(|value| value.eq_ignore_ascii_case("application/json")) { return Err(()); }
+        let Some(length) = response.content_length() else { return Err(()); };
+        if length > 1024 * 1024 { return Err(()); }
+        let bytes = response.bytes().await.map_err(|_| ())?;
+        if bytes.len() > 1024 * 1024 || bytes.len() as u64 != length { return Err(()); }
+        let payload: serde_json::Value = serde_json::from_slice(&bytes).map_err(|_| ())?;
+        if !valid_remediation_list(&payload, tenant_id, finding_id) { return Err(()); }
         Ok(payload)
     }
 
