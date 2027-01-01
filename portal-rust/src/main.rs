@@ -1407,10 +1407,7 @@ async fn tenant_findings(
         .get("role")
         .and_then(serde_json::Value::as_str)
         .unwrap_or_default();
-    if !matches!(
-        role,
-        "tenant_administrator" | "engagement_manager" | "assessor" | "reviewer"
-    ) {
+    if !can_view_remediation_actions(role) {
         return StatusCode::FORBIDDEN.into_response();
     }
     let cookie_header = match cookie.to_str() {
@@ -1740,6 +1737,20 @@ fn valid_portal_date(value: &str) -> bool {
     d <= max
 }
 
+fn can_view_remediation_actions(role: &str) -> bool {
+    matches!(
+        role,
+        "tenant_administrator" | "engagement_manager" | "assessor" | "reviewer"
+    )
+}
+
+fn can_manage_remediation_actions(role: &str) -> bool {
+    matches!(
+        role,
+        "tenant_administrator" | "engagement_manager" | "assessor"
+    )
+}
+
 async fn tenant_remediation_actions(
     Path((tenant_id, finding_id)): Path<(String, String)>,
     State(state): State<bff::BffState>,
@@ -1837,12 +1848,7 @@ async fn create_tenant_remediation_action(
                     && item
                         .get("role")
                         .and_then(serde_json::Value::as_str)
-                        .is_some_and(|r| {
-                            matches!(
-                                r,
-                                "tenant_administrator" | "engagement_manager" | "assessor"
-                            )
-                        })
+                        .is_some_and(can_manage_remediation_actions)
             })
         });
     if !can_assess {
@@ -1989,10 +1995,7 @@ fn render_remediation_actions(
         .and_then(|membership| membership.get("tenantName"))
         .and_then(serde_json::Value::as_str)
         .unwrap_or("سازمان");
-    let can_edit = matches!(
-        role,
-        "tenant_administrator" | "engagement_manager" | "assessor"
-    );
+    let can_edit = can_manage_remediation_actions(role);
     let csrf = csrf_token.map(escape_html).unwrap_or_default();
     let content = match payload.and_then(|value| value.get("items")).and_then(serde_json::Value::as_array) {
         Some(items) if items.is_empty() => "<p>برای این یافته اقدام اصلاحی ثبت نشده است.</p>".to_owned(),
@@ -4867,6 +4870,20 @@ mod tests {
         assert!(html.contains("user@example.org"));
         assert!(html.contains("عضویت فعال سازمانی ثبت نشده است"));
         assert!(!html.contains("سازمان بدون نام"));
+    }
+
+    #[test]
+    fn remediation_permissions_separate_read_and_write_roles() {
+        for role in ["tenant_administrator", "engagement_manager", "assessor"] {
+            assert!(can_view_remediation_actions(role), "{role} can read");
+            assert!(can_manage_remediation_actions(role), "{role} can manage");
+        }
+        assert!(can_view_remediation_actions("reviewer"));
+        assert!(!can_manage_remediation_actions("reviewer"));
+        assert!(!can_view_remediation_actions("client_viewer"));
+        assert!(!can_manage_remediation_actions("client_viewer"));
+        assert!(!can_view_remediation_actions("unknown"));
+        assert!(!can_manage_remediation_actions("unknown"));
     }
 
     #[test]
