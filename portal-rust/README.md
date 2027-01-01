@@ -9,7 +9,7 @@ This crate is the server-rendered Rust replacement foundation for the former bro
 - No Node.js, npm, Vite, browser JavaScript, or WebAssembly runtime.
 - Default bind: 127.0.0.1:8080. Configure with PORTAL_BIND_ADDRESS and PORTAL_PORT.
 - Configure `PORTAL_API_BASE_URL` with the trusted API origin. Production requires HTTPS; development/test permits HTTP only for loopback. The portal fails startup if the BFF upstream is missing.
-- Startup rejects invalid IP addresses, malformed/zero ports, and unsupported NODE_ENV values. In `production`, the bind address must be `0.0.0.0` for container networking.
+- Startup rejects invalid IP addresses, malformed/zero ports, and unsupported APP_ENV values. In `production`, the bind address must be `0.0.0.0` for container networking.
 - SIGINT and SIGTERM trigger graceful HTTP server shutdown; runtime logs include the bind address and port only, never credential values.
 - `Dockerfile` builds and runs the GNU/Linux release executable in the pinned Debian Bookworm Rust image as UID/GID `10001:10001`; the runtime is non-root but intentionally not yet a minimal/distroless image. The build verifies that the executable is non-empty and has an ELF interpreter. Image minimization remains gated on successful release-candidate smoke tests. The image exposes port `8080`. Build it from the repository root after the workspace lockfile is generated: `docker build --pull -f portal-rust/Dockerfile -t global-line-assessment-portal .`.
 - The release-candidate workflow builds this image, verifies its non-root runtime identity, starts it, checks `/health/live`, and smoke-tests the RTL page and baseline security headers before packaging it.
