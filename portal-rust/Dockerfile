@@ -14,8 +14,6 @@ COPY backend-rust/src ./backend-rust/src
 COPY portal-rust/Cargo.toml ./portal-rust/Cargo.toml
 COPY portal-rust/src ./portal-rust/src
 COPY portal-rust/assets ./portal-rust/assets
-# Public-only config; no client secret or private key is embedded.
-COPY portal/public/config.js ./portal/public/config.js
 
 RUN cargo build --locked --release --package global-line-assessment-portal \
     && test -s target/release/global-line-assessment-portal \
