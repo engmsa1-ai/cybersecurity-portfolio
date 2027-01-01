@@ -35,7 +35,8 @@ COPY --from=builder --chown=10001:10001 \
 
 ENV PORTAL_BIND_ADDRESS=0.0.0.0 \
     PORTAL_PORT=8080 \
-    RUST_LOG=info
+    RUST_LOG=info \
+    APP_ENV=production
 
 USER 10001:10001
 EXPOSE 8080
