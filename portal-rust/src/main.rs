@@ -1811,7 +1811,7 @@ async fn tenant_remediation_actions(
         &tenant_id,
         &finding_id,
         Some(&payload),
-        csrf.as_deref(),
+        csrf,
         role,
     ))
     .into_response()
