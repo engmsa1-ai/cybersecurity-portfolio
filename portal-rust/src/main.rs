@@ -26,7 +26,6 @@ const SECTIONS: &[(&str, &str, &str)] = &[
     ("controls", "کنترل‌های امنیتی", "ارزیابی کنترل‌ها و سطح بلوغ"),
     ("evidence", "مدارک و شواهد", "فراداده و وضعیت شواهد"),
     ("reports", "گزارش‌ها", "گزارش‌های ارزیابی و گردش بازبینی"),
-    ("audit", "رویدادهای حسابرسی", "ردیابی فعالیت‌های سازمانی"),
     ("assignments", "تخصیص ارزیابی", "تخصیص اعضا و مسئولیت‌ها"),
     ("members", "اعضای سازمان", "عضویت‌ها و نقش‌های سازمانی"),
 ];
@@ -781,11 +780,17 @@ fn identity_summary(identity: Option<&serde_json::Value>) -> String {
                 .and_then(serde_json::Value::as_str)
                 .filter(|value| bff::valid_uuid(value))
                 .unwrap_or("");
+            let audit_link = if matches!(role, "tenant_administrator" | "reviewer") && !tenant_id.is_empty() {
+                format!("<a href=\"/portal/tenants/{}/audit\">مشاهده رویدادهای حسابرسی</a>", escape_html(tenant_id))
+            } else {
+                String::new()
+            };
             format!(
-                "<li><strong>{}</strong><span>{}</span><a href=\"/portal/tenants/{}/engagements\">مشاهده ارزیابی‌ها</a></li>",
+                "<li><strong>{}</strong><span>{}</span><a href=\"/portal/tenants/{}/engagements\">مشاهده ارزیابی‌ها</a>{}</li>",
                 escape_html(tenant),
                 escape_html(role),
-                escape_html(tenant_id)
+                escape_html(tenant_id),
+                audit_link
             )
         })
         .collect::<Vec<_>>()
