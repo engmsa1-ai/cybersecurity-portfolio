@@ -1927,7 +1927,7 @@ async fn update_tenant_remediation_action(
     if !can_assess {
         return StatusCode::FORBIDDEN.into_response();
     }
-    let (cookie, origin, form, _) = match read_portal_csrf_form(request).await {
+    let (cookie, origin, form) = match read_portal_csrf_form(request).await {
         Ok(v) => v,
         Err(e) => return e.into_response(),
     };
@@ -1997,11 +1997,16 @@ fn render_remediation_actions(
     let content = match payload.and_then(|value| value.get("items")).and_then(serde_json::Value::as_array) {
         Some(items) if items.is_empty() => "<p>برای این یافته اقدام اصلاحی ثبت نشده است.</p>".to_owned(),
         Some(items) => items.iter().map(|item| {
-            let field = |key: &str, fallback: &str| item.get(key).and_then(serde_json::Value::as_str).unwrap_or(fallback);
+            let field = |key: &str, fallback: &str| -> String {
+                item.get(key)
+                    .and_then(serde_json::Value::as_str)
+                    .unwrap_or(fallback)
+                    .to_owned()
+            };
             let mut html = format!("<li><h3>{}</h3><p>وضعیت: {}</p><p>مسئول: {}</p><p>موعد: {}</p><p>تکمیل: {}</p>",
-                escape_html(field("description", "اقدام اصلاحی")), escape_html(field("status", "نامشخص")),
-                escape_html(field("owner_user_id", "تعیین نشده")), escape_html(field("due_date", "تعیین نشده")),
-                escape_html(field("completed_at", "—")));
+                escape_html(&field("description", "اقدام اصلاحی")), escape_html(&field("status", "نامشخص")),
+                escape_html(&field("owner_user_id", "تعیین نشده")), escape_html(&field("due_date", "تعیین نشده")),
+                escape_html(&field("completed_at", "—")));
             if can_edit {
                 let id = escape_html(field("id", ""));
                 html.push_str(&format!("<form method=\"post\" action=\"/portal/tenants/{}/findings/{}/remediation-actions/{}\"><input type=\"hidden\" name=\"csrf_token\" value=\"{}\"><label>شرح جدید (اختیاری)<input name=\"description\" maxlength=\"5000\"></label><label>مسئول (UUID، اختیاری)<input name=\"owner_user_id\"></label><label>موعد (YYYY-MM-DD، اختیاری)<input type=\"date\" name=\"due_date\"></label><label>وضعیت<select name=\"status\"><option value=\"planned\">برنامه‌ریزی‌شده</option><option value=\"in_progress\">در حال اجرا</option><option value=\"blocked\">مسدود</option><option value=\"completed\">تکمیل‌شده</option><option value=\"cancelled\">لغوشده</option></select></label><button type=\"submit\">به‌روزرسانی</button></form>", escape_html(tenant_id), escape_html(finding_id), id, csrf));
