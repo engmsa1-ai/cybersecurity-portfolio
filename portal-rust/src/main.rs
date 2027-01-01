@@ -317,6 +317,31 @@ fn render_reports(
     )
 }
 
+fn parse_membership_update_form(form: &str) -> Result<(String, String, String), StatusCode> {
+    let mut csrf_token: Option<String> = None;
+    let mut role: Option<String> = None;
+    let mut status: Option<String> = None;
+    for (key, value) in url::form_urlencoded::parse(form.as_bytes()) {
+        let target = match key.as_ref() {
+            "csrf_token" => &mut csrf_token,
+            "role" => &mut role,
+            "status" => &mut status,
+            _ => return Err(StatusCode::FORBIDDEN),
+        };
+        if target.replace(value.into_owned()).is_some() {
+            return Err(StatusCode::FORBIDDEN);
+        }
+    }
+    let (Some(csrf_token), Some(role), Some(status)) = (csrf_token, role, status) else {
+        return Err(StatusCode::BAD_REQUEST);
+    };
+    if !["tenant_administrator", "engagement_manager", "assessor", "reviewer", "client_viewer"].contains(&role.as_str())
+        || !["active", "suspended", "revoked"].contains(&status.as_str()) {
+        return Err(StatusCode::BAD_REQUEST);
+    }
+    Ok((csrf_token, role, status))
+}
+
 async fn update_tenant_member(
     Path((tenant_id, membership_id)): Path<(String, String)>,
     State(state): State<bff::BffState>,
@@ -357,30 +382,13 @@ async fn update_tenant_member(
         Err(_) => return StatusCode::BAD_REQUEST.into_response(),
     };
     let Ok(form) = std::str::from_utf8(&body) else { return StatusCode::BAD_REQUEST.into_response(); };
-    let mut csrf_token: Option<String> = None;
-    let mut role: Option<String> = None;
-    let mut status: Option<String> = None;
-    for (key, value) in url::form_urlencoded::parse(form.as_bytes()) {
-        let target = match key.as_ref() {
-            "csrf_token" => &mut csrf_token,
-            "role" => &mut role,
-            "status" => &mut status,
-            _ => return StatusCode::FORBIDDEN.into_response(),
-        };
-        if target.replace(value.into_owned()).is_some() {
-            return StatusCode::FORBIDDEN.into_response();
-        }
-    }
-    let (Some(csrf_token), Some(role), Some(status)) = (csrf_token, role, status) else {
-        return StatusCode::BAD_REQUEST.into_response();
+    let (csrf_token, role, status) = match parse_membership_update_form(form) {
+        Ok(values) => values,
+        Err(status) => return status.into_response(),
     };
     if !global_line_assessment_portal::session_tokens::csrf_token_matches(
         &[csrf_token.as_str()], cookie_header
     ) { return StatusCode::FORBIDDEN.into_response(); }
-    if !["tenant_administrator", "engagement_manager", "assessor", "reviewer", "client_viewer"].contains(&role.as_str())
-        || !["active", "suspended", "revoked"].contains(&status.as_str()) {
-        return StatusCode::BAD_REQUEST.into_response();
-    }
     let payload = serde_json::json!({"role": role, "status": status});
     let upstream = match axum::http::Request::builder()
         .method("PATCH")
@@ -2513,7 +2521,25 @@ mod tests {
     }
 
     #[test]
-    fn tenant_member_page_escapes_untrusted_fields_and_renders_read_only_directory() {
+    fn membership_update_form_parser_rejects_duplicates_unknown_fields_and_invalid_values() {
+        let valid = "csrf_token=token&role=reviewer&status=suspended";
+        assert_eq!(
+            parse_membership_update_form(valid).unwrap(),
+            ("token".to_owned(), "reviewer".to_owned(), "suspended".to_owned())
+        );
+        for invalid in [
+            "csrf_token=token&role=reviewer&status=active&role=assessor",
+            "csrf_token=token&role=reviewer&status=active&extra=1",
+            "csrf_token=token&role=platform_superuser&status=active",
+            "csrf_token=token&role=reviewer&status=deleted",
+            "csrf_token=token&role=reviewer",
+        ] {
+            assert!(parse_membership_update_form(invalid).is_err(), "{invalid}");
+        }
+    }
+
+    #[test]
+    fn tenant_member_page_escapes_untrusted_fields_and_renders_management_controls() {
         let tenant_id = "22222222-2222-4222-8222-222222222222";
         let identity = serde_json::json!({
             "user": {"displayName": "Admin", "email": "admin@example.org"},
