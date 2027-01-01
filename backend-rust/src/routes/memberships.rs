@@ -138,6 +138,18 @@ pub async fn create(
     }
 
     let mut scoped = begin_admin_tenant(&state, &principal, &tenant_id).await?;
+    // Serialize creates with role/status updates before the database function
+    // statement starts, so READ COMMITTED observes any preceding admin change.
+    sqlx::query(
+        "SELECT pg_catalog.pg_advisory_xact_lock(
+             pg_catalog.hashtextextended('tenant-membership:' || $1::uuid::text, 0)
+         )",
+    )
+    .bind(&tenant_id)
+    .execute(&mut *scoped.tx)
+    .await
+    .map_err(|error| map_database_error(error, "membership create lock"))?;
+
     let membership_id = sqlx::query_scalar::<_, String>(
         "SELECT membership_private.app_create_tenant_membership($1::uuid, $2::uuid, $3)::text",
     )
