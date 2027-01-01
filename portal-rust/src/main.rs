@@ -1574,32 +1574,56 @@ async fn create_tenant_finding(
     }
 }
 
-
 async fn read_portal_csrf_form(
     request: axum::extract::Request,
 ) -> Result<(String, String, String), StatusCode> {
     let (parts, body) = request.into_parts();
     let cookies = parts.headers.get_all(COOKIE).iter().collect::<Vec<_>>();
-    if cookies.len() != 1 { return Err(StatusCode::UNAUTHORIZED); }
-    let cookie = cookies[0].to_str().map_err(|_| StatusCode::UNAUTHORIZED)?.to_owned();
+    if cookies.len() != 1 {
+        return Err(StatusCode::UNAUTHORIZED);
+    }
+    let cookie = cookies[0]
+        .to_str()
+        .map_err(|_| StatusCode::UNAUTHORIZED)?
+        .to_owned();
     if global_line_assessment_portal::session_tokens::token_from_cookie_header(&cookie).is_none() {
         return Err(StatusCode::UNAUTHORIZED);
     }
     let origins = parts.headers.get_all(ORIGIN).iter().collect::<Vec<_>>();
-    if origins.len() != 1 { return Err(StatusCode::FORBIDDEN); }
-    let origin = origins[0].to_str().map_err(|_| StatusCode::FORBIDDEN)?.to_owned();
-    let content_types = parts.headers.get_all(CONTENT_TYPE).iter().collect::<Vec<_>>();
+    if origins.len() != 1 {
+        return Err(StatusCode::FORBIDDEN);
+    }
+    let origin = origins[0]
+        .to_str()
+        .map_err(|_| StatusCode::FORBIDDEN)?
+        .to_owned();
+    let content_types = parts
+        .headers
+        .get_all(CONTENT_TYPE)
+        .iter()
+        .collect::<Vec<_>>();
     if content_types.len() != 1
-        || content_types[0].to_str().ok().and_then(|v| v.split(';').next()).map(str::trim)
-            != Some("application/x-www-form-urlencoded") {
+        || content_types[0]
+            .to_str()
+            .ok()
+            .and_then(|v| v.split(';').next())
+            .map(str::trim)
+            != Some("application/x-www-form-urlencoded")
+    {
         return Err(StatusCode::UNSUPPORTED_MEDIA_TYPE);
     }
-    let body = to_bytes(body, 16 * 1024).await.map_err(|_| StatusCode::BAD_REQUEST)?;
-    let form = std::str::from_utf8(&body).map_err(|_| StatusCode::BAD_REQUEST)?.to_owned();
+    let body = to_bytes(body, 16 * 1024)
+        .await
+        .map_err(|_| StatusCode::BAD_REQUEST)?;
+    let form = std::str::from_utf8(&body)
+        .map_err(|_| StatusCode::BAD_REQUEST)?
+        .to_owned();
     Ok((cookie, origin, form))
 }
 
-fn parse_remediation_create_form(form: &str) -> Result<(String, String, Option<String>, Option<String>), StatusCode> {
+fn parse_remediation_create_form(
+    form: &str,
+) -> Result<(String, String, Option<String>, Option<String>), StatusCode> {
     let (mut csrf, mut description, mut due_date, mut owner) = (None, None, None, None);
     for (key, value) in url::form_urlencoded::parse(form.as_bytes()) {
         let target = match key.as_ref() {
@@ -1609,20 +1633,31 @@ fn parse_remediation_create_form(form: &str) -> Result<(String, String, Option<S
             "owner_user_id" => &mut owner,
             _ => return Err(StatusCode::FORBIDDEN),
         };
-        if target.replace(value.into_owned()).is_some() { return Err(StatusCode::FORBIDDEN); }
+        if target.replace(value.into_owned()).is_some() {
+            return Err(StatusCode::FORBIDDEN);
+        }
     }
-    let (Some(csrf), Some(description)) = (csrf, description) else { return Err(StatusCode::BAD_REQUEST); };
+    let (Some(csrf), Some(description)) = (csrf, description) else {
+        return Err(StatusCode::BAD_REQUEST);
+    };
     let description = description.trim().to_owned();
-    if !(5..=5000).contains(&description.encode_utf16().count()) { return Err(StatusCode::BAD_REQUEST); }
+    if !(5..=5000).contains(&description.encode_utf16().count()) {
+        return Err(StatusCode::BAD_REQUEST);
+    }
     let due_date = due_date.filter(|v| !v.is_empty());
-    if due_date.as_deref().is_some_and(|v| !valid_portal_date(v)) { return Err(StatusCode::BAD_REQUEST); }
+    if due_date.as_deref().is_some_and(|v| !valid_portal_date(v)) {
+        return Err(StatusCode::BAD_REQUEST);
+    }
     let owner = owner.filter(|v| !v.is_empty());
-    if owner.as_deref().is_some_and(|v| !bff::valid_uuid(v)) { return Err(StatusCode::BAD_REQUEST); }
+    if owner.as_deref().is_some_and(|v| !bff::valid_uuid(v)) {
+        return Err(StatusCode::BAD_REQUEST);
+    }
     Ok((csrf, description, due_date, owner))
 }
 
 fn parse_remediation_update_form(form: &str) -> Result<(String, serde_json::Value), StatusCode> {
-    let (mut csrf, mut description, mut due_date, mut owner, mut status) = (None, None, None, None, None);
+    let (mut csrf, mut description, mut due_date, mut owner, mut status) =
+        (None, None, None, None, None);
     for (key, value) in url::form_urlencoded::parse(form.as_bytes()) {
         let target = match key.as_ref() {
             "csrf_token" => &mut csrf,
@@ -1632,41 +1667,76 @@ fn parse_remediation_update_form(form: &str) -> Result<(String, serde_json::Valu
             "status" => &mut status,
             _ => return Err(StatusCode::FORBIDDEN),
         };
-        if target.replace(value.into_owned()).is_some() { return Err(StatusCode::FORBIDDEN); }
+        if target.replace(value.into_owned()).is_some() {
+            return Err(StatusCode::FORBIDDEN);
+        }
     }
     let csrf = csrf.ok_or(StatusCode::BAD_REQUEST)?;
     let mut payload = serde_json::Map::new();
     if let Some(value) = description.filter(|v| !v.trim().is_empty()) {
         let value = value.trim().to_owned();
-        if !(5..=5000).contains(&value.encode_utf16().count()) { return Err(StatusCode::BAD_REQUEST); }
+        if !(5..=5000).contains(&value.encode_utf16().count()) {
+            return Err(StatusCode::BAD_REQUEST);
+        }
         payload.insert("description".into(), serde_json::json!(value));
     }
     if let Some(value) = due_date.filter(|v| !v.is_empty()) {
-        if !valid_portal_date(&value) { return Err(StatusCode::BAD_REQUEST); }
+        if !valid_portal_date(&value) {
+            return Err(StatusCode::BAD_REQUEST);
+        }
         payload.insert("dueDate".into(), serde_json::json!(value));
     }
     if let Some(value) = owner.filter(|v| !v.is_empty()) {
-        if !bff::valid_uuid(&value) { return Err(StatusCode::BAD_REQUEST); }
+        if !bff::valid_uuid(&value) {
+            return Err(StatusCode::BAD_REQUEST);
+        }
         payload.insert("ownerUserId".into(), serde_json::json!(value));
     }
     if let Some(value) = status {
-        if !matches!(value.as_str(), "planned" | "in_progress" | "blocked" | "completed" | "cancelled") {
+        if !matches!(
+            value.as_str(),
+            "planned" | "in_progress" | "blocked" | "completed" | "cancelled"
+        ) {
             return Err(StatusCode::BAD_REQUEST);
         }
         payload.insert("status".into(), serde_json::json!(value));
     }
-    if payload.is_empty() { return Err(StatusCode::BAD_REQUEST); }
+    if payload.is_empty() {
+        return Err(StatusCode::BAD_REQUEST);
+    }
     Ok((csrf, serde_json::Value::Object(payload)))
 }
 
 fn valid_portal_date(value: &str) -> bool {
     let b = value.as_bytes();
-    if b.len() != 10 || b[4] != b'-' || b[7] != b'-' ||
-        !b.iter().enumerate().all(|(i, c)| i == 4 || i == 7 || c.is_ascii_digit()) { return false; }
-    let (Ok(y), Ok(m), Ok(d)) = (value[0..4].parse::<u32>(), value[5..7].parse::<u32>(), value[8..10].parse::<u32>()) else { return false; };
-    if y == 0 || !(1..=12).contains(&m) || d == 0 { return false; }
+    if b.len() != 10
+        || b[4] != b'-'
+        || b[7] != b'-'
+        || !b
+            .iter()
+            .enumerate()
+            .all(|(i, c)| i == 4 || i == 7 || c.is_ascii_digit())
+    {
+        return false;
+    }
+    let (Ok(y), Ok(m), Ok(d)) = (
+        value[0..4].parse::<u32>(),
+        value[5..7].parse::<u32>(),
+        value[8..10].parse::<u32>(),
+    ) else {
+        return false;
+    };
+    if y == 0 || !(1..=12).contains(&m) || d == 0 {
+        return false;
+    }
     let leap = y % 4 == 0 && (y % 100 != 0 || y % 400 == 0);
-    let max = match m { 1|3|5|7|8|10|12 => 31, 4|6|9|11 => 30, 2 if leap => 29, 2 => 28, _ => return false };
+    let max = match m {
+        1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
+        4 | 6 | 9 | 11 => 30,
+        2 if leap => 29,
+        2 => 28,
+        _ => return false,
+    };
     d <= max
 }
 
@@ -1676,24 +1746,75 @@ async fn tenant_remediation_actions(
     request: axum::extract::Request,
 ) -> Response {
     let mut cookies = request.headers().get_all(COOKIE).iter();
-    let Some(cookie) = cookies.next() else { return Redirect::to("/auth/entra/start").into_response(); };
-    if cookies.next().is_some() { return StatusCode::BAD_REQUEST.into_response(); }
-    if !bff::valid_uuid(&tenant_id) || !bff::valid_uuid(&finding_id) { return StatusCode::BAD_REQUEST.into_response(); }
-    let Some(identity) = request.extensions().get::<serde_json::Value>().cloned() else { return StatusCode::SERVICE_UNAVAILABLE.into_response(); };
-    let membership = identity.get("memberships").and_then(serde_json::Value::as_array)
-        .and_then(|memberships| memberships.iter().find(|membership|
-            membership.get("tenantId").and_then(serde_json::Value::as_str) == Some(tenant_id.as_str())));
-    let Some(membership) = membership else { return StatusCode::NOT_FOUND.into_response(); };
-    let role = membership.get("role").and_then(serde_json::Value::as_str).unwrap_or_default();
-    if !matches!(role, "tenant_administrator" | "engagement_manager" | "assessor" | "reviewer") {
+    let Some(cookie) = cookies.next() else {
+        return Redirect::to("/auth/entra/start").into_response();
+    };
+    if cookies.next().is_some() {
+        return StatusCode::BAD_REQUEST.into_response();
+    }
+    if !bff::valid_uuid(&tenant_id) || !bff::valid_uuid(&finding_id) {
+        return StatusCode::BAD_REQUEST.into_response();
+    }
+    let Some(identity) = request.extensions().get::<serde_json::Value>().cloned() else {
+        return StatusCode::SERVICE_UNAVAILABLE.into_response();
+    };
+    let membership = identity
+        .get("memberships")
+        .and_then(serde_json::Value::as_array)
+        .and_then(|memberships| {
+            memberships.iter().find(|membership| {
+                membership
+                    .get("tenantId")
+                    .and_then(serde_json::Value::as_str)
+                    == Some(tenant_id.as_str())
+            })
+        });
+    let Some(membership) = membership else {
+        return StatusCode::NOT_FOUND.into_response();
+    };
+    let role = membership
+        .get("role")
+        .and_then(serde_json::Value::as_str)
+        .unwrap_or_default();
+    if !matches!(
+        role,
+        "tenant_administrator" | "engagement_manager" | "assessor" | "reviewer"
+    ) {
         return StatusCode::FORBIDDEN.into_response();
     }
-    let csrf = cookie.to_str().ok().and_then(global_line_assessment_portal::session_tokens::csrf_token_from_cookie_header);
-    let payload = match state.portal_remediation_actions(cookie, &tenant_id, &finding_id).await {
+    let csrf = cookie
+        .to_str()
+        .ok()
+        .and_then(global_line_assessment_portal::session_tokens::csrf_token_from_cookie_header);
+    let payload = match state
+        .portal_remediation_actions(cookie, &tenant_id, &finding_id)
+        .await
+    {
         Ok(payload) => payload,
-        Err(()) => return (StatusCode::BAD_GATEWAY, Html(render_remediation_actions(&identity, &tenant_id, &finding_id, None, csrf.as_deref(), role))).into_response(),
+        Err(()) => {
+            return (
+                StatusCode::BAD_GATEWAY,
+                Html(render_remediation_actions(
+                    &identity,
+                    &tenant_id,
+                    &finding_id,
+                    None,
+                    csrf.as_deref(),
+                    role,
+                )),
+            )
+                .into_response();
+        }
     };
-    Html(render_remediation_actions(&identity, &tenant_id, &finding_id, Some(&payload), csrf.as_deref(), role)).into_response()
+    Html(render_remediation_actions(
+        &identity,
+        &tenant_id,
+        &finding_id,
+        Some(&payload),
+        csrf.as_deref(),
+        role,
+    ))
+    .into_response()
 }
 
 async fn create_tenant_remediation_action(
@@ -1701,29 +1822,77 @@ async fn create_tenant_remediation_action(
     State(state): State<bff::BffState>,
     request: axum::extract::Request,
 ) -> Response {
-    if !bff::valid_uuid(&tenant_id) || !bff::valid_uuid(&finding_id) { return StatusCode::BAD_REQUEST.into_response(); }
-    let Some(identity) = request.extensions().get::<serde_json::Value>().cloned() else { return StatusCode::SERVICE_UNAVAILABLE.into_response(); };
-    let can_assess = identity.get("memberships").and_then(serde_json::Value::as_array).is_some_and(|items| items.iter().any(|item|
-        item.get("tenantId").and_then(serde_json::Value::as_str) == Some(tenant_id.as_str()) &&
-        item.get("role").and_then(serde_json::Value::as_str).is_some_and(|r| matches!(r, "tenant_administrator" | "engagement_manager" | "assessor"))));
-    if !can_assess { return StatusCode::FORBIDDEN.into_response(); }
-    let (cookie, origin, form) = match read_portal_csrf_form(request).await { Ok(v) => v, Err(e) => return e.into_response() };
-    let (csrf, description, due_date, owner) = match parse_remediation_create_form(&form) { Ok(v) => v, Err(e) => return e.into_response() };
-    if !global_line_assessment_portal::session_tokens::csrf_token_matches(&[csrf.as_str()], &cookie) { return StatusCode::FORBIDDEN.into_response(); }
+    if !bff::valid_uuid(&tenant_id) || !bff::valid_uuid(&finding_id) {
+        return StatusCode::BAD_REQUEST.into_response();
+    }
+    let Some(identity) = request.extensions().get::<serde_json::Value>().cloned() else {
+        return StatusCode::SERVICE_UNAVAILABLE.into_response();
+    };
+    let can_assess = identity
+        .get("memberships")
+        .and_then(serde_json::Value::as_array)
+        .is_some_and(|items| {
+            items.iter().any(|item| {
+                item.get("tenantId").and_then(serde_json::Value::as_str) == Some(tenant_id.as_str())
+                    && item
+                        .get("role")
+                        .and_then(serde_json::Value::as_str)
+                        .is_some_and(|r| {
+                            matches!(
+                                r,
+                                "tenant_administrator" | "engagement_manager" | "assessor"
+                            )
+                        })
+            })
+        });
+    if !can_assess {
+        return StatusCode::FORBIDDEN.into_response();
+    }
+    let (cookie, origin, form) = match read_portal_csrf_form(request).await {
+        Ok(v) => v,
+        Err(e) => return e.into_response(),
+    };
+    let (csrf, description, due_date, owner) = match parse_remediation_create_form(&form) {
+        Ok(v) => v,
+        Err(e) => return e.into_response(),
+    };
+    if !global_line_assessment_portal::session_tokens::csrf_token_matches(&[csrf.as_str()], &cookie)
+    {
+        return StatusCode::FORBIDDEN.into_response();
+    }
     let mut payload = serde_json::json!({"description": description});
-    if let Some(v) = due_date { payload["dueDate"] = serde_json::json!(v); }
-    if let Some(v) = owner { payload["ownerUserId"] = serde_json::json!(v); }
-    let upstream = match axum::http::Request::builder().method("POST")
-        .uri(format!("/api/v1/tenants/{tenant_id}/findings/{finding_id}/remediation-actions"))
-        .header(COOKIE, cookie).header(ORIGIN, origin)
-        .header(global_line_assessment_portal::session_tokens::CSRF_HEADER_NAME, csrf)
-        .header(CONTENT_TYPE, "application/json").body(Body::from(payload.to_string())) {
-        Ok(v) => v, Err(_) => return StatusCode::INTERNAL_SERVER_ERROR.into_response()
+    if let Some(v) = due_date {
+        payload["dueDate"] = serde_json::json!(v);
+    }
+    if let Some(v) = owner {
+        payload["ownerUserId"] = serde_json::json!(v);
+    }
+    let upstream = match axum::http::Request::builder()
+        .method("POST")
+        .uri(format!(
+            "/api/v1/tenants/{tenant_id}/findings/{finding_id}/remediation-actions"
+        ))
+        .header(COOKIE, cookie)
+        .header(ORIGIN, origin)
+        .header(
+            global_line_assessment_portal::session_tokens::CSRF_HEADER_NAME,
+            csrf,
+        )
+        .header(CONTENT_TYPE, "application/json")
+        .body(Body::from(payload.to_string()))
+    {
+        Ok(v) => v,
+        Err(_) => return StatusCode::INTERNAL_SERVER_ERROR.into_response(),
     };
     let response = bff::proxy(upstream, state).await;
     if response.status().is_success() {
-        Redirect::to(&format!("/portal/tenants/{tenant_id}/findings/{finding_id}/remediation-actions")).into_response()
-    } else { response }
+        Redirect::to(&format!(
+            "/portal/tenants/{tenant_id}/findings/{finding_id}/remediation-actions"
+        ))
+        .into_response()
+    } else {
+        response
+    }
 }
 
 async fn update_tenant_remediation_action(
@@ -1731,36 +1900,99 @@ async fn update_tenant_remediation_action(
     State(state): State<bff::BffState>,
     request: axum::extract::Request,
 ) -> Response {
-    if !bff::valid_uuid(&tenant_id) || !bff::valid_uuid(&finding_id) || !bff::valid_uuid(&action_id) { return StatusCode::BAD_REQUEST.into_response(); }
-    let Some(identity) = request.extensions().get::<serde_json::Value>().cloned() else { return StatusCode::SERVICE_UNAVAILABLE.into_response(); };
-    let can_assess = identity.get("memberships").and_then(serde_json::Value::as_array).is_some_and(|items| items.iter().any(|item|
-        item.get("tenantId").and_then(serde_json::Value::as_str) == Some(tenant_id.as_str()) &&
-        item.get("role").and_then(serde_json::Value::as_str).is_some_and(|r| matches!(r, "tenant_administrator" | "engagement_manager" | "assessor"))));
-    if !can_assess { return StatusCode::FORBIDDEN.into_response(); }
-    let (cookie, origin, form, _) = match read_portal_csrf_form(request).await { Ok(v) => v, Err(e) => return e.into_response() };
-    let (csrf, payload) = match parse_remediation_update_form(&form) { Ok(v) => v, Err(e) => return e.into_response() };
-    if !global_line_assessment_portal::session_tokens::csrf_token_matches(&[csrf.as_str()], &cookie) { return StatusCode::FORBIDDEN.into_response(); }
-    let upstream = match axum::http::Request::builder().method("PATCH")
-        .uri(format!("/api/v1/tenants/{tenant_id}/findings/{finding_id}/remediation-actions/{action_id}"))
-        .header(COOKIE, cookie).header(ORIGIN, origin)
-        .header(global_line_assessment_portal::session_tokens::CSRF_HEADER_NAME, csrf)
-        .header(CONTENT_TYPE, "application/json").body(Body::from(payload.to_string())) {
-        Ok(v) => v, Err(_) => return StatusCode::INTERNAL_SERVER_ERROR.into_response()
+    if !bff::valid_uuid(&tenant_id) || !bff::valid_uuid(&finding_id) || !bff::valid_uuid(&action_id)
+    {
+        return StatusCode::BAD_REQUEST.into_response();
+    }
+    let Some(identity) = request.extensions().get::<serde_json::Value>().cloned() else {
+        return StatusCode::SERVICE_UNAVAILABLE.into_response();
+    };
+    let can_assess = identity
+        .get("memberships")
+        .and_then(serde_json::Value::as_array)
+        .is_some_and(|items| {
+            items.iter().any(|item| {
+                item.get("tenantId").and_then(serde_json::Value::as_str) == Some(tenant_id.as_str())
+                    && item
+                        .get("role")
+                        .and_then(serde_json::Value::as_str)
+                        .is_some_and(|r| {
+                            matches!(
+                                r,
+                                "tenant_administrator" | "engagement_manager" | "assessor"
+                            )
+                        })
+            })
+        });
+    if !can_assess {
+        return StatusCode::FORBIDDEN.into_response();
+    }
+    let (cookie, origin, form, _) = match read_portal_csrf_form(request).await {
+        Ok(v) => v,
+        Err(e) => return e.into_response(),
+    };
+    let (csrf, payload) = match parse_remediation_update_form(&form) {
+        Ok(v) => v,
+        Err(e) => return e.into_response(),
+    };
+    if !global_line_assessment_portal::session_tokens::csrf_token_matches(&[csrf.as_str()], &cookie)
+    {
+        return StatusCode::FORBIDDEN.into_response();
+    }
+    let upstream = match axum::http::Request::builder()
+        .method("PATCH")
+        .uri(format!(
+            "/api/v1/tenants/{tenant_id}/findings/{finding_id}/remediation-actions/{action_id}"
+        ))
+        .header(COOKIE, cookie)
+        .header(ORIGIN, origin)
+        .header(
+            global_line_assessment_portal::session_tokens::CSRF_HEADER_NAME,
+            csrf,
+        )
+        .header(CONTENT_TYPE, "application/json")
+        .body(Body::from(payload.to_string()))
+    {
+        Ok(v) => v,
+        Err(_) => return StatusCode::INTERNAL_SERVER_ERROR.into_response(),
     };
     let response = bff::proxy(upstream, state).await;
     if response.status().is_success() {
-        Redirect::to(&format!("/portal/tenants/{tenant_id}/findings/{finding_id}/remediation-actions")).into_response()
-    } else { response }
+        Redirect::to(&format!(
+            "/portal/tenants/{tenant_id}/findings/{finding_id}/remediation-actions"
+        ))
+        .into_response()
+    } else {
+        response
+    }
 }
 
 fn render_remediation_actions(
-    identity: &serde_json::Value, tenant_id: &str, finding_id: &str,
-    payload: Option<&serde_json::Value>, csrf_token: Option<&str>, role: &str,
+    identity: &serde_json::Value,
+    tenant_id: &str,
+    finding_id: &str,
+    payload: Option<&serde_json::Value>,
+    csrf_token: Option<&str>,
+    role: &str,
 ) -> String {
-    let tenant_name = identity.get("memberships").and_then(serde_json::Value::as_array)
-        .and_then(|memberships| memberships.iter().find(|membership| membership.get("tenantId").and_then(serde_json::Value::as_str) == Some(tenant_id)))
-        .and_then(|membership| membership.get("tenantName")).and_then(serde_json::Value::as_str).unwrap_or("سازمان");
-    let can_edit = matches!(role, "tenant_administrator" | "engagement_manager" | "assessor");
+    let tenant_name = identity
+        .get("memberships")
+        .and_then(serde_json::Value::as_array)
+        .and_then(|memberships| {
+            memberships.iter().find(|membership| {
+                membership
+                    .get("tenantId")
+                    .and_then(serde_json::Value::as_str)
+                    == Some(tenant_id)
+            })
+        })
+        .and_then(|membership| membership.get("tenantName"))
+        .and_then(serde_json::Value::as_str)
+        .unwrap_or("سازمان");
+    let can_edit = matches!(
+        role,
+        "tenant_administrator" | "engagement_manager" | "assessor"
+    );
     let csrf = csrf_token.map(escape_html).unwrap_or_default();
     let content = match payload.and_then(|value| value.get("items")).and_then(serde_json::Value::as_array) {
         Some(items) if items.is_empty() => "<p>برای این یافته اقدام اصلاحی ثبت نشده است.</p>".to_owned(),
@@ -1779,10 +2011,22 @@ fn render_remediation_actions(
         None => "<p>دریافت اقدامات اصلاحی ممکن نشد؛ اتصال سرویس را بررسی کنید.</p>".to_owned(),
     };
     let create_form = if can_edit && csrf_token.is_some() {
-        format!("<section class=\"panel\"><h2>ثبت اقدام اصلاحی</h2><form method=\"post\" action=\"/portal/tenants/{}/findings/{}/remediation-actions\"><input type=\"hidden\" name=\"csrf_token\" value=\"{}\"><label>شرح اقدام (حداقل ۵ نویسه)<textarea name=\"description\" required minlength=\"5\" maxlength=\"5000\"></textarea></label><label>مسئول (UUID عضویت تخصیص‌یافته، اختیاری)<input name=\"owner_user_id\"></label><label>موعد اجرا<input type=\"date\" name=\"due_date\"></label><button type=\"submit\">ثبت اقدام</button></form></section>", escape_html(tenant_id), escape_html(finding_id), csrf)
-    } else { String::new() };
-    format!("<!doctype html><html lang=\"fa\" dir=\"rtl\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>اقدامات اصلاحی | Global Line</title><link rel=\"stylesheet\" href=\"/assets/app.css\"></head><body><main class=\"main\" id=\"main-content\"><a href=\"/portal/findings\">بازگشت به یافته‌ها</a><section class=\"hero\"><h1>اقدامات اصلاحی</h1><p>سازمان: {}</p><p>شناسه یافته: {}</p></section><section class=\"panel\"><h2>فهرست اقدامات اصلاحی</h2><ul>{}</ul></section>{}</main></body></html>",
-        escape_html(tenant_name), escape_html(finding_id), content, create_form)
+        format!(
+            "<section class=\"panel\"><h2>ثبت اقدام اصلاحی</h2><form method=\"post\" action=\"/portal/tenants/{}/findings/{}/remediation-actions\"><input type=\"hidden\" name=\"csrf_token\" value=\"{}\"><label>شرح اقدام (حداقل ۵ نویسه)<textarea name=\"description\" required minlength=\"5\" maxlength=\"5000\"></textarea></label><label>مسئول (UUID عضویت تخصیص‌یافته، اختیاری)<input name=\"owner_user_id\"></label><label>موعد اجرا<input type=\"date\" name=\"due_date\"></label><button type=\"submit\">ثبت اقدام</button></form></section>",
+            escape_html(tenant_id),
+            escape_html(finding_id),
+            csrf
+        )
+    } else {
+        String::new()
+    };
+    format!(
+        "<!doctype html><html lang=\"fa\" dir=\"rtl\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>اقدامات اصلاحی | Global Line</title><link rel=\"stylesheet\" href=\"/assets/app.css\"></head><body><main class=\"main\" id=\"main-content\"><a href=\"/portal/findings\">بازگشت به یافته‌ها</a><section class=\"hero\"><h1>اقدامات اصلاحی</h1><p>سازمان: {}</p><p>شناسه یافته: {}</p></section><section class=\"panel\"><h2>فهرست اقدامات اصلاحی</h2><ul>{}</ul></section>{}</main></body></html>",
+        escape_html(tenant_name),
+        escape_html(finding_id),
+        content,
+        create_form
+    )
 }
 
 async fn tenant_controls(
@@ -4071,11 +4315,31 @@ mod tests {
         let parsed = parse_remediation_create_form(valid).expect("valid create form");
         assert_eq!(parsed.1, "Rotate exposed credentials");
         assert_eq!(parsed.2.as_deref(), Some("2027-02-28"));
-        assert!(parse_remediation_create_form("csrf_token=a&csrf_token=b&description=valid+description").is_err());
-        assert!(parse_remediation_create_form("csrf_token=a&description=valid+description&unexpected=x").is_err());
+        assert!(
+            parse_remediation_create_form(
+                "csrf_token=a&csrf_token=b&description=valid+description"
+            )
+            .is_err()
+        );
+        assert!(
+            parse_remediation_create_form(
+                "csrf_token=a&description=valid+description&unexpected=x"
+            )
+            .is_err()
+        );
         assert!(parse_remediation_create_form("csrf_token=a&description=short").is_err());
-        assert!(parse_remediation_create_form("csrf_token=a&description=valid+description&due_date=2027-02-30").is_err());
-        assert!(parse_remediation_create_form("csrf_token=a&description=valid+description&owner_user_id=not-a-uuid").is_err());
+        assert!(
+            parse_remediation_create_form(
+                "csrf_token=a&description=valid+description&due_date=2027-02-30"
+            )
+            .is_err()
+        );
+        assert!(
+            parse_remediation_create_form(
+                "csrf_token=a&description=valid+description&owner_user_id=not-a-uuid"
+            )
+            .is_err()
+        );
     }
 
     #[test]
@@ -4086,7 +4350,10 @@ mod tests {
         assert_eq!(payload["status"], "in_progress");
         assert!(parse_remediation_update_form("csrf_token=token").is_err());
         assert!(parse_remediation_update_form("csrf_token=token&status=done").is_err());
-        assert!(parse_remediation_update_form("csrf_token=token&status=blocked&status=completed").is_err());
+        assert!(
+            parse_remediation_update_form("csrf_token=token&status=blocked&status=completed")
+                .is_err()
+        );
         assert!(parse_remediation_update_form("csrf_token=token&owner_user_id=invalid").is_err());
         assert!(parse_remediation_update_form("csrf_token=token&due_date=2027-02-29").is_err());
         assert!(parse_remediation_update_form("csrf_token=token&unexpected=1").is_err());
@@ -4114,13 +4381,26 @@ mod tests {
             "due_date":"2027-01-31",
             "completed_at":null
         }]});
-        let html = render_remediation_actions(&identity, tenant_id, finding_id, Some(&payload), Some("csrf-test"), "assessor");
+        let html = render_remediation_actions(
+            &identity,
+            tenant_id,
+            finding_id,
+            Some(&payload),
+            Some("csrf-test"),
+            "assessor",
+        );
         assert!(html.contains("&lt;img src=x onerror=alert(1)&gt;"));
         assert!(html.contains("&lt;script&gt;alert(1)&lt;/script&gt;"));
         assert!(!html.contains("<script>alert(1)</script>"));
         assert!(html.contains("2027-01-31"));
-        let empty = render_remediation_actions(&identity, tenant_id, finding_id, Some(&serde_json::json!({"items":[]})), Some("csrf-test"), "assessor");
+        let empty = render_remediation_actions(
+            &identity,
+            tenant_id,
+            finding_id,
+            Some(&serde_json::json!({"items":[]})),
+            Some("csrf-test"),
+            "assessor",
+        );
         assert!(empty.contains("برای این یافته اقدام اصلاحی ثبت نشده است"));
     }
-
 }
