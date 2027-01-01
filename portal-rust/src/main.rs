@@ -1577,7 +1577,7 @@ async fn create_tenant_finding(
 
 async fn read_portal_csrf_form(
     request: axum::extract::Request,
-) -> Result<(String, String, String, String), StatusCode> {
+) -> Result<(String, String, String), StatusCode> {
     let (parts, body) = request.into_parts();
     let cookies = parts.headers.get_all(COOKIE).iter().collect::<Vec<_>>();
     if cookies.len() != 1 { return Err(StatusCode::UNAUTHORIZED); }
@@ -1596,7 +1596,7 @@ async fn read_portal_csrf_form(
     }
     let body = to_bytes(body, 16 * 1024).await.map_err(|_| StatusCode::BAD_REQUEST)?;
     let form = std::str::from_utf8(&body).map_err(|_| StatusCode::BAD_REQUEST)?.to_owned();
-    Ok((cookie, origin, form, String::new()))
+    Ok((cookie, origin, form))
 }
 
 fn parse_remediation_create_form(form: &str) -> Result<(String, String, Option<String>, Option<String>), StatusCode> {
@@ -1707,7 +1707,7 @@ async fn create_tenant_remediation_action(
         item.get("tenantId").and_then(serde_json::Value::as_str) == Some(tenant_id.as_str()) &&
         item.get("role").and_then(serde_json::Value::as_str).is_some_and(|r| matches!(r, "tenant_administrator" | "engagement_manager" | "assessor"))));
     if !can_assess { return StatusCode::FORBIDDEN.into_response(); }
-    let (cookie, origin, form, _) = match read_portal_csrf_form(request).await { Ok(v) => v, Err(e) => return e.into_response() };
+    let (cookie, origin, form) = match read_portal_csrf_form(request).await { Ok(v) => v, Err(e) => return e.into_response() };
     let (csrf, description, due_date, owner) = match parse_remediation_create_form(&form) { Ok(v) => v, Err(e) => return e.into_response() };
     if !global_line_assessment_portal::session_tokens::csrf_token_matches(&[csrf.as_str()], &cookie) { return StatusCode::FORBIDDEN.into_response(); }
     let mut payload = serde_json::json!({"description": description});
@@ -4063,6 +4063,43 @@ mod tests {
         assert!(html.contains("user@example.org"));
         assert!(html.contains("عضویت فعال سازمانی ثبت نشده است"));
         assert!(!html.contains("سازمان بدون نام"));
+    }
+
+    #[test]
+    fn remediation_create_form_rejects_duplicates_unknown_fields_and_invalid_values() {
+        let valid = "csrf_token=token&description=Rotate+exposed+credentials&due_date=2027-02-28";
+        let parsed = parse_remediation_create_form(valid).expect("valid create form");
+        assert_eq!(parsed.1, "Rotate exposed credentials");
+        assert_eq!(parsed.2.as_deref(), Some("2027-02-28"));
+        assert!(parse_remediation_create_form("csrf_token=a&csrf_token=b&description=valid+description").is_err());
+        assert!(parse_remediation_create_form("csrf_token=a&description=valid+description&unexpected=x").is_err());
+        assert!(parse_remediation_create_form("csrf_token=a&description=short").is_err());
+        assert!(parse_remediation_create_form("csrf_token=a&description=valid+description&due_date=2027-02-30").is_err());
+        assert!(parse_remediation_create_form("csrf_token=a&description=valid+description&owner_user_id=not-a-uuid").is_err());
+    }
+
+    #[test]
+    fn remediation_update_form_requires_a_supported_change_and_rejects_invalid_status() {
+        let (csrf, payload) = parse_remediation_update_form("csrf_token=token&status=in_progress")
+            .expect("valid status update");
+        assert_eq!(csrf, "token");
+        assert_eq!(payload["status"], "in_progress");
+        assert!(parse_remediation_update_form("csrf_token=token").is_err());
+        assert!(parse_remediation_update_form("csrf_token=token&status=done").is_err());
+        assert!(parse_remediation_update_form("csrf_token=token&status=blocked&status=completed").is_err());
+        assert!(parse_remediation_update_form("csrf_token=token&owner_user_id=invalid").is_err());
+        assert!(parse_remediation_update_form("csrf_token=token&due_date=2027-02-29").is_err());
+        assert!(parse_remediation_update_form("csrf_token=token&unexpected=1").is_err());
+    }
+
+    #[test]
+    fn portal_date_validation_enforces_real_calendar_dates() {
+        assert!(valid_portal_date("2024-02-29"));
+        assert!(valid_portal_date("2027-12-31"));
+        assert!(!valid_portal_date("2027-02-29"));
+        assert!(!valid_portal_date("2027-04-31"));
+        assert!(!valid_portal_date("2027-12-31T12:00:00Z"));
+        assert!(!valid_portal_date("0000-01-01"));
     }
 
     #[test]
