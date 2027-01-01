@@ -438,6 +438,8 @@ fn parse_member_directory_query(query: Option<&str>) -> Result<MemberDirectoryQu
             || value.matches(',').count() != 1
         { return Err(StatusCode::BAD_REQUEST); }
     }
+    if parsed.role.as_deref() == Some("") { parsed.role = None; }
+    if parsed.status.as_deref() == Some("") { parsed.status = None; }
     if parsed.role.as_deref().is_some_and(|v| !["tenant_administrator", "engagement_manager", "assessor", "reviewer", "client_viewer"].contains(&v))
         || parsed.status.as_deref().is_some_and(|v| !["active", "suspended", "revoked"].contains(&v))
     { return Err(StatusCode::BAD_REQUEST); }
@@ -2617,6 +2619,8 @@ mod tests {
         assert_eq!(parsed.role.as_deref(), Some("assessor"));
         assert_eq!(parsed.status.as_deref(), Some("active"));
         assert!(parse_member_directory_query(None).unwrap().cursor.is_none());
+        let unfiltered = parse_member_directory_query(Some("role=&status=")).unwrap();
+        assert!(unfiltered.role.is_none() && unfiltered.status.is_none());
         for invalid in [
             "cursor=one&cursor=two",
             "unexpected=value",
