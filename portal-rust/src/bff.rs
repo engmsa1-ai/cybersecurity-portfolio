@@ -2354,6 +2354,60 @@ mod tests {
         server.abort();
     }
 
+    async fn mock_report_list(headers: HeaderMap) -> Response {
+        if headers.get(COOKIE).and_then(|value| value.to_str().ok())
+            != Some("__Host-gl_session=valid")
+        {
+            return StatusCode::UNAUTHORIZED.into_response();
+        }
+        let body = serde_json::json!({
+            "items": [{
+                "id": "44444444-4444-4444-8444-444444444444",
+                "engagement_id": "33333333-3333-4333-8333-333333333333",
+                "report_version": 2,
+                "status": "in_review",
+                "generated_by": "11111111-1111-4111-8111-111111111111",
+                "approved_by": null,
+                "generated_at": "2026-12-28T12:30:45.123456Z",
+                "approved_at": null,
+                "created_at": "2026-12-28T12:30:45.123456Z"
+            }]
+        }).to_string();
+        let mut response = body.into_response();
+        response.headers_mut().insert(
+            CONTENT_TYPE,
+            HeaderValue::from_static("application/json"),
+        );
+        response.headers_mut().insert(
+            axum::http::header::CONTENT_LENGTH,
+            HeaderValue::from_str(&response.body().size_hint().exact().unwrap_or(0).to_string()).unwrap(),
+        );
+        response
+    }
+
+    #[tokio::test]
+    async fn portal_report_list_uses_authenticated_tenant_scoped_bff_contract() {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        let server = tokio::spawn(async move {
+            let app = Router::new().route(
+                "/api/v1/tenants/22222222-2222-4222-8222-222222222222/engagements/33333333-3333-4333-8333-333333333333/reports",
+                get(mock_report_list),
+            );
+            axum::serve(listener, app).await.unwrap();
+        });
+        let state = BffState::new(Url::parse(&format!("http://{address}/")).unwrap()).unwrap();
+        let cookie = HeaderValue::from_static("__Host-gl_session=valid");
+        let payload = state.portal_reports(
+            &cookie,
+            "22222222-2222-4222-8222-222222222222",
+            "33333333-3333-4333-8333-333333333333",
+        ).await.unwrap();
+        assert_eq!(payload["items"][0]["report_version"], 2);
+        assert_eq!(payload["items"][0]["status"], "in_review");
+        server.abort();
+    }
+
     #[tokio::test]
     async fn portal_session_validation_fails_closed_when_api_is_unreachable() {
         let state = BffState::new(Url::parse("http://127.0.0.1:1/").unwrap()).unwrap();
