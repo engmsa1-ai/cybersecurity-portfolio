@@ -497,61 +497,156 @@ fn render_members(
     role_filter: Option<&str>,
     status_filter: Option<&str>,
 ) -> String {
-    let tenant_name = identity.get("memberships")
+    let tenant_name = identity
+        .get("memberships")
         .and_then(serde_json::Value::as_array)
-        .and_then(|items| items.iter().find(|item| {
-            item.get("tenantId").and_then(serde_json::Value::as_str) == Some(tenant_id)
-        }))
+        .and_then(|items| {
+            items.iter().find(|item| {
+                item.get("tenantId").and_then(serde_json::Value::as_str) == Some(tenant_id)
+            })
+        })
         .and_then(|item| item.get("tenantName"))
         .and_then(serde_json::Value::as_str)
         .unwrap_or("سازمان");
-    let rows = match payload.and_then(|value| value.get("items")).and_then(serde_json::Value::as_array) {
-        Some(items) if items.is_empty() => "<tr><td colspan=\"6\">عضوی برای این سازمان ثبت نشده است.</td></tr>".to_owned(),
-        Some(items) => items.iter().map(|item| {
-            let field = |key: &str, fallback: &str| -> String {
-                item.get(key)
-                    .and_then(serde_json::Value::as_str)
-                    .unwrap_or(fallback)
-                    .to_owned()
-            };
-            let membership_id = field("id", "");
-            let role = field("role", "");
-            let status = field("status", "");
-            let form = if csrf_token.is_some() && bff::valid_uuid(&membership_id) {
-                let role_options = ["tenant_administrator", "engagement_manager", "assessor", "reviewer", "client_viewer"]
-                    .iter().map(|value| format!("<option value=\"{value}\"{}>{value}</option>", if *value == role.as_str() { " selected" } else { "" })).collect::<String>();
-                let status_options = ["active", "suspended", "revoked"]
-                    .iter().map(|value| format!("<option value=\"{value}\"{}>{value}</option>", if *value == status.as_str() { " selected" } else { "" })).collect::<String>();
-                format!("<form method=\"post\" action=\"/portal/tenants/{}/members/{}\"><input type=\"hidden\" name=\"csrf_token\" value=\"{}\"><label>نقش <select name=\"role\">{}</select></label><label>وضعیت <select name=\"status\">{}</select></label><button type=\"submit\">ذخیره تغییرات</button></form>",
-                    escape_html(tenant_id), escape_html(&membership_id), escape_html(csrf_token.unwrap_or_default()), role_options, status_options)
-            } else { "—".to_owned() };
-            format!("<tr><td>{}</td><td>{}</td><td>{}</td><td>{}</td><td>{}</td><td>{}</td></tr>",
-                escape_html(&field("display_name", "—")),
-                escape_html(&field("email", "—")),
-                escape_html(&role),
-                escape_html(&status),
-                escape_html(&field("created_at", "—")),
-                form)
-        }).collect::<Vec<_>>().join("\n"),
-        None => "<tr><td colspan=\"6\">دریافت فهرست اعضا ممکن نشد؛ اتصال سرویس یا سطح دسترسی مدیر سازمان را بررسی کنید.</td></tr>".to_owned(),
-    };
-    format!(
-        "<!doctype html><html lang=\"fa\" dir=\"rtl\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>اعضای سازمان | Global Line</title><link rel=\"stylesheet\" href=\"/assets/app.css\"></head><body><main class=\"main\" id=\"main-content\"><a href=\"/portal/overview\">بازگشت به نمای کلی</a><section class=\"hero\"><h1>اعضای سازمان</h1><p>سازمان: {}</p></section><section class=\"panel\"><p>تغییر نقش و وضعیت با کنترل دسترسی مدیر سازمان، حفاظت CSRF و ثبت رویداد حسابرسی در API انجام می‌شود. تعلیق یا لغو آخرین مدیر فعال توسط پایگاه داده مسدود می‌شود.</p>{}<table><thead><tr><th>نام نمایشی</th><th>ایمیل</th><th>نقش</th><th>وضعیت</th><th>ایجاد (UTC)</th><th>عملیات</th></tr></thead><tbody>{}</tbody></table>{}</section></main></body></html>",
-        escape_html(tenant_name),
-        format!(
-            "<form method=\"get\" aria-label=\"فیلتر اعضا\"><label>نقش <select name=\"role\"><option value=\"\">همه نقش‌ها</option>{}</select></label><label>وضعیت <select name=\"status\"><option value=\"\">همه وضعیت‌ها</option>{}</select></label><button type=\"submit\">اعمال فیلتر</button></form>",
-            ["tenant_administrator", "engagement_manager", "assessor", "reviewer", "client_viewer"].iter().map(|v| format!("<option value=\"{v}\"{}>{v}</option>", if Some(*v) == role_filter { " selected" } else { "" })).collect::<String>(),
-            ["active", "suspended", "revoked"].iter().map(|v| format!("<option value=\"{v}\"{}>{v}</option>", if Some(*v) == status_filter { " selected" } else { "" })).collect::<String>()
-        ),
-        rows,
-        payload.and_then(|value| value.get("nextCursor")).and_then(serde_json::Value::as_str)
-            .map(|cursor| {
-                let mut query = format!("?cursor={}", cursor.replace(',', "%2C"));
-                if let Some(role) = role_filter { query.push_str(&format!("&role={role}")); }
-                if let Some(status) = status_filter { query.push_str(&format!("&status={status}")); }
-                format!("<nav aria-label=\"صفحه‌بندی اعضا\"><a rel=\"next\" href=\"{}\">اعضای بعدی ←</a></nav>", escape_html(&query))
+
+    let rows = match payload
+        .and_then(|value| value.get("items"))
+        .and_then(serde_json::Value::as_array)
+    {
+        Some(items) if items.is_empty() => {
+            "<tr><td colspan=\"6\">عضوی برای این سازمان ثبت نشده است.</td></tr>".to_owned()
+        }
+        Some(items) => items
+            .iter()
+            .map(|item| {
+                let field = |key: &str, fallback: &str| -> String {
+                    item.get(key)
+                        .and_then(serde_json::Value::as_str)
+                        .unwrap_or(fallback)
+                        .to_owned()
+                };
+                let membership_id = field("id", "");
+                let role = field("role", "");
+                let status = field("status", "");
+                let form = if csrf_token.is_some() && bff::valid_uuid(&membership_id) {
+                    let role_options = [
+                        "tenant_administrator",
+                        "engagement_manager",
+                        "assessor",
+                        "reviewer",
+                        "client_viewer",
+                    ]
+                    .iter()
+                    .map(|value| {
+                        format!(
+                            "<option value=\"{value}\"{}>{value}</option>",
+                            if *value == role.as_str() {
+                                " selected"
+                            } else {
+                                ""
+                            }
+                        )
+                    })
+                    .collect::<String>();
+                    let status_options = ["active", "suspended", "revoked"]
+                        .iter()
+                        .map(|value| {
+                            format!(
+                                "<option value=\"{value}\"{}>{value}</option>",
+                                if *value == status.as_str() {
+                                    " selected"
+                                } else {
+                                    ""
+                                }
+                            )
+                        })
+                        .collect::<String>();
+                    format!(
+                        "<form method=\"post\" action=\"/portal/tenants/{}/members/{}\"><input type=\"hidden\" name=\"csrf_token\" value=\"{}\"><label>نقش <select name=\"role\">{}</select></label><label>وضعیت <select name=\"status\">{}</select></label><button type=\"submit\">ذخیره تغییرات</button></form>",
+                        escape_html(tenant_id),
+                        escape_html(&membership_id),
+                        escape_html(csrf_token.unwrap_or_default()),
+                        role_options,
+                        status_options
+                    )
+                } else {
+                    "—".to_owned()
+                };
+                format!(
+                    "<tr><td>{}</td><td>{}</td><td>{}</td><td>{}</td><td>{}</td><td>{}</td></tr>",
+                    escape_html(&field("display_name", "—")),
+                    escape_html(&field("email", "—")),
+                    escape_html(&role),
+                    escape_html(&status),
+                    escape_html(&field("created_at", "—")),
+                    form
+                )
             })
-            .unwrap_or_default()
+            .collect::<Vec<_>>()
+            .join("\n"),
+        None => {
+            "<tr><td colspan=\"6\">دریافت فهرست اعضا ممکن نشد؛ اتصال سرویس یا سطح دسترسی مدیر سازمان را بررسی کنید.</td></tr>"
+                .to_owned()
+        }
+    };
+
+    let role_options = [
+        "tenant_administrator",
+        "engagement_manager",
+        "assessor",
+        "reviewer",
+        "client_viewer",
+    ]
+    .iter()
+    .map(|value| {
+        format!(
+            "<option value=\"{value}\"{}>{value}</option>",
+            if Some(*value) == role_filter {
+                " selected"
+            } else {
+                ""
+            }
+        )
+    })
+    .collect::<String>();
+    let status_options = ["active", "suspended", "revoked"]
+        .iter()
+        .map(|value| {
+            format!(
+                "<option value=\"{value}\"{}>{value}</option>",
+                if Some(*value) == status_filter {
+                    " selected"
+                } else {
+                    ""
+                }
+            )
+        })
+        .collect::<String>();
+    let filter_form = format!(
+        "<form method=\"get\" aria-label=\"فیلتر اعضا\"><label>نقش <select name=\"role\"><option value=\"\">همه نقش‌ها</option>{role_options}</select></label><label>وضعیت <select name=\"status\"><option value=\"\">همه وضعیت‌ها</option>{status_options}</select></label><button type=\"submit\">اعمال فیلتر</button></form>"
+    );
+
+    let next_page = payload
+        .and_then(|value| value.get("nextCursor"))
+        .and_then(serde_json::Value::as_str)
+        .map(|cursor| {
+            let mut query = format!("?cursor={}", cursor.replace(',', "%2C"));
+            if let Some(role) = role_filter {
+                query.push_str(&format!("&role={role}"));
+            }
+            if let Some(status) = status_filter {
+                query.push_str(&format!("&status={status}"));
+            }
+            format!(
+                "<nav aria-label=\"صفحه‌بندی اعضا\"><a rel=\"next\" href=\"{}\">اعضای بعدی ←</a></nav>",
+                escape_html(&query)
+            )
+        })
+        .unwrap_or_default();
+
+    format!(
+        "<!doctype html><html lang=\"fa\" dir=\"rtl\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>اعضای سازمان | Global Line</title><link rel=\"stylesheet\" href=\"/assets/app.css\"></head><body><main class=\"main\" id=\"main-content\"><a href=\"/portal/overview\">بازگشت به نمای کلی</a><section class=\"hero\"><h1>اعضای سازمان</h1><p>سازمان: {}</p></section><section class=\"panel\"><p>تغییر نقش و وضعیت با کنترل دسترسی مدیر سازمان، حفاظت CSRF و ثبت رویداد حسابرسی در API انجام می‌شود. تعلیق یا لغو آخرین مدیر فعال توسط پایگاه داده مسدود می‌شود.</p>{filter_form}<table><thead><tr><th>نام نمایشی</th><th>ایمیل</th><th>نقش</th><th>وضعیت</th><th>ایجاد (UTC)</th><th>عملیات</th></tr></thead><tbody>{rows}</tbody></table>{next_page}</section></main></body></html>",
+        escape_html(tenant_name)
     )
 }
 
