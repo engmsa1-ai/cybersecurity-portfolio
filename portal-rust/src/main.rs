@@ -648,7 +648,7 @@ fn render_reports(
         None => "<tr><td colspan=\"5\">دریافت گزارش‌ها ممکن نشد؛ اتصال سرویس یا سطح دسترسی را بررسی کنید.</td></tr>".to_owned(),
     };
     format!(
-        "<!doctype html><html lang=\"fa\" dir=\"rtl\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>گزارش‌های ارزیابی | Global Line</title><link rel=\"stylesheet\" href=\"/assets/app.css\"></head><body><main class=\"main\" id=\"main-content\"><a href=\"/portal/tenants/{}/engagements\">بازگشت به ارزیابی‌ها</a><section class=\"hero\"><h1>گزارش‌های ارزیابی</h1><p>سازمان: {}</p><p>شناسه ارزیابی: {}</p></section>{create_form}<section class=\"panel\"><table><thead><tr><th>نسخه</th><th>وضعیت</th><th>ایجاد (UTC)</th><th>دسترسی</th><th>شناسه</th></tr></thead><tbody>{}</tbody></table><p>انتشار نهایی تا راه‌اندازی آرشیو تغییرناپذیر غیرفعال است.</p></section></main></body></html>",
+        "<!doctype html><html lang=\"fa\" dir=\"rtl\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>گزارش‌های ارزیابی | Global Line</title><link rel=\"stylesheet\" href=\"/assets/app.css\"></head><body><main class=\"main\" id=\"main-content\"><a href=\"/portal/tenants/{}/engagements\">بازگشت به ارزیابی‌ها</a><section class=\"hero\"><h1>گزارش‌های ارزیابی</h1><p>سازمان: {}</p><p>شناسه ارزیابی: {}</p></section>{}<section class=\"panel\"><table><thead><tr><th>نسخه</th><th>وضعیت</th><th>ایجاد (UTC)</th><th>دسترسی</th><th>شناسه</th></tr></thead><tbody>{}</tbody></table><p>انتشار نهایی تا راه‌اندازی آرشیو تغییرناپذیر غیرفعال است.</p></section></main></body></html>",
         escape_html(tenant_id),
         escape_html(tenant_name),
         escape_html(engagement_id),
