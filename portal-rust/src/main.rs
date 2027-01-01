@@ -245,6 +245,78 @@ async fn tenant_engagements(
     Html(render_engagements(&identity, &tenant_id, Some(&payload))).into_response()
 }
 
+async fn tenant_audit(
+    Path(tenant_id): Path<String>,
+    State(state): State<bff::BffState>,
+    request: axum::extract::Request,
+) -> Response {
+    let mut cookies = request.headers().get_all(COOKIE).iter();
+    let Some(cookie) = cookies.next() else {
+        return Redirect::to("/auth/entra/start").into_response();
+    };
+    if cookies.next().is_some() {
+        return StatusCode::BAD_REQUEST.into_response();
+    }
+    if !bff::valid_uuid(&tenant_id) {
+        return StatusCode::BAD_REQUEST.into_response();
+    }
+    let Some(identity) = request.extensions().get::<serde_json::Value>().cloned() else {
+        return StatusCode::SERVICE_UNAVAILABLE.into_response();
+    };
+    let membership = identity.get("memberships")
+        .and_then(serde_json::Value::as_array)
+        .and_then(|memberships| memberships.iter().find(|membership| {
+            membership.get("tenantId").and_then(serde_json::Value::as_str)
+                == Some(tenant_id.as_str())
+        }));
+    let Some(membership) = membership else {
+        return StatusCode::NOT_FOUND.into_response();
+    };
+    let role = membership.get("role").and_then(serde_json::Value::as_str);
+    if !matches!(role, Some("tenant_administrator" | "reviewer")) {
+        return StatusCode::FORBIDDEN.into_response();
+    }
+    let payload = match state.portal_audit_events(cookie, &tenant_id).await {
+        Ok(payload) => payload,
+        Err(()) => return (
+            StatusCode::BAD_GATEWAY,
+            Html(render_audit(&identity, &tenant_id, None)),
+        ).into_response(),
+    };
+    Html(render_audit(&identity, &tenant_id, Some(&payload))).into_response()
+}
+
+fn render_audit(
+    identity: &serde_json::Value,
+    tenant_id: &str,
+    payload: Option<&serde_json::Value>,
+) -> String {
+    let tenant_name = identity.get("memberships")
+        .and_then(serde_json::Value::as_array)
+        .and_then(|items| items.iter().find(|item| {
+            item.get("tenantId").and_then(serde_json::Value::as_str) == Some(tenant_id)
+        }))
+        .and_then(|item| item.get("tenantName"))
+        .and_then(serde_json::Value::as_str)
+        .unwrap_or("سازمان");
+    let rows = match payload.and_then(|value| value.get("items")).and_then(serde_json::Value::as_array) {
+        Some(items) if items.is_empty() => "<tr><td colspan=\"4\">رویدادی ثبت نشده است.</td></tr>".to_owned(),
+        Some(items) => items.iter().map(|item| {
+            let action = item.get("action").and_then(serde_json::Value::as_str).unwrap_or("—");
+            let resource = item.get("resourceType").and_then(serde_json::Value::as_str).unwrap_or("—");
+            let outcome = item.get("outcome").and_then(serde_json::Value::as_str).unwrap_or("—");
+            let occurred = item.get("occurredAt").and_then(serde_json::Value::as_str).unwrap_or("—");
+            format!("<tr><td>{}</td><td>{}</td><td>{}</td><td>{}</td></tr>",
+                escape_html(action), escape_html(resource), escape_html(outcome), escape_html(occurred))
+        }).collect::<Vec<_>>().join("\n"),
+        None => "<tr><td colspan=\"4\">دریافت رویدادها ممکن نشد؛ دسترسی بازبینی یا اتصال سرویس را بررسی کنید.</td></tr>".to_owned(),
+    };
+    format!(
+        "<!doctype html><html lang=\"fa\" dir=\"rtl\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>حسابرسی سازمان | Global Line</title><link rel=\"stylesheet\" href=\"/assets/app.css\"></head><body><main class=\"main\" id=\"main-content\"><a href=\"/portal/overview\">بازگشت به نمای کلی</a><section class=\"hero\"><h1>رویدادهای حسابرسی</h1><p>سازمان: {}</p></section><section class=\"panel\"><table><thead><tr><th>عملیات</th><th>منبع</th><th>نتیجه</th><th>زمان (UTC)</th></tr></thead><tbody>{}</tbody></table></section></main></body></html>",
+        escape_html(tenant_name), rows
+    )
+}
+
 fn render_engagements(
     identity: &serde_json::Value,
     tenant_id: &str,
@@ -821,6 +893,7 @@ fn build_app(session_state: bff::BffState) -> Router {
             "/portal/tenants/{tenant_id}/engagements/{engagement_id}/evidence",
             get(tenant_evidence),
         )
+        .route("/portal/tenants/{tenant_id}/audit", get(tenant_audit))
         .route_layer(middleware::from_fn_with_state(
             session_state.clone(),
             require_portal_session,
