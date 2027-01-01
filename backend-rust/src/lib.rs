@@ -361,6 +361,10 @@ pub fn build_router(state: AppState) -> Router {
             get(control_assessments::list_definitions),
         )
         .route(
+            "/api/v1/tenants/{tenant_id}/engagements/{engagement_id}/control-reviewers",
+            get(control_assessments::list_reviewers),
+        )
+        .route(
             "/api/v1/tenants/{tenant_id}/engagements/{engagement_id}/control-assessments",
             get(control_assessments::list).post(control_assessments::create),
         )
