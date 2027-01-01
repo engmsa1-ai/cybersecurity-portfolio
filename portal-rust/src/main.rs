@@ -681,7 +681,7 @@ fn render_reports(
             let created = item.get("created_at").and_then(serde_json::Value::as_str).unwrap_or("—");
             let actions = if bff::valid_uuid(id) {
                 format!(
-                    "<a href=\"/api/v1/tenants/{}/reports/{}/preview\" target=\"_blank\" rel=\"noopener noreferrer\">پیش‌نمایش گزارش</a> <a href=\"/api/v1/tenants/{}/reports/{}/pdf\">دریافت PDF</a>",
+                    "<a href=\"/api/v1/tenants/{}/reports/{}/preview\" target=\"_blank\" rel=\"noopener noreferrer\">پیش‌نمایش گزارش</a> <a href=\"/api/v1/tenants/{}/reports/{}/pdf\">دریافت PDF (متن لاتین)</a>",
                     escape_html(tenant_id),
                     escape_html(id),
                     escape_html(tenant_id),
@@ -4597,7 +4597,7 @@ mod tests {
         assert!(!html.contains("<script>alert(1)</script>"));
         assert!(html.contains("/api/v1/tenants/22222222-2222-4222-8222-222222222222/reports/44444444-4444-4444-8444-444444444444/preview"));
         assert!(html.contains("/api/v1/tenants/22222222-2222-4222-8222-222222222222/reports/44444444-4444-4444-8444-444444444444/pdf"));
-        assert!(html.contains("دریافت PDF"));
+        assert!(html.contains("دریافت PDF (متن لاتین)"));
         assert!(html.contains("انتشار نهایی"));
         assert!(!html.contains("ایجاد پیش‌نویس گزارش"));
 
