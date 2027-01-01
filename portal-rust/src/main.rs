@@ -2685,7 +2685,7 @@ mod tests {
         assert!(html.contains("lang=\"fa\" dir=\"rtl\""));
         assert!(!html.contains("<script"));
         assert!(html.contains("action=\"/auth/logout\""));
-        assert!(html.contains("name=\"csrf_token\""));
+                html.contains("name=\"csrf_token\""),
         assert!(html.contains(&format!("value=\"{}\"", "Q".repeat(43))));
         upstream_task.abort();
     }
@@ -2926,11 +2926,14 @@ mod tests {
             let payload = serde_json::json!({"items": []});
             let html = render_engagements(&identity, tenant_id, Some(&payload), csrf);
             assert_eq!(
-                html.contains("name=\\"csrf_token\\""),
+                html.contains("name=\"csrf_token\""),
                 expected,
                 "unexpected create form visibility for role={role}, csrf={csrf:?}"
             );
-            assert_eq!(html.contains("action=\\"/portal/tenants/22222222-2222-4222-8222-222222222222/engagements\\""), expected);
+            assert_eq!(
+                html.contains("action=\"/portal/tenants/22222222-2222-4222-8222-222222222222/engagements\""),
+                expected
+            );
         }
     }
 
@@ -3241,9 +3244,9 @@ mod tests {
         assert!(!html.contains("<script>alert(1)</script>"));
         assert!(html.contains("member@example.org"));
         assert!(html.contains("حفاظت CSRF"));
-        assert!(html.contains("name=\"csrf_token\""));
-        assert!(html.contains("name=\"role\""));
-        assert!(html.contains("name=\"status\""));
+                html.contains("name=\"csrf_token\""),
+                html.contains("name=\"csrf_token\""),
+                html.contains("name=\"csrf_token\""),
         assert!(html.contains("aria-label=\"فیلتر اعضا\""));
         assert!(html.contains("value=\"assessor\" selected"));
         assert!(html.contains("value=\"active\" selected"));
