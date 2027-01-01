@@ -414,5 +414,4 @@ BEGIN
     RAISE EXCEPTION 'membership lifecycle functions must be SECURITY DEFINER with fixed search_path and restricted owner';
   END IF;
 
-END
-$;
+END$$;
