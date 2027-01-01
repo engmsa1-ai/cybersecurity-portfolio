@@ -596,7 +596,7 @@ async fn tenant_members(
                     &identity,
                     &tenant_id,
                     None,
-                    csrf_token.as_deref(),
+                    csrf_token,
                     None,
                     None,
                 )),
@@ -608,7 +608,7 @@ async fn tenant_members(
         &identity,
         &tenant_id,
         Some(&payload),
-        csrf_token.as_deref(),
+        csrf_token,
         filters.role.as_deref(),
         filters.status.as_deref(),
     ))
