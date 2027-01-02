@@ -136,7 +136,13 @@ impl TokenExchangeClient {
             .await
             .map_err(|_| TokenExchangeError::ProviderUnavailable)?;
 
+        let is_json_response = response
+            .headers()
+            .get(reqwest::header::CONTENT_TYPE)
+            .and_then(|value| value.to_str().ok())
+            .is_some_and(is_json_content_type);
         if !response.status().is_success()
+            || !is_json_response
             || response
                 .content_length()
                 .is_some_and(|length| length > MAX_TOKEN_RESPONSE_BYTES as u64)
@@ -174,6 +180,13 @@ impl TokenExchangeClient {
     }
 }
 
+fn is_json_content_type(value: &str) -> bool {
+    value
+        .split(';')
+        .next()
+        .is_some_and(|media_type| media_type.trim().eq_ignore_ascii_case("application/json"))
+}
+
 fn is_uuid(value: &str) -> bool {
     value.len() == 36
         && value.chars().enumerate().all(|(index, character)| {
@@ -201,6 +214,26 @@ mod tests {
             &[REDIRECT],
             Zeroizing::new(secret.to_owned()),
         )
+    }
+
+    #[test]
+    fn accepts_only_json_token_response_media_type() {
+        for content_type in [
+            "application/json",
+            "Application/JSON",
+            "application/json; charset=utf-8",
+        ] {
+            assert!(is_json_content_type(content_type), "{content_type}");
+        }
+        for content_type in [
+            "text/html",
+            "text/plain",
+            "application/jsonp",
+            "application/xml",
+            "",
+        ] {
+            assert!(!is_json_content_type(content_type), "{content_type}");
+        }
     }
 
     #[test]
