@@ -320,7 +320,6 @@ It returns only the observed byte count and lowercase SHA-256 digest. It does no
 
 Four async unit tests cover the known SHA-256 of `abc`, short streams, digest mismatch/malformed digest, and actual bytes exceeding the declared size. These tests are committed but remain unverified until fresh CI runs on the exact PR head.
 
-
 ### Evidence stream deadline enforcement
 
 The Rust stream verifier now enforces both a 30-second idle-read deadline and a 10-minute total-read deadline in addition to the fixed 64-KiB buffer, actual-byte ceiling, declared-length check, and optional SHA-256 comparison. Deadline expiry returns a distinct timeout error and does not produce a clean verdict. The timeout values are currently conservative code defaults and must be reconciled with deployment network characteristics and the product's maximum evidence size before production. Regression tests inject short deadlines to verify both idle and total timeout behavior without waiting for production timeout values.
