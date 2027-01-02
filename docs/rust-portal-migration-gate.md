@@ -202,3 +202,15 @@ At commit `6d0d387555056bcbe64f68a08d05588bf64b003b`, extended the PostgreSQL RL
 - The existing clean-scan transition remains the positive-path fixture.
 
 These are regression assertions against the declared migration grants and constraints. They are not a substitute for executing the SQL against the target PostgreSQL version. No database execution or CI result is claimed for this commit.
+
+
+## Cross-tenant scanner queue isolation regression — 2027-01-02
+
+At commit `c0d0c95782d923de17387b72b811c3a3a3266aed`, expanded the disposable PostgreSQL RLS fixture with one synthetic Tenant B evidence row and added scanner assertions:
+
+- Under Tenant A context, the scanner sees exactly Tenant A's two queue records.
+- Tenant A scanner context cannot see or update Tenant B's evidence.
+- Under Tenant B context, the scanner sees exactly Tenant B's one queue record.
+- The test restores Tenant A context before exercising the existing clean/malicious lifecycle checks.
+
+The same edit normalized five malformed single-dollar PL/pgSQL block delimiters in the smoke-test file to standard dollar-quoted delimiters. Static source inspection confirms the scanner isolation assertions and delimiter consistency; the SQL has not been executed against PostgreSQL in this turn.
