@@ -136,6 +136,8 @@ pub enum EvidenceWorkerProcessError {
     LeaseLost,
     #[error("evidence scan lease renewal failed")]
     LeaseRenewal(#[source] EvidenceScanError),
+    #[error("evidence scan lease renewal timed out")]
+    LeaseRenewalTimeout,
     #[error("evidence scan result could not be finalized")]
     Finalization(#[source] EvidenceScanError),
 }
@@ -179,6 +181,9 @@ where
         Err(LeaseHeartbeatError::Renewal(error)) => {
             return Err(EvidenceWorkerProcessError::LeaseRenewal(error));
         }
+        Err(LeaseHeartbeatError::RenewalTimeout) => {
+            return Err(EvidenceWorkerProcessError::LeaseRenewalTimeout);
+        }
         Err(LeaseHeartbeatError::InvalidInterval) => {
             return Err(EvidenceWorkerProcessError::InvalidHeartbeatConfiguration);
         }
@@ -202,6 +207,8 @@ pub enum LeaseHeartbeatError<E> {
     LeaseLost,
     #[error("evidence scan lease renewal failed")]
     Renewal(E),
+    #[error("evidence scan lease renewal exceeded its deadline")]
+    RenewalTimeout,
     #[error("lease heartbeat interval must be greater than zero")]
     InvalidInterval,
 }
@@ -232,10 +239,11 @@ where
         tokio::select! {
             result = &mut operation => return Ok(result),
             _ = heartbeat.tick() => {
-                match renew().await {
-                    Ok(true) => {}
-                    Ok(false) => return Err(LeaseHeartbeatError::LeaseLost),
-                    Err(error) => return Err(LeaseHeartbeatError::Renewal(error)),
+                match tokio::time::timeout(heartbeat_interval, renew()).await {
+                    Ok(Ok(true)) => {}
+                    Ok(Ok(false)) => return Err(LeaseHeartbeatError::LeaseLost),
+                    Ok(Err(error)) => return Err(LeaseHeartbeatError::Renewal(error)),
+                    Err(_) => return Err(LeaseHeartbeatError::RenewalTimeout),
                 }
             }
         }
@@ -451,6 +459,24 @@ mod tests {
 
         assert_eq!(result, 42);
         assert!(renewals.load(Ordering::SeqCst) >= 1);
+    }
+
+    #[tokio::test]
+    async fn heartbeat_cancels_operation_when_renewal_times_out() {
+        let result = run_with_lease_heartbeat(
+            || async {
+                tokio::time::sleep(Duration::from_secs(5)).await;
+                42_u8
+            },
+            || async {
+                tokio::time::sleep(Duration::from_secs(5)).await;
+                Ok::<bool, ()>(true)
+            },
+            Duration::from_millis(5),
+        )
+        .await;
+
+        assert!(matches!(result, Err(LeaseHeartbeatError::RenewalTimeout)));
     }
 
     #[tokio::test]
