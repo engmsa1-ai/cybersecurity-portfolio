@@ -139,11 +139,16 @@ fn validate_update(request: &UpdateControlAssessmentRequest) -> bool {
 }
 
 fn validate_review(request: &ReviewControlAssessmentRequest) -> bool {
-    evidence_contract::ReviewStatus::parse(&request.decision).is_some()
-        && request
-            .review_notes
-            .as_deref()
-            .is_none_or(|notes| valid_text(notes, 5000))
+    matches!(
+        evidence_contract::ReviewStatus::parse(&request.decision),
+        Some(
+            evidence_contract::ReviewStatus::Accepted
+                | evidence_contract::ReviewStatus::Rejected
+        )
+    ) && request
+        .review_notes
+        .as_deref()
+        .is_none_or(|notes| valid_text(notes, 5000))
 }
 
 fn map_database_error(error: sqlx::Error, operation: &'static str) -> StatusCode {
