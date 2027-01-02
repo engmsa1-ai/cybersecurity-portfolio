@@ -5542,10 +5542,12 @@ mod tests {
 
         async fn revoke_upstream(headers: HeaderMap) -> Response {
             let csrf = "Q".repeat(43);
-            let valid = headers.get(COOKIE).and_then(|v| v.to_str().ok()).is_some_and(
-                |v| v.contains("__Host-gl_session=") && v.contains("__Host-gl_csrf="),
-            ) && headers.get(ORIGIN).and_then(|v| v.to_str().ok())
-                == Some("https://portal.example.org")
+            let valid = headers
+                .get(COOKIE)
+                .and_then(|v| v.to_str().ok())
+                .is_some_and(|v| v.contains("__Host-gl_session=") && v.contains("__Host-gl_csrf="))
+                && headers.get(ORIGIN).and_then(|v| v.to_str().ok())
+                    == Some("https://portal.example.org")
                 && headers
                     .get(global_line_assessment_portal::session_tokens::CSRF_HEADER_NAME)
                     .and_then(|v| v.to_str().ok())
