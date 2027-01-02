@@ -382,7 +382,10 @@ mod tests {
             );
         }
         for value in ["pending", "accepted", "rejected"] {
-            assert_eq!(ReviewStatus::parse(value).map(ReviewStatus::as_str), Some(value));
+            assert_eq!(
+                ReviewStatus::parse(value).map(ReviewStatus::as_str),
+                Some(value)
+            );
         }
         for value in ["", "approved", "done", "IN_PROGRESS"] {
             assert!(ControlAssessmentStatus::parse(value).is_none(), "{value}");
