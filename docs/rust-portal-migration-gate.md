@@ -106,7 +106,6 @@ The legacy `portal/README.md` still documents a Node.js/npm build and browser OI
 
 **Decision unchanged:** keep PR #61 Draft/Open; do not merge or deploy. This reinspection does not authorize destructive legacy removal.
 
-
 ## Follow-up verification — 2027-01-02
 
 Reviewed against PR #61 head `666686f0f095c313eb9e6461f5e1aa2542c65f88`.
@@ -119,7 +118,6 @@ Reviewed against PR #61 head `666686f0f095c313eb9e6461f5e1aa2542c65f88`.
 
 This is a narrow input-validation hardening change only. It does not enable evidence upload, storage, download, malware scanning, or production use. Those capabilities remain gated on a real private-storage and scanner integration with tenant-isolation and lifecycle tests.
 
-
 ## Filename portability hardening — 2027-01-02
 
 The shared Rust evidence metadata contract was tightened further:
@@ -129,7 +127,6 @@ The shared Rust evidence metadata contract was tightened further:
 - Add regression cases for alternate-stream syntax, wildcard characters, pipe, trailing dot, and trailing space.
 
 This is a filename metadata validation improvement only. It is not content-type sniffing, malware scanning, safe file transfer, or a storage integration. CI and Rust test execution must still be confirmed on the resulting commit.
-
 
 ## Backend evidence-boundary regression coverage — 2027-01-02
 
@@ -142,13 +139,11 @@ Reviewed the backend evidence route at commit `65a3f56f3fe5ae2447660f74d7c8ab2c8
 
 The changes have been committed and source-retrieved, but no Rust test, Clippy, build, or CI success is claimed until a fresh run reports results for the exact PR head. The evidence storage/scanning integration, browser parity, Entra staging, and internationalized PDF gates remain open. PR #61 remains Draft/Open; do not merge or deploy.
 
-
 ## Evidence response contract regression — 2027-01-02
 
 At backend commit `24132ef88a893938d939a03e1339af5693999486`, added a serialization regression test for the evidence-create response. It asserts that the API reports `available: false` and `storage_not_configured`, and that neither the response nor its metadata item exposes upload/download URLs, storage object keys, or file bytes. It also checks that the response note explicitly describes the metadata-only state.
 
 This test protects the current fail-closed contract; it does not implement storage or prove end-to-end upload safety. A real private storage adapter, short-lived authorized transfer flow, quarantine, malware scanning, and lifecycle tests remain required before enabling evidence transfer.
-
 
 ## Same-tenant engagement evidence isolation regression — 2027-01-02
 
@@ -160,7 +155,6 @@ At database test commit `6fe2a1b97f99d4e401ab27aee12f15e73276389b`, extended `da
 
 This is a test-suite change only. It has not been executed against PostgreSQL in this turn; no RLS test pass is claimed. The migration files remain marked draft pending independent PostgreSQL/security review and disposable-database integration validation.
 
-
 ## Assessor evidence-write denial regression — 2027-01-02
 
 At database test commit `99fe3201dc0a55e80d22003cb6273c0b0a3c60db`, extended the assessor RLS smoke-test transaction with a negative write case:
@@ -171,7 +165,6 @@ At database test commit `99fe3201dc0a55e80d22003cb6273c0b0a3c60db`, extended the
 
 The test source has been committed and retrieved, but has **not** been executed against PostgreSQL in this turn. No RLS pass is claimed. The test uses the existing disposable-database smoke-test fixture; CI must execute it on the exact PR head before this gate can be accepted.
 
-
 ## Scanner queue fixture consistency — 2027-01-02
 
 A follow-up review of the same-tenant evidence fixture found that the dedicated scanner smoke test still expected one clean evidence row even though the fixture now seeds two tenant-A evidence rows (one in the assessor's assigned engagement and one in an unassigned engagement). The scanner policy is intentionally tenant-queue scoped, so the scanner update covers both tenant-A rows.
@@ -179,7 +172,6 @@ A follow-up review of the same-tenant evidence fixture found that the dedicated 
 At commit `de61f6ce19643fb071f2c425346b5d4278973b88`, corrected the scanner assertion to expect both tenant-queue records to transition to the clean/available state. This prevents the new isolation fixture from creating a false-negative scanner lifecycle test.
 
 The SQL test has been source-reviewed only; it has not been executed against PostgreSQL in this turn. The scanner role's production grant graph and deployment configuration still require independent review. No CI or runtime pass is claimed.
-
 
 ## Runtime/scanner role separation regression — 2027-01-02
 
@@ -190,7 +182,6 @@ At commit `c7fc745d22b82603ee34b35da2139f054e0adafb`, extended the PostgreSQL RL
 - Assert `app_runtime` is not a member of `evidence_scanner`, preventing the application runtime role from inheriting or assuming scanner privileges through role membership.
 
 This is a source-level regression gate, not proof of production grants or deployment configuration. The smoke test has not been executed against PostgreSQL in this turn; CI and a deployment-role audit remain required.
-
 
 ## Evidence scanner least-privilege and invalid-state regression — 2027-01-02
 
@@ -203,7 +194,6 @@ At commit `6d0d387555056bcbe64f68a08d05588bf64b003b`, extended the PostgreSQL RL
 
 These are regression assertions against the declared migration grants and constraints. They are not a substitute for executing the SQL against the target PostgreSQL version. No database execution or CI result is claimed for this commit.
 
-
 ## Cross-tenant scanner queue isolation regression — 2027-01-02
 
 At commit `c0d0c95782d923de17387b72b811c3a3a3266aed`, expanded the disposable PostgreSQL RLS fixture with one synthetic Tenant B evidence row and added scanner assertions:
@@ -215,14 +205,11 @@ At commit `c0d0c95782d923de17387b72b811c3a3a3266aed`, expanded the disposable Po
 
 The same edit normalized five malformed single-dollar PL/pgSQL block delimiters in the smoke-test file to standard dollar-quoted delimiters. Static source inspection confirms the scanner isolation assertions and delimiter consistency; the SQL has not been executed against PostgreSQL in this turn.
 
-
 ### Scanner smoke-test delimiter correction
 
 A follow-up source inspection found three scanner-specific PL/pgSQL blocks still had incomplete dollar delimiters after the previous edit. Commit `46ca53c6b5c6e00da8eed6b137067b5f61b3e396` changes those blocks to the explicit `$rls$` delimiter and matching terminators. Static inspection is required again before considering this SQL ready to execute.
 
-
 The final scanner test delimiter pass at `54764d7e5b113211411fe7d16be11e495cbecd76` also aligns the third scanner PL/pgSQL block's closing `$rls$` tag. The opener/closer count is checked against the exact branch file before any execution claim.
-
 
 ## Evidence lifecycle state machine and scanner least privilege — 2027-01-02
 
@@ -245,11 +232,9 @@ The smoke test now:
 
 Static source review confirms the migration and test assertions are present. PostgreSQL execution, concurrent-session race testing, and CI on the resulting head remain outstanding; this is not a production approval.
 
-
 ### Final SQL delimiter audit correction
 
 Static delimiter pairing found one remaining malformed `END $` terminator in the final lifecycle timestamp assertion. Commit `009b065d69eddd8da55e5b5605f9b2e70e506ff7` repairs it to `END $$;`. The exact branch file is rechecked for balanced standard and named PL/pgSQL blocks. This correction is source-level only until the PostgreSQL smoke test executes.
-
 
 ## Atomic evidence scan leases and worker fencing — 2027-01-02
 
@@ -276,16 +261,13 @@ The smoke test now checks:
 
 Static source review and SQL delimiter checks are not a substitute for running PostgreSQL. The actual CI migration/RLS integration result and a true two-session contention/expired-lease recovery test remain required before this gate can be marked passed. No scanner service or object-storage integration is claimed as deployed.
 
-
 ### Scanner claim privilege test delimiter audit
 
 The scanner-only claim-function privilege assertion had a malformed opening dollar tag in the smoke test. It is corrected to the matching named `$rls$` delimiter in commit `c57f4e6a819477234cafd0f990b1ec435cbcec89`. Re-run the PostgreSQL migration validation against the latest branch head before accepting this gate.
 
-
 ### Terminal-state regression precision
 
 The rejected-evidence regression now explicitly clears the active scan lease before attempting reactivation. This ensures the expected failure exercises the terminal `rejected` state guard, rather than failing earlier because lease metadata was still present.
-
 
 ## Rust evidence scanner database boundary — 2027-01-02
 
@@ -304,13 +286,11 @@ Important limitation: this is the Rust database boundary, not a malware engine, 
 
 Static source inspection is not a Cargo build. Fresh Rust CI, PostgreSQL integration tests, and a two-worker contention/lease-expiry test remain outstanding.
 
-
 ### Scanner lease payload extension
 
 The internal Rust lease projection now includes the private object-store key plus original filename, media type, and declared byte size. These fields are returned only by the scanner repository, not by the public evidence API. They provide the minimum metadata needed for the next private-storage adapter and bounded download validation.
 
 The scanner worker must treat the object key as an opaque server-generated locator: it must never accept a client-supplied key, concatenate it into a filesystem path, log it, or expose it in telemetry. The object-storage adapter must enforce a byte limit independently of the declared metadata size and verify the actual content type/signature before scanning.
-
 
 ### Pre-retrieval evidence metadata validation
 
@@ -324,7 +304,6 @@ The 100-MiB limit is a conservative initial application ceiling and must be reco
 Validation is a pre-fetch guard, not a verdict operation. Verdict finalization remains independently fenced by tenant, evidence ID, claim token, active state, and lease expiry so invalid descriptive metadata cannot prevent an error verdict from being recorded when appropriate.
 
 Unit tests cover valid metadata, path traversal/absolute keys, missing/zero/oversized size, and control characters. These tests are authored but await a fresh Cargo CI result.
-
 
 ### Bounded evidence stream verification in Rust
 
