@@ -113,7 +113,7 @@ where
 {
     if tenant_ids.is_empty()
         || !(1..=100).contains(&config.max_concurrency)
-        || config.lease_seconds <= 0
+        || !(30..=3600).contains(&config.lease_seconds)
         || config.heartbeat_interval.is_zero()
         || config.poll_interval.is_zero()
         || config.heartbeat_interval >= Duration::from_secs(config.lease_seconds as u64)
