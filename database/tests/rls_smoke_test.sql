@@ -5,7 +5,7 @@ CREATE ROLE app_runtime NOLOGIN NOSUPERUSER NOBYPASSRLS;
 GRANT assessment_api_runtime TO app_runtime;
 
 -- Runtime and scanner are separate trust domains; neither may bypass RLS.
-DO $
+DO $$
 DECLARE
   role_name text;
   role_super boolean;
@@ -27,7 +27,7 @@ BEGIN
   IF pg_has_role('app_runtime', 'evidence_scanner', 'MEMBER') THEN
     RAISE EXCEPTION 'app_runtime must not inherit or assume evidence_scanner privileges';
   END IF;
-END $;
+END $$;
 
 CREATE ROLE audit_mutator_test NOLOGIN NOSUPERUSER NOBYPASSRLS;
 GRANT USAGE ON SCHEMA public TO audit_mutator_test;
@@ -83,6 +83,11 @@ VALUES ('11111111-1111-4111-8111-111111111111','aaaaaaaa-1111-4111-8111-aaaaaaaa
 INSERT INTO evidence_references (tenant_id, engagement_id, evidence_type, storage_object_key, original_filename, media_type, byte_size)
 VALUES ('11111111-1111-4111-8111-111111111111','dddddddd-4444-4444-8444-dddddddddddd',
         'other','quarantine/11111111-1111-4111-8111-111111111111/ci-evidence-unassigned','restricted.txt','text/plain',16);
+
+-- A second tenant's evidence must never enter tenant A's scanner queue.
+INSERT INTO evidence_references (tenant_id, engagement_id, evidence_type, storage_object_key, original_filename, media_type, byte_size)
+VALUES ('22222222-2222-4222-8222-222222222222','bbbbbbbb-2222-4222-8222-bbbbbbbbbbbb',
+        'other','quarantine/22222222-2222-4222-8222-222222222222/ci-evidence-b','tenant-b.txt','text/plain',14);
 
 INSERT INTO assessment_reports (id, tenant_id, engagement_id, report_version, status, generated_by, generated_at)
 VALUES ('cccccccc-3333-4333-8333-cccccccccccc','11111111-1111-4111-8111-111111111111',
@@ -232,7 +237,7 @@ BEGIN
     RAISE EXCEPTION 'assessor must see only their own assignment';
   END IF;
 END $$;
-DO $
+DO $$
 BEGIN
   BEGIN
     INSERT INTO findings (tenant_id, engagement_id, title, description, severity)
@@ -242,9 +247,9 @@ BEGIN
   EXCEPTION WHEN insufficient_privilege THEN
     NULL;
   END;
-END $;
+END $$;
 
-DO $
+DO $$
 BEGIN
   BEGIN
     INSERT INTO evidence_references
@@ -261,7 +266,7 @@ BEGIN
   EXCEPTION WHEN insufficient_privilege THEN
     NULL;
   END;
-END $;
+END $$;
 ROLLBACK;
 RESET ROLE;
 
@@ -332,7 +337,7 @@ BEGIN
 END $$;
 
 -- Scanner receives lifecycle-only column privileges, not ownership or row-shaping powers.
-DO $
+DO $$
 BEGIN
   IF has_column_privilege('evidence_scanner', 'evidence_references', 'tenant_id', 'UPDATE')
      OR has_column_privilege('evidence_scanner', 'evidence_references', 'engagement_id', 'UPDATE')
@@ -344,11 +349,35 @@ BEGIN
      OR has_table_privilege('evidence_scanner', 'evidence_references', 'DELETE') THEN
     RAISE EXCEPTION 'evidence_scanner must not insert or delete evidence records';
   END IF;
-END $;
+END $$;
 
 -- Only the dedicated scanner role may advance evidence lifecycle state.
 SET ROLE evidence_scanner;
 BEGIN;
+SELECT set_config('app.tenant_id','11111111-1111-4111-8111-111111111111',true);
+DO $
+BEGIN
+  IF (SELECT count(*) FROM evidence_references) <> 2 THEN
+    RAISE EXCEPTION 'tenant A scanner queue must contain exactly its two evidence records';
+  END IF;
+  IF EXISTS (SELECT 1 FROM evidence_references
+              WHERE tenant_id = '22222222-2222-4222-8222-222222222222') THEN
+    RAISE EXCEPTION 'tenant B evidence leaked into tenant A scanner queue';
+  END IF;
+  UPDATE evidence_references
+     SET upload_status = 'quarantined', scan_status = 'error'
+   WHERE tenant_id = '22222222-2222-4222-8222-222222222222';
+  IF FOUND THEN
+    RAISE EXCEPTION 'tenant A scanner modified tenant B evidence';
+  END IF;
+END $;
+SELECT set_config('app.tenant_id','22222222-2222-4222-8222-222222222222',true);
+DO $
+BEGIN
+  IF (SELECT count(*) FROM evidence_references) <> 1 THEN
+    RAISE EXCEPTION 'tenant B scanner queue must contain exactly its own evidence record';
+  END IF;
+END $;
 SELECT set_config('app.tenant_id','11111111-1111-4111-8111-111111111111',true);
 DO $
 BEGIN
@@ -360,7 +389,7 @@ BEGIN
   EXCEPTION WHEN check_violation THEN
     NULL;
   END;
-END $;
+END $$;
 UPDATE evidence_references
    SET upload_status = 'available', scan_status = 'clean', uploaded_at = now()
  WHERE tenant_id = '11111111-1111-4111-8111-111111111111';
