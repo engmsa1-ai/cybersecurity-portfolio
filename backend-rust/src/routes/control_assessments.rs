@@ -562,7 +562,8 @@ pub async fn review(
     {
         return Err(StatusCode::BAD_REQUEST);
     }
-    let decision = evidence_contract::ReviewStatus::parse(&request.decision).ok_or(StatusCode::BAD_REQUEST)?;
+    let decision =
+        evidence_contract::ReviewStatus::parse(&request.decision).ok_or(StatusCode::BAD_REQUEST)?;
     let mut scoped = begin_context(&state, &principal, &tenant_id, &engagement_id).await?;
     if !scoped
         .tenant
