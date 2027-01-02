@@ -169,7 +169,10 @@ pub fn validate_evidence_worker_loop_config(
     tenant_ids: &[String],
     config: EvidenceWorkerLoopConfig,
 ) -> Result<(), EvidenceWorkerLoopError> {
-    let unique_tenant_count = tenant_ids.iter().collect::<std::collections::HashSet<_>>().len();
+    let unique_tenant_count = tenant_ids
+        .iter()
+        .collect::<std::collections::HashSet<_>>()
+        .len();
     if tenant_ids.is_empty()
         || unique_tenant_count != tenant_ids.len()
         || tenant_ids
