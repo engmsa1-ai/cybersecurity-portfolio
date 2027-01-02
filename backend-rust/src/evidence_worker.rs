@@ -237,6 +237,7 @@ where
 
     loop {
         tokio::select! {
+            biased;
             result = &mut operation => return Ok(result),
             _ = heartbeat.tick() => {
                 match tokio::time::timeout(heartbeat_interval, renew()).await {
