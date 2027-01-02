@@ -101,8 +101,8 @@ where
         return Err(EvidenceWorkerBatchError::InvalidHeartbeatConfiguration);
     }
 
-    let batch_size = i32::try_from(max_concurrency)
-        .map_err(|_| EvidenceWorkerBatchError::InvalidConcurrency)?;
+    let batch_size =
+        i32::try_from(max_concurrency).map_err(|_| EvidenceWorkerBatchError::InvalidConcurrency)?;
     let leases = repository
         .claim_batch(tenant_id, batch_size, lease_seconds)
         .await
