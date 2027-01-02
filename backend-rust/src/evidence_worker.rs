@@ -590,6 +590,19 @@ mod tests {
         }
     }
 
+    struct EarlyVerdictEngine;
+
+    impl EvidenceMalwareScanner for EarlyVerdictEngine {
+        fn scan(
+            &self,
+            _reader: EvidenceObjectReader,
+            _max_bytes: u64,
+            _declared_media_type: &str,
+        ) -> impl std::future::Future<Output = Result<ScanVerdict, MalwareEngineError>> + Send {
+            async { Ok(ScanVerdict::Clean) }
+        }
+    }
+
     fn fixture(bytes: Vec<u8>) -> (FixtureStore, EvidenceScanLease) {
         let lease = EvidenceScanLease {
             id: "11111111-1111-4111-8111-111111111111".into(),
@@ -765,6 +778,19 @@ mod tests {
 
         assert_eq!(outcome.verdict, ScanVerdict::Clean);
         assert_eq!(outcome.verified_object.byte_size, bytes.len() as u64);
+        assert_eq!(store.opens.load(Ordering::SeqCst), 1);
+    }
+
+    #[tokio::test]
+    async fn engine_cannot_return_clean_before_consuming_verified_stream() {
+        let (store, lease) = fixture(b"%PDF-1.7 worker fixture".to_vec());
+
+        // An adapter that reports Clean without reading the stream must fail
+        // closed: the fanout writer cannot complete and verification is not
+        // accepted as a completed scan.
+        assert!(scan_leased_evidence(&store, &EarlyVerdictEngine, &lease)
+            .await
+            .is_err());
         assert_eq!(store.opens.load(Ordering::SeqCst), 1);
     }
 
