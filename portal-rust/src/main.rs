@@ -3119,6 +3119,10 @@ async fn tenant_evidence(
     if membership.get("role").and_then(serde_json::Value::as_str) == Some("client_viewer") {
         return StatusCode::FORBIDDEN.into_response();
     }
+    let csrf_token = cookie
+        .to_str()
+        .ok()
+        .and_then(global_line_assessment_portal::session_tokens::csrf_token_from_cookie_header);
     let payload = match state
         .portal_evidence(cookie, &tenant_id, &engagement_id)
         .await
@@ -3127,7 +3131,7 @@ async fn tenant_evidence(
         Err(()) => {
             return (
                 StatusCode::BAD_GATEWAY,
-                Html(render_evidence(&identity, &tenant_id, &engagement_id, None)),
+                Html(render_evidence(&identity, &tenant_id, &engagement_id, None, csrf_token)),
             )
                 .into_response();
         }
@@ -3137,6 +3141,7 @@ async fn tenant_evidence(
         &tenant_id,
         &engagement_id,
         Some(&payload),
+        csrf_token,
     ))
     .into_response()
 }
@@ -3146,6 +3151,7 @@ fn render_evidence(
     tenant_id: &str,
     engagement_id: &str,
     payload: Option<&serde_json::Value>,
+    csrf_token: Option<&str>,
 ) -> String {
     let tenant_name = identity
         .get("memberships")
@@ -3161,6 +3167,19 @@ fn render_evidence(
         .and_then(|membership| membership.get("tenantName"))
         .and_then(serde_json::Value::as_str)
         .unwrap_or("سازمان");
+    let can_create = matches!(
+        membership_role(identity, tenant_id),
+        Some("tenant_administrator" | "engagement_manager" | "assessor")
+    );
+    let create_form = match (can_create, csrf_token) {
+        (true, Some(token)) => format!(
+            "<section class=\\"panel\\"><h2>ثبت مشخصات مدرک</h2><p>این فرم فقط فراداده را ثبت می‌کند؛ فایل تا راه‌اندازی ذخیره‌سازی خصوصی و اسکن بدافزار بارگذاری نمی‌شود.</p><form method=\\"post\\" action=\\"/portal/tenants/{}/{}/evidence\\"><input type=\\"hidden\\" name=\\"csrf_token\\" value=\\"{}\\"><label>نوع مدرک<select name=\\"evidence_type\\"><option value=\\"configuration\\">پیکربندی</option><option value=\\"screenshot\\">تصویر</option><option value=\\"log_export\\">خروجی لاگ</option><option value=\\"policy_document\\">سند سیاست</option><option value=\\"interview_note\\">یادداشت مصاحبه</option><option value=\\"other\\">سایر</option></select></label><label>نام فایل<input name=\\"filename\\" maxlength=\\"255\\" required></label><label>نوع محتوا<select name=\\"media_type\\"><option>application/pdf</option><option>text/plain</option><option>text/csv</option><option>application/json</option><option>image/png</option><option>image/jpeg</option><option>image/webp</option><option>application/zip</option></select></label><label>اندازه به بایت<input name=\\"byte_size\\" type=\\"number\\" min=\\"1\\" max=\\"25000000\\" required></label><label>حساسیت<select name=\\"sensitivity\\"><option>internal</option><option selected>confidential</option><option>restricted</option></select></label><button type=\\"submit\\">ثبت فراداده</button></form></section>",
+            escape_html(tenant_id),
+            escape_html(engagement_id),
+            escape_html(token)
+        ),
+        _ => String::new(),
+    };
     let content = match payload.and_then(|value| value.get("items")).and_then(serde_json::Value::as_array) {
         Some(items) if items.is_empty() => "<p>برای این ارزیابی مدرکی ثبت نشده است.</p>".to_owned(),
         Some(items) => items.iter().map(|item| {
@@ -3188,6 +3207,7 @@ fn render_evidence(
         escape_html(tenant_id),
         escape_html(tenant_name),
         escape_html(engagement_id),
+        create_form,
         content
     )
 }
