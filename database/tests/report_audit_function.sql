@@ -98,6 +98,22 @@ BEGIN
     WHEN insufficient_privilege THEN
       NULL;
   END;
+
+  BEGIN
+    PERFORM public.app_record_audit_event('finding.created', 'report', fixture_report, NULL);
+    RAISE EXCEPTION 'mismatched audit action and resource type unexpectedly succeeded';
+  EXCEPTION
+    WHEN insufficient_privilege THEN
+      NULL;
+  END;
+
+  BEGIN
+    PERFORM public.app_record_audit_event(NULL, 'report', fixture_report, NULL);
+    RAISE EXCEPTION 'null audit action unexpectedly succeeded';
+  EXCEPTION
+    WHEN insufficient_privilege THEN
+      NULL;
+  END;
 END
 $runtime$;
 
