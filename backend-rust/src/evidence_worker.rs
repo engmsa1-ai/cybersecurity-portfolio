@@ -593,14 +593,13 @@ mod tests {
     struct EarlyVerdictEngine;
 
     impl EvidenceMalwareScanner for EarlyVerdictEngine {
-        fn scan(
+        async fn scan(
             &self,
             _reader: EvidenceObjectReader,
             _max_bytes: u64,
             _declared_media_type: &str,
-        ) -> impl std::future::Future<Output = Result<ScanVerdict, MalwareEngineError>> + Send
-        {
-            async { Ok(ScanVerdict::Clean) }
+        ) -> Result<ScanVerdict, MalwareEngineError> {
+            Ok(ScanVerdict::Clean)
         }
     }
 
