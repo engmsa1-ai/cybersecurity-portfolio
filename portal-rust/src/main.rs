@@ -199,6 +199,64 @@ async fn portal_logout(
     };
     bff::proxy(upstream_request, state).await
 }
+async fn tenant_assignments(
+    Path((tenant_id, engagement_id)): Path<(String, String)>,
+    State(state): State<bff::BffState>,
+    request: axum::extract::Request,
+) -> Response {
+    let mut cookies = request.headers().get_all(COOKIE).iter();
+    let Some(cookie) = cookies.next() else {
+        return Redirect::to("/auth/entra/start").into_response();
+    };
+    if cookies.next().is_some() || !bff::valid_uuid(&tenant_id) || !bff::valid_uuid(&engagement_id) {
+        return StatusCode::BAD_REQUEST.into_response();
+    }
+    let Some(identity) = request.extensions().get::<serde_json::Value>().cloned() else {
+        return StatusCode::SERVICE_UNAVAILABLE.into_response();
+    };
+    let role = identity.get("memberships").and_then(serde_json::Value::as_array)
+        .and_then(|memberships| memberships.iter().find(|membership| {
+            membership.get("tenantId").and_then(serde_json::Value::as_str) == Some(tenant_id.as_str())
+        }))
+        .and_then(|membership| membership.get("role")).and_then(serde_json::Value::as_str);
+    if !matches!(role, Some("tenant_administrator" | "engagement_manager")) {
+        return StatusCode::FORBIDDEN.into_response();
+    }
+    let payload = match state.portal_assignments(cookie, &tenant_id, &engagement_id).await {
+        Ok(payload) => payload,
+        Err(()) => {
+            return (StatusCode::BAD_GATEWAY, Html(render_assignments(&identity, &tenant_id, &engagement_id, None))).into_response();
+        }
+    };
+    Html(render_assignments(&identity, &tenant_id, &engagement_id, Some(&payload))).into_response()
+}
+
+fn render_assignments(
+    identity: &serde_json::Value,
+    tenant_id: &str,
+    engagement_id: &str,
+    payload: Option<&serde_json::Value>,
+) -> String {
+    let tenant_name = identity.get("memberships").and_then(serde_json::Value::as_array)
+        .and_then(|items| items.iter().find(|item| item.get("tenantId").and_then(serde_json::Value::as_str) == Some(tenant_id)))
+        .and_then(|item| item.get("tenantName")).and_then(serde_json::Value::as_str).unwrap_or("سازمان");
+    let rows = match payload.and_then(|value| value.get("items")).and_then(serde_json::Value::as_array) {
+        Some(items) if items.is_empty() => "<tr><td colspan=\"5\">برای این ارزیابی تخصیصی ثبت نشده است.</td></tr>".to_owned(),
+        Some(items) => items.iter().map(|item| {
+            let value = |key: &str, fallback: &str| item.get(key).and_then(serde_json::Value::as_str).unwrap_or(fallback);
+            format!("<tr><td>{}</td><td>{}</td><td>{}</td><td>{}</td><td>{}</td></tr>",
+                escape_html(value("display_name", "عضو بدون نام")),
+                escape_html(value("email", "—")),
+                escape_html(value("assignment_role", "—")),
+                escape_html(value("status", "—")),
+                escape_html(value("assigned_at", "—")))
+        }).collect::<Vec<_>>().join("\n"),
+        None => "<tr><td colspan=\"5\">دریافت تخصیص‌ها ممکن نشد؛ مجوز مدیریت ارزیابی یا اتصال سرویس را بررسی کنید.</td></tr>".to_owned(),
+    };
+    format!("<!doctype html><html lang=\"fa\" dir=\"rtl\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>تخصیص ارزیابی | Global Line</title><link rel=\"stylesheet\" href=\"/assets/app.css\"></head><body><main class=\"main\" id=\"main-content\"><a href=\"/portal/tenants/{}/engagements\">بازگشت به ارزیابی‌ها</a><section class=\"hero\"><h1>تخصیص اعضای ارزیابی</h1><p>سازمان: {}</p><p>شناسه ارزیابی: {}</p></section><section class=\"panel\"><p>این نما فقط تخصیص‌های موجود را نشان می‌دهد. ایجاد یا لغو تخصیص تا تکمیل فرم‌های امن و آزمون گردش‌کار فعال نشده است.</p><table><thead><tr><th>عضو</th><th>ایمیل</th><th>نقش تخصیص‌یافته</th><th>وضعیت</th><th>زمان تخصیص (UTC)</th></tr></thead><tbody>{}</tbody></table></section></main></body></html>",
+        escape_html(tenant_id), escape_html(tenant_name), escape_html(engagement_id), rows)
+}
+
 async fn tenant_engagements(
     Path(tenant_id): Path<String>,
     State(state): State<bff::BffState>,
@@ -1270,11 +1328,13 @@ fn render_engagements(
                     .and_then(serde_json::Value::as_str)
                     .unwrap_or_default();
                 format!(
-                    "<li><strong>{}</strong><span>وضعیت: {}</span><span>شروع: {}</span><span>پایان: {}</span><a href=\"/portal/tenants/{}/engagements/{}/reports\">مشاهده گزارش‌ها</a><a href=\"/portal/tenants/{}/engagements/{}/findings\">مشاهده یافته‌های امنیتی</a><a href=\"/portal/tenants/{}/engagements/{}/controls\">مشاهده کنترل‌های امنیتی</a><a href=\"/portal/tenants/{}/engagements/{}/evidence\">مشاهده مدارک شواهد</a></li>",
+                    "<li><strong>{}</strong><span>وضعیت: {}</span><span>شروع: {}</span><span>پایان: {}</span><a href=\"/portal/tenants/{}/engagements/{}/reports\">مشاهده گزارش‌ها</a><a href=\"/portal/tenants/{}/engagements/{}/findings\">مشاهده یافته‌های امنیتی</a><a href=\"/portal/tenants/{}/engagements/{}/controls\">مشاهده کنترل‌های امنیتی</a><a href=\"/portal/tenants/{}/engagements/{}/evidence\">مشاهده مدارک شواهد</a><a href=\"/portal/tenants/{}/engagements/{}/assignments\">مشاهده تخصیص اعضا</a></li>",
                     escape_html(name),
                     escape_html(status),
                     escape_html(start),
                     escape_html(end),
+                    escape_html(tenant_id),
+                    escape_html(id),
                     escape_html(tenant_id),
                     escape_html(id),
                     escape_html(tenant_id),
@@ -2914,6 +2974,10 @@ fn build_app(session_state: bff::BffState) -> Router {
         .route(
             "/portal/tenants/{tenant_id}/engagements",
             get(tenant_engagements).post(create_tenant_engagement),
+        )
+        .route(
+            "/portal/tenants/{tenant_id}/engagements/{engagement_id}/assignments",
+            get(tenant_assignments),
         )
         .route(
             "/portal/tenants/{tenant_id}/engagements/{engagement_id}/reports",
