@@ -590,6 +590,21 @@ fn valid_evidence_list(payload: &serde_json::Value) -> bool {
                     .as_i64()
                     .is_some_and(|size| (0..=25_000_000).contains(&size))
         });
+        let uploaded_at = item.get("uploaded_at");
+        let upload_scan_state_consistent = match upload {
+            "uploaded" | "quarantined" => {
+                uploaded_at.is_some_and(|value| {
+                    value.as_str().is_some_and(valid_created_at)
+                })
+            }
+            "available" => {
+                scan == "clean"
+                    && uploaded_at.is_some_and(|value| {
+                        value.as_str().is_some_and(valid_created_at)
+                    })
+            }
+            _ => true,
+        } && (scan != "malicious" || matches!(upload, "quarantined" | "rejected"));
         valid_uuid(id)
             && ids.insert(id)
             && matches!(
@@ -615,6 +630,7 @@ fn valid_evidence_list(payload: &serde_json::Value) -> bool {
                 "pending" | "clean" | "malicious" | "error" | "not_applicable"
             )
             && byte_size_ok
+            && upload_scan_state_consistent
             && optional_text("original_filename", 255)
             && optional_text("media_type", 120)
             && optional_uuid_value(item.get("control_assessment_id"))
@@ -1868,7 +1884,7 @@ mod tests {
             "scan_status":"pending",
             "control_assessment_id":null,
             "collected_at":null,
-            "uploaded_at":null,
+            "uploaded_at":"2026-01-01T12:30:45.123456Z",
             "retention_until":null,
             "created_at":"2026-01-01T12:30:45.123456Z"
         }]})
@@ -1957,6 +1973,44 @@ mod tests {
         let mut invalid_size = evidence_fixture();
         invalid_size["items"][0]["byte_size"] = serde_json::json!(25_000_001);
         assert!(!valid_evidence_list(&invalid_size));
+    }
+
+    #[test]
+    fn evidence_metadata_contract_enforces_database_lifecycle_invariants() {
+        let mut missing_upload_timestamp = evidence_fixture();
+        missing_upload_timestamp["items"][0]["uploaded_at"] = serde_json::Value::Null;
+        assert!(!valid_evidence_list(&missing_upload_timestamp));
+
+        let mut available_without_clean_scan = evidence_fixture();
+        available_without_clean_scan["items"][0]["upload_status"] = serde_json::json!("available");
+        available_without_clean_scan["items"][0]["scan_status"] = serde_json::json!("pending");
+        assert!(!valid_evidence_list(&available_without_clean_scan));
+
+        let mut available_without_timestamp = evidence_fixture();
+        available_without_timestamp["items"][0]["upload_status"] = serde_json::json!("available");
+        available_without_timestamp["items"][0]["scan_status"] = serde_json::json!("clean");
+        available_without_timestamp["items"][0]["uploaded_at"] = serde_json::Value::Null;
+        assert!(!valid_evidence_list(&available_without_timestamp));
+
+        let mut malicious_available = evidence_fixture();
+        malicious_available["items"][0]["upload_status"] = serde_json::json!("available");
+        malicious_available["items"][0]["scan_status"] = serde_json::json!("malicious");
+        assert!(!valid_evidence_list(&malicious_available));
+
+        let mut malicious_uploaded = evidence_fixture();
+        malicious_uploaded["items"][0]["upload_status"] = serde_json::json!("uploaded");
+        malicious_uploaded["items"][0]["scan_status"] = serde_json::json!("malicious");
+        assert!(!valid_evidence_list(&malicious_uploaded));
+
+        let mut malicious_quarantined = evidence_fixture();
+        malicious_quarantined["items"][0]["upload_status"] = serde_json::json!("quarantined");
+        malicious_quarantined["items"][0]["scan_status"] = serde_json::json!("malicious");
+        assert!(valid_evidence_list(&malicious_quarantined));
+
+        let mut clean_available = evidence_fixture();
+        clean_available["items"][0]["upload_status"] = serde_json::json!("available");
+        clean_available["items"][0]["scan_status"] = serde_json::json!("clean");
+        assert!(valid_evidence_list(&clean_available));
     }
 
     #[test]
