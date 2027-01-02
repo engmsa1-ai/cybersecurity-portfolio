@@ -11,6 +11,10 @@ use crate::tenant_context::is_uuid;
 const MAX_BATCH_SIZE: i32 = 100;
 const MIN_LEASE_SECONDS: i32 = 30;
 const MAX_LEASE_SECONDS: i32 = 3600;
+const MAX_EVIDENCE_BYTES: i64 = 100 * 1024 * 1024;
+const MAX_OBJECT_KEY_BYTES: usize = 1024;
+const MAX_FILENAME_BYTES: usize = 255;
+const MAX_MEDIA_TYPE_BYTES: usize = 255;
 
 #[derive(Debug, Clone, PartialEq, Eq, FromRow)]
 pub struct EvidenceScanLease {
@@ -54,6 +58,12 @@ pub enum EvidenceScanError {
     InvalidLeaseDuration,
     #[error("scanner database connection must authenticate as evidence_scanner")]
     WrongDatabaseRole,
+    #[error("evidence object key is invalid")]
+    InvalidObjectKey,
+    #[error("evidence metadata is invalid or incomplete")]
+    InvalidEvidenceMetadata,
+    #[error("evidence exceeds the scanner size limit")]
+    EvidenceTooLarge,
     #[error("evidence scan database operation failed")]
     Database(#[from] sqlx::Error),
 }
@@ -63,6 +73,45 @@ pub enum EvidenceScanError {
 #[derive(Clone)]
 pub struct EvidenceScanRepository {
     pool: PgPool,
+}
+
+/// Validate untrusted metadata before an object-store adapter is allowed to fetch bytes.
+/// The key remains opaque: it is never interpreted as a local filesystem path.
+pub fn validate_scan_object_metadata(
+    lease: &EvidenceScanLease,
+) -> Result<(), EvidenceScanError> {
+    let key = lease.storage_object_key.as_str();
+    if key.is_empty()
+        || key.len() > MAX_OBJECT_KEY_BYTES
+        || key.starts_with('/')
+        || key.contains('\\')
+        || key.chars().any(char::is_control)
+        || key.split('/').any(|part| part.is_empty() || part == "." || part == "..")
+    {
+        return Err(EvidenceScanError::InvalidObjectKey);
+    }
+
+    let Some(size) = lease.byte_size else {
+        return Err(EvidenceScanError::InvalidEvidenceMetadata);
+    };
+    if size <= 0 {
+        return Err(EvidenceScanError::InvalidEvidenceMetadata);
+    }
+    if size > MAX_EVIDENCE_BYTES {
+        return Err(EvidenceScanError::EvidenceTooLarge);
+    }
+
+    if lease.original_filename.as_ref().is_some_and(|name| {
+        name.is_empty() || name.len() > MAX_FILENAME_BYTES || name.chars().any(char::is_control)
+    }) {
+        return Err(EvidenceScanError::InvalidEvidenceMetadata);
+    }
+    if lease.media_type.as_ref().is_some_and(|kind| {
+        kind.is_empty() || kind.len() > MAX_MEDIA_TYPE_BYTES || kind.chars().any(char::is_control)
+    }) {
+        return Err(EvidenceScanError::InvalidEvidenceMetadata);
+    }
+    Ok(())
 }
 
 impl EvidenceScanRepository {
@@ -144,6 +193,7 @@ impl EvidenceScanRepository {
             return Err(EvidenceScanError::InvalidTenant);
         }
 
+        validate_scan_object_metadata(lease)?;
         let mut tx = self.begin_tenant_transaction(&lease.tenant_id).await?;
         let upload_status = if verdict == ScanVerdict::Clean {
             "available"
@@ -180,6 +230,54 @@ impl EvidenceScanRepository {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+
+    fn sample_lease() -> EvidenceScanLease {
+        EvidenceScanLease {
+            id: "11111111-1111-4111-8111-111111111111".into(),
+            tenant_id: "22222222-2222-4222-8222-222222222222".into(),
+            scan_claim_token: "33333333-3333-4333-8333-333333333333".into(),
+            scan_claimed_at: "2027-01-02T00:00:00Z".into(),
+            scan_lease_expires_at: "2027-01-02T00:05:00Z".into(),
+            storage_object_key: "tenant-a/evidence/opaque-id".into(),
+            original_filename: Some("assessment.pdf".into()),
+            media_type: Some("application/pdf".into()),
+            byte_size: Some(1024),
+            scan_attempts: 1,
+        }
+    }
+
+    #[test]
+    fn accepts_bounded_opaque_object_metadata() {
+        assert!(validate_scan_object_metadata(&sample_lease()).is_ok());
+    }
+
+    #[test]
+    fn rejects_object_key_path_traversal_and_absolute_paths() {
+        for key in ["../secret", "tenant/../secret", "/absolute/key", "tenant\\secret", "tenant//key"] {
+            let mut lease = sample_lease();
+            lease.storage_object_key = key.into();
+            assert!(matches!(validate_scan_object_metadata(&lease), Err(EvidenceScanError::InvalidObjectKey)));
+        }
+    }
+
+    #[test]
+    fn rejects_missing_zero_and_oversized_objects_before_download() {
+        let mut lease = sample_lease();
+        lease.byte_size = None;
+        assert!(matches!(validate_scan_object_metadata(&lease), Err(EvidenceScanError::InvalidEvidenceMetadata)));
+        lease.byte_size = Some(0);
+        assert!(matches!(validate_scan_object_metadata(&lease), Err(EvidenceScanError::InvalidEvidenceMetadata)));
+        lease.byte_size = Some(MAX_EVIDENCE_BYTES + 1);
+        assert!(matches!(validate_scan_object_metadata(&lease), Err(EvidenceScanError::EvidenceTooLarge)));
+    }
+
+    #[test]
+    fn rejects_control_characters_in_descriptive_metadata() {
+        let mut lease = sample_lease();
+        lease.original_filename = Some("report\nsecret.pdf".into());
+        assert!(matches!(validate_scan_object_metadata(&lease), Err(EvidenceScanError::InvalidEvidenceMetadata)));
+    }
 
     #[test]
     fn verdict_mapping_is_closed_and_exact() {
