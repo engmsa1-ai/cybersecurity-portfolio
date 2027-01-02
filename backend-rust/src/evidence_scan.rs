@@ -231,20 +231,22 @@ where
 
     let target = expected_size.min(16) as usize;
     let mut prefix = [0_u8; 16];
-    let mut filled = 0;
-    while filled < target {
-        let read = timeout(
-            Duration::from_secs(30),
-            reader.read(&mut prefix[filled..target]),
-        )
-        .await
-        .map_err(|_| EvidenceScanError::ObjectReadTimeout)?
-        .map_err(EvidenceScanError::ObjectRead)?;
-        if read == 0 {
-            break;
+    let filled = timeout(Duration::from_secs(30), async {
+        let mut filled = 0;
+        while filled < target {
+            let read = reader
+                .read(&mut prefix[filled..target])
+                .await
+                .map_err(EvidenceScanError::ObjectRead)?;
+            if read == 0 {
+                break;
+            }
+            filled += read;
         }
-        filled += read;
-    }
+        Ok::<usize, EvidenceScanError>(filled)
+    })
+    .await
+    .map_err(|_| EvidenceScanError::ObjectReadTimeout)??;
 
     validate_content_signature(media_type, &prefix[..filled])?;
     let restored_prefix = std::io::Cursor::new(prefix[..filled].to_vec());
@@ -653,7 +655,7 @@ mod tests {
 
     #[tokio::test]
     async fn signature_verification_rejects_declared_mime_mismatch_before_acceptance() {
-        let mut reader = std::io::Cursor::new(b"MZ\\x90\\0".as_slice());
+        let mut reader = std::io::Cursor::new(b"MZ\x90\0".as_slice());
         assert!(matches!(
             verify_object_stream_with_signature(
                 &mut reader,
