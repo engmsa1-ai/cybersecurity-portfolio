@@ -70,7 +70,9 @@ pub async fn open_and_verify_leased_object<S: EvidenceObjectStore>(
 
     let verified = verify_object_stream_with_signature(
         &mut reader,
-        lease.byte_size.ok_or(EvidenceScanError::InvalidEvidenceMetadata)? as u64,
+        lease
+            .byte_size
+            .ok_or(EvidenceScanError::InvalidEvidenceMetadata)? as u64,
         lease.sha256_hex.as_deref(),
         media_type,
     )
@@ -96,7 +98,9 @@ mod tests {
             &self,
             tenant_id: &str,
             object_key: &str,
-        ) -> impl std::future::Future<Output = Result<EvidenceObjectReader, EvidenceObjectStoreError>> + Send {
+        ) -> impl std::future::Future<
+            Output = Result<EvidenceObjectReader, EvidenceObjectStoreError>,
+        > + Send {
             let matches_scope = tenant_id == self.tenant_id && object_key == self.object_key;
             let bytes = self.bytes.clone();
             self.called.store(true, Ordering::SeqCst);
