@@ -169,7 +169,9 @@ pub fn validate_evidence_worker_loop_config(
     tenant_ids: &[String],
     config: EvidenceWorkerLoopConfig,
 ) -> Result<(), EvidenceWorkerLoopError> {
+    let unique_tenant_count = tenant_ids.iter().collect::<std::collections::HashSet<_>>().len();
     if tenant_ids.is_empty()
+        || unique_tenant_count != tenant_ids.len()
         || tenant_ids
             .iter()
             .any(|tenant_id| !crate::tenant_context::is_uuid(tenant_id))
@@ -648,6 +650,16 @@ mod tests {
             Err(EvidenceWorkerLoopError::InvalidConfiguration)
         ));
         let tenants = vec!["not-a-tenant-uuid".to_owned()];
+        assert!(matches!(
+            validate_evidence_worker_loop_config(&tenants, valid_loop_config()),
+            Err(EvidenceWorkerLoopError::InvalidConfiguration)
+        ));
+    }
+
+    #[test]
+    fn worker_loop_rejects_duplicate_tenant_allowlist_entries() {
+        let tenant = "22222222-2222-4222-8222-222222222222".to_owned();
+        let tenants = vec![tenant.clone(), tenant];
         assert!(matches!(
             validate_evidence_worker_loop_config(&tenants, valid_loop_config()),
             Err(EvidenceWorkerLoopError::InvalidConfiguration)
