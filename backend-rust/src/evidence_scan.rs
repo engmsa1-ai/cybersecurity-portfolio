@@ -20,8 +20,9 @@ const MIN_LEASE_SECONDS: i32 = 30;
 const MAX_LEASE_SECONDS: i32 = 3600;
 const MAX_EVIDENCE_BYTES: i64 = 100 * 1024 * 1024;
 const MAX_OBJECT_KEY_BYTES: usize = 1024;
-const MAX_FILENAME_BYTES: usize = 255;
-const MAX_MEDIA_TYPE_BYTES: usize = 255;
+const MAX_FILENAME_CHARS: usize = 255;
+const MAX_FILENAME_BYTES: usize = MAX_FILENAME_CHARS * 4;
+const MAX_MEDIA_TYPE_CHARS: usize = 120;
 
 #[derive(Debug, Clone, PartialEq, Eq, FromRow)]
 pub struct EvidenceScanLease {
@@ -122,6 +123,7 @@ pub fn validate_scan_object_metadata(lease: &EvidenceScanLease) -> Result<(), Ev
     if lease.original_filename.as_ref().is_some_and(|name| {
         name.is_empty()
             || name.len() > MAX_FILENAME_BYTES
+            || name.chars().count() > MAX_FILENAME_CHARS
             || matches!(name.as_str(), "." | "..")
             || name.contains('/')
             || name.contains('\\')
@@ -132,7 +134,20 @@ pub fn validate_scan_object_metadata(lease: &EvidenceScanLease) -> Result<(), Ev
         return Err(EvidenceScanError::InvalidEvidenceMetadata);
     }
     if lease.media_type.as_ref().is_some_and(|kind| {
-        kind.is_empty() || kind.len() > MAX_MEDIA_TYPE_BYTES || kind.chars().any(char::is_control)
+        let normalized = kind.trim().to_ascii_lowercase();
+        kind.chars().count() > MAX_MEDIA_TYPE_CHARS
+            || kind.chars().any(char::is_control)
+            || !matches!(
+                normalized.as_str(),
+                "application/pdf"
+                    | "text/plain"
+                    | "text/csv"
+                    | "application/json"
+                    | "image/png"
+                    | "image/jpeg"
+                    | "image/webp"
+                    | "application/zip"
+            )
     }) {
         return Err(EvidenceScanError::InvalidEvidenceMetadata);
     }
@@ -432,6 +447,26 @@ mod tests {
                     Err(EvidenceScanError::InvalidEvidenceMetadata)
                 ),
                 "unsafe filename accepted: {filename:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn rejects_unsupported_and_oversized_media_type_metadata() {
+        for media_type in [
+            "application/x-msdownload",
+            "text/html",
+            "application/octet-stream",
+            &"a".repeat(MAX_MEDIA_TYPE_CHARS + 1),
+        ] {
+            let mut lease = sample_lease();
+            lease.media_type = Some(media_type.into());
+            assert!(
+                matches!(
+                    validate_scan_object_metadata(&lease),
+                    Err(EvidenceScanError::InvalidEvidenceMetadata)
+                ),
+                "unsupported media type accepted: {media_type:?}"
             );
         }
     }
