@@ -68,10 +68,12 @@ jobs:
         run: |
           rustup toolchain install 1.94.1 --profile minimal --component rustfmt --component clippy
           rustup default 1.94.1
-      - name: Generate workspace lockfile for validation
-        run: cargo generate-lockfile
-      - name: Format Rust workspace before compilation
-        run: cargo fmt --all
+      - name: Verify the committed workspace lockfile without re-resolution
+        run: cargo metadata --locked --format-version 1 > /tmp/cargo-metadata.json
+      - name: Check Rust formatting without modifying the checkout
+        run: cargo fmt --all -- --check
+      - name: Check patch whitespace
+        run: git diff --check
       - name: Run Clippy with warnings denied
         run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - name: Run Rust unit and integration tests
