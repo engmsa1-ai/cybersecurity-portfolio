@@ -8,6 +8,7 @@ pub const MAX_EVIDENCE_MEDIA_TYPE_CHARS: usize = 120;
 pub fn valid_filename(value: &str) -> bool {
     let filename = value.trim();
     !filename.is_empty()
+        && !matches!(filename, "." | "..")
         && filename.chars().count() <= MAX_EVIDENCE_FILENAME_CHARS
         && !filename.contains('/')
         && !filename.contains('\\')
@@ -275,6 +276,8 @@ mod tests {
         for invalid in [
             "",
             "  ",
+            ".",
+            "..",
             "../private.txt",
             r"..\\private.txt",
             "line\nfeed",
