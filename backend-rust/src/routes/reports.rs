@@ -223,6 +223,23 @@ pub async fn create(
     ))
 }
 
+async fn lock_report_status(
+    scoped: &mut crate::tenant_context::TenantScopedTransaction,
+    report_id: &str,
+) -> Result<ReportStatus, StatusCode> {
+    let status = sqlx::query_scalar::<_, String>(
+        "SELECT status FROM assessment_reports WHERE tenant_id=$1::uuid AND id=$2::uuid FOR UPDATE",
+    )
+    .bind(&scoped.tenant.tenant_id)
+    .bind(report_id)
+    .fetch_optional(&mut *scoped.tx)
+    .await
+    .map_err(|error| map_error(error, "report lifecycle lock"))?
+    .ok_or(StatusCode::NOT_FOUND)?;
+
+    ReportStatus::parse(&status).ok_or(StatusCode::CONFLICT)
+}
+
 pub async fn submit(
     State(state): State<AppState>,
     AuthenticatedPrincipal(principal): AuthenticatedPrincipal,
@@ -240,11 +257,18 @@ pub async fn submit(
     ) {
         return Err(StatusCode::FORBIDDEN);
     }
+    let current_status = lock_report_status(&mut scoped, &report_id).await?;
+    let next_status = ReportStatus::InReview;
+    if !current_status.can_transition_to(next_status) {
+        return Err(StatusCode::CONFLICT);
+    }
     let changed = sqlx::query_scalar::<_, String>(
-        "UPDATE assessment_reports SET status='in_review' WHERE tenant_id=$1::uuid AND id=$2::uuid AND status='draft' RETURNING id::text"
+        "UPDATE assessment_reports SET status=$3 WHERE tenant_id=$1::uuid AND id=$2::uuid AND status=$4 RETURNING id::text"
     )
     .bind(&scoped.tenant.tenant_id)
     .bind(&report_id)
+    .bind(next_status.as_str())
+    .bind(current_status.as_str())
     .fetch_optional(&mut *scoped.tx)
     .await
     .map_err(|e| map_error(e, "report submit"))?;
@@ -307,12 +331,19 @@ pub async fn approve(
     if role == TenantRole::Reviewer {
         ensure_reviewer_assignment(&mut scoped, &report_id).await?;
     }
+    let current_status = lock_report_status(&mut scoped, &report_id).await?;
+    let next_status = ReportStatus::Approved;
+    if !current_status.can_transition_to(next_status) {
+        return Err(StatusCode::CONFLICT);
+    }
     let changed = sqlx::query_scalar::<_, String>(
-        "UPDATE assessment_reports SET status='approved',approved_by=$3::uuid,approved_at=now() WHERE tenant_id=$1::uuid AND id=$2::uuid AND status='in_review' AND generated_by<>$3::uuid RETURNING id::text"
+        "UPDATE assessment_reports SET status=$4,approved_by=$3::uuid,approved_at=now() WHERE tenant_id=$1::uuid AND id=$2::uuid AND status=$5 AND generated_by<>$3::uuid RETURNING id::text"
     )
     .bind(&scoped.tenant.tenant_id)
     .bind(&report_id)
     .bind(&scoped.tenant.user_id)
+    .bind(next_status.as_str())
+    .bind(current_status.as_str())
     .fetch_optional(&mut *scoped.tx)
     .await
     .map_err(|e| map_error(e, "report approve"))?;
@@ -348,13 +379,20 @@ pub async fn reject(
     if role == TenantRole::Reviewer {
         ensure_reviewer_assignment(&mut scoped, &report_id).await?;
     }
+    let current_status = lock_report_status(&mut scoped, &report_id).await?;
+    let next_status = ReportStatus::Rejected;
+    if !current_status.can_transition_to(next_status) {
+        return Err(StatusCode::CONFLICT);
+    }
     let changed = sqlx::query_scalar::<_, String>(
-        "UPDATE assessment_reports SET status='rejected',rejected_by=$3::uuid,rejected_at=now(),rejection_reason=$4 WHERE tenant_id=$1::uuid AND id=$2::uuid AND status='in_review' AND generated_by<>$3::uuid RETURNING id::text"
+        "UPDATE assessment_reports SET status=$5,rejected_by=$3::uuid,rejected_at=now(),rejection_reason=$4 WHERE tenant_id=$1::uuid AND id=$2::uuid AND status=$6 AND generated_by<>$3::uuid RETURNING id::text"
     )
     .bind(&scoped.tenant.tenant_id)
     .bind(&report_id)
     .bind(&scoped.tenant.user_id)
     .bind(request.reason.trim())
+    .bind(next_status.as_str())
+    .bind(current_status.as_str())
     .fetch_optional(&mut *scoped.tx)
     .await
     .map_err(|e| map_error(e, "report reject"))?;
