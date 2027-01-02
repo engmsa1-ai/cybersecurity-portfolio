@@ -193,7 +193,6 @@ impl EvidenceScanRepository {
             return Err(EvidenceScanError::InvalidTenant);
         }
 
-        validate_scan_object_metadata(lease)?;
         let mut tx = self.begin_tenant_transaction(&lease.tenant_id).await?;
         let upload_status = if verdict == ScanVerdict::Clean {
             "available"
