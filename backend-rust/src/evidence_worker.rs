@@ -16,7 +16,10 @@ use crate::{
         EvidenceObjectReader, EvidenceObjectStore, EvidenceObjectVerificationError,
         open_and_verify_leased_object,
     },
-    evidence_scan::{EvidenceScanError, EvidenceScanLease, EvidenceScanRepository, ScanVerdict, VerifiedObjectStream},
+    evidence_scan::{
+        EvidenceScanError, EvidenceScanLease, EvidenceScanRepository, ScanVerdict,
+        VerifiedObjectStream,
+    },
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
