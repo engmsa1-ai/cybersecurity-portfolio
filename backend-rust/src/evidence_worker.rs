@@ -126,7 +126,8 @@ mod tests {
             mut reader: EvidenceObjectReader,
             max_bytes: u64,
             _declared_media_type: &str,
-        ) -> impl std::future::Future<Output = Result<ScanVerdict, MalwareEngineError>> + Send {
+        ) -> impl std::future::Future<Output = Result<ScanVerdict, MalwareEngineError>> + Send
+        {
             let verdict = self.verdict;
             let fail = self.fail;
             async move {
