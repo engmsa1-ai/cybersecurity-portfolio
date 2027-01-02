@@ -74,6 +74,35 @@ BEGIN
     RAISE EXCEPTION 'API runtime must execute the restricted report audit function';
   END IF;
 
+  IF NOT has_function_privilege(
+       'assessment_api_runtime',
+       'public.app_record_audit_event(text,text,uuid,jsonb)',
+       'EXECUTE'
+     ) THEN
+    RAISE EXCEPTION 'API runtime must execute the centralized audit event function';
+  END IF;
+
+  IF EXISTS (
+    SELECT 1
+      FROM pg_proc p
+      CROSS JOIN LATERAL aclexplode(COALESCE(p.proacl, acldefault('f', p.proowner))) acl_entry
+     WHERE p.oid = 'public.app_record_audit_event(text,text,uuid,jsonb)'::regprocedure
+       AND acl_entry.grantee = 0
+       AND acl_entry.privilege_type = 'EXECUTE'
+  ) THEN
+    RAISE EXCEPTION 'PUBLIC must not execute the centralized audit event function';
+  END IF;
+
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_proc p
+     WHERE p.oid = 'public.app_record_audit_event(text,text,uuid,jsonb)'::regprocedure
+       AND p.prosecdef
+       AND p.proowner = 'report_audit_executor'::regrole
+       AND 'search_path=pg_catalog, public' = ANY(p.proconfig)
+  ) THEN
+    RAISE EXCEPTION 'centralized audit function must use restricted SECURITY DEFINER execution';
+  END IF;
+
   IF EXISTS (
     SELECT 1
       FROM pg_proc p
