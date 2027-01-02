@@ -324,3 +324,19 @@ The 100-MiB limit is a conservative initial application ceiling and must be reco
 Validation is a pre-fetch guard, not a verdict operation. Verdict finalization remains independently fenced by tenant, evidence ID, claim token, active state, and lease expiry so invalid descriptive metadata cannot prevent an error verdict from being recorded when appropriate.
 
 Unit tests cover valid metadata, path traversal/absolute keys, missing/zero/oversized size, and control characters. These tests are authored but await a fresh Cargo CI result.
+
+
+### Bounded evidence stream verification in Rust
+
+The scanner boundary now includes a provider-neutral `verify_object_stream` primitive. It consumes an asynchronous reader with a fixed 64-KiB buffer, computes SHA-256 incrementally, and enforces the 100-MiB application ceiling against actual bytes read rather than trusting the database's declared size.
+
+The function rejects:
+- zero or over-limit declared sizes;
+- streams that end before the declared size;
+- streams that exceed the declared size or the global byte ceiling;
+- malformed recorded SHA-256 values;
+- digest mismatches against an optional recorded SHA-256 value.
+
+It returns only the observed byte count and lowercase SHA-256 digest. It does not buffer the whole object in memory and does not implement a storage provider, authorization, malware detection, or file-signature inspection. The caller must still obtain the reader from a private tenant-authorized storage adapter, independently verify file signatures, and stream into a malware engine or isolated quarantine workflow. A storage adapter must also enforce network timeouts, response-size limits, and cancellation.
+
+Four async unit tests cover the known SHA-256 of `abc`, short streams, digest mismatch/malformed digest, and actual bytes exceeding the declared size. These tests are committed but remain unverified until fresh CI runs on the exact PR head.
