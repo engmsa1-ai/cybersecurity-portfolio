@@ -341,7 +341,7 @@ BEGIN
   IF has_function_privilege('app_runtime', 'claim_evidence_scan_batch(integer, integer)', 'EXECUTE') THEN
     RAISE EXCEPTION 'application runtime must not execute scanner claim function';
   END IF;
-END $;
+END $rls$;
 
 -- Scanner receives lifecycle-only column privileges, not ownership or row-shaping powers.
 DO $$
