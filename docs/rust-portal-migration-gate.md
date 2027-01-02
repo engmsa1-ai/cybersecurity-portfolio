@@ -303,3 +303,10 @@ The repository boundary:
 Important limitation: this is the Rust database boundary, not a malware engine, object-storage transport, worker process, or production scanner deployment. No file bytes are read or uploaded by this module. A dedicated scanner DSN and a vetted malware-scanning adapter remain prerequisites.
 
 Static source inspection is not a Cargo build. Fresh Rust CI, PostgreSQL integration tests, and a two-worker contention/lease-expiry test remain outstanding.
+
+
+### Scanner lease payload extension
+
+The internal Rust lease projection now includes the private object-store key plus original filename, media type, and declared byte size. These fields are returned only by the scanner repository, not by the public evidence API. They provide the minimum metadata needed for the next private-storage adapter and bounded download validation.
+
+The scanner worker must treat the object key as an opaque server-generated locator: it must never accept a client-supplied key, concatenate it into a filesystem path, log it, or expose it in telemetry. The object-storage adapter must enforce a byte limit independently of the declared metadata size and verify the actual content type/signature before scanning.
