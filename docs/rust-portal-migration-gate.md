@@ -280,3 +280,8 @@ Static source review and SQL delimiter checks are not a substitute for running P
 ### Scanner claim privilege test delimiter audit
 
 The scanner-only claim-function privilege assertion had a malformed opening dollar tag in the smoke test. It is corrected to the matching named `$rls$` delimiter in commit `c57f4e6a819477234cafd0f990b1ec435cbcec89`. Re-run the PostgreSQL migration validation against the latest branch head before accepting this gate.
+
+
+### Terminal-state regression precision
+
+The rejected-evidence regression now explicitly clears the active scan lease before attempting reactivation. This ensures the expected failure exercises the terminal `rejected` state guard, rather than failing earlier because lease metadata was still present.
