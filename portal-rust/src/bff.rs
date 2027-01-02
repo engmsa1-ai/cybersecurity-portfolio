@@ -1575,6 +1575,10 @@ fn valid_pdf_download_headers(path: &str, headers: &HeaderMap) -> bool {
     content_type_ok && disposition_ok
 }
 
+fn valid_pdf_download_body(path: &str, body: &[u8]) -> bool {
+    is_pdf_download_path(path).is_none() || body.starts_with(b"%PDF-")
+}
+
 fn copy_response_headers(source: &reqwest::header::HeaderMap, target: &mut HeaderMap) {
     for name in [
         LOCATION,
@@ -1685,6 +1689,10 @@ pub async fn proxy(request: Request<Body>, state: BffState) -> Response {
         }
         _ => return StatusCode::BAD_GATEWAY.into_response(),
     };
+    if !valid_pdf_download_body(&path, &response_body) {
+        tracing::warn!(path = %path, "upstream PDF response body failed the file signature check");
+        return StatusCode::BAD_GATEWAY.into_response();
+    }
     let mut output = Response::new(Body::from(response_body));
     *output.status_mut() = status;
     *output.headers_mut() = response_headers;
@@ -1775,6 +1783,15 @@ mod tests {
             "/api/v1/tenants/x/engagements",
             &HeaderMap::new()
         ));
+    }
+
+    #[test]
+    fn pdf_download_rejects_non_pdf_body_signatures_without_affecting_other_routes() {
+        let path = "/api/v1/tenants/22222222-2222-4222-8222-222222222222/reports/44444444-4444-4444-8444-444444444444/pdf";
+        assert!(valid_pdf_download_body(path, b"%PDF-1.7\\n"));
+        assert!(!valid_pdf_download_body(path, b"<html>not a PDF</html>"));
+        assert!(!valid_pdf_download_body(path, b""));
+        assert!(valid_pdf_download_body("/api/v1/tenants/22222222-2222-4222-8222-222222222222/reports", b"{}"));
     }
 
     #[test]
