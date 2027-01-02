@@ -657,13 +657,7 @@ mod tests {
     async fn signature_verification_rejects_declared_mime_mismatch_before_acceptance() {
         let mut reader = std::io::Cursor::new(b"MZ\x90\0".as_slice());
         assert!(matches!(
-            verify_object_stream_with_signature(
-                &mut reader,
-                4,
-                None,
-                "application/pdf",
-            )
-            .await,
+            verify_object_stream_with_signature(&mut reader, 4, None, "application/pdf",).await,
             Err(EvidenceScanError::InvalidContentSignature)
         ));
     }
