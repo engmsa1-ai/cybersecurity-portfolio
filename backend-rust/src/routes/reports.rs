@@ -302,9 +302,19 @@ async fn ensure_reviewer_assignment(
     scoped: &mut crate::tenant_context::TenantScopedTransaction,
     report_id: &str,
 ) -> Result<(), StatusCode> {
-    // Serialize reviewer authorization with assignment grants/revocations.
-    // The database trigger on engagement_assignments acquires this same
-    // transaction-scoped advisory lock before any assignment mutation.
+    // Match membership lifecycle lock ordering first, then serialize
+    // engagement assignment grants/revocations. This protects both the
+    // membership status/role and the engagement-level reviewer assignment.
+    sqlx::query(
+        "SELECT pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('tenant-membership:' || $1::uuid::text, 0))",
+    )
+    .bind(&scoped.tenant.tenant_id)
+    .execute(&mut *scoped.tx)
+    .await
+    .map_err(|e| map_error(e, "report reviewer membership serialization lock"))?;
+
+    // The database trigger on engagement_assignments acquires the same
+    // engagement-scoped lock before any assignment mutation.
     sqlx::query(
         r#"SELECT pg_catalog.pg_advisory_xact_lock(
              pg_catalog.hashtextextended(
