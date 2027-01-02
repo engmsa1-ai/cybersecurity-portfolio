@@ -366,6 +366,15 @@ impl EvidenceScanRepository {
         }
 
         let mut tx = self.pool.begin().await?;
+
+        // The migration deliberately creates evidence_scanner as NOLOGIN.
+        // The worker authenticates with a dedicated login role that is granted
+        // membership in evidence_scanner, then assumes the least-privilege role
+        // transaction-locally. app_runtime must never receive this membership.
+        sqlx::query("SET LOCAL ROLE evidence_scanner")
+            .execute(&mut *tx)
+            .await?;
+
         let role: String = sqlx::query_scalar("SELECT current_user")
             .fetch_one(&mut *tx)
             .await?;
