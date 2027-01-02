@@ -235,6 +235,7 @@ async fn record_report_audit(
         .await
         .map_err(|error| map_error(error, "report audit event insertion"))?;
     Ok(())
+}
 
 async fn lock_report_status(
     scoped: &mut crate::tenant_context::TenantScopedTransaction,
