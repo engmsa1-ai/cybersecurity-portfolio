@@ -251,8 +251,7 @@ pub async fn create(
     if !is_uuid(&tenant_id) || !is_uuid(&engagement_id) || !valid_create(&request) {
         return Err(StatusCode::BAD_REQUEST);
     }
-    let severity = FindingSeverity::parse(&request.severity)
-        .ok_or(StatusCode::BAD_REQUEST)?;
+    let severity = FindingSeverity::parse(&request.severity).ok_or(StatusCode::BAD_REQUEST)?;
     let mut scoped = context(&state, &principal, &tenant_id, &engagement_id).await?;
     if !scoped
         .tenant
