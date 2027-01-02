@@ -342,7 +342,8 @@ BEGIN
   IF has_column_privilege('evidence_scanner', 'evidence_references', 'tenant_id', 'UPDATE')
      OR has_column_privilege('evidence_scanner', 'evidence_references', 'engagement_id', 'UPDATE')
      OR has_column_privilege('evidence_scanner', 'evidence_references', 'storage_object_key', 'UPDATE')
-     OR has_column_privilege('evidence_scanner', 'evidence_references', 'evidence_type', 'UPDATE') THEN
+     OR has_column_privilege('evidence_scanner', 'evidence_references', 'evidence_type', 'UPDATE')
+     OR has_column_privilege('evidence_scanner', 'evidence_references', 'updated_at', 'UPDATE') THEN
     RAISE EXCEPTION 'evidence_scanner has UPDATE access to protected evidence metadata';
   END IF;
   IF has_table_privilege('evidence_scanner', 'evidence_references', 'INSERT')
@@ -379,19 +380,54 @@ BEGIN
   END IF;
 END $rls$;
 SELECT set_config('app.tenant_id','11111111-1111-4111-8111-111111111111',true);
+-- Exercise the intended upload pipeline rather than jumping from pending to available.
+UPDATE evidence_references
+   SET upload_status = 'uploaded', uploaded_at = now()
+ WHERE tenant_id = '11111111-1111-4111-8111-111111111111';
+UPDATE evidence_references
+   SET upload_status = 'quarantined'
+ WHERE tenant_id = '11111111-1111-4111-8111-111111111111';
+
 DO $rls$
 BEGIN
   BEGIN
     UPDATE evidence_references
-       SET upload_status = 'available', scan_status = 'malicious', uploaded_at = now()
+       SET upload_status = 'available', scan_status = 'malicious'
      WHERE tenant_id = '11111111-1111-4111-8111-111111111111';
     RAISE EXCEPTION 'scanner made malicious evidence available unexpectedly';
   EXCEPTION WHEN check_violation THEN
     NULL;
   END;
 END $rls$;
+
+-- Terminal-state regression: rejected evidence cannot be reactivated.
+DO $rls$
+BEGIN
+  BEGIN
+    UPDATE evidence_references
+       SET upload_status = 'rejected', scan_status = 'malicious'
+     WHERE id = (
+       SELECT id FROM evidence_references
+        WHERE tenant_id = '11111111-1111-4111-8111-111111111111'
+        ORDER BY created_at
+        LIMIT 1
+     );
+    UPDATE evidence_references
+       SET upload_status = 'available', scan_status = 'clean'
+     WHERE id = (
+       SELECT id FROM evidence_references
+        WHERE tenant_id = '11111111-1111-4111-8111-111111111111'
+        ORDER BY created_at
+        LIMIT 1
+     );
+    RAISE EXCEPTION 'rejected evidence was reactivated unexpectedly';
+  EXCEPTION WHEN check_violation THEN
+    NULL;
+  END;
+END $rls$;
+
 UPDATE evidence_references
-   SET upload_status = 'available', scan_status = 'clean', uploaded_at = now()
+   SET upload_status = 'available', scan_status = 'clean'
  WHERE tenant_id = '11111111-1111-4111-8111-111111111111';
 DO $$
 BEGIN
