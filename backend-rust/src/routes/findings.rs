@@ -307,15 +307,8 @@ pub async fn create(
         .fetch_one(&mut *scoped.tx).await.map_err(|e| map_error(e, "finding create"))?;
 
     sqlx::query(
-        r#"INSERT INTO audit_events
-             (tenant_id, actor_user_id, action, resource_type, resource_id, request_id, outcome)
-           VALUES (
-             $1::uuid, $2::uuid, 'finding.created', 'finding', $3::uuid,
-             nullif(current_setting('app.request_id', true), ''), 'success'
-           )"#,
+        "SELECT public.app_record_audit_event('finding.created', 'finding', $1::uuid, NULL)",
     )
-    .bind(&scoped.tenant.tenant_id)
-    .bind(&scoped.tenant.user_id)
     .bind(&item.id)
     .execute(&mut *scoped.tx)
     .await
@@ -389,15 +382,8 @@ pub async fn update(
         .ok_or(StatusCode::NOT_FOUND)?;
 
     sqlx::query(
-        r#"INSERT INTO audit_events
-             (tenant_id, actor_user_id, action, resource_type, resource_id, request_id, outcome)
-           VALUES (
-             $1::uuid, $2::uuid, 'finding.updated', 'finding', $3::uuid,
-             nullif(current_setting('app.request_id', true), ''), 'success'
-           )"#,
+        "SELECT public.app_record_audit_event('finding.updated', 'finding', $1::uuid, NULL)",
     )
-    .bind(&scoped.tenant.tenant_id)
-    .bind(&scoped.tenant.user_id)
     .bind(&item.id)
     .execute(&mut *scoped.tx)
     .await
