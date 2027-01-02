@@ -720,7 +720,6 @@ fn parse_engagement_create_form(
     ))
 }
 
-
 fn parse_engagement_transition_form(form: &str) -> Result<(String, String, String), StatusCode> {
     let (mut csrf, mut expected_status, mut status) = (None, None, None);
     for (key, value) in url::form_urlencoded::parse(form.as_bytes()) {
@@ -5839,6 +5838,5 @@ mod tests {
         assert!(html.contains(r#"name="expected_status" value="active""#));
         assert!(html.contains(r#"name="status""#));
     }
-
 
 }
