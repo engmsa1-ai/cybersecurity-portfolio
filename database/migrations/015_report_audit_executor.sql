@@ -120,7 +120,7 @@ BEGIN
   )
   VALUES (
     context_tenant_id, context_actor_id, p_action, p_resource_type, p_resource_id,
-    nullif(current_setting('app.request_id', true), ''), 'success', p_metadata
+    nullif(current_setting('app.request_id', true), ''), 'success', coalesce(p_metadata, '{}'::jsonb)
   );
 END
 $function$;
