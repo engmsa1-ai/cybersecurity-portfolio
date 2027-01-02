@@ -3610,7 +3610,6 @@ mod tests {
         assert!(!valid_assignment_list(&invalid_revocation));
     }
 
-
     async fn mock_assignment_list(headers: HeaderMap) -> Response {
         if headers.get(COOKIE).and_then(|value| value.to_str().ok())
             != Some("__Host-gl_session=valid")
