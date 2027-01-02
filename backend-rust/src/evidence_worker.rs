@@ -598,7 +598,8 @@ mod tests {
             _reader: EvidenceObjectReader,
             _max_bytes: u64,
             _declared_media_type: &str,
-        ) -> impl std::future::Future<Output = Result<ScanVerdict, MalwareEngineError>> + Send {
+        ) -> impl std::future::Future<Output = Result<ScanVerdict, MalwareEngineError>> + Send
+        {
             async { Ok(ScanVerdict::Clean) }
         }
     }
@@ -818,9 +819,11 @@ mod tests {
         // An adapter that reports Clean without reading the stream must fail
         // closed: the fanout writer cannot complete and verification is not
         // accepted as a completed scan.
-        assert!(scan_leased_evidence(&store, &EarlyVerdictEngine, &lease)
-            .await
-            .is_err());
+        assert!(
+            scan_leased_evidence(&store, &EarlyVerdictEngine, &lease)
+                .await
+                .is_err()
+        );
         assert_eq!(store.opens.load(Ordering::SeqCst), 1);
     }
 
