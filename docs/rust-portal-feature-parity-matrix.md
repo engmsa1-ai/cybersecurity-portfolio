@@ -1,7 +1,7 @@
 # Rust Portal Feature-Parity Matrix
 
 **Status:** Active engineering baseline; all unchecked items remain release blockers.
-**Latest implementation commit:** `e1f3424de68f78d7d52764ca3f0f321be2a04168` (assignment create/revoke UI and integration assertions corrected; current CI pending).
+**Latest implementation commit:** `7e2865a8725f062a22f3f81c4cb4880cb68c0f16` (PostgreSQL Finding create/update audit atomicity test; CI wiring follows in `b85440d3e709a5ceb866181de2b78ff40635dd0b`).
 **Repository:** `engmsa1-ai/cybersecurity-portfolio`
 **Branch:** `migration/remove-typescript-rust-backend`
 **PR:** #61 (Draft/Open; do not merge or deploy)
@@ -25,7 +25,7 @@ This matrix prevents the legacy browser portal from being removed based only on 
 | Tenant selection / isolation | Select tenant from authenticated identity and scope every request | Rust API/BFF architecture delegates principal and tenant authorization to API/RLS | Partial | Cross-tenant denial tests for every read/write route and forged tenant/engagement identifiers |
 | Overview / dashboard | Tenant summary and navigation | RTL server-rendered shell and section routes | Partial | Route-by-route content parity, role visibility, empty/error/loading states, accessibility checks |
 | Engagements | List, create, select and manage engagements | Section/view foundation; create/select workflow not established as complete | Not migrated | CRUD API integration, validation, role checks, concurrency and tenant isolation tests |
-| Findings | List and create/update findings | Section/view foundation; complete write workflow not established | Not migrated | Create/edit/status/remediation tests, field validation, audit trail and authorization matrix |
+| Findings | List and create/update findings | Rust API supports tenant/engagement-scoped list/create/update, role checks, owner-assignment validation, and blocks mutations after engagement closure; server-rendered portal workflow and remediation lifecycle are not complete | Partial | PostgreSQL-backed API integration for create/update, role/tenant matrix, status transition rules, browser parity and remediation lifecycle |
 | Controls / assessments | Control catalog, assessment, reviewer assignment and review | Section/view foundation; full assessment/reviewer workflow not established | Not migrated | Assessment lifecycle, reviewer separation, assignment, approval/rejection, concurrency and audit tests |
 | Evidence metadata | Create and view evidence metadata | Metadata-related view/API foundation is documented | Partial | Metadata CRUD, tenant/engagement binding, authorization and audit tests |
 | Evidence files | Upload/download evidence | No secure file lifecycle established | Blocked | Private object storage, signed/authorized transfer, size/type limits, malware quarantine, retention/deletion and audit tests |
@@ -33,13 +33,19 @@ This matrix prevents the legacy browser portal from being removed based only on 
 | Report preview | Authorized report preview | Same-origin authenticated preview proxy | Implemented — needs acceptance evidence | Cross-tenant denial, reviewer/author policy, cache/content-type/disposition and audit tests |
 | Report creation / submission / review / publication | Create, submit, approve and publish report | Final publication intentionally disabled; full workflow not migrated | Not migrated | Immutable snapshot model, state machine, reviewer separation, audit, authorization and persistence tests |
 | PDF export | On-demand PDF export | Rust report workflow has documented PDF/internationalization limitations | Partial / blocked | Persian/Arabic shaping + bidi layout, mixed-direction generated-PDF tests, authorization, size limits and safe headers |
-| Audit trail | Tenant audit view | Audit section exists in Rust navigation; complete query/filter parity not evidenced | Partial | Event coverage matrix, immutable/append-only policy, tenant scoping, pagination and access tests |
+| Audit trail | Tenant audit view | Finding create/update events are inserted in the same SQL transaction as mutations; PostgreSQL tests exercise failed-audit rollback and successful paired writes; append-only UPDATE/DELETE rejection is tested | Partial | Extend event coverage to every mutation, verify API runtime grants/RLS, implement tenant audit query/filter/pagination UI and browser authorization tests |
 | Assignments | Assignment list and lifecycle | Rust server-rendered, tenant/engagement-scoped list plus create/revoke forms; BFF validates bounded responses, handlers enforce role limits and CSRF/Origin, API enforces manager authorization and RLS. | Partial — implementation present, acceptance pending | Confirm create/revoke integration test in current CI; browser authorization tests for administrator/engagement manager/non-manager, persisted audit evidence and full lifecycle E2E |
 | Member directory | Tenant member list, role/status filters and keyset pagination | Rust route and bounded/validated API response are documented | Implemented — needs acceptance evidence | Browser E2E, cursor tampering, duplicate IDs, escaping, tenant isolation and pagination tests |
 | Member role/status changes | Admin changes roles and suspends/reactivates members | Rust same-origin form handlers with CSRF/Origin checks and allowlisted values; API lifecycle protects final active admin | Implemented — needs acceptance evidence | Admin/non-admin matrix, last-admin invariant, race/concurrency and audit tests |
 | Invitations | Invite members to tenant | Not included in Rust member workflow | Not migrated | Invitation creation, expiry, one-time acceptance, domain policy and audit tests |
 | Accessibility / RTL | Persian RTL responsive interface | RTL shell and CSS exist | Partial | Keyboard-only flow, semantic labels, contrast, screen-reader checks, responsive snapshots |
 | Runtime / packaging | Vite static build and browser JavaScript | Rust server-rendered Axum portal and non-root container | Partial | Clean locked release build, container smoke test, read-only filesystem, no capabilities, SBOM/provenance and artifact inspection |
+
+## New PostgreSQL audit evidence
+
+- `database/tests/finding_audit_atomicity.sql` exercises both create and update transaction contracts: an audit foreign-key failure must roll back the matching finding mutation; successful operations must leave the matching audit event.
+- `database/tests/audit_events_append_only.sql` verifies that UPDATE and DELETE are rejected and the original event remains intact.
+- Both scripts are wired into `.github/workflows/postgres-migrations.yml` on the disposable PostgreSQL 16 database. They are acceptance tests, not a substitute for API-level integration and role/RLS tests; CI must pass on the current head before marking them validated.
 
 ## Mandatory exit gates
 
