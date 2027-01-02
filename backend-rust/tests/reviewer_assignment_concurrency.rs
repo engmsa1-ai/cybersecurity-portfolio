@@ -1,7 +1,7 @@
 use std::{env, time::Duration};
 
 use sqlx::{PgPool, postgres::PgPoolOptions};
-use tokio::time::{sleep, timeout, Instant};
+use tokio::time::{Instant, sleep, timeout};
 
 const TENANT_ID: &str = "12121212-1212-4212-8212-121212121212";
 const REVIEWER_USER_ID: &str = "14141414-1414-4414-8414-141414141414";
@@ -29,9 +29,7 @@ async fn begin_reviewer_transaction(pool: &PgPool) -> sqlx::Transaction<'_, sqlx
     tx
 }
 
-async fn acquire_reviewer_authorization_locks(
-    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
-) {
+async fn acquire_reviewer_authorization_locks(tx: &mut sqlx::Transaction<'_, sqlx::Postgres>) {
     sqlx::query(
         "SELECT pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('tenant-membership:' || $1::uuid::text, 0))",
     )
@@ -57,9 +55,7 @@ async fn acquire_reviewer_authorization_locks(
     .expect("acquire engagement assignment serialization lock");
 }
 
-async fn reviewer_assignment_is_active(
-    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
-) -> bool {
+async fn reviewer_assignment_is_active(tx: &mut sqlx::Transaction<'_, sqlx::Postgres>) -> bool {
     sqlx::query_scalar::<_, bool>(
         r#"SELECT EXISTS(
              SELECT 1
