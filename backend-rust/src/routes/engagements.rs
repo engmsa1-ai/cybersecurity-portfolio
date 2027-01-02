@@ -3,6 +3,7 @@ use axum::{
     extract::{Path, State, rejection::JsonRejection},
     http::StatusCode,
 };
+use global_line_assessment_portal::evidence_contract;
 use serde::{Deserialize, Serialize};
 use sqlx::FromRow;
 
@@ -245,19 +246,6 @@ pub struct EngagementUpdated {
     pub item: EngagementSummary,
 }
 
-fn allowed_transition(from: &str, to: &str) -> bool {
-    matches!(
-        (from, to),
-        ("draft", "active")
-            | ("draft", "cancelled")
-            | ("active", "in_review")
-            | ("active", "cancelled")
-            | ("in_review", "active")
-            | ("in_review", "completed")
-            | ("in_review", "cancelled")
-    )
-}
-
 /// Change engagement lifecycle state using optimistic concurrency and an atomic audit event.
 pub async fn transition(
     State(state): State<AppState>,
@@ -268,15 +256,9 @@ pub async fn transition(
     let Json(request) = payload.map_err(|_| StatusCode::BAD_REQUEST)?;
     if !is_uuid(&tenant_id)
         || !is_uuid(&engagement_id)
-        || !matches!(
-            request.expected_status.as_str(),
-            "draft" | "active" | "in_review" | "completed" | "cancelled"
-        )
-        || !matches!(
-            request.status.as_str(),
-            "draft" | "active" | "in_review" | "completed" | "cancelled"
-        )
-        || !allowed_transition(&request.expected_status, &request.status)
+        || !evidence_contract::valid_engagement_status(&request.expected_status)
+        || !evidence_contract::valid_engagement_status(&request.status)
+        || !evidence_contract::allowed_engagement_transition(&request.expected_status, &request.status)
     {
         return Err(StatusCode::BAD_REQUEST);
     }
