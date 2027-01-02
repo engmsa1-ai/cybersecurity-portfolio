@@ -428,7 +428,7 @@ mod tests {
         invalid.media_type = "application/x-executable".into();
         assert!(!valid_create(&invalid));
         let mut invalid = valid_request();
-        invalid.byte_size = MAX_EVIDENCE_BYTES + 1;
+        invalid.byte_size = evidence_contract::MAX_EVIDENCE_BYTES + 1;
         assert!(!valid_create(&invalid));
         let mut invalid = valid_request();
         invalid.evidence_type = "unknown".into();
@@ -527,7 +527,7 @@ mod tests {
             "one byte is the minimum accepted size"
         );
 
-        request.byte_size = MAX_EVIDENCE_BYTES;
+        request.byte_size = evidence_contract::MAX_EVIDENCE_BYTES;
         assert!(
             valid_create(&request),
             "the configured maximum is inclusive"
@@ -542,7 +542,7 @@ mod tests {
             "negative evidence size must be rejected"
         );
 
-        request.byte_size = MAX_EVIDENCE_BYTES + 1;
+        request.byte_size = evidence_contract::MAX_EVIDENCE_BYTES + 1;
         assert!(
             !valid_create(&request),
             "evidence above the configured maximum must be rejected"
