@@ -505,6 +505,10 @@ BEGIN
     RAISE EXCEPTION 'lease renewal changed fencing token/attempt count or failed to extend expiry';
   END IF;
 
+  IF renew_evidence_scan_lease(evidence_id, claim_token, 30) THEN
+    RAISE EXCEPTION 'lease renewal shortened or failed to extend an existing lease';
+  END IF;
+
   IF renew_evidence_scan_lease(evidence_id, '00000000-0000-4000-8000-000000000000', 300) THEN
     RAISE EXCEPTION 'lease renewal accepted a non-owner fencing token';
   END IF;
