@@ -129,3 +129,15 @@ The shared Rust evidence metadata contract was tightened further:
 - Add regression cases for alternate-stream syntax, wildcard characters, pipe, trailing dot, and trailing space.
 
 This is a filename metadata validation improvement only. It is not content-type sniffing, malware scanning, safe file transfer, or a storage integration. CI and Rust test execution must still be confirmed on the resulting commit.
+
+
+## Backend evidence-boundary regression coverage — 2027-01-02
+
+Reviewed the backend evidence route at commit `65a3f56f3fe5ae2447660f74d7c8ab2c8f5d32d9`.
+
+- Added route-level unit coverage proving the backend rejects filename metadata containing alternate-stream syntax, quotes, pipes, wildcard characters, angle brackets, and a trailing dot.
+- Added route-level unit coverage proving MIME values with parameters and unlisted binary/executable media types are rejected by the backend boundary.
+- These tests exercise `valid_create`, the validation function used before the evidence metadata insert; they complement the shared portal filename-contract tests.
+- No storage or file bytes are accepted by this route. It remains metadata-only and reports `storage_not_configured`.
+
+The changes have been committed and source-retrieved, but no Rust test, Clippy, build, or CI success is claimed until a fresh run reports results for the exact PR head. The evidence storage/scanning integration, browser parity, Entra staging, and internationalized PDF gates remain open. PR #61 remains Draft/Open; do not merge or deploy.
