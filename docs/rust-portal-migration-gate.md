@@ -190,3 +190,15 @@ At commit `c7fc745d22b82603ee34b35da2139f054e0adafb`, extended the PostgreSQL RL
 - Assert `app_runtime` is not a member of `evidence_scanner`, preventing the application runtime role from inheriting or assuming scanner privileges through role membership.
 
 This is a source-level regression gate, not proof of production grants or deployment configuration. The smoke test has not been executed against PostgreSQL in this turn; CI and a deployment-role audit remain required.
+
+
+## Evidence scanner least-privilege and invalid-state regression — 2027-01-02
+
+At commit `6d0d387555056bcbe64f68a08d05588bf64b003b`, extended the PostgreSQL RLS smoke test to assert that:
+
+- `evidence_scanner` cannot update tenant, engagement, storage-key, or evidence-type metadata columns.
+- `evidence_scanner` cannot insert or delete evidence records.
+- A scanner update attempting to mark evidence both `available` and `malicious` is rejected by the evidence lifecycle CHECK constraints.
+- The existing clean-scan transition remains the positive-path fixture.
+
+These are regression assertions against the declared migration grants and constraints. They are not a substitute for executing the SQL against the target PostgreSQL version. No database execution or CI result is claimed for this commit.
