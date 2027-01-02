@@ -219,6 +219,7 @@ pub enum ReportStatus {
     Approved,
     Rejected,
     Published,
+    Withdrawn,
 }
 
 impl ReportStatus {
@@ -229,6 +230,7 @@ impl ReportStatus {
             "approved" => Some(Self::Approved),
             "rejected" => Some(Self::Rejected),
             "published" => Some(Self::Published),
+            "withdrawn" => Some(Self::Withdrawn),
             _ => None,
         }
     }
@@ -240,6 +242,7 @@ impl ReportStatus {
             Self::Approved => "approved",
             Self::Rejected => "rejected",
             Self::Published => "published",
+            Self::Withdrawn => "withdrawn",
         }
     }
 
@@ -454,6 +457,7 @@ mod tests {
         assert!(!ReportStatus::Draft.can_transition_to(ReportStatus::Approved));
         assert!(!ReportStatus::Rejected.can_transition_to(ReportStatus::Published));
         assert!(!ReportStatus::Published.can_transition_to(ReportStatus::Draft));
+        assert!(!ReportStatus::Withdrawn.can_transition_to(ReportStatus::Published));
     }
 
     #[test]
