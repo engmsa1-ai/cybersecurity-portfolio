@@ -330,7 +330,7 @@ RESET ROLE;
 
 -- The scanner must be able to evaluate evidence RLS and claim batches,
 -- while the application runtime must not invoke the scanner-only claim API.
-DO $
+DO $rls$
 BEGIN
   IF NOT has_function_privilege('evidence_scanner', 'app_can_access_engagement(uuid, uuid)', 'EXECUTE') THEN
     RAISE EXCEPTION 'evidence scanner lacks execute privilege on engagement RLS helper';
