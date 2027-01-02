@@ -154,6 +154,64 @@ impl FindingSeverity {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ControlAssessmentStatus {
+    NotAssessed,
+    InProgress,
+    NeedsImprovement,
+    MeetsExpectation,
+    OutOfScope,
+}
+
+impl ControlAssessmentStatus {
+    pub fn parse(value: &str) -> Option<Self> {
+        match value {
+            "not_assessed" => Some(Self::NotAssessed),
+            "in_progress" => Some(Self::InProgress),
+            "needs_improvement" => Some(Self::NeedsImprovement),
+            "meets_expectation" => Some(Self::MeetsExpectation),
+            "out_of_scope" => Some(Self::OutOfScope),
+            _ => None,
+        }
+    }
+
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::NotAssessed => "not_assessed",
+            Self::InProgress => "in_progress",
+            Self::NeedsImprovement => "needs_improvement",
+            Self::MeetsExpectation => "meets_expectation",
+            Self::OutOfScope => "out_of_scope",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ReviewStatus {
+    Pending,
+    Accepted,
+    Rejected,
+}
+
+impl ReviewStatus {
+    pub fn parse(value: &str) -> Option<Self> {
+        match value {
+            "pending" => Some(Self::Pending),
+            "accepted" => Some(Self::Accepted),
+            "rejected" => Some(Self::Rejected),
+            _ => None,
+        }
+    }
+
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Pending => "pending",
+            Self::Accepted => "accepted",
+            Self::Rejected => "rejected",
+        }
+    }
+}
+
 pub fn valid_byte_size(value: i64) -> bool {
     (1..=MAX_EVIDENCE_BYTES).contains(&value)
 }
@@ -306,6 +364,31 @@ mod tests {
         }
         for value in ["", "Critical", "urgent", "blocker"] {
             assert!(FindingSeverity::parse(value).is_none(), "{value}");
+        }
+    }
+
+    #[test]
+    fn control_assessment_and_review_statuses_round_trip() {
+        for value in [
+            "not_assessed",
+            "in_progress",
+            "needs_improvement",
+            "meets_expectation",
+            "out_of_scope",
+        ] {
+            assert_eq!(
+                ControlAssessmentStatus::parse(value).map(ControlAssessmentStatus::as_str),
+                Some(value)
+            );
+        }
+        for value in ["pending", "accepted", "rejected"] {
+            assert_eq!(ReviewStatus::parse(value).map(ReviewStatus::as_str), Some(value));
+        }
+        for value in ["", "approved", "done", "IN_PROGRESS"] {
+            assert!(ControlAssessmentStatus::parse(value).is_none(), "{value}");
+        }
+        for value in ["", "approved", "in_review", "PENDING"] {
+            assert!(ReviewStatus::parse(value).is_none(), "{value}");
         }
     }
 
