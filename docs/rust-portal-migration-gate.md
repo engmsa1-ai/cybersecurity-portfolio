@@ -72,3 +72,36 @@ The release-candidate run `53243028531` completed successfully on this exact hea
 The committed workspace `Cargo.lock` is present and is used by the locked Rust validation path; lockfile creation is no longer an outstanding blocker. The repository inventory at this head contains no `.ts` or `.tsx` files. The five transitional legacy portal files remain: `portal/package.json`, `portal/package-lock.json`, `portal/vite.config.js`, `portal/src/main.js`, and `portal/public/config.js`. The three JavaScript files and two npm manifests remain intentional blockers until the Rust portal has accepted feature parity. The Vercel status checks reported `build-rate-limit`; they are not successful deployment evidence.
 
 These CI results validate substantial Rust backend, database, security, and packaging preparation. They do not establish Entra staging integration, full browser workflow parity, secure evidence file storage/scanning, Persian/Arabic PDF rendering, or production readiness. PR #61 remains Draft/Open and unmerged; no production deployment is authorized.
+## Branch reinspection — 2027-01-02
+
+The migration branch was re-read after the earlier CI snapshot. This is a source-inventory and parity-documentation reinspection, not a claim that the later branch head has passed CI.
+
+### Confirmed Rust replacement surface
+
+- `portal-rust` is a Cargo workspace member and uses Axum server-rendered pages, a same-origin BFF, and shared session/token modules.
+- The Rust portal defines the overview, engagements, findings, controls, evidence, reports, assignments, and members sections.
+- The BFF validates bounded upstream JSON contracts and proxies same-origin authenticated requests. The portal applies restrictive response headers and delegates identity/session checks to the API.
+- The repository's Rust feature-parity matrix continues to classify the major workflows as partial or implemented-but-awaiting-acceptance. Evidence binary transfer, invitations, complete report publication/archive, and Persian/Arabic PDF output remain unaccepted or blocked.
+
+### Confirmed legacy portal surface
+
+The following five files still exist on the migration branch and must not be deleted yet:
+
+- `portal/package.json`
+- `portal/package-lock.json`
+- `portal/vite.config.js`
+- `portal/src/main.js`
+- `portal/public/config.js`
+
+The legacy `portal/README.md` still documents a Node.js/npm build and browser OIDC configuration, while `portal/index.html` and `portal/src/style.css` remain part of the old static/Vite interface. Their continued presence is consistent with the Draft PR's explicit transitional scope; it is not evidence of a Rust-only repository.
+
+### Next acceptance work
+
+1. Add a browser E2E suite for the Rust portal against a disposable API and PostgreSQL environment; cover login/session, tenant selection, every listed section, forms, role boundaries, CSRF/Origin failures, empty/error states, and keyboard/RTL behavior.
+2. Complete real Entra test-tenant verification before accepting OIDC integration.
+3. Implement private evidence object storage and malware quarantine before enabling file transfer.
+4. Complete immutable report artifact storage and Persian/Arabic shaping/bidi PDF tests, or explicitly exclude those capabilities from the release.
+5. Remove the legacy portal build from transitional CI only after the browser acceptance suite and capability matrix pass. Then remove the five legacy files and verify repository-wide runtime/build references.
+6. Run the full CI and release-candidate workflows on the exact resulting PR head. Do not reuse the earlier `e0c1073` run results as proof for a later commit.
+
+**Decision unchanged:** keep PR #61 Draft/Open; do not merge or deploy. This reinspection does not authorize destructive legacy removal.
