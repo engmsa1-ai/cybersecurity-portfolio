@@ -1379,12 +1379,17 @@ mod tests {
             evidence_contract::ReportStatus::InReview,
             evidence_contract::ReportStatus::Rejected,
             evidence_contract::ReportStatus::Published,
+            evidence_contract::ReportStatus::Withdrawn,
         ] {
             assert!(!can_publish_report(TenantRole::TenantAdministrator, status));
         }
-        for status in ["withdrawn", "APPROVED", "", "unknown"] {
+        for status in ["APPROVED", "", "unknown"] {
             assert!(evidence_contract::ReportStatus::parse(status).is_none());
         }
+        assert_eq!(
+            evidence_contract::ReportStatus::parse("withdrawn"),
+            Some(evidence_contract::ReportStatus::Withdrawn)
+        );
     }
 
     #[test]
