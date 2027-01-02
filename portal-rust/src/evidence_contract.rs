@@ -212,6 +212,48 @@ impl ReviewStatus {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ReportStatus {
+    Draft,
+    InReview,
+    Approved,
+    Rejected,
+    Published,
+}
+
+impl ReportStatus {
+    pub fn parse(value: &str) -> Option<Self> {
+        match value {
+            "draft" => Some(Self::Draft),
+            "in_review" => Some(Self::InReview),
+            "approved" => Some(Self::Approved),
+            "rejected" => Some(Self::Rejected),
+            "published" => Some(Self::Published),
+            _ => None,
+        }
+    }
+
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Draft => "draft",
+            Self::InReview => "in_review",
+            Self::Approved => "approved",
+            Self::Rejected => "rejected",
+            Self::Published => "published",
+        }
+    }
+
+    pub const fn can_transition_to(self, next: Self) -> bool {
+        matches!(
+            (self, next),
+            (Self::Draft, Self::InReview)
+                | (Self::InReview, Self::Approved)
+                | (Self::InReview, Self::Rejected)
+                | (Self::Approved, Self::Published)
+        )
+    }
+}
+
 pub fn valid_byte_size(value: i64) -> bool {
     (1..=MAX_EVIDENCE_BYTES).contains(&value)
 }
@@ -393,6 +435,28 @@ mod tests {
         for value in ["", "approved", "in_review", "PENDING"] {
             assert!(ReviewStatus::parse(value).is_none(), "{value}");
         }
+    }
+
+    #[test]
+    fn report_status_round_trip_and_transition_graph_are_closed() {
+        let statuses = [
+            "draft",
+            "in_review",
+            "approved",
+            "rejected",
+            "published",
+        ];
+        for value in statuses {
+            assert_eq!(ReportStatus::parse(value).map(ReportStatus::as_str), Some(value));
+        }
+        assert!(ReportStatus::parse("archived").is_none());
+        assert!(ReportStatus::Draft.can_transition_to(ReportStatus::InReview));
+        assert!(ReportStatus::InReview.can_transition_to(ReportStatus::Approved));
+        assert!(ReportStatus::InReview.can_transition_to(ReportStatus::Rejected));
+        assert!(ReportStatus::Approved.can_transition_to(ReportStatus::Published));
+        assert!(!ReportStatus::Draft.can_transition_to(ReportStatus::Approved));
+        assert!(!ReportStatus::Rejected.can_transition_to(ReportStatus::Published));
+        assert!(!ReportStatus::Published.can_transition_to(ReportStatus::Draft));
     }
 
     #[test]
