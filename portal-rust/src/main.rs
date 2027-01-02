@@ -452,57 +452,77 @@ fn render_assignments(
     let can_manage = matches!(role, Some("tenant_administrator" | "engagement_manager"));
     let create_form = match (can_manage, csrf_token) {
         (true, Some(token)) => {
-            let role_options = if role == Some("tenant_administrator") {
-                "<option value=\"engagement_manager\">مدیر ارزیابی</option><option value=\"assessor\">ارزیاب</option><option value=\"reviewer\">بازبین</option><option value=\"client_viewer\">مشاهده‌گر مشتری</option>"
+            let create_controls = if role == Some("tenant_administrator") && members.is_some() {
+                let forms = members
+                    .and_then(|value| value.get("items"))
+                    .and_then(serde_json::Value::as_array)
+                    .map(|items| {
+                        items
+                            .iter()
+                            .filter_map(|item| {
+                                let id = item.get("id").and_then(serde_json::Value::as_str)?;
+                                let member_role = item.get("role").and_then(serde_json::Value::as_str)?;
+                                if !bff::valid_uuid(id)
+                                    || !matches!(
+                                        member_role,
+                                        "engagement_manager" | "assessor" | "reviewer" | "client_viewer"
+                                    )
+                                {
+                                    return None;
+                                }
+                                let name = item
+                                    .get("display_name")
+                                    .and_then(serde_json::Value::as_str)
+                                    .unwrap_or("عضو بدون نام");
+                                let email = item
+                                    .get("email")
+                                    .and_then(serde_json::Value::as_str)
+                                    .unwrap_or("—");
+                                let role_label = match member_role {
+                                    "engagement_manager" => "مدیر ارزیابی",
+                                    "assessor" => "ارزیاب",
+                                    "reviewer" => "بازبین",
+                                    "client_viewer" => "مشاهده‌گر مشتری",
+                                    _ => return None,
+                                };
+                                Some(format!(
+                                    "<form method=\"post\" action=\"/portal/tenants/{}/{}/assignments\"><input type=\"hidden\" name=\"csrf_token\" value=\"{}\"><input type=\"hidden\" name=\"membership_id\" value=\"{}\"><input type=\"hidden\" name=\"assignment_role\" value=\"{}\"><span>{} — {} ({})</span><button type=\"submit\">ثبت تخصیص</button></form>",
+                                    escape_html(tenant_id),
+                                    escape_html(engagement_id),
+                                    escape_html(token),
+                                    escape_html(id),
+                                    escape_html(member_role),
+                                    escape_html(name),
+                                    escape_html(email),
+                                    role_label
+                                ))
+                            })
+                            .collect::<Vec<_>>()
+                            .join("")
+                    })
+                    .unwrap_or_default();
+                if forms.is_empty() {
+                    "<p>عضو فعال واجد شرایط برای تخصیص یافت نشد.</p>".to_owned()
+                } else {
+                    forms
+                }
             } else {
-                "<option value=\"assessor\">ارزیاب</option><option value=\"client_viewer\">مشاهده‌گر مشتری</option>"
+                let role_options = if role == Some("tenant_administrator") {
+                    "<option value=\"engagement_manager\">مدیر ارزیابی</option><option value=\"assessor\">ارزیاب</option><option value=\"reviewer\">بازبین</option><option value=\"client_viewer\">مشاهده‌گر مشتری</option>"
+                } else {
+                    "<option value=\"assessor\">ارزیاب</option><option value=\"client_viewer\">مشاهده‌گر مشتری</option>"
+                };
+                let member_control = "<input id=\"membership_id\" name=\"membership_id\" type=\"text\" inputmode=\"text\" minlength=\"36\" maxlength=\"36\" pattern=\"[0-9A-Fa-f-]{36}\" autocomplete=\"off\" placeholder=\"شناسه UUID عضویت فعال\" required>";
+                format!(
+                    "<form method=\"post\" action=\"/portal/tenants/{}/{}/assignments\"><input type=\"hidden\" name=\"csrf_token\" value=\"{}\"><label for=\"membership_id\">شناسه عضویت فعال</label>{}<label for=\"assignment_role\">نقش</label><select id=\"assignment_role\" name=\"assignment_role\" required>{}</select><button type=\"submit\">ثبت تخصیص</button></form>",
+                    escape_html(tenant_id),
+                    escape_html(engagement_id),
+                    escape_html(token),
+                    member_control,
+                    role_options
+                )
             };
-            let member_control = members
-                .and_then(|value| value.get("items"))
-                .and_then(serde_json::Value::as_array)
-                .map(|items| {
-                    items
-                        .iter()
-                        .filter_map(|item| {
-                            let id = item.get("id").and_then(serde_json::Value::as_str)?;
-                            if !bff::valid_uuid(id) {
-                                return None;
-                            }
-                            let name = item
-                                .get("display_name")
-                                .and_then(serde_json::Value::as_str)
-                                .unwrap_or("عضو بدون نام");
-                            let email = item
-                                .get("email")
-                                .and_then(serde_json::Value::as_str)
-                                .unwrap_or("—");
-                            Some(format!(
-                                "<option value=\"{}\">{} — {}</option>",
-                                escape_html(id),
-                                escape_html(name),
-                                escape_html(email)
-                            ))
-                        })
-                        .collect::<Vec<_>>()
-                        .join("")
-                })
-                .filter(|value| !value.is_empty())
-                .map(|options| {
-                    format!(
-                        "<select id=\"membership_id\" name=\"membership_id\" required>{options}</select>"
-                    )
-                })
-                .unwrap_or_else(|| {
-                    "<input id=\"membership_id\" name=\"membership_id\" type=\"text\" inputmode=\"text\" minlength=\"36\" maxlength=\"36\" pattern=\"[0-9A-Fa-f-]{36}\" autocomplete=\"off\" placeholder=\"شناسه UUID عضویت فعال\" required>".to_owned()
-                });
-            format!(
-                "<section class=\"panel\"><h2>ایجاد تخصیص</h2><form method=\"post\" action=\"/portal/tenants/{}/{}/assignments\"><input type=\"hidden\" name=\"csrf_token\" value=\"{}\"><label for=\"membership_id\">شناسه عضویت فعال</label>{}<label for=\"assignment_role\">نقش</label><select id=\"assignment_role\" name=\"assignment_role\" required>{}</select><button type=\"submit\">ثبت تخصیص</button></form></section>",
-                escape_html(tenant_id),
-                escape_html(engagement_id),
-                escape_html(token),
-                member_control,
-                role_options
-            )
+            format!("<section class=\"panel\"><h2>ایجاد تخصیص</h2>{create_controls}</section>")
         }
         _ => String::new(),
     };
@@ -5501,6 +5521,29 @@ mod tests {
             "assessor",
         );
         assert!(empty.contains("برای این یافته اقدام اصلاحی ثبت نشده است"));
+    }
+
+ 
+    #[test]
+    fn tenant_admin_assignment_forms_bind_each_member_to_their_actual_role() {
+        let tenant_id = "22222222-2222-4222-8222-222222222222";
+        let engagement_id = "33333333-3333-4333-8333-333333333333";
+        let identity = serde_json::json!({"memberships":[{
+            "tenantId":tenant_id,"tenantName":"Example","role":"tenant_administrator"
+        }]});
+        let members = serde_json::json!({"items":[
+            {"id":"44444444-4444-4444-8444-444444444444","display_name":"Assessor","email":"assessor@example.test","role":"assessor","status":"active"},
+            {"id":"55555555-5555-4555-8555-555555555555","display_name":"Reviewer","email":"reviewer@example.test","role":"reviewer","status":"active"}
+        ]});
+        let html = render_assignments(
+            &identity, tenant_id, engagement_id, Some(&serde_json::json!({"items":[]})),
+            Some("csrf-token"), Some("tenant_administrator"), Some(&members),
+        );
+        assert!(html.contains("value=\\\"44444444-4444-4444-8444-444444444444\\\""));
+        assert!(html.contains("value=\\\"assessor\\\""));
+        assert!(html.contains("value=\\\"55555555-5555-4555-8555-555555555555\\\""));
+        assert!(html.contains("value=\\\"reviewer\\\""));
+        assert!(!html.contains("select id=\\\"assignment_role\\\""));
     }
 
     #[tokio::test]
