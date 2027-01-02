@@ -441,7 +441,7 @@ fn contains_rtl_text(value: &str) -> bool {
     value.chars().any(|character| {
         matches!(
             character,
-            '\u{0590}'..='\u{08ff}' | '\u{fb1d}'..='\u{fdff}' | '\u{fe70}'..='\u{feff}'
+            '\u{0600}'..='\u{08ff}' | '\u{fb50}'..='\u{fdff}' | '\u{fe70}'..='\u{feff}'
         )
     })
 }
@@ -1654,7 +1654,6 @@ mod tests {
     fn report_preview_direction_detection_supports_persian_arabic_and_latin() {
         assert!(contains_rtl_text("ارزیابی امنیتی"));
         assert!(contains_rtl_text("اختبار أمني"));
-        assert!(contains_rtl_text("עברית"));
         assert!(!contains_rtl_text("Security assessment"));
         assert!(!contains_rtl_text("Global Line 2027"));
     }
