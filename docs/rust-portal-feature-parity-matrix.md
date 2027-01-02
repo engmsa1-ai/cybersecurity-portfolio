@@ -1,7 +1,7 @@
 # Rust Portal Feature-Parity Matrix
 
 **Status:** Active engineering baseline; all unchecked items remain release blockers.
-**Latest implementation commit:** `1a4c696fb62306f620a05fb6fd45011019b16bce` (assignment read-only portal view; CI pending).
+**Latest implementation commit:** `e1f3424de68f78d7d52764ca3f0f321be2a04168` (assignment create/revoke UI and integration assertions corrected; current CI pending).
 **Repository:** `engmsa1-ai/cybersecurity-portfolio`
 **Branch:** `migration/remove-typescript-rust-backend`
 **PR:** #61 (Draft/Open; do not merge or deploy)
@@ -34,7 +34,7 @@ This matrix prevents the legacy browser portal from being removed based only on 
 | Report creation / submission / review / publication | Create, submit, approve and publish report | Final publication intentionally disabled; full workflow not migrated | Not migrated | Immutable snapshot model, state machine, reviewer separation, audit, authorization and persistence tests |
 | PDF export | On-demand PDF export | Rust report workflow has documented PDF/internationalization limitations | Partial / blocked | Persian/Arabic shaping + bidi layout, mixed-direction generated-PDF tests, authorization, size limits and safe headers |
 | Audit trail | Tenant audit view | Audit section exists in Rust navigation; complete query/filter parity not evidenced | Partial | Event coverage matrix, immutable/append-only policy, tenant scoping, pagination and access tests |
-| Assignments | Assignment list and lifecycle | Rust server-rendered, tenant/engagement-scoped read-only assignment list via BFF; API enforces manager authorization and RLS. Create/revoke UI remains unavailable. | Partial | BFF schema/size/duplicate-ID tests, browser authorization tests for administrator/engagement manager/non-manager, create/revoke lifecycle UI and audit tests |
+| Assignments | Assignment list and lifecycle | Rust server-rendered, tenant/engagement-scoped list plus create/revoke forms; BFF validates bounded responses, handlers enforce role limits and CSRF/Origin, API enforces manager authorization and RLS. | Partial — implementation present, acceptance pending | Confirm create/revoke integration test in current CI; browser authorization tests for administrator/engagement manager/non-manager, persisted audit evidence and full lifecycle E2E |
 | Member directory | Tenant member list, role/status filters and keyset pagination | Rust route and bounded/validated API response are documented | Implemented — needs acceptance evidence | Browser E2E, cursor tampering, duplicate IDs, escaping, tenant isolation and pagination tests |
 | Member role/status changes | Admin changes roles and suspends/reactivates members | Rust same-origin form handlers with CSRF/Origin checks and allowlisted values; API lifecycle protects final active admin | Implemented — needs acceptance evidence | Admin/non-admin matrix, last-admin invariant, race/concurrency and audit tests |
 | Invitations | Invite members to tenant | Not included in Rust member workflow | Not migrated | Invitation creation, expiry, one-time acceptance, domain policy and audit tests |
