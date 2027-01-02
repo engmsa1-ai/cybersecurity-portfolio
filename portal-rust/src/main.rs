@@ -625,12 +625,20 @@ async fn tenant_engagements(
         Err(()) => {
             return (
                 StatusCode::BAD_GATEWAY,
-                Html(render_tenant_workspace_document(&identity, &format!("/portal/tenants/{tenant_id}/engagements"), render_engagements(&identity, &tenant_id, None, csrf_token))),
+                Html(render_tenant_workspace_document(
+                    &identity,
+                    &format!("/portal/tenants/{tenant_id}/engagements"),
+                    render_engagements(&identity, &tenant_id, None, csrf_token),
+                )),
             )
                 .into_response();
         }
     };
-    Html(render_tenant_workspace_document(&identity, &format!("/portal/tenants/{tenant_id}/engagements"), render_engagements(&identity, &tenant_id, Some(&payload), csrf_token)))
+    Html(render_tenant_workspace_document(
+        &identity,
+        &format!("/portal/tenants/{tenant_id}/engagements"),
+        render_engagements(&identity, &tenant_id, Some(&payload), csrf_token),
+    ))
     .into_response()
 }
 
@@ -975,12 +983,20 @@ async fn tenant_reports(
         Err(()) => {
             return (
                 StatusCode::BAD_GATEWAY,
-                Html(render_tenant_workspace_document(&identity, &format!("/portal/tenants/{tenant_id}/engagements"), render_reports(&identity, &tenant_id, &engagement_id, None, csrf_token))),
+                Html(render_tenant_workspace_document(
+                    &identity,
+                    &format!("/portal/tenants/{tenant_id}/engagements"),
+                    render_reports(&identity, &tenant_id, &engagement_id, None, csrf_token),
+                )),
             )
                 .into_response();
         }
     };
-    Html(render_tenant_workspace_document(&identity, &format!("/portal/tenants/{tenant_id}/engagements"), render_reports(&identity, &tenant_id, &engagement_id, Some(&payload), csrf_token)))
+    Html(render_tenant_workspace_document(
+        &identity,
+        &format!("/portal/tenants/{tenant_id}/engagements"),
+        render_reports(&identity, &tenant_id, &engagement_id, Some(&payload), csrf_token),
+    ))
     .into_response()
 }
 
@@ -1510,12 +1526,27 @@ async fn tenant_members(
         Err(()) => {
             return (
                 StatusCode::BAD_GATEWAY,
-                Html(render_tenant_workspace_document(&identity, &format!("/portal/tenants/{tenant_id}/members"), render_members(&identity, &tenant_id, None, csrf_token, None, None))),
+                Html(render_tenant_workspace_document(
+                    &identity,
+                    &format!("/portal/tenants/{tenant_id}/members"),
+                    render_members(&identity, &tenant_id, None, csrf_token, None, None),
+                )),
             )
                 .into_response();
         }
     };
-    Html(render_tenant_workspace_document(&identity, &format!("/portal/tenants/{tenant_id}/members"), render_members(&identity, &tenant_id, Some(&payload), csrf_token, filters.role.as_deref(), filters.status.as_deref())))
+    Html(render_tenant_workspace_document(
+        &identity,
+        &format!("/portal/tenants/{tenant_id}/members"),
+        render_members(
+            &identity,
+            &tenant_id,
+            Some(&payload),
+            csrf_token,
+            filters.role.as_deref(),
+            filters.status.as_deref(),
+        ),
+    ))
     .into_response()
 }
 
@@ -1721,12 +1752,21 @@ async fn tenant_audit(
         Err(()) => {
             return (
                 StatusCode::BAD_GATEWAY,
-                Html(render_tenant_workspace_document(&identity, &format!("/portal/tenants/{tenant_id}/audit"), render_audit(&identity, &tenant_id, None))),
+                Html(render_tenant_workspace_document(
+                    &identity,
+                    &format!("/portal/tenants/{tenant_id}/audit"),
+                    render_audit(&identity, &tenant_id, None),
+                )),
             )
                 .into_response();
         }
     };
-    Html(render_tenant_workspace_document(&identity, &format!("/portal/tenants/{tenant_id}/audit"), render_audit(&identity, &tenant_id, Some(&payload)))).into_response()
+    Html(render_tenant_workspace_document(
+        &identity,
+        &format!("/portal/tenants/{tenant_id}/audit"),
+        render_audit(&identity, &tenant_id, Some(&payload)),
+    ))
+    .into_response()
 }
 
 fn render_audit(
@@ -2007,12 +2047,26 @@ async fn tenant_findings(
         Err(()) => {
             return (
                 StatusCode::BAD_GATEWAY,
-                Html(render_tenant_workspace_document(&identity, &format!("/portal/tenants/{tenant_id}/engagements"), render_findings(&identity, &tenant_id, &engagement_id, None, csrf_token))),
+                Html(render_tenant_workspace_document(
+                    &identity,
+                    &format!("/portal/tenants/{tenant_id}/engagements"),
+                    render_findings(&identity, &tenant_id, &engagement_id, None, csrf_token),
+                )),
             )
                 .into_response();
         }
     };
-    Html(render_tenant_workspace_document(&identity, &format!("/portal/tenants/{tenant_id}/engagements"), render_findings(&identity, &tenant_id, &engagement_id, Some(&payload), csrf_token)))
+    Html(render_tenant_workspace_document(
+        &identity,
+        &format!("/portal/tenants/{tenant_id}/engagements"),
+        render_findings(
+            &identity,
+            &tenant_id,
+            &engagement_id,
+            Some(&payload),
+            csrf_token,
+        ),
+    ))
     .into_response()
 }
 
@@ -2653,7 +2707,22 @@ async fn tenant_controls(
         Err(()) => {
             return (
                 StatusCode::BAD_GATEWAY,
-                Html(render_tenant_workspace_document(&identity, &format!("/portal/tenants/{tenant_id}/engagements"), render_controls(&identity, &tenant_id, &engagement_id, ControlRenderData { payload: None, definitions: None, reviewers: None }, csrf_token, role))),
+                Html(render_tenant_workspace_document(
+                    &identity,
+                    &format!("/portal/tenants/{tenant_id}/engagements"),
+                    render_controls(
+                        &identity,
+                        &tenant_id,
+                        &engagement_id,
+                        ControlRenderData {
+                            payload: None,
+                            definitions: None,
+                            reviewers: None,
+                        },
+                        csrf_token,
+                        role,
+                    ),
+                )),
             )
                 .into_response();
         }
@@ -2666,7 +2735,22 @@ async fn tenant_controls(
         .portal_control_reviewers(cookie, &tenant_id, &engagement_id)
         .await
         .ok();
-    Html(render_tenant_workspace_document(&identity, &format!("/portal/tenants/{tenant_id}/engagements"), render_controls(&identity, &tenant_id, &engagement_id, ControlRenderData { payload: Some(&payload), definitions: definitions.as_ref(), reviewers: reviewers.as_ref() }, csrf_token, role)))
+    Html(render_tenant_workspace_document(
+        &identity,
+        &format!("/portal/tenants/{tenant_id}/engagements"),
+        render_controls(
+            &identity,
+            &tenant_id,
+            &engagement_id,
+            ControlRenderData {
+                payload: Some(&payload),
+                definitions: definitions.as_ref(),
+                reviewers: reviewers.as_ref(),
+            },
+            csrf_token,
+            role,
+        ),
+    ))
     .into_response()
 }
 
@@ -3107,12 +3191,26 @@ async fn tenant_evidence(
         Err(()) => {
             return (
                 StatusCode::BAD_GATEWAY,
-                Html(render_tenant_workspace_document(&identity, &format!("/portal/tenants/{tenant_id}/engagements"), render_evidence(&identity, &tenant_id, &engagement_id, None, csrf_token))),
+                Html(render_tenant_workspace_document(
+                    &identity,
+                    &format!("/portal/tenants/{tenant_id}/engagements"),
+                    render_evidence(&identity, &tenant_id, &engagement_id, None, csrf_token),
+                )),
             )
                 .into_response();
         }
     };
-    Html(render_tenant_workspace_document(&identity, &format!("/portal/tenants/{tenant_id}/engagements"), render_evidence(&identity, &tenant_id, &engagement_id, Some(&payload), csrf_token)))
+    Html(render_tenant_workspace_document(
+        &identity,
+        &format!("/portal/tenants/{tenant_id}/engagements"),
+        render_evidence(
+            &identity,
+            &tenant_id,
+            &engagement_id,
+            Some(&payload),
+            csrf_token,
+        ),
+    ))
     .into_response()
 }
 
@@ -5544,9 +5642,7 @@ mod tests {
         ] {
             let html = render_workspace_navigation(Some(&identity), &active);
             assert_eq!(html.matches("aria-current=\"page\"").count(), 1);
-            assert!(html.contains(&format!(
-                "href=\"{active}\" aria-current=\"page\""
-            )));
+            assert!(html.contains(&format!("href=\"{active}\" aria-current=\"page\"")));
         }
     }
 
