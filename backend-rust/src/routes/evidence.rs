@@ -470,6 +470,42 @@ mod tests {
     }
 
     #[test]
+    fn rejects_nonportable_filename_metadata_at_the_backend_boundary() {
+        for filename in [
+            "alternate:stream.txt",
+            "quoted\"name.txt",
+            "pipe|name.txt",
+            "question?.txt",
+            "wildcard*.txt",
+            "angle<name>.txt",
+            "trailing-dot.",
+        ] {
+            let mut invalid = valid_request();
+            invalid.filename = filename.into();
+            assert!(
+                !valid_create(&invalid),
+                "backend must reject nonportable filename: {filename:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn media_type_contract_rejects_parameters_and_unlisted_types() {
+        for media_type in [
+            "text/plain; charset=utf-8",
+            "application/octet-stream",
+            "application/x-msdownload",
+        ] {
+            let mut invalid = valid_request();
+            invalid.media_type = media_type.into();
+            assert!(
+                !valid_create(&invalid),
+                "backend must reject unsupported media type: {media_type:?}"
+            );
+        }
+    }
+
+    #[test]
     fn evidence_metadata_serialization_never_exposes_private_storage_fields() {
         let item = EvidenceMetadata {
             id: "11111111-1111-4111-8111-111111111111".into(),
