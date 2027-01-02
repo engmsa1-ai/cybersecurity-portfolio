@@ -45,6 +45,7 @@ BEGIN
   IF context_tenant_id IS NULL
      OR context_actor_id IS NULL
      OR p_report_id IS NULL
+     OR p_action IS NULL
      OR p_action NOT IN (
        'report.created',
        'report.submitted',
