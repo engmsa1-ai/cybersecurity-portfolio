@@ -2810,7 +2810,7 @@ fn parse_control_form(form: &str, mode: &str) -> Result<(String, serde_json::Val
         }
     } else {
         let decision = decision.ok_or(StatusCode::BAD_REQUEST)?;
-        if ReviewStatus::parse(&decision).is_none() {
+        if !matches!(decision.as_str(), "accepted" | "rejected") {
             return Err(StatusCode::BAD_REQUEST);
         }
         let notes = notes.filter(|v| !v.is_empty());
@@ -4292,7 +4292,7 @@ mod tests {
     }
 
     async fn mock_portal_evidence() -> Response {
-        let body = r#"{"items":[{"id":"88888888-8888-4888-8888-888888888888","evidence_type":"screenshot","original_filename":"network.png","media_type":"image/png","byte_size":1024,"sensitivity":"confidential","verification_status":"unverified","upload_status":"quarantined","scan_status":"pending","control_assessment_id":null,"collected_at":null,"uploaded_at":null,"retention_until":null,"created_at":"2026-01-01T12:30:45.123456Z"}]}"#;
+        let body = r#"{"items":[{"id":"88888888-8888-4888-8888-888888888888","evidence_type":"screenshot","original_filename":"network.png","media_type":"image/png","byte_size":1024,"sensitivity":"confidential","verification_status":"unverified","upload_status":"quarantined","scan_status":"pending","control_assessment_id":null,"collected_at":null,"uploaded_at":"2026-01-01T12:30:45.123456Z","retention_until":null,"created_at":"2026-01-01T12:30:45.123456Z"}]}"#;
         let mut response = body.into_response();
         response.headers_mut().insert(
             axum::http::header::CONTENT_TYPE,
