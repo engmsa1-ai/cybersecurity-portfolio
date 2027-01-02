@@ -3602,11 +3602,12 @@ fn render_page(active: &str, identity: Option<&serde_json::Value>) -> String {
     render_page_with_csrf(active, identity, None)
 }
 
-fn render_workspace_navigation(
-    identity: Option<&serde_json::Value>,
-    active: &str,
-) -> String {
-    let overview_class = if active == "overview" { "nav active" } else { "nav" };
+fn render_workspace_navigation(identity: Option<&serde_json::Value>, active: &str) -> String {
+    let overview_class = if active == "overview" {
+        "nav active"
+    } else {
+        "nav"
+    };
     let overview_current = if active == "overview" {
         " aria-current=\"page\""
     } else {
@@ -5494,9 +5495,7 @@ mod tests {
             if *key == "overview" {
                 assert!(html.contains("href=\"/\" aria-current=\"page\""));
             } else {
-                assert!(html.contains(&format!(
-                    "href=\"/portal/{key}\" aria-current=\"page\""
-                )));
+                assert!(html.contains(&format!("href=\"/portal/{key}\" aria-current=\"page\"")));
             }
             assert!(html.contains(&escape_html(label)));
         }
