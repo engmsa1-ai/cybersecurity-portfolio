@@ -1,6 +1,7 @@
 pub mod auth;
 pub mod config;
 pub mod db;
+pub mod evidence_scan;
 pub mod error;
 pub mod identity;
 pub mod request_deserialization;
