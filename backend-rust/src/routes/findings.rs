@@ -3,6 +3,7 @@ use axum::{
     extract::{Path, State, rejection::JsonRejection},
     http::StatusCode,
 };
+use global_line_assessment_portal::evidence_contract::{FindingSeverity, FindingStatus};
 use serde::{Deserialize, Serialize};
 use sqlx::FromRow;
 
@@ -108,16 +109,10 @@ pub struct UpdateFindingRequest {
 }
 
 fn valid_severity(value: &str) -> bool {
-    matches!(
-        value,
-        "informational" | "low" | "moderate" | "high" | "critical"
-    )
+    FindingSeverity::parse(value).is_some()
 }
 fn valid_status(value: &str) -> bool {
-    matches!(
-        value,
-        "open" | "accepted" | "in_remediation" | "resolved" | "closed"
-    )
+    FindingStatus::parse(value).is_some()
 }
 fn valid_create(value: &CreateFindingRequest) -> bool {
     (3..=200).contains(&value.title.trim().encode_utf16().count())
@@ -256,6 +251,8 @@ pub async fn create(
     if !is_uuid(&tenant_id) || !is_uuid(&engagement_id) || !valid_create(&request) {
         return Err(StatusCode::BAD_REQUEST);
     }
+    let severity = FindingSeverity::parse(&request.severity)
+        .ok_or(StatusCode::BAD_REQUEST)?;
     let mut scoped = context(&state, &principal, &tenant_id, &engagement_id).await?;
     if !scoped
         .tenant
@@ -347,6 +344,16 @@ pub async fn update(
     {
         return Err(StatusCode::BAD_REQUEST);
     }
+    let severity = request
+        .severity
+        .as_deref()
+        .map(FindingSeverity::parse)
+        .flatten();
+    let status = request
+        .status
+        .as_deref()
+        .map(FindingStatus::parse)
+        .flatten();
     let mut scoped = context(&state, &principal, &tenant_id, &engagement_id).await?;
     if !scoped
         .tenant
@@ -385,7 +392,7 @@ pub async fn update(
               to_char(created_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS created_at"#,
     ).bind(&scoped.tenant.tenant_id).bind(&engagement_id).bind(&finding_id)
         .bind(request.title.as_deref().map(str::trim)).bind(request.description.as_deref().map(str::trim))
-        .bind(request.severity.as_deref()).bind(request.status.as_deref())
+        .bind(severity.map(FindingSeverity::as_str)).bind(status.map(FindingStatus::as_str))
         .bind(request.likelihood).bind(request.impact).bind(request.owner_user_id.as_deref())
         .fetch_optional(&mut *scoped.tx).await.map_err(|e| map_error(e, "finding update"))?
         .ok_or(StatusCode::NOT_FOUND)?;
