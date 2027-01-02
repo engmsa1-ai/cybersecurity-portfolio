@@ -328,13 +328,20 @@ END $$;
 ROLLBACK;
 RESET ROLE;
 
--- The scanner must be able to evaluate the engagement-scoped evidence RLS policy.
-DO $$
+-- The scanner must be able to evaluate evidence RLS and claim batches,
+-- while the application runtime must not invoke the scanner-only claim API.
+DO $
 BEGIN
   IF NOT has_function_privilege('evidence_scanner', 'app_can_access_engagement(uuid, uuid)', 'EXECUTE') THEN
     RAISE EXCEPTION 'evidence scanner lacks execute privilege on engagement RLS helper';
   END IF;
-END $$;
+  IF NOT has_function_privilege('evidence_scanner', 'claim_evidence_scan_batch(integer, integer)', 'EXECUTE') THEN
+    RAISE EXCEPTION 'evidence scanner lacks execute privilege on atomic claim function';
+  END IF;
+  IF has_function_privilege('app_runtime', 'claim_evidence_scan_batch(integer, integer)', 'EXECUTE') THEN
+    RAISE EXCEPTION 'application runtime must not execute scanner claim function';
+  END IF;
+END $;
 
 -- Scanner receives lifecycle-only column privileges, not ownership or row-shaping powers.
 DO $$
@@ -349,6 +356,12 @@ BEGIN
   IF has_table_privilege('evidence_scanner', 'evidence_references', 'INSERT')
      OR has_table_privilege('evidence_scanner', 'evidence_references', 'DELETE') THEN
     RAISE EXCEPTION 'evidence_scanner must not insert or delete evidence records';
+  END IF;
+  IF NOT has_column_privilege('evidence_scanner', 'evidence_references', 'scan_claim_token', 'UPDATE')
+     OR NOT has_column_privilege('evidence_scanner', 'evidence_references', 'scan_claimed_at', 'UPDATE')
+     OR NOT has_column_privilege('evidence_scanner', 'evidence_references', 'scan_lease_expires_at', 'UPDATE')
+     OR NOT has_column_privilege('evidence_scanner', 'evidence_references', 'scan_attempts', 'UPDATE') THEN
+    RAISE EXCEPTION 'evidence_scanner lacks the narrowly scoped scan lease update privileges';
   END IF;
 END $$;
 
