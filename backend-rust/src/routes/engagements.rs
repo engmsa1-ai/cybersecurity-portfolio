@@ -378,7 +378,7 @@ mod tests {
             ("in_review", "draft"),
             ("draft", "draft"),
         ] {
-            assert!(!allowed_transition(from, to), "unexpected {from} -> {to}");
+            assert!(!evidence_contract::allowed_transition(from, to), "unexpected {from} -> {to}");
         }
     }
 
