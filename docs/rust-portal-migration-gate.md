@@ -275,3 +275,8 @@ The smoke test now checks:
 - Successful scan finalization clears lease metadata before availability.
 
 Static source review and SQL delimiter checks are not a substitute for running PostgreSQL. The actual CI migration/RLS integration result and a true two-session contention/expired-lease recovery test remain required before this gate can be marked passed. No scanner service or object-storage integration is claimed as deployed.
+
+
+### Scanner claim privilege test delimiter audit
+
+The scanner-only claim-function privilege assertion had a malformed opening dollar tag in the smoke test. It is corrected to the matching named `$rls$` delimiter in commit `c57f4e6a819477234cafd0f990b1ec435cbcec89`. Re-run the PostgreSQL migration validation against the latest branch head before accepting this gate.
