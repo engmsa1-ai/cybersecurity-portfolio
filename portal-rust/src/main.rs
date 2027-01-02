@@ -5523,7 +5523,7 @@ mod tests {
         assert!(empty.contains("برای این یافته اقدام اصلاحی ثبت نشده است"));
     }
 
- 
+
     #[test]
     fn tenant_admin_assignment_forms_bind_each_member_to_their_actual_role() {
         let tenant_id = "22222222-2222-4222-8222-222222222222";
@@ -5536,8 +5536,13 @@ mod tests {
             {"id":"55555555-5555-4555-8555-555555555555","display_name":"Reviewer","email":"reviewer@example.test","role":"reviewer","status":"active"}
         ]});
         let html = render_assignments(
-            &identity, tenant_id, engagement_id, Some(&serde_json::json!({"items":[]})),
-            Some("csrf-token"), Some("tenant_administrator"), Some(&members),
+            &identity,
+            tenant_id,
+            engagement_id,
+            Some(&serde_json::json!({"items":[]})),
+            Some("csrf-token"),
+            Some("tenant_administrator"),
+            Some(&members),
         );
         assert!(html.contains("value=\\\"44444444-4444-4444-8444-444444444444\\\""));
         assert!(html.contains("value=\\\"assessor\\\""));
