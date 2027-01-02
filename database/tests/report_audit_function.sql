@@ -8,6 +8,8 @@ DECLARE
   fixture_user uuid := gen_random_uuid();
   fixture_engagement uuid := gen_random_uuid();
   fixture_report uuid := gen_random_uuid();
+  fixture_finding uuid := gen_random_uuid();
+  fixture_evidence uuid := gen_random_uuid();
 BEGIN
   INSERT INTO tenants (id, slug, display_name)
   VALUES (fixture_tenant, 'report-audit-ci-' || fixture_tenant::text, 'Report audit CI fixture');
@@ -29,9 +31,27 @@ BEGIN
     fixture_report, fixture_tenant, fixture_engagement, 1, 'draft', fixture_user
   );
 
+  INSERT INTO findings (
+    id, tenant_id, engagement_id, title, description, severity
+  )
+  VALUES (
+    fixture_finding, fixture_tenant, fixture_engagement,
+    'Audit fixture finding', 'Used to validate tenant-scoped audit writes', 'low'
+  );
+
+  INSERT INTO evidence_references (
+    id, tenant_id, engagement_id, evidence_type, storage_object_key
+  )
+  VALUES (
+    fixture_evidence, fixture_tenant, fixture_engagement,
+    'document', 'audit-fixture/' || fixture_evidence::text
+  );
+
   PERFORM set_config('test.report_audit_tenant', fixture_tenant::text, true);
   PERFORM set_config('test.report_audit_user', fixture_user::text, true);
   PERFORM set_config('test.report_audit_report', fixture_report::text, true);
+  PERFORM set_config('test.report_audit_finding', fixture_finding::text, true);
+  PERFORM set_config('test.report_audit_evidence', fixture_evidence::text, true);
 END
 $fixture$;
 
@@ -45,6 +65,9 @@ SELECT set_config('app.request_id', 'report-audit-ci-request', true);
 DO $runtime$
 DECLARE
   fixture_report uuid := current_setting('test.report_audit_report')::uuid;
+  fixture_finding uuid := current_setting('test.report_audit_finding')::uuid;
+  fixture_evidence uuid := current_setting('test.report_audit_evidence')::uuid;
+  fixture_engagement uuid := current_setting('test.report_audit_engagement')::uuid;
 BEGIN
   IF has_table_privilege(current_user, 'public.audit_events', 'INSERT') THEN
     RAISE EXCEPTION 'API runtime must not receive direct audit_events INSERT';
@@ -52,9 +75,15 @@ BEGIN
 
   PERFORM public.app_record_report_audit(fixture_report, 'report.submitted');
   PERFORM public.app_record_report_audit(fixture_report, 'report.pdf_generated');
+  PERFORM public.app_record_audit_event('engagement.created', 'engagement', current_setting('test.report_audit_engagement')::uuid, NULL);
+  PERFORM public.app_record_audit_event('finding.created', 'finding', fixture_finding, NULL);
+  PERFORM public.app_record_audit_event(
+    'evidence.metadata_registered', 'evidence_reference', fixture_evidence,
+    jsonb_build_object('engagement_id', current_setting('test.report_audit_engagement')::uuid, 'evidence_type', 'document')
+  );
 
   BEGIN
-    PERFORM public.app_record_report_audit(fixture_report, 'report.deleted');
+    PERFORM public.app_record_audit_event('report.deleted', 'report', fixture_report, NULL);
     RAISE EXCEPTION 'unsupported report audit action unexpectedly succeeded';
   EXCEPTION
     WHEN insufficient_privilege THEN
@@ -62,7 +91,7 @@ BEGIN
   END;
 
   BEGIN
-    PERFORM public.app_record_report_audit(gen_random_uuid(), 'report.approved');
+    PERFORM public.app_record_audit_event('report.approved', 'report', gen_random_uuid(), NULL);
     RAISE EXCEPTION 'cross-tenant or unknown report audit unexpectedly succeeded';
   EXCEPTION
     WHEN insufficient_privilege THEN
@@ -100,6 +129,33 @@ BEGIN
        AND outcome = 'success'
   ) <> 1 THEN
     RAISE EXCEPTION 'restricted report audit function did not append the PDF export event';
+  END IF;
+
+  IF (
+    SELECT count(*) FROM audit_events
+     WHERE tenant_id = fixture_tenant AND resource_id = current_setting('test.report_audit_engagement')::uuid
+       AND action = 'engagement.created' AND resource_type = 'engagement'
+  ) <> 1 THEN
+    RAISE EXCEPTION 'centralized audit function did not append engagement event';
+  END IF;
+
+  IF (
+    SELECT count(*) FROM audit_events
+     WHERE tenant_id = fixture_tenant
+       AND resource_id = current_setting('test.report_audit_finding')::uuid
+       AND action = 'finding.created' AND resource_type = 'finding'
+  ) <> 1 THEN
+    RAISE EXCEPTION 'centralized audit function did not append finding event';
+  END IF;
+
+  IF (
+    SELECT count(*) FROM audit_events
+     WHERE tenant_id = fixture_tenant
+       AND resource_id = current_setting('test.report_audit_evidence')::uuid
+       AND action = 'evidence.metadata_registered' AND resource_type = 'evidence_reference'
+       AND metadata->>'evidence_type' = 'document'
+  ) <> 1 THEN
+    RAISE EXCEPTION 'centralized audit function did not append evidence event';
   END IF;
 END
 $verify$;
