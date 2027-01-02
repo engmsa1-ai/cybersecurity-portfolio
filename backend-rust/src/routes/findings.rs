@@ -356,6 +356,18 @@ pub async fn update(
     {
         return Err(StatusCode::FORBIDDEN);
     }
+    let engagement_accepts_changes = sqlx::query_scalar::<_, bool>(
+        "SELECT EXISTS(SELECT 1 FROM engagements WHERE tenant_id=$1::uuid AND id=$2::uuid AND status IN ('draft','active','in_review'))",
+    )
+    .bind(&scoped.tenant.tenant_id)
+    .bind(&engagement_id)
+    .fetch_one(&mut *scoped.tx)
+    .await
+    .map_err(|e| map_error(e, "finding update engagement status"))?;
+    if !engagement_accepts_changes {
+        return Err(StatusCode::NOT_FOUND);
+    }
+
     if let Some(owner) = request.owner_user_id.as_deref()
         && !validate_owner(&mut scoped, &engagement_id, owner).await?
     {
