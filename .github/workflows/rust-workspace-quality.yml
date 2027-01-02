@@ -1,0 +1,94 @@
+name: Rust workspace quality and security
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - "rust-toolchain.toml"
+      - "backend-rust/**"
+      - "portal-rust/**"
+      - "database/migrations/**"
+      - ".github/workflows/rust-workspace-quality.yml"
+  push:
+    branches: [main]
+    paths:
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - "rust-toolchain.toml"
+      - "backend-rust/**"
+      - "portal-rust/**"
+      - "database/migrations/**"
+      - ".github/workflows/rust-workspace-quality.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rust-quality-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  quality:
+    name: Format, lint, test, and build Rust workspace
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Install pinned Rust toolchain
+        run: |
+          rustup toolchain install 1.94.1 --profile minimal --component rustfmt --component clippy
+          rustup default 1.94.1
+          rustc --version | grep -q '^rustc 1.94.1 '
+          cargo --version | grep -q '^cargo 1.94.1 '
+      - name: Require the reviewed workspace lockfile
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ ! -s Cargo.lock ]]; then
+            echo "::error::Cargo.lock must be committed; dependency re-resolution is not permitted in CI."
+            exit 1
+          fi
+          cargo metadata --locked --format-version 1 > /tmp/cargo-metadata.json
+      - name: Verify Rust formatting without modifying the checkout
+        run: cargo fmt --all -- --check
+      - name: Check patch whitespace
+        run: git diff --check
+      - name: Run Clippy with warnings denied
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - name: Run Rust unit tests and binary tests
+        run: cargo test --workspace --lib --bins --locked
+      - name: Run non-database membership HTTP integration tests
+        run: cargo test -p global-line-assessment-api --test membership_http --locked
+      # PostgreSQL-backed OIDC, session, and membership-concurrency tests run
+      # in postgres-migrations.yml with restricted runtime roles and fixtures.
+      - name: Build all workspace targets
+        run: cargo build --workspace --locked
+
+  dependency-audit:
+    name: Audit Rust dependencies
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Install pinned Rust toolchain
+        run: |
+          rustup toolchain install 1.94.1 --profile minimal
+          rustup default 1.94.1
+      - name: Require the reviewed workspace lockfile
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ ! -s Cargo.lock ]]; then
+            echo "::error::Cargo.lock must be committed; dependency re-resolution is not permitted during security audit."
+            exit 1
+          fi
+          cargo metadata --locked --format-version 1 > /tmp/cargo-metadata.json
+      - name: Install cargo-audit
+        run: cargo install cargo-audit --locked --version 0.23.0
+      - name: Audit dependency advisories
+        run: cargo audit --deny warnings

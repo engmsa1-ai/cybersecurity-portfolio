@@ -4,20 +4,20 @@ on:
   push:
     branches: [main]
     paths:
-      - "backend/package.json"
-      - "backend/package-lock.json"
-      - "portal/package.json"
-      - "portal/package-lock.json"
-      - "portal/config.js"
-      - "portal/scripts/**"
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - "rust-toolchain.toml"
+      - "backend-rust/**"
+      - "portal-rust/**"
       - ".github/workflows/dependency-security.yml"
   pull_request:
     branches: [main]
     paths:
-      - "backend/package.json"
-      - "backend/package-lock.json"
-      - "portal/package.json"
-      - "portal/package-lock.json"
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - "rust-toolchain.toml"
+      - "backend-rust/**"
+      - "portal-rust/**"
       - ".github/workflows/dependency-security.yml"
   schedule:
     - cron: "23 5 * * 1"
@@ -27,27 +27,28 @@ permissions:
   contents: read
 
 jobs:
-  audit:
-    name: Audit dependency trees
+  rust-audit:
+    name: Audit Rust dependency graph
     runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        component: [backend, portal]
-    defaults:
-      run:
-        working-directory: ${{ matrix.component }}
+    timeout-minutes: 20
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - name: Set up Node.js 22
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
-        with:
-          node-version: "22"
-      - name: Install exact dependencies from committed lockfile
-        run: npm ci --ignore-scripts --no-audit --no-fund
-      - name: Validate portal public configuration
-        if: matrix.component == 'portal'
-        run: npm run validate:config
-      - name: Audit installed dependency tree
-        run: npm audit --audit-level=high
+      - name: Install Rust toolchain
+        run: |
+          rustup toolchain install 1.94.1 --profile minimal --component rustfmt --component clippy
+          rustup default 1.94.1
+      - name: Require the reviewed workspace lockfile
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ ! -s Cargo.lock ]]; then
+            echo "::error::Cargo.lock must be committed; dependency re-resolution is not permitted during security audit."
+            exit 1
+          fi
+          cargo metadata --locked --format-version 1 > /tmp/cargo-metadata.json
+      - name: Install cargo-audit
+        run: cargo install cargo-audit --locked --version 0.23.0
+      - name: Audit Rust dependencies
+        run: cargo audit --deny warnings
+

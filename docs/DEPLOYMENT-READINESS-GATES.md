@@ -1,86 +1,83 @@
 # Deployment Readiness and Release Gates
 
-## Current delivery state
+## Verified migration state
 
-The repository contains a TypeScript/Fastify API, PostgreSQL schema migrations, tenant row-level-security checks, static assessment dashboards, and a non-root container build. CI compiles the API and builds the container image. This is a deployable foundation, not a production service: no hosting account, database instance, OIDC tenant, private evidence bucket, malware scanner, domain, TLS endpoint, or production secrets are configured here.
+The canonical API implementation is the Rust/Axum workspace in `backend-rust/`. The Rust-native server-rendered portal candidate is in `portal-rust/`. The migration branch is `migration/remove-typescript-rust-backend`, and PR #61 remains open as Draft; it has not been merged or deployed.
 
-## Automated production environment preflight
+The existing browser portal under `portal/` and legacy `backend/` TypeScript sources are still present in the migration diff. The release-candidate workflow builds the existing portal assets as a transitional compatibility check. Therefore, do not describe the repository as having completed removal of every TypeScript/JavaScript source or all Node/Vite dependencies. Retire those sources only after dependency/reference analysis, feature parity, and staging acceptance.
 
-Before starting the API in a production container, run `npm run preflight:production` from the `backend/` directory with environment variables injected by the approved secret manager. The check requires production mode, container binding, a PostgreSQL URL with `sslmode=verify-full`, HTTPS OIDC issuer/JWKS endpoints, an HTTPS portal origin, and non-placeholder values. It does not print credentials. CI runs positive and negative self-tests for this validator.
+The Rust portal provides a Persian RTL server-rendered shell, security headers, liveness endpoint, and a bounded same-origin BFF transport for Entra and API routes. The root and section routes are protected by middleware that resolves the opaque session cookie through the API before rendering; the logout route has a separate CSRF-protected relay. Some tenant-scoped read views exist for engagements, findings, controls, and evidence metadata, but the navigation sections remain presentation shells and full create/review/admin workflows, tenant switching, and browser end-to-end parity are incomplete. Do not expose this candidate as a production customer portal.
 
-This is a configuration-shape gate only. It does not connect to PostgreSQL, verify the OIDC discovery/JWKS endpoint, confirm MFA, apply migrations, validate tenant permissions, or prove the application is safe for production. Those checks remain mandatory in staging.
+## Exact-head CI evidence
+
+For each candidate, inspect GitHub Actions against the exact PR head SHA. A workflow definition is not evidence of a passing run, and a passing Rust build is not proof of complete feature parity or production security.
+
+At the 2027-01-01 review, PR #61 head `f72040fb053d639625b3a6f8ceb183fb0ae988bb` had the following pull-request checks completed successfully:
+- Rust workspace quality and security, including formatting, Clippy with warnings denied, workspace tests, and build.
+- PostgreSQL migration validation, including restricted-role OIDC and portal-session lifecycle integration tests.
+- Dependency and supply-chain checks for Rust and the transitional portal npm dependency tree.
+- Full-history secret scan across reachable refs.
+- Repository quality, including tenant RLS and defensive artifact validation.
+- Release-candidate packaging: all 18 job steps succeeded, including Rust workspace build, transitional portal asset build, hardened API and portal container builds, non-root portal runtime verification, portal smoke tests, bundle assembly, checksum verification, and artifact upload.
+
+The release workflow run is `53106249207`. It uploaded artifact `global-line-assessment-rust-release-d243858dce4b966289502d8036f3869c8b74f2b9` (artifact ID `18387838343`), with SHA-256 digest `6488b9a30aff30f084feb8052ff477d9ad3e862b152e142958116d2453bafe67`. The workflow built the PR merge ref at merge commit `d243858dce4b966289502d8036f3869c8b74f2b9`; the PR source head remains `f72040fb053d639625b3a6f8ceb183fb0ae988bb`. The bundle metadata explicitly records `deployment_status=not_deployed` and `production_release_authorized=false`.
+
+The successful package and security checks do not close portal feature-parity gates. The legacy browser portal assets remain in the bundle for transitional validation, and the Rust portal does not yet implement all existing workflows.
+
+Re-check the exact head and workflow job conclusions before making any later status claim.
 
 ## Mandatory release gates
 
 | Gate | Required evidence | Current state |
 |---|---|---|
-| Identity provider | OIDC issuer, audience, JWKS, MFA policy, account recovery and logout design | Not configured |
-| Database | Managed PostgreSQL, TLS verification, least-privilege runtime role, backups and tested restore | CI database only |
-| Tenant isolation | Cross-tenant read/write tests for every tenant table using a non-owner runtime role | Initial RLS smoke test; broader test matrix required |
-| Evidence storage | Private bucket, encryption, scoped short-lived upload/download, quarantine, malware scan, retention and deletion | Metadata only; no file transfer |
-| Reports | Immutable report snapshot, PDF artifact storage, signature/integrity and release authorization | On-demand PDF export; publication disabled until immutable private archive is configured |
-| Application security | API integration tests, rate-limit review, CSRF/CORS review, dependency and container scanning, external penetration test | Build and static checks; no independent test |
-| Operations | Monitoring, alerting, incident response, log retention, backup restore, disaster recovery | Not configured |
-| Legal and privacy | Customer authorization, data-processing terms, retention schedule, jurisdiction and privacy review | Not completed |
-| Deployment | Approved host, DNS, TLS, secrets, rollback and operator access | Not deployed |
+| Identity provider | Non-production Entra app registration, exact redirect URIs, issuer/audience/JWKS validation, MFA and recovery policy | Code path implemented; real tenant validation pending |
+| Browser authentication | Session validation on every protected page, login/logout, expiry, revocation, CSRF, replay and concurrency tests | API session/CSRF path exists; portal page middleware and full browser E2E remain incomplete |
+| Tenant isolation | Cross-tenant read/write tests for every tenant table under a non-owner runtime role | Initial RLS and integration checks exist; full authorization matrix required |
+| API parity | Contract comparison and role-negative tests for all required workflows | Rust routes exist; complete parity and contract acceptance pending |
+| Rust portal workflows | Authenticated tenant-aware views for engagements, findings, controls, evidence, reports, audit, assignments and members | RTL shell/BFF foundation only; business views pending |
+| Evidence storage | Private object store, scoped upload/download, quarantine, malware scanning, retention and deletion | Metadata only; no file transfer |
+| Reports | Immutable snapshot, private archive, integrity verification, PDF shaping for Persian, approval and publication controls | On-demand PDF export; publication intentionally disabled |
+| Application security | API integration tests, rate-limit and CSRF review, dependency/container scanning, independent penetration test | CI checks exist; independent review pending |
+| Operations | Monitoring, alerting, incident response, log retention, backup restore and disaster recovery | Not configured |
+| Legal and privacy | Customer authorization, data-processing terms, retention schedule and jurisdiction review | Not completed |
+| Deployment | Approved host, DNS, TLS, secret management, staging, rollback and operator access | Not deployed |
 
 ## Production configuration requirements
 
-- Use a managed secret store. Never commit .env files, credentials, tokens, customer evidence or real assessment records.
-- Configure DATABASE_URL with certificate verification and a dedicated runtime database role. The runtime role must not own tables and must not have BYPASSRLS.
-- Set the exact OIDC issuer, audience and JWKS URL from the selected identity provider. Require MFA and define secure account recovery.
-- Set CORS_ORIGIN to the exact HTTPS portal origin; do not use wildcards.
-- Terminate TLS at a trusted ingress or load balancer. Restrict database and object-store network access.
-- Enable backups, point-in-time recovery where supported, restore drills, security monitoring and incident escalation before onboarding customers.
-- Run migrations with a dedicated migration identity. Do not run migrations as the application runtime role.
+- Use a managed secret store. Never commit `.env` files, credentials, tokens, customer evidence or real assessment records.
+- Use a managed PostgreSQL database with certificate verification and a dedicated runtime role that does not own tables and does not have `BYPASSRLS`.
+- Apply migrations with a separate migration identity; do not run migrations as the application runtime role.
+- Configure the exact Entra tenant, issuer, audience, JWKS and redirect URI from the approved app registration. Require MFA and define account recovery.
+- Set the exact HTTPS portal origin; do not use wildcard CORS.
+- Restrict database and object-store network access. Terminate TLS at a trusted ingress.
+- Enable backups, point-in-time recovery where supported, restore drills, monitoring and incident escalation before onboarding customers.
 
 ## Release procedure
 
-1. Review all pending changes and migration diffs.
-2. Run all repository CI jobs, including TypeScript typecheck/build, container build, PostgreSQL migrations and RLS tests.
-3. Deploy to a separate staging environment with synthetic data.
-4. Run authenticated API tests for every role and cross-tenant denial scenarios.
-5. Validate evidence quarantine and malware scanning before enabling any upload capability.
-6. Validate report snapshot immutability, approval separation, PDF rendering and client access.
-7. Perform backup restore and rollback drills.
-8. Obtain independent security review and written deployment authorization.
-9. Promote the exact tested image digest to production, monitor, and keep a rollback path.
+1. Review all pending source and migration changes.
+2. Confirm Rust formatting, Clippy with warnings denied, all workspace tests, release build, PostgreSQL/RLS validation, dependency audit and full-history secret scan on the exact candidate SHA.
+3. Complete release-candidate container builds, non-root checks, hardened runtime smoke tests, SBOM generation, and checksum verification.
+4. Complete browser-session middleware and end-to-end Entra/PKCE/CSRF tests in a non-production tenant.
+5. Complete tenant and role-negative tests for every route and workflow, including direct URL access and cross-tenant denial.
+6. Complete Rust portal feature parity, RTL/accessibility checks, and API contract comparisons.
+7. Validate private evidence storage and malware scanning before enabling upload.
+8. Validate immutable report snapshots, approval separation, PDF output and private archive integrity before enabling publication.
+9. Deploy to isolated staging with synthetic data; run backup/restore, monitoring, incident response and rollback drills.
+10. Obtain independent security review and written release authorization.
+11. Promote only the exact tested artifact digest after explicit approval.
 
-## Explicit non-goals of the current repository workflow
+## Explicit non-goals of repository CI
 
-CI does not create cloud resources, configure an identity provider, issue production credentials, upload customer files, publish a container image, or deploy the service. Passing CI is not a security certification or a substitute for an authorized independent assessment.
+CI does not create cloud resources, configure an identity provider, issue production credentials, upload customer files, publish a container image, or deploy the service. Passing CI is not a security certification and does not replace independent review.
 
-## PDF report export gate
+## Evidence and publication controls
 
-The API now supports an authenticated on-demand PDF export for reports. The file is generated in memory and returned as an attachment; it is not stored, digitally signed, or immutable. Client viewers are restricted to published reports. PDF generation is audited.
+Evidence registration is metadata-only until private object storage, scoped transfer authorization, quarantine and malware scanning are operational. Do not represent metadata registration as file upload or a clean malware scan.
 
-The default PDFKit font is suitable for basic Latin text. For Persian and other Unicode scripts, the operator must provide a properly licensed TTF/OTF font through the server-only `PDF_FONT_PATH` environment variable. Mount the font into the container through a controlled read-only path; do not commit proprietary font files to the public repository. Validate glyph coverage, RTL shaping, pagination, and visual output with representative test strings before release. A Unicode font file alone does not guarantee correct complex-script shaping in PDFKit; if shaping is inadequate, use a renderer with tested RTL/complex-script support before treating the PDF as customer-ready.
+PDF exports are generated on demand and are not yet immutable archived report artifacts. A Unicode font alone does not guarantee correct Persian/RTL shaping; validate glyph coverage, shaping, pagination and visual output with representative test strings. Report publication must remain disabled until immutable snapshot generation, private archive storage and integrity verification are implemented and tested.
 
-## Publication is intentionally disabled
+## Migration retirement rule
 
-The API now rejects report publication with `503 REPORT_ARCHIVE_NOT_CONFIGURED` until immutable report snapshot generation and private archive storage are implemented and tested. The portal reflects this gate and does not offer a publish action. This prevents a mutable live preview from being represented as a final published artifact. The report approval workflow remains available, but approval is not publication.
+Keep the existing browser portal and legacy sources until the Rust portal passes the authentication, session, tenant authorization, API parity, evidence/report, accessibility, end-to-end and staging gates above. Remove TypeScript/JavaScript sources only after repository-wide dependency and reference analysis proves they are no longer required by CI, build, deployment, or user workflows.
 
-## Database publication integrity
-
-Migration `003_report_artifact_integrity.sql` adds report artifact digest, size, media type, storage timestamp, and publication provenance fields. A database CHECK constraint rejects `published` status unless the complete PDF artifact metadata is present. This is a defense-in-depth integrity gate, not a storage implementation; object existence, immutability, retention lock, and hash verification still require a private storage integration and independent tests.
-
-## Evidence scan integrity
-
-Migration `004_evidence_scan_integrity.sql` adds database constraints that prevent evidence from entering the `available` state unless a clean scan result and upload completion timestamp are present. Malicious results must remain quarantined or rejected. CI includes a negative test for attempting to mark unscanned evidence available. This is a database safety gate only; there is still no file upload, malware scanning engine, quarantine service, or private object store.
-
-The same migration creates a non-login `evidence_scanner` database role and a trigger that blocks application-role changes to upload/scan lifecycle fields. The scanner must use a separate, tightly controlled database identity and tenant-scoped context; the API runtime must not be granted membership in this role. CI verifies that the runtime cannot mark evidence available and that the scanner role can release a clean synthetic record. This is not a malware scanning engine or file transfer implementation.
-
-## Release-candidate artifact pipeline
-
-The `.github/workflows/release-candidate.yml` workflow is the repository's packaging path. It runs on pull requests, manual dispatch, and version tags (`v*`), uses clean npm installs and generates lockfiles for the candidate run, runs high-severity dependency audits, builds the backend and portal, builds the backend container image, and uploads a short-lived artifact with the source commit, workflow metadata, CycloneDX SBOMs, and SHA-256 checksums.
-
-Before staging or production use:
-1. Download the artifact from the exact successful workflow run and verify every entry against `SHA256SUMS`.
-2. Promote the generated backend and portal lockfiles into the reviewed source baseline, then change CI to `npm ci` so later builds consume committed lockfiles rather than regenerating them.
-3. Replace all public OIDC/API placeholders in `portal/config.js` with the approved issuer, audience, client ID, and HTTPS API origin; re-run the portal configuration check.
-4. Confirm the recorded source commit matches the approved release tag and reviewed source.
-5. Inspect the container image and its base-image/dependency contents with an approved vulnerability scanner.
-6. Deploy only to an isolated staging environment with synthetic data; run the full identity, role, tenant-isolation, evidence, report, backup, and rollback tests.
-7. Promote only the exact tested artifact digest after written release approval.
-
-This pipeline packages a candidate; it does not publish an image to a registry or deploy the service. The Dockerfile currently references a moving `node:22-alpine` base tag, so the image is not fully reproducible until the base image is pinned by digest and updated through a reviewed process.
+No merge, production deployment, release publication, or legacy portal deletion is authorized by this document.

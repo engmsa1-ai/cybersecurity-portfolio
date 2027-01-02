@@ -1,8 +1,6 @@
 #!/usr/bin/env python3
-"""Dependency-free static checks for the backend scaffold; not a compiler or security test."""
+"""Static migration checks for the Rust workspace; not a compiler or security certification."""
 from pathlib import Path
-import json
-import re
 import sys
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -12,120 +10,107 @@ def require(condition: bool, message: str) -> None:
     if not condition:
         errors.append(message)
 
-package_path = ROOT / "backend/package.json"
-tsconfig_path = ROOT / "backend/tsconfig.json"
-require(package_path.is_file(), "backend/package.json is missing")
-require(tsconfig_path.is_file(), "backend/tsconfig.json is missing")
-require((ROOT / "backend/Dockerfile").is_file(), "backend/Dockerfile is missing")
-require((ROOT / "backend/.dockerignore").is_file(), "backend/.dockerignore is missing")
+workspace = ROOT / "Cargo.toml"
+require(workspace.is_file(), "root Cargo.toml is missing")
+if workspace.is_file():
+    text = workspace.read_text(encoding="utf-8")
+    require('"backend-rust"' in text and '"portal-rust"' in text,
+            "workspace must include the Rust API and Rust portal crates")
 
-if package_path.is_file():
-    try:
-        package = json.loads(package_path.read_text(encoding="utf-8"))
-        require(package.get("type") == "module", "backend package must declare ESM")
-        require("typecheck" in package.get("scripts", {}), "typecheck script is missing")
-        require("fastify-plugin" in package.get("dependencies", {}), "fastify-plugin dependency is missing")
-        require("@fastify/cors" in package.get("dependencies", {}), "CORS middleware dependency is missing")
-        require("pdfkit" in package.get("dependencies", {}), "PDF report generation dependency is missing")
-    except json.JSONDecodeError as exc:
-        errors.append(f"backend/package.json is invalid JSON: {exc}")
-
-if tsconfig_path.is_file():
-    try:
-        tsconfig = json.loads(tsconfig_path.read_text(encoding="utf-8"))
-        require(tsconfig.get("compilerOptions", {}).get("strict") is True, "TypeScript strict mode must be enabled")
-    except json.JSONDecodeError as exc:
-        errors.append(f"backend/tsconfig.json is invalid JSON: {exc}")
-
-required_files = [
-    "backend/src/config.ts",
-    "backend/src/db.ts",
-    "backend/src/auth/oidc.ts",
-    "backend/src/auth/auth-plugin.ts",
-    "backend/src/routes/me.ts",
-    "backend/src/routes/engagements.ts",
-    "backend/src/routes/findings.ts",
-    "backend/src/routes/remediation.ts",
-    "backend/src/app.ts",
-    "backend/src/server.ts",
-]
-for relative in required_files:
-    require((ROOT / relative).is_file(), f"{relative} is missing")
-
-auth_path = ROOT / "backend/src/auth/oidc.ts"
-if auth_path.is_file():
-    auth = auth_path.read_text(encoding="utf-8")
-    for marker in ['issuer: config.OIDC_ISSUER', 'audience: config.OIDC_AUDIENCE', 'algorithms: ["RS256", "ES256"]']:
-        require(marker in auth, f"OIDC verification marker missing: {marker}")
-
-routes_path = ROOT / "backend/src/routes/engagements.ts"
-if routes_path.is_file():
-    routes = routes_path.read_text(encoding="utf-8")
-    for marker in ["set_config('app.user_id'", "set_config('app.tenant_id'", "tenant_administrator", "engagement_manager", "INSERT INTO audit_events"]:
-        require(marker in routes, f"tenant API security marker missing: {marker}")
-
-for relative, markers in {
-    "backend/src/routes/findings.ts": ["INSERT INTO findings", "INSERT INTO audit_events", "tenant_administrator", "assessor"],
-    "backend/src/routes/remediation.ts": ["INSERT INTO remediation_actions", "INSERT INTO audit_events", "tenant_administrator", "assessor"],
-    "backend/src/routes/reports.ts": ["report.draft_created", "report.submitted", "report.approved", "REPORT_ARCHIVE_NOT_CONFIGURED", "generated_by <> $3", "pg_advisory_xact_lock", "assessment_reports", "/preview", "Cache-Control", "client_viewer", "/pdf", "report.pdf_generated", "application/pdf", "Content-Disposition", "PDF_FONT_PATH", "REPORT_ARCHIVE_NOT_CONFIGURED"],
-    "backend/src/routes/members.ts": ["membership.updated", "LAST_ADMIN_PROTECTION", "pg_advisory_xact_lock", "tenant_administrator", "FOR UPDATE"],
-    "backend/src/routes/audit.ts": ["audit_events", "tenant_administrator", "reviewer", "set_config"],
-    "backend/src/routes/control-assessments.ts": ["control_assessment.created", "control_assessment.reviewed", "control-definitions", "assessor_user_id <> $5", "reviewer"],
-    "backend/src/routes/evidence.ts": ["evidence.metadata_registered", "storage_not_configured", "quarantine/", "scan_status"],
-}.items():
-    path = ROOT / relative
+crates = {
+    "backend-rust/Cargo.toml": [
+        "axum", "jsonwebtoken", "reqwest", "serde", "sqlx", "tokio",
+    ],
+    "portal-rust/Cargo.toml": ["axum", "tokio", "tower-http"],
+}
+for manifest, dependencies in crates.items():
+    path = ROOT / manifest
+    require(path.is_file(), f"{manifest} is missing")
     if path.is_file():
         content = path.read_text(encoding="utf-8")
-        for marker in markers:
-            require(marker in content, f"{relative} missing security/feature marker: {marker}")
+        require('edition = "2024"' in content, f"{manifest} must use Rust 2024")
+        for dependency in dependencies:
+            require(dependency + " =" in content,
+                    f"{manifest} is missing dependency declaration: {dependency}")
 
-app_path = ROOT / "backend/src/app.ts"
-if app_path.is_file():
-    app = app_path.read_text(encoding="utf-8")
-    for marker in ["findingRoutes", "remediationRoutes", "reportRoutes", "memberRoutes", "auditRoutes", "controlAssessmentRoutes", "evidenceRoutes", "cors", "config.CORS_ORIGIN"]:
-        require(marker in app, f"API route registration missing: {marker}")
+backend_sources = [
+    "src/main.rs", "src/lib.rs", "src/config.rs", "src/db.rs",
+    "src/error.rs", "src/identity.rs", "src/state.rs",
+    "src/tenant_context.rs", "src/auth/entra.rs",
+    "src/routes/assignments.rs", "src/routes/audit.rs",
+    "src/routes/control_assessments.rs", "src/routes/engagements.rs",
+    "src/routes/evidence.rs", "src/routes/findings.rs",
+    "src/routes/health.rs", "src/routes/identity.rs",
+    "src/routes/membership_directory.rs", "src/routes/memberships.rs",
+    "src/routes/remediation.rs", "src/routes/reports.rs",
+    "src/routes/scope_items.rs", "src/routes/tenants.rs",
+    "src/route_security_tests.rs",
+]
+for relative in backend_sources:
+    require((ROOT / "backend-rust" / relative).is_file(),
+            f"backend-rust/{relative} is missing")
 
-migration_path = ROOT / "database/migrations/001_initial_schema.sql"
-if migration_path.is_file():
-    migration = migration_path.read_text(encoding="utf-8")
-    require("CREATE POLICY membership_self_or_tenant" in migration, "membership bootstrap RLS policy missing")
-    require("FORCE ROW LEVEL SECURITY" in migration, "FORCE ROW LEVEL SECURITY missing")
-    require(not re.search(r"CHECK\s*\([^;]*\),\s*\n\s*\);", migration, re.IGNORECASE), "possible trailing comma before SQL table close")
-    require("app.tenant_id" in migration and "app.user_id" in migration, "transaction-local RLS context settings missing")
+portal_sources = ["src/main.rs", "assets/app.css", "README.md"]
+for relative in portal_sources:
+    require((ROOT / "portal-rust" / relative).is_file(),
+            f"portal-rust/{relative} is missing")
 
-for migration_name in ["003_report_artifact_integrity.sql", "004_evidence_scan_integrity.sql"]:
-    migration_file = ROOT / "database/migrations" / migration_name
-    require(migration_file.is_file(), f"{migration_name} is missing")
+auth = ROOT / "backend-rust/src/auth/entra.rs"
+if auth.is_file():
+    source = auth.read_text(encoding="utf-8")
+    for marker in ["RS256", "MAX_JWKS_DOCUMENT_BYTES", "redirect(reqwest::redirect::Policy::none())",
+                   "required_scope", "tenant_id"]:
+        require(marker in source, f"Entra authentication guard missing: {marker}")
 
-evidence_migration_path = ROOT / "database/migrations/004_evidence_scan_integrity.sql"
-if evidence_migration_path.is_file():
-    evidence_migration = evidence_migration_path.read_text(encoding="utf-8")
-    require("evidence_scanner" in evidence_migration, "dedicated evidence scanner role missing")
-    require("evidence_scanner_actor_guard" in evidence_migration, "scanner actor trigger missing")
-    require("42501" in evidence_migration, "scanner actor privilege denial missing")
+tenant = ROOT / "backend-rust/src/tenant_context.rs"
+if tenant.is_file():
+    source = tenant.read_text(encoding="utf-8")
+    for marker in ["set_config('app.user_id'", "set_config('app.tenant_id'",
+                   "status = 'active'", "TenantRole::from_database"]:
+        require(marker in source, f"tenant isolation guard missing: {marker}")
 
-if (ROOT / "backend/Dockerfile").is_file():
-    dockerfile = (ROOT / "backend/Dockerfile").read_text(encoding="utf-8")
-    require("USER node" in dockerfile, "backend container must run as non-root")
-    require("FROM node:22-alpine AS build" in dockerfile, "pinned Node 22 build image missing")
-    require("HEALTHCHECK" in dockerfile, "backend container healthcheck missing")
-    require("database/migrations/002_evidence_lifecycle.sql" in migration or (ROOT / "database/migrations/002_evidence_lifecycle.sql").is_file(), "evidence lifecycle migration missing")
+lib = ROOT / "backend-rust/src/lib.rs"
+if lib.is_file():
+    source = lib.read_text(encoding="utf-8")
+    for marker in ["/health/live", "/health/ready", "AUTHORIZATION",
+                   "DefaultBodyLimit", "enforce_rate_limit",
+                   "apply_security_headers", "build_router"]:
+        require(marker in source, f"API runtime security marker missing: {marker}")
 
-rls_test_path = ROOT / "database/tests/rls_smoke_test.sql"
-if rls_test_path.is_file():
-    rls_test = rls_test_path.read_text(encoding="utf-8")
-    require("tenant A should see only its evidence metadata" in rls_test, "evidence tenant-isolation assertion missing")
-    require("cross-tenant evidence write unexpectedly succeeded" in rls_test, "cross-tenant evidence write test missing")
-    require("report publication without immutable artifact unexpectedly succeeded" in rls_test, "report publication artifact-integrity test missing")
-    require("unscanned evidence became available unexpectedly" in rls_test, "evidence clean-scan publication test missing")
-    require("dedicated scanner role could not mark clean evidence available" in rls_test, "scanner-role success test missing")
-    require("DO $" not in rls_test.replace("DO $", ""), "malformed PostgreSQL dollar-quote block in RLS test")
+dockerfile = ROOT / "backend-rust/Dockerfile"
+require(dockerfile.is_file(), "backend-rust/Dockerfile is missing")
+if dockerfile.is_file():
+    source = dockerfile.read_text(encoding="utf-8")
+    for marker in ["COPY Cargo.toml Cargo.lock", "cargo build --locked --release",
+                   "FROM alpine:3.25.1@", "RUN apk add --no-cache ca-certificates",
+                   "USER 10001:10001"]:
+        require(marker in source, f"Rust container hardening marker missing: {marker}")
+
+portal_dockerfile = ROOT / "portal-rust/Dockerfile"
+require(portal_dockerfile.is_file(), "portal-rust/Dockerfile is missing")
+if portal_dockerfile.is_file():
+    source = portal_dockerfile.read_text(encoding="utf-8")
+    for marker in ["COPY Cargo.toml Cargo.lock", "cargo build --locked --release",
+                   "FROM rust:1.94.1-bookworm@sha256:4ec71e955e6c08aeb238885083222ddff79d82eb87654a96c76e38e94da1a53b AS runtime",
+                   "COPY --from=builder --chown=10001:10001",
+                   "COPY portal-rust/assets ./portal-rust/assets",
+                   "readelf -l", "USER 10001:10001"]:
+        require(marker in source, f"Rust portal container hardening marker missing: {marker}")
+    require("COPY portal/public/config.js ./portal/public/config.js" not in source,
+            "Rust portal image must not copy the legacy JavaScript configuration")
+
+for crate in ["backend-rust", "portal-rust"]:
+    path = ROOT / crate
+    if path.is_dir():
+        forbidden = [p.relative_to(ROOT).as_posix() for p in path.rglob("*")
+                     if p.is_file() and p.suffix.lower() in {".ts", ".tsx", ".mts", ".cts"}]
+        require(not forbidden, f"TypeScript source remains in {crate}: {forbidden}")
 
 if errors:
-    print("Backend scaffold static validation FAILED:")
+    print("Rust migration static validation FAILED:")
     for error in errors:
         print(f"- {error}")
     sys.exit(1)
 
-print("PASS: backend scaffold static invariants")
-print("NOTE: This check does not compile TypeScript, parse SQL, connect to PostgreSQL, or test runtime security.")
+print("PASS: Rust migration static invariants")
+print("NOTE: This check does not compile Rust, execute integration tests, or certify runtime security.")

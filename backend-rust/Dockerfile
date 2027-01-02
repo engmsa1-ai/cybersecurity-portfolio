@@ -1,0 +1,48 @@
+# Build from the repository root after cargo generate-lockfile.
+# The final image is scratch-based and contains only the static Rust executable
+# and the CA trust bundle needed for outbound TLS (Microsoft Entra / PostgreSQL TLS).
+FROM rust:1.94.1-bookworm@sha256:4ec71e955e6c08aeb238885083222ddff79d82eb87654a96c76e38e94da1a53b AS builder
+WORKDIR /workspace
+
+RUN apt-get update \
+    && apt-get install --yes --no-install-recommends build-essential musl-tools ca-certificates \
+    && rm -rf /var/lib/apt/lists/* \
+    && rustup target add x86_64-unknown-linux-musl
+
+COPY Cargo.toml Cargo.lock ./
+COPY backend-rust/Cargo.toml ./backend-rust/Cargo.toml
+COPY backend-rust/src ./backend-rust/src
+COPY portal-rust/Cargo.toml ./portal-rust/Cargo.toml
+COPY portal-rust/src ./portal-rust/src
+
+ENV CARGO_TARGET_X86_64_UNKNOWN_LINUX_MUSL_LINKER=musl-gcc
+
+RUN cargo build --locked --release --package global-line-assessment-api \
+      --target x86_64-unknown-linux-musl \
+    && test -s target/x86_64-unknown-linux-musl/release/global-line-assessment-api \
+    && ldd target/x86_64-unknown-linux-musl/release/global-line-assessment-api 2>&1 | grep -q "statically linked"
+
+FROM alpine:3.25.1@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e AS runtime
+
+ARG VCS_REF=unknown
+LABEL org.opencontainers.image.title="Global Line Assessment API" \
+      org.opencontainers.image.description="Hardened Rust service for Global Line enterprise security assessment" \
+      org.opencontainers.image.revision="${VCS_REF}" \
+      org.opencontainers.image.source="https://github.com/engmsa1-ai/cybersecurity-portfolio" \
+      org.opencontainers.image.vendor="Global Line LTD"
+
+RUN apk add --no-cache ca-certificates
+COPY --from=builder --chown=10001:10001 \
+    /workspace/target/x86_64-unknown-linux-musl/release/global-line-assessment-api \
+    /usr/local/bin/global-line-assessment-api
+
+ENV NODE_ENV=production \
+    API_BIND_ADDRESS=0.0.0.0 \
+    API_PORT=8080 \
+    LOG_LEVEL=info \
+    SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt
+
+USER 10001:10001
+EXPOSE 8080
+STOPSIGNAL SIGTERM
+ENTRYPOINT ["/usr/local/bin/global-line-assessment-api"]

@@ -1,0 +1,6 @@
+[workspace]
+members = ["backend-rust", "portal-rust"]
+resolver = "2"
+
+[workspace.lints.rust]
+unsafe_code = "forbid"

@@ -1,0 +1,188 @@
+name: PostgreSQL migration validation
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "database/migrations/**"
+      - "database/tests/**"
+      - "backend-rust/**"
+      - "portal-rust/**"
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - "rust-toolchain.toml"
+      - ".github/workflows/postgres-migrations.yml"
+  push:
+    branches: [main]
+    paths:
+      - "database/migrations/**"
+      - "database/tests/**"
+      - "backend-rust/**"
+      - "portal-rust/**"
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - "rust-toolchain.toml"
+      - ".github/workflows/postgres-migrations.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: postgres-migrations-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  migrations:
+    name: Apply ordered migrations on disposable PostgreSQL
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: global_line_migration_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d global_line_migration_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Validate migration numbering and naming
+        shell: bash
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          migrations=(database/migrations/*.sql)
+          if [[ "${#migrations[@]}" -lt 1 ]]; then
+            echo "No SQL migrations found" >&2
+            exit 1
+          fi
+          expected=1
+          for migration in "${migrations[@]}"; do
+            filename="${migration##*/}"
+            if [[ ! "$filename" =~ ^([0-9]{3})_[a-z0-9_]+\.sql$ ]]; then
+              echo "Invalid migration filename: $filename" >&2
+              exit 1
+            fi
+            number=$((10#${BASH_REMATCH[1]}))
+            if (( number != expected )); then
+              printf 'Migration sequence gap or duplicate: expected %03d, found %03d (%s)\n' "$expected" "$number" "$filename" >&2
+              exit 1
+            fi
+            expected=$((expected + 1))
+          done
+          echo "Validated ${#migrations[@]} consecutively numbered migrations."
+      - name: Apply every migration in lexical order
+        env:
+          PGPASSWORD: postgres
+        shell: bash
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          migrations=(database/migrations/*.sql)
+          if [[ "${#migrations[@]}" -lt 1 ]]; then
+            echo "No SQL migrations found" >&2
+            exit 1
+          fi
+          for migration in "${migrations[@]}"; do
+            echo "Applying ${migration}"
+            psql --host=127.0.0.1 --username=postgres --dbname=global_line_migration_test --set=ON_ERROR_STOP=1 --file="${migration}"
+          done
+      - name: Assert required schema and security controls
+        env:
+          PGPASSWORD: postgres
+        run: |
+          psql --host=127.0.0.1 --username=postgres --dbname=global_line_migration_test --set=ON_ERROR_STOP=1 --file=database/tests/migration_smoke.sql
+      - name: Verify Finding and audit mutations are transactionally atomic
+        env:
+          PGPASSWORD: postgres
+        run: |
+          psql --host=127.0.0.1 --username=postgres --dbname=global_line_migration_test --set=ON_ERROR_STOP=1 --file=database/tests/finding_audit_atomicity.sql
+      - name: Verify audit events reject UPDATE and DELETE
+        env:
+          PGPASSWORD: postgres
+        run: |
+          psql --host=127.0.0.1 --username=postgres --dbname=global_line_migration_test --set=ON_ERROR_STOP=1 --file=database/tests/audit_events_append_only.sql
+      - name: Exercise restricted report audit function and transaction rollback
+        env:
+          PGPASSWORD: postgres
+        run: |
+          psql --host=127.0.0.1 --username=postgres --dbname=global_line_migration_test --set=ON_ERROR_STOP=1 --file=database/tests/report_audit_function.sql
+      - name: Exercise OIDC transaction functions as restricted runtime role
+        env:
+          PGPASSWORD: postgres
+        run: |
+          psql --host=127.0.0.1 --username=postgres --dbname=global_line_migration_test --set=ON_ERROR_STOP=1 --file=database/tests/oidc_transaction_functions.sql
+      - name: Exercise portal session functions as restricted runtime role
+        env:
+          PGPASSWORD: postgres
+        run: |
+          psql --host=127.0.0.1 --username=postgres --dbname=global_line_migration_test --set=ON_ERROR_STOP=1 --file=database/tests/portal_session_functions.sql
+      - name: Exercise tenant membership lifecycle functions as restricted runtime role
+        env:
+          PGPASSWORD: postgres
+        run: |
+          psql --host=127.0.0.1 --username=postgres --dbname=global_line_migration_test --set=ON_ERROR_STOP=1 --file=database/tests/membership_lifecycle_functions.sql
+      - name: Provision a restricted application login for Rust integration tests
+        env:
+          PGPASSWORD: postgres
+        run: |
+          psql --host=127.0.0.1 --username=postgres --dbname=global_line_migration_test --set=ON_ERROR_STOP=1 --command="CREATE ROLE oidc_ci_login LOGIN PASSWORD 'ci-only-oidc-password' NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOBYPASSRLS"
+          psql --host=127.0.0.1 --username=postgres --dbname=global_line_migration_test --set=ON_ERROR_STOP=1 --command="GRANT oidc_transaction_runtime TO oidc_ci_login"
+      - name: Install pinned Rust toolchain for PostgreSQL integration test
+        run: |
+          rustup toolchain install 1.94.1 --profile minimal
+          rustup default 1.94.1
+      - name: Run Rust OIDC repository integration test against PostgreSQL
+        env:
+          OIDC_TEST_DATABASE_URL: postgresql://oidc_ci_login:ci-only-oidc-password@127.0.0.1:5432/global_line_migration_test
+        run: |
+          set -euo pipefail
+          if [[ ! -s Cargo.lock ]]; then
+            echo "::error::Cargo.lock must be committed; PostgreSQL integration tests may not resolve a new dependency graph."
+            exit 1
+          fi
+          cargo metadata --locked --format-version 1 > /tmp/cargo-metadata.json
+          cargo test -p global-line-assessment-api --test oidc_transaction_repository --locked
+      - name: Provision restricted portal-session runtime login and fixture
+        env:
+          PGPASSWORD: postgres
+        run: |
+          psql --host=127.0.0.1 --username=postgres --dbname=global_line_migration_test --set=ON_ERROR_STOP=1 --command="CREATE ROLE portal_session_ci_login LOGIN PASSWORD 'ci-only-portal-session-password' NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOBYPASSRLS"
+          psql --host=127.0.0.1 --username=postgres --dbname=global_line_migration_test --set=ON_ERROR_STOP=1 --command="GRANT portal_session_runtime TO portal_session_ci_login"
+          psql --host=127.0.0.1 --username=postgres --dbname=global_line_migration_test --set=ON_ERROR_STOP=1 --command="INSERT INTO public.app_users (id, oidc_issuer, oidc_subject, status) VALUES ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 'https://ci.example.invalid/issuer', 'portal-session-rust-ci-user', 'active') ON CONFLICT (id) DO UPDATE SET status = 'active'"
+      - name: Run Rust portal session lifecycle integration tests against PostgreSQL
+        env:
+          PORTAL_SESSION_TEST_DATABASE_URL: postgresql://portal_session_ci_login:ci-only-portal-session-password@127.0.0.1:5432/global_line_migration_test
+        run: |
+          cargo test -p global-line-assessment-portal --test session_store_postgres --locked
+      - name: Provision restricted membership runtime login and concurrency fixture
+        env:
+          PGPASSWORD: postgres
+        run: |
+          psql --host=127.0.0.1 --username=postgres --dbname=global_line_migration_test --set=ON_ERROR_STOP=1 --command="CREATE ROLE membership_ci_login LOGIN PASSWORD 'ci-only-membership-password' NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOBYPASSRLS"
+          psql --host=127.0.0.1 --username=postgres --dbname=global_line_migration_test --set=ON_ERROR_STOP=1 --command="GRANT assessment_api_runtime TO membership_ci_login"
+          psql --host=127.0.0.1 --username=postgres --dbname=global_line_migration_test --set=ON_ERROR_STOP=1 --file=database/tests/membership_concurrency_fixture.sql
+      - name: Verify concurrent tenant administrator demotions are serialized
+        env:
+          MEMBERSHIP_TEST_DATABASE_URL: postgresql://membership_ci_login:ci-only-membership-password@127.0.0.1:5432/global_line_migration_test
+        run: |
+          cargo test -p global-line-assessment-api --test membership_concurrency --locked
+      - name: Provision reviewer assignment race fixture
+        env:
+          PGPASSWORD: postgres
+        run: |
+          psql --host=127.0.0.1 --username=postgres --dbname=global_line_migration_test --set=ON_ERROR_STOP=1 --file=database/tests/reviewer_assignment_concurrency_fixture.sql
+      - name: Verify reviewer authorization serializes assignment revocation
+        env:
+          REVIEWER_RACE_RUNTIME_DATABASE_URL: postgresql://membership_ci_login:ci-only-membership-password@127.0.0.1:5432/global_line_migration_test
+          REVIEWER_RACE_ADMIN_DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/global_line_migration_test
+        run: |
+          cargo test -p global-line-assessment-api --test reviewer_assignment_concurrency --locked

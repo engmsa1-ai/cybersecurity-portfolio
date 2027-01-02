@@ -35,7 +35,7 @@ From this directory, with Node.js 22 or later:
     npm install --ignore-scripts --no-audit --no-fund
     npm run build
 
-The static site is written to dist/. Run `npm run validate:config` to verify that all required public OIDC configuration keys exist and no private credential field is present. The CI workflow runs this check, builds the output, and does not deploy it.
+The static site is written to dist/. The public OIDC configuration is validated by the Rust-native `validate-public-config` binary and its unit tests. The CI workflow builds the transitional assets and does not deploy them.
 
 ## Hosting and browser security
 

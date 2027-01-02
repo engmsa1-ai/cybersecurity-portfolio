@@ -1,88 +1,86 @@
-name: Refresh committed dependency lockfiles
+name: Refresh Rust workspace lockfile
 
 on:
   workflow_dispatch:
 
 permissions:
-  actions: write
   contents: write
 
 concurrency:
-  group: refresh-lockfiles-${{ github.ref }}
+  group: refresh-rust-lockfile-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
-  refresh-lockfiles:
-    name: Generate and commit npm lockfiles
+  refresh:
+    name: Generate and verify Cargo.lock
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 30
     steps:
+      - name: Refuse protected/default branch lockfile writes
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "${GITHUB_REF_TYPE}" != "branch" || "${GITHUB_REF_NAME}" == "main" ]]; then
+            echo "::error::Lockfile refresh is allowed only on a non-main branch."
+            exit 1
+          fi
       - name: Check out selected branch
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: true
 
-      - name: Set up Node.js
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
-        with:
-          node-version: 22
+      - name: Install pinned Rust toolchain
+        run: |
+          rustup toolchain install 1.94.1 --profile minimal --component rustfmt
+          rustup default 1.94.1
+          rustc --version | grep -q '^rustc 1.94.1 '
+          cargo --version | grep -q '^cargo 1.94.1 '
 
-      - name: Pin npm lockfile generator
-        run: npm install --global npm@10.9.4
-
-      - name: Generate backend lockfile
-        working-directory: backend
-        run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund
-
-      - name: Generate portal lockfile
-        working-directory: portal
-        run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund
-
-      - name: Validate lockfiles with clean installs
+      - name: Verify clean checkout and preserve manifest inputs
         shell: bash
         run: |
           set -euo pipefail
-          test "$(node -p "require('./backend/package-lock.json').lockfileVersion")" = "3"
-          test "$(node -p "require('./portal/package-lock.json').lockfileVersion")" = "3"
-          npm --prefix backend ci --ignore-scripts --no-audit --no-fund
-          npm --prefix portal ci --ignore-scripts --no-audit --no-fund
-          npm --prefix backend audit --audit-level=high
-          npm --prefix portal audit --audit-level=high
+          test -z "$(git status --porcelain)"
+          if git check-ignore -q Cargo.lock; then
+            echo "::error::Cargo.lock must not be ignored by Git."
+            exit 1
+          fi
+          sha256sum Cargo.toml backend-rust/Cargo.toml portal-rust/Cargo.toml > /tmp/cargo-manifests.sha256
 
-      - name: Commit lockfiles to selected branch
+      - name: Generate workspace lockfile
+        run: cargo generate-lockfile
+
+      - name: Verify lockfile regeneration is stable in the same registry snapshot
         shell: bash
         run: |
           set -euo pipefail
+          cp Cargo.lock /tmp/Cargo.lock.first
+          rm Cargo.lock
+          cargo generate-lockfile
+          cmp --silent /tmp/Cargo.lock.first Cargo.lock
+          sha256sum --check /tmp/cargo-manifests.sha256
+
+      - name: Validate locked workspace metadata and dependency graph
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo metadata --locked --format-version 1 > /tmp/cargo-metadata.json
+          jq -e '.packages | length > 0' /tmp/cargo-metadata.json > /dev/null
+
+      - name: Compile every workspace package with the generated lockfile
+        run: cargo check --workspace --locked
+
+      - name: Commit Cargo.lock when changed
+        shell: bash
+        run: |
+          set -euo pipefail
+          git diff --check
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add backend/package-lock.json portal/package-lock.json
+          git add Cargo.lock
           if git diff --cached --quiet; then
-            echo "Committed lockfiles are already current."
+            echo "Cargo.lock is already current."
           else
-            git commit -m "Build: commit npm v3 dependency lockfiles"
+            git commit -m "Build: refresh Rust workspace lockfile"
             git push origin "HEAD:${GITHUB_REF_NAME}"
           fi
-
-      # GITHUB_TOKEN pushes do not emit a push event that starts other workflows.
-      # Explicitly dispatch every required validation workflow against the updated branch.
-      - name: Dispatch required CI checks for the updated branch
-        env:
-          GH_TOKEN: ${{ github.token }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          for workflow in \
-            release-candidate.yml \
-            dependency-security.yml \
-            markdown-quality.yml \
-            git-history-secret-scan.yml \
-            synthetic-cloud-validation.yml \
-            synthetic-endpoint-validation.yml \
-            synthetic-secure-software-validation.yml \
-            synthetic-soc-validation.yml
-          do
-            echo "Dispatching ${workflow} for ${GITHUB_REF_NAME}"
-            gh api --method POST \
-              "repos/${GITHUB_REPOSITORY}/actions/workflows/${workflow}/dispatches" \
-              --field "ref=${GITHUB_REF_NAME}"
-          done

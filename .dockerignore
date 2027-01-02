@@ -1,0 +1,33 @@
+# Keep Docker build contexts small and prevent accidental local-secret inclusion.
+.git
+.github
+.vscode
+.idea
+
+# Local build output and dependency caches
+target
+**/target
+node_modules
+**/node_modules
+dist
+**/dist
+coverage
+**/coverage
+
+# Local runtime secrets and environment files (Cargo.lock remains included)
+.env
+.env.*
+**/.env
+**/.env.*
+*.pem
+*.key
+*.p12
+*.pfx
+*.crt
+*.cer
+
+# Editor and OS noise
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
