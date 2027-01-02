@@ -180,10 +180,10 @@ where
         return Err(EvidenceScanError::EvidenceTooLarge);
     }
 
-    if let Some(expected) = expected_sha256 {
-        if expected.len() != 64 || !expected.bytes().all(|byte| byte.is_ascii_hexdigit()) {
-            return Err(EvidenceScanError::InvalidExpectedDigest);
-        }
+    if let Some(expected) = expected_sha256
+        && (expected.len() != 64 || !expected.bytes().all(|byte| byte.is_ascii_hexdigit()))
+    {
+        return Err(EvidenceScanError::InvalidExpectedDigest);
     }
 
     let verification = timeout(total_timeout, async {
