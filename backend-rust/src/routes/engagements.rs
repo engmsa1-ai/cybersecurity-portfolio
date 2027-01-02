@@ -362,7 +362,10 @@ mod tests {
             ("in_review", "completed"),
             ("in_review", "cancelled"),
         ] {
-            assert!(evidence_contract::allowed_engagement_transition(from, to), "expected {from} -> {to}");
+            assert!(
+                evidence_contract::allowed_engagement_transition(from, to),
+                "expected {from} -> {to}"
+            );
         }
         for (from, to) in [
             ("draft", "completed"),
