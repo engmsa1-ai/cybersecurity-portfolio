@@ -50,6 +50,7 @@ BEGIN
   PERFORM set_config('test.report_audit_tenant', fixture_tenant::text, true);
   PERFORM set_config('test.report_audit_user', fixture_user::text, true);
   PERFORM set_config('test.report_audit_report', fixture_report::text, true);
+  PERFORM set_config('test.report_audit_engagement', fixture_engagement::text, true);
   PERFORM set_config('test.report_audit_finding', fixture_finding::text, true);
   PERFORM set_config('test.report_audit_evidence', fixture_evidence::text, true);
 END
