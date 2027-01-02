@@ -19,6 +19,11 @@ pub struct EvidenceScanLease {
     pub scan_claim_token: String,
     pub scan_claimed_at: String,
     pub scan_lease_expires_at: String,
+    /// Private object-store locator; never serialize this lease into an API response.
+    pub storage_object_key: String,
+    pub original_filename: Option<String>,
+    pub media_type: Option<String>,
+    pub byte_size: Option<i64>,
     pub scan_attempts: i32,
 }
 
@@ -112,6 +117,10 @@ impl EvidenceScanRepository {
                               'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS scan_claimed_at,
                       to_char(scan_lease_expires_at AT TIME ZONE 'UTC',
                               'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS scan_lease_expires_at,
+                      storage_object_key,
+                      original_filename,
+                      media_type,
+                      byte_size,
                       scan_attempts
                  FROM claim_evidence_scan_batch($1, $2)"#,
         )
