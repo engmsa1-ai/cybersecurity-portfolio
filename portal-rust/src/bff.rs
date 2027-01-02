@@ -593,15 +593,11 @@ fn valid_evidence_list(payload: &serde_json::Value) -> bool {
         let uploaded_at = item.get("uploaded_at");
         let upload_scan_state_consistent = match upload {
             "uploaded" | "quarantined" => {
-                uploaded_at.is_some_and(|value| {
-                    value.as_str().is_some_and(valid_created_at)
-                })
+                uploaded_at.is_some_and(|value| value.as_str().is_some_and(valid_created_at))
             }
             "available" => {
                 scan == "clean"
-                    && uploaded_at.is_some_and(|value| {
-                        value.as_str().is_some_and(valid_created_at)
-                    })
+                    && uploaded_at.is_some_and(|value| value.as_str().is_some_and(valid_created_at))
             }
             _ => true,
         } && (scan != "malicious" || matches!(upload, "quarantined" | "rejected"));
