@@ -341,6 +341,12 @@ BEGIN
   IF has_function_privilege('app_runtime', 'claim_evidence_scan_batch(integer, integer)', 'EXECUTE') THEN
     RAISE EXCEPTION 'application runtime must not execute scanner claim function';
   END IF;
+  IF NOT has_function_privilege('evidence_scanner', 'renew_evidence_scan_lease(uuid, uuid, integer)', 'EXECUTE') THEN
+    RAISE EXCEPTION 'evidence scanner lacks execute privilege on lease renewal function';
+  END IF;
+  IF has_function_privilege('app_runtime', 'renew_evidence_scan_lease(uuid, uuid, integer)', 'EXECUTE') THEN
+    RAISE EXCEPTION 'application runtime must not execute scanner lease renewal function';
+  END IF;
 END $rls$;
 
 -- Scanner receives lifecycle-only column privileges, not ownership or row-shaping powers.
@@ -465,6 +471,42 @@ BEGIN
             OR scan_lease_expires_at <= clock_timestamp() OR scan_attempts <> 1)
   ) THEN
     RAISE EXCEPTION 'scanner claim did not persist a valid lease and attempt count';
+  END IF;
+END $rls$;
+
+-- The current owner can extend its active lease without rotating the fencing token
+-- or incrementing attempts; a wrong token and the API role cannot renew it.
+DO $rls$
+DECLARE
+  evidence_id uuid;
+  claim_token uuid;
+  old_attempts integer;
+  old_expiry timestamptz;
+  new_token uuid;
+  new_attempts integer;
+  new_expiry timestamptz;
+BEGIN
+  SELECT id, scan_claim_token, scan_attempts, scan_lease_expires_at
+    INTO evidence_id, claim_token, old_attempts, old_expiry
+    FROM evidence_references
+   WHERE tenant_id = '11111111-1111-4111-8111-111111111111'
+     AND scan_status = 'scanning'
+   ORDER BY created_at, id
+   LIMIT 1;
+
+  IF NOT renew_evidence_scan_lease(evidence_id, claim_token, 300) THEN
+    RAISE EXCEPTION 'current scanner lease owner could not renew its active lease';
+  END IF;
+
+  SELECT scan_claim_token, scan_attempts, scan_lease_expires_at
+    INTO new_token, new_attempts, new_expiry
+    FROM evidence_references WHERE id = evidence_id;
+  IF new_token <> claim_token OR new_attempts <> old_attempts OR new_expiry <= old_expiry THEN
+    RAISE EXCEPTION 'lease renewal changed fencing token/attempt count or failed to extend expiry';
+  END IF;
+
+  IF renew_evidence_scan_lease(evidence_id, '00000000-0000-4000-8000-000000000000', 300) THEN
+    RAISE EXCEPTION 'lease renewal accepted a non-owner fencing token';
   END IF;
 END $rls$;
 
