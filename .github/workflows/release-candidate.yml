@@ -49,8 +49,12 @@ jobs:
         run: cargo fmt --all -- --check
       - name: Run Rust static analysis
         run: cargo clippy --workspace --all-targets --locked -- -D warnings
-      - name: Run Rust unit and integration tests
-        run: cargo test --workspace --locked
+      - name: Run Rust unit tests and binary tests
+        run: cargo test --workspace --lib --bins --locked
+      - name: Run non-database membership HTTP integration tests
+        run: cargo test -p global-line-assessment-api --test membership_http --locked
+      # PostgreSQL-backed OIDC, session, and membership-concurrency tests run
+      # in postgres-migrations.yml with restricted runtime roles and fixtures.
       - name: Build Rust workspace
         run: cargo build --workspace --release --locked
       - name: Build hardened Rust API container
