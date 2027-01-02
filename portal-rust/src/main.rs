@@ -5942,4 +5942,88 @@ mod tests {
         assert!(html.contains(r#"name="status""#));
     }
 
+
+    #[test]
+    fn report_workflow_forms_are_role_and_author_gated() {
+        let tenant_id = "22222222-2222-4222-8222-222222222222";
+        let engagement_id = "33333333-3333-4333-8333-333333333333";
+        let report_id = "44444444-4444-4444-8444-444444444444";
+        let token = "Q".repeat(43);
+        let reviewer = serde_json::json!({
+            "user": {"id": "55555555-5555-4555-8555-555555555555"},
+            "memberships": [{
+                "tenantId": tenant_id,
+                "tenantName": "Example",
+                "role": "reviewer"
+            }]
+        });
+        let in_review = serde_json::json!({
+            "items": [{
+                "id": report_id,
+                "report_version": 1,
+                "status": "in_review",
+                "created_at": "2027-01-02T00:00:00Z",
+                "generated_by": "66666666-6666-4666-8666-666666666666"
+            }]
+        });
+        let html = render_reports(
+            &reviewer,
+            tenant_id,
+            engagement_id,
+            Some(&in_review),
+            Some(&token),
+        );
+        assert!(html.contains("/reports/44444444-4444-4444-8444-444444444444/approve"));
+        let self_authored = serde_json::json!({
+            "items": [{
+                "id": report_id,
+                "report_version": 1,
+                "status": "in_review",
+                "created_at": "2027-01-02T00:00:00Z",
+                "generated_by": "55555555-5555-4555-8555-555555555555"
+            }]
+        });
+        let html = render_reports(
+            &reviewer,
+            tenant_id,
+            engagement_id,
+            Some(&self_authored),
+            Some(&token),
+        );
+        assert!(!html.contains("/reports/44444444-4444-4444-8444-444444444444/approve"));
+    }
+
+    #[test]
+    fn report_submit_form_is_rendered_for_engagement_managers_on_drafts() {
+        let tenant_id = "22222222-2222-4222-8222-222222222222";
+        let engagement_id = "33333333-3333-4333-8333-333333333333";
+        let report_id = "44444444-4444-4444-8444-444444444444";
+        let identity = serde_json::json!({
+            "user": {"id": "55555555-5555-4555-8555-555555555555"},
+            "memberships": [{
+                "tenantId": tenant_id,
+                "tenantName": "Example",
+                "role": "engagement_manager"
+            }]
+        });
+        let payload = serde_json::json!({
+            "items": [{
+                "id": report_id,
+                "report_version": 1,
+                "status": "draft",
+                "created_at": "2027-01-02T00:00:00Z",
+                "generated_by": "55555555-5555-4555-8555-555555555555"
+            }]
+        });
+        let html = render_reports(
+            &identity,
+            tenant_id,
+            engagement_id,
+            Some(&payload),
+            Some(&"Q".repeat(43)),
+        );
+        assert!(html.contains("/reports/44444444-4444-4444-8444-444444444444/submit"));
+    }
+
+
 }
