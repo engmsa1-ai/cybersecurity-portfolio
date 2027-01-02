@@ -34,6 +34,24 @@ pub fn valid_sensitivity(value: &str) -> bool {
     matches!(value, "internal" | "confidential" | "restricted")
 }
 
+
+pub fn valid_engagement_status(value: &str) -> bool {
+    matches!(value, "draft" | "active" | "in_review" | "completed" | "cancelled")
+}
+
+pub fn allowed_engagement_transition(from: &str, to: &str) -> bool {
+    matches!(
+        (from, to),
+        ("draft", "active")
+            | ("draft", "cancelled")
+            | ("active", "in_review")
+            | ("active", "cancelled")
+            | ("in_review", "active")
+            | ("in_review", "completed")
+            | ("in_review", "cancelled")
+    )
+}
+
 pub fn valid_byte_size(value: i64) -> bool {
     (1..=MAX_EVIDENCE_BYTES).contains(&value)
 }
@@ -83,6 +101,43 @@ mod tests {
         }
         for rejected in ["", "public", "secret", "Restricted"] {
             assert!(!valid_sensitivity(rejected));
+        }
+    }
+
+
+    #[test]
+    fn engagement_lifecycle_contract_allows_only_seven_transitions() {
+        let allowed = [
+            ("draft", "active"),
+            ("draft", "cancelled"),
+            ("active", "in_review"),
+            ("active", "cancelled"),
+            ("in_review", "active"),
+            ("in_review", "completed"),
+            ("in_review", "cancelled"),
+        ];
+        for (from, to) in allowed {
+            assert!(valid_engagement_status(from));
+            assert!(valid_engagement_status(to));
+            assert!(allowed_engagement_transition(from, to), "{from} -> {to}");
+        }
+
+        for (from, to) in [
+            ("draft", "completed"),
+            ("draft", "in_review"),
+            ("active", "draft"),
+            ("active", "completed"),
+            ("in_review", "draft"),
+            ("completed", "active"),
+            ("cancelled", "active"),
+            ("unknown", "active"),
+            ("active", "unknown"),
+            ("draft", "draft"),
+        ] {
+            assert!(!allowed_engagement_transition(from, to), "{from} -> {to}");
+        }
+        for invalid in ["", "unknown", "ACTIVE"] {
+            assert!(!valid_engagement_status(invalid), "{invalid}");
         }
     }
 
