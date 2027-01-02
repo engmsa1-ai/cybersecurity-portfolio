@@ -1,6 +1,6 @@
 # Rust Portal Feature-Parity Matrix
 
-**Latest implementation commit:** `52f18f33e2ba65f2ef191c2c5ce220f5addacea2` (Rust portal lifecycle parser formatting and validation; UI/route commits: `18131d5e694ffc2721c402d1023e03daf139b0ed`, `763a254ba700aefdbbb62ff22373509f62281d13`; parser/render tests: `c912f00b8cbe25c0a33a762580e067f2afe525d7`; API commits: `249cf3969e276a779932472ea5d75b54b49b53fa`, `173f3f11062885ac45c68d1e0bd0ea92ce4f4d85`).
+**Latest implementation commit:** `4b4dfb36283dfa3cf951a9dfef2d5ebc09471fd4` (Rust portal report workflow forms and role/author rendering tests; action handler `22a7aac396ee29032f2a8fe3d7c27833a8d3be84`; lifecycle UI and API commits are recorded below).
 **Latest implementation commit:** `52f18f33e2ba65f2ef191c2c5ce220f5addacea2` (Rust portal lifecycle parser formatting and validation; UI and route commits: `18131d5e694ffc2721c402d1023e03daf139b0ed`, `763a254ba700aefdbbb62ff22373509f62281d13`; parser/render tests: `c912f00b8cbe25c0a33a762580e067f2afe525d7`). Earlier API commits: `249cf3969e276a779932472ea5d75b54b49b53fa`, `173f3f11062885ac45c68d1e0bd0ea92ce4f4d85`, `763a254ba700aefdbbb62ff22373509f62281d13`, `18131d5e694ffc2721c402d1023e03daf139b0ed`).
 **Repository:** `engmsa1-ai/cybersecurity-portfolio`
 **Branch:** `migration/remove-typescript-rust-backend`
@@ -103,3 +103,11 @@ Recheck the current commit's GitHub Actions status before making any release dec
 - The Rust portal now renders lifecycle controls for tenant administrators and engagement managers while an engagement is in a non-terminal state.
 - The form posts an explicit expected status and proposed status; the portal validates the form shape, cookie, Origin, and CSRF token before proxying a PATCH to the Rust API.
 - Parser and rendering tests cover duplicate/unknown fields, invalid terminal transitions, and presence of the manager-only form. Full request-to-database integration and real Entra browser testing remain acceptance gates.
+
+## Report workflow UI update
+
+- Rust portal report rows now expose draft submission to tenant administrators and engagement managers.
+- In-review approval is rendered only for tenant administrators/reviewers and not for the report author.
+- The action handler validates tenant, engagement and report UUIDs, role, single CSRF form field, session cookie, Origin, and forwards the action to the Rust API.
+- The API remains the authority for reviewer assignment and final state transition; portal visibility does not replace backend authorization.
+- Render tests cover submit eligibility and prevention of self-approval UI. Full request-to-database and browser E2E tests remain outstanding.
