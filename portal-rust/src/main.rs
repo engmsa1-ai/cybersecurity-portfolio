@@ -5543,11 +5543,11 @@ mod tests {
             Some("tenant_administrator"),
             Some(&members),
         );
-        assert!(html.contains("value=\\"44444444-4444-4444-8444-444444444444\\""));
-        assert!(html.contains("value=\\"assessor\\""));
-        assert!(html.contains("value=\\"55555555-5555-4555-8555-555555555555\\""));
-        assert!(html.contains("value=\\"reviewer\\""));
-        assert!(!html.contains("select id=\\"assignment_role\\""));
+        assert!(html.contains("value=\"44444444-4444-4444-8444-444444444444\""));
+        assert!(html.contains("value=\"assessor\""));
+        assert!(html.contains("value=\"55555555-5555-4555-8555-555555555555\""));
+        assert!(html.contains("value=\"reviewer\""));
+        assert!(!html.contains("select id=\"assignment_role\""));
     }
 
     #[tokio::test]
