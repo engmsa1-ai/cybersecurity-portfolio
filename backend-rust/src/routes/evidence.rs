@@ -100,7 +100,10 @@ fn valid_create(request: &CreateEvidenceRequest) -> bool {
         && evidence_contract::valid_media_type(media_type)
         && evidence_contract::valid_byte_size(request.byte_size)
         && request.control_assessment_id.as_deref().is_none_or(is_uuid)
-        && request.sensitivity.as_deref().is_none_or(evidence_contract::valid_sensitivity)
+        && request
+            .sensitivity
+            .as_deref()
+            .is_none_or(evidence_contract::valid_sensitivity)
         && request
             .retention_until
             .as_deref()
