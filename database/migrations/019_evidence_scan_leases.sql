@@ -86,7 +86,8 @@ BEGIN
           USING ERRCODE = '23514';
       END IF;
     ELSE
-      IF OLD.scan_status NOT IN ('pending','error')
+      IF OLD.scan_status NOT IN ('pending','error','clean')
+         OR (OLD.scan_status = 'clean' AND OLD.upload_status <> 'quarantined')
          OR NEW.scan_attempts <> OLD.scan_attempts + 1 THEN
         RAISE EXCEPTION 'Evidence is not eligible for a new scan claim'
           USING ERRCODE = '23514';
@@ -109,10 +110,8 @@ BEGIN
     END IF;
 
     IF NEW.scan_status IS DISTINCT FROM OLD.scan_status AND NOT (
-         (OLD.scan_status = 'pending' AND NEW.scan_status IN ('clean','malicious','error','not_applicable'))
-      OR (OLD.scan_status = 'error' AND NEW.scan_status IN ('clean','malicious','error'))
+         (OLD.scan_status = 'pending' AND NEW.scan_status = 'not_applicable')
       OR (OLD.scan_status = 'scanning' AND NEW.scan_status IN ('clean','malicious','error'))
-      OR (OLD.scan_status = 'clean' AND NEW.scan_status IN ('malicious','error'))
     ) THEN
       RAISE EXCEPTION 'Illegal evidence scan_status transition: % -> %',
         OLD.scan_status, NEW.scan_status
@@ -181,6 +180,7 @@ BEGIN
        AND e.upload_status = 'quarantined'
        AND (
          e.scan_status IN ('pending','error')
+         OR (e.scan_status = 'clean' AND e.upload_status = 'quarantined')
          OR (e.scan_status = 'scanning' AND e.scan_lease_expires_at <= clock_timestamp())
        )
      ORDER BY e.created_at, e.id
