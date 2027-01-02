@@ -5523,7 +5523,6 @@ mod tests {
         assert!(empty.contains("برای این یافته اقدام اصلاحی ثبت نشده است"));
     }
 
-
     #[test]
     fn tenant_admin_assignment_forms_bind_each_member_to_their_actual_role() {
         let tenant_id = "22222222-2222-4222-8222-222222222222";
