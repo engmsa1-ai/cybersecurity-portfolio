@@ -208,9 +208,7 @@ async fn tenant_assignments(
     let Some(cookie) = cookies.next() else {
         return Redirect::to("/auth/entra/start").into_response();
     };
-    if cookies.next().is_some()
-        || !bff::valid_uuid(&tenant_id)
-        || !bff::valid_uuid(&engagement_id)
+    if cookies.next().is_some() || !bff::valid_uuid(&tenant_id) || !bff::valid_uuid(&engagement_id)
     {
         return StatusCode::BAD_REQUEST.into_response();
     }
@@ -336,10 +334,8 @@ async fn create_tenant_assignment(
     if !allowed {
         return StatusCode::FORBIDDEN.into_response();
     }
-    if !global_line_assessment_portal::session_tokens::csrf_token_matches(
-        &[csrf.as_str()],
-        &cookie,
-    ) {
+    if !global_line_assessment_portal::session_tokens::csrf_token_matches(&[csrf.as_str()], &cookie)
+    {
         return StatusCode::FORBIDDEN.into_response();
     }
     let payload = serde_json::json!({
@@ -3400,8 +3396,7 @@ mod tests {
 
     #[test]
     fn assignment_create_and_revoke_form_parsers_reject_ambiguous_input() {
-        let valid =
-            "csrf_token=token&membership_id=33333333-3333-4333-8333-333333333333&assignment_role=assessor";
+        let valid = "csrf_token=token&membership_id=33333333-3333-4333-8333-333333333333&assignment_role=assessor";
         assert_eq!(
             parse_assignment_create_form(valid).unwrap(),
             (
