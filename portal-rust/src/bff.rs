@@ -453,7 +453,11 @@ fn valid_assignment_list(payload: &serde_json::Value) -> bool {
             && optional_timestamp("revoked_at")
             && optional_text("email", 254)
             && optional_text("display_name", 200)
-            && (status != "revoked" || field("revoked_at").is_some())
+            && match (status, item.get("revoked_at")) {
+                ("active", Some(serde_json::Value::Null)) => true,
+                ("revoked", Some(serde_json::Value::String(value))) => valid_created_at(value),
+                _ => false,
+            }
     })
 }
 
@@ -3537,6 +3541,57 @@ mod tests {
         let mut invalid_revocation = valid.clone();
         invalid_revocation["items"][0]["status"] = serde_json::json!("revoked");
         assert!(!valid_assignment_list(&invalid_revocation));
+    }
+
+
+    async fn mock_assignment_list(headers: HeaderMap) -> Response {
+        if headers.get(COOKIE).and_then(|value| value.to_str().ok())
+            != Some("__Host-gl_session=valid")
+        {
+            return StatusCode::UNAUTHORIZED.into_response();
+        }
+        let body = serde_json::json!({"items":[{
+            "id":"88888888-8888-4888-8888-888888888888",
+            "membership_id":"77777777-7777-4777-8777-777777777777",
+            "user_id":"11111111-1111-4111-8111-111111111111",
+            "email":"reviewer@example.test",
+            "display_name":"Reviewer",
+            "assignment_role":"reviewer",
+            "status":"active",
+            "assigned_at":"2027-01-01T12:30:45.123456Z",
+            "revoked_at":null
+        }]}).to_string();
+        let length = body.len().to_string();
+        let mut response = body.into_response();
+        response.headers_mut().insert(CONTENT_TYPE, HeaderValue::from_static("application/json"));
+        response.headers_mut().insert(
+            axum::http::header::CONTENT_LENGTH,
+            HeaderValue::from_str(&length).unwrap(),
+        );
+        response
+    }
+
+    #[tokio::test]
+    async fn portal_assignments_uses_authenticated_engagement_scoped_bff_contract() {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        let server = tokio::spawn(async move {
+            let app = Router::new().route(
+                "/api/v1/tenants/22222222-2222-4222-8222-222222222222/engagements/33333333-3333-4333-8333-333333333333/assignments",
+                get(mock_assignment_list),
+            );
+            axum::serve(listener, app).await.unwrap();
+        });
+        let state = BffState::new(Url::parse(&format!("http://{address}/")).unwrap()).unwrap();
+        let cookie = HeaderValue::from_static("__Host-gl_session=valid");
+        let payload = state.portal_assignments(
+            &cookie,
+            "22222222-2222-4222-8222-222222222222",
+            "33333333-3333-4333-8333-333333333333",
+        ).await.unwrap();
+        assert_eq!(payload["items"][0]["assignment_role"], "reviewer");
+        assert_eq!(payload["items"][0]["status"], "active");
+        server.abort();
     }
 
 
