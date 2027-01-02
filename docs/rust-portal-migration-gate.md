@@ -148,3 +148,14 @@ The changes have been committed and source-retrieved, but no Rust test, Clippy, 
 At backend commit `24132ef88a893938d939a03e1339af5693999486`, added a serialization regression test for the evidence-create response. It asserts that the API reports `available: false` and `storage_not_configured`, and that neither the response nor its metadata item exposes upload/download URLs, storage object keys, or file bytes. It also checks that the response note explicitly describes the metadata-only state.
 
 This test protects the current fail-closed contract; it does not implement storage or prove end-to-end upload safety. A real private storage adapter, short-lived authorized transfer flow, quarantine, malware scanning, and lifecycle tests remain required before enabling evidence transfer.
+
+
+## Same-tenant engagement evidence isolation regression — 2027-01-02
+
+At database test commit `6fe2a1b97f99d4e401ab27aee12f15e73276389b`, extended `database/tests/rls_smoke_test.sql` with a second synthetic evidence record in a same-tenant engagement that is not assigned to the assessor.
+
+- Tenant administrator assertion now expects evidence metadata from both tenant-A engagements.
+- The assessor assertion continues to expect exactly one record, and its failure message explicitly identifies same-tenant unassigned evidence as the forbidden leak.
+- This distinguishes tenant isolation from engagement-assignment isolation for evidence rows.
+
+This is a test-suite change only. It has not been executed against PostgreSQL in this turn; no RLS test pass is claimed. The migration files remain marked draft pending independent PostgreSQL/security review and disposable-database integration validation.
