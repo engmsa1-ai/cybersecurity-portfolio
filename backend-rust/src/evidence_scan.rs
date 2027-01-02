@@ -211,6 +211,47 @@ pub fn validate_content_signature(
     }
 }
 
+/// Verify the declared format from the first bytes, then restore that prefix to the
+/// stream so the normal bounded length/hash verifier still processes every byte.
+pub async fn verify_object_stream_with_signature<R>(
+    reader: &mut R,
+    expected_size: u64,
+    expected_sha256: Option<&str>,
+    media_type: &str,
+) -> Result<VerifiedObjectStream, EvidenceScanError>
+where
+    R: AsyncRead + Unpin,
+{
+    if expected_size == 0 {
+        return Err(EvidenceScanError::InvalidEvidenceMetadata);
+    }
+    if expected_size > MAX_EVIDENCE_BYTES as u64 {
+        return Err(EvidenceScanError::EvidenceTooLarge);
+    }
+
+    let target = expected_size.min(16) as usize;
+    let mut prefix = [0_u8; 16];
+    let mut filled = 0;
+    while filled < target {
+        let read = timeout(
+            Duration::from_secs(30),
+            reader.read(&mut prefix[filled..target]),
+        )
+        .await
+        .map_err(|_| EvidenceScanError::ObjectReadTimeout)?
+        .map_err(EvidenceScanError::ObjectRead)?;
+        if read == 0 {
+            break;
+        }
+        filled += read;
+    }
+
+    validate_content_signature(media_type, &prefix[..filled])?;
+    let restored_prefix = std::io::Cursor::new(prefix[..filled].to_vec());
+    let mut complete_stream = restored_prefix.chain(reader);
+    verify_object_stream(&mut complete_stream, expected_size, expected_sha256).await
+}
+
 /// Result of bounded streaming verification. The digest is lowercase hexadecimal.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct VerifiedObjectStream {
@@ -592,6 +633,37 @@ mod tests {
         assert!(validate_content_signature("text/plain", b"hello, world\n").is_ok());
         assert!(validate_content_signature("text/csv", b"name,score\nA,10\n").is_ok());
         assert!(validate_content_signature("application/json", br#"{"ok":true}"#).is_ok());
+    }
+
+    #[tokio::test]
+    async fn signature_verification_restores_prefix_before_hashing_full_stream() {
+        let bytes = b"%PDF-1.7 sample";
+        let mut reader = std::io::Cursor::new(bytes);
+        let result = verify_object_stream_with_signature(
+            &mut reader,
+            bytes.len() as u64,
+            None,
+            "application/pdf",
+        )
+        .await
+        .unwrap();
+        assert_eq!(result.byte_size, bytes.len() as u64);
+        assert_eq!(result.sha256_hex, format!("{:x}", Sha256::digest(bytes)));
+    }
+
+    #[tokio::test]
+    async fn signature_verification_rejects_declared_mime_mismatch_before_acceptance() {
+        let mut reader = std::io::Cursor::new(b"MZ\\x90\\0".as_slice());
+        assert!(matches!(
+            verify_object_stream_with_signature(
+                &mut reader,
+                4,
+                None,
+                "application/pdf",
+            )
+            .await,
+            Err(EvidenceScanError::InvalidContentSignature)
+        ));
     }
 
     #[tokio::test]
