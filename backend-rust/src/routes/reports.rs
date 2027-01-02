@@ -437,6 +437,15 @@ fn html_escape(value: &str) -> String {
     escaped
 }
 
+fn contains_rtl_text(value: &str) -> bool {
+    value.chars().any(|character| {
+        matches!(
+            character,
+            '\u{0590}'..='\u{08ff}' | '\u{fb1d}'..='\u{fdff}' | '\u{fe70}'..='\u{feff}'
+        )
+    })
+}
+
 pub async fn preview(
     State(state): State<AppState>,
     AuthenticatedPrincipal(principal): AuthenticatedPrincipal,
@@ -566,15 +575,30 @@ pub async fn preview(
         control_rows
     };
 
+    let has_rtl_content = contains_rtl_text(&report.engagement_name)
+        || findings.iter().any(|finding| {
+            contains_rtl_text(&finding.title) || contains_rtl_text(&finding.description)
+        })
+        || controls.iter().any(|control| {
+            contains_rtl_text(&control.framework)
+                || contains_rtl_text(&control.control_code)
+                || contains_rtl_text(&control.title)
+        });
+    let (document_language, document_direction) = if has_rtl_content {
+        ("fa", "rtl")
+    } else {
+        ("en", "ltr")
+    };
+
     let html = format!(
         r#"<!doctype html>
-<html lang="en">
+<html lang="{document_language}" dir="{document_direction}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Security Assessment Report</title>
 <style>
-:root{{color-scheme:light}}body{{font:15px/1.55 Arial,sans-serif;max-width:1120px;margin:32px auto;padding:0 22px;color:#172033}}
+:root{{color-scheme:light}}body{{font:15px/1.65 Arial,sans-serif;max-width:1120px;margin:32px auto;padding:0 22px;color:#172033;text-align:start;direction:{document_direction}}}
 h1,h2{{color:#17345b}}header{{border-bottom:2px solid #17345b;padding-bottom:18px;margin-bottom:28px}}
 .meta{{color:#526176}}table{{border-collapse:collapse;width:100%;margin:14px 0 30px;table-layout:fixed}}
 th,td{{border:1px solid #cbd5e1;padding:8px;text-align:left;vertical-align:top;overflow-wrap:anywhere}}
@@ -1624,6 +1648,15 @@ mod tests {
             headers.get("permissions-policy").unwrap(),
             "camera=(), microphone=(), geolocation=(), payment=(), usb=()"
         );
+    }
+
+    #[test]
+    fn report_preview_direction_detection_supports_persian_arabic_and_latin() {
+        assert!(contains_rtl_text("ارزیابی امنیتی"));
+        assert!(contains_rtl_text("اختبار أمني"));
+        assert!(contains_rtl_text("עברית"));
+        assert!(!contains_rtl_text("Security assessment"));
+        assert!(!contains_rtl_text("Global Line 2027"));
     }
 
     #[test]
