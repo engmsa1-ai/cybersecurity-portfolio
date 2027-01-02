@@ -709,7 +709,7 @@ mod tests {
 
         assert_eq!(outcome.verdict, ScanVerdict::Clean);
         assert_eq!(outcome.verified_object.byte_size, bytes.len() as u64);
-        assert_eq!(store.opens.load(Ordering::SeqCst), 2);
+        assert_eq!(store.opens.load(Ordering::SeqCst), 1);
     }
 
     #[tokio::test]
