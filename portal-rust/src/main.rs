@@ -721,7 +721,9 @@ fn parse_engagement_create_form(
 }
 
 
-fn parse_engagement_transition_form(form: &str) -> Result<(String, String, String), StatusCode> {
+fn parse_engagement_transition_form(
+    form: &str,
+) -> Result<(String, String, String), StatusCode> {
     let (mut csrf, mut expected_status, mut status) = (None, None, None);
     for (key, value) in url::form_urlencoded::parse(form.as_bytes()) {
         let target = match key.as_ref() {
@@ -737,7 +739,12 @@ fn parse_engagement_transition_form(form: &str) -> Result<(String, String, Strin
     let (Some(csrf), Some(expected_status), Some(status)) = (csrf, expected_status, status) else {
         return Err(StatusCode::BAD_REQUEST);
     };
-    let valid = |value: &str| matches!(value, "draft" | "active" | "in_review" | "completed" | "cancelled");
+    let valid = |value: &str| {
+        matches!(
+            value,
+            "draft" | "active" | "in_review" | "completed" | "cancelled"
+        )
+    };
     if !valid(&expected_status) || !valid(&status) || expected_status == status {
         return Err(StatusCode::BAD_REQUEST);
     }
@@ -769,10 +776,8 @@ async fn transition_tenant_engagement(
         Ok(values) => values,
         Err(status) => return status.into_response(),
     };
-    if !global_line_assessment_portal::session_tokens::csrf_token_matches(
-        &[csrf.as_str()],
-        &cookie,
-    ) {
+    if !global_line_assessment_portal::session_tokens::csrf_token_matches(&[csrf.as_str()], &cookie)
+    {
         return StatusCode::FORBIDDEN.into_response();
     }
     let payload = serde_json::json!({
