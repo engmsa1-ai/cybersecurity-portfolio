@@ -44,17 +44,15 @@ jobs:
           rustup default 1.94.1
           rustc --version | grep -q '^rustc 1.94.1 '
           cargo --version | grep -q '^cargo 1.94.1 '
-      - name: Use the reviewed workspace lockfile when present
+      - name: Require the reviewed workspace lockfile
         shell: bash
         run: |
           set -euo pipefail
-          if [[ -s Cargo.lock ]]; then
-            echo "Using committed Cargo.lock without dependency re-resolution."
-            cargo metadata --locked --format-version 1 > /tmp/cargo-metadata.json
-          else
-            echo "::warning::Cargo.lock is not committed yet; generating a temporary lockfile. Run the refresh-rust-lockfile workflow before release."
-            cargo generate-lockfile
+          if [[ ! -s Cargo.lock ]]; then
+            echo "::error::Cargo.lock must be committed; dependency re-resolution is not permitted in CI."
+            exit 1
           fi
+          cargo metadata --locked --format-version 1 > /tmp/cargo-metadata.json
       - name: Verify Rust formatting without modifying the checkout
         run: cargo fmt --all -- --check
       - name: Check patch whitespace
