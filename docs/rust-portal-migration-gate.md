@@ -261,12 +261,12 @@ The migration introduces:
 - A 1–100 item batch limit and a 30–3600 second lease bound.
 - Expired-lease reclaim with a new random fencing token; workers must finalize with the exact token returned by the claim.
 - Scanner-only execution privilege; the application runtime is denied access.
-- Trigger enforcement that prevents direct scan verdict writes without first acquiring a lease, and disallows stealing an unexpired claim.
+- Trigger enforcement that prevents direct scan verdict writes or attempt-counter edits without first acquiring a lease, requires claims to be for quarantined evidence, and disallows stealing an unexpired claim.
 - Re-scan eligibility for clean evidence only after it has been moved back to quarantine.
 
 The smoke test now checks:
 - Scanner-only claim-function access and least-privilege lease-column grants.
-- Rejection of direct clean verdicts without a claim.
+- Rejection of direct clean verdicts and attempt-counter edits without a claim.
 - Invalid batch and lease arguments.
 - First worker claims both eligible tenant records and a second immediate claim receives zero.
 - Persisted lease token, expiry, and attempt counter.
