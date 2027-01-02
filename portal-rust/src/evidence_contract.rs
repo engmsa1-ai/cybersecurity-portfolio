@@ -35,7 +35,10 @@ pub fn valid_sensitivity(value: &str) -> bool {
 }
 
 pub fn valid_engagement_status(value: &str) -> bool {
-    matches!(value, "draft" | "active" | "in_review" | "completed" | "cancelled")
+    matches!(
+        value,
+        "draft" | "active" | "in_review" | "completed" | "cancelled"
+    )
 }
 
 pub fn allowed_engagement_transition(from: &str, to: &str) -> bool {
@@ -117,7 +120,6 @@ mod tests {
             assert!(!valid_sensitivity(rejected));
         }
     }
-
 
     #[test]
     fn engagement_lifecycle_contract_allows_only_seven_transitions() {
