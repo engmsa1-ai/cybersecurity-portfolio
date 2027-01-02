@@ -166,6 +166,7 @@ BEGIN
      AND scan_status = 'scanning'
      AND scan_claim_token = p_claim_token
      AND scan_lease_expires_at > clock_timestamp()
+     AND scan_lease_expires_at < clock_timestamp() + make_interval(secs => p_lease_seconds)
   RETURNING true INTO renewed;
 
   RETURN coalesce(renewed, false);
