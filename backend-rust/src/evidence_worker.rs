@@ -17,7 +17,6 @@ const MAX_MALWARE_SCAN_DURATION: Duration = Duration::from_secs(10 * 60);
 use crate::{
     evidence_object_store::{
         EvidenceObjectReader, EvidenceObjectStore, EvidenceObjectVerificationError,
-        open_and_verify_leased_object,
     },
     evidence_scan::{
         EvidenceScanError, EvidenceScanLease, EvidenceScanRepository, ScanVerdict,
@@ -481,7 +480,7 @@ where
             total = total
                 .checked_add(read as u64)
                 .ok_or(EvidenceScanError::EvidenceTooLarge)?;
-            if total > expected_size || total > crate::evidence_scan::MAX_EVIDENCE_BYTES as u64 {
+            if total > expected_size {
                 return Err(EvidenceScanError::EvidenceTooLarge);
             }
             verify_tx
