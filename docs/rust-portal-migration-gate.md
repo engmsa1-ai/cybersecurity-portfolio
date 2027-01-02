@@ -244,3 +244,8 @@ The smoke test now:
 - Checks server-maintained upload/update timestamps.
 
 Static source review confirms the migration and test assertions are present. PostgreSQL execution, concurrent-session race testing, and CI on the resulting head remain outstanding; this is not a production approval.
+
+
+### Final SQL delimiter audit correction
+
+Static delimiter pairing found one remaining malformed `END $` terminator in the final lifecycle timestamp assertion. Commit `009b065d69eddd8da55e5b5605f9b2e70e506ff7` repairs it to `END $$;`. The exact branch file is rechecked for balanced standard and named PL/pgSQL blocks. This correction is source-level only until the PostgreSQL smoke test executes.
