@@ -258,7 +258,10 @@ pub async fn transition(
         || !is_uuid(&engagement_id)
         || !evidence_contract::valid_engagement_status(&request.expected_status)
         || !evidence_contract::valid_engagement_status(&request.status)
-        || !evidence_contract::allowed_engagement_transition(&request.expected_status, &request.status)
+        || !evidence_contract::allowed_engagement_transition(
+            &request.expected_status,
+            &request.status,
+        )
     {
         return Err(StatusCode::BAD_REQUEST);
     }
