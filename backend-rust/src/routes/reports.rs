@@ -773,7 +773,9 @@ pub async fn pdf(
     .map_err(|error| map_error(error, "report PDF metadata"))?
     .ok_or(StatusCode::NOT_FOUND)?;
 
-    if !can_preview(role, &report.status) {
+    let report_status =
+        evidence_contract::ReportStatus::parse(&report.status).ok_or(StatusCode::NOT_FOUND)?;
+    if !can_preview(role, report_status) {
         return Err(StatusCode::NOT_FOUND);
     }
 
