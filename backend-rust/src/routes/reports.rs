@@ -260,7 +260,7 @@ async fn lock_report_status(
     .map_err(|error| map_error(error, "report lifecycle lock"))?
     .ok_or(StatusCode::NOT_FOUND)?;
 
-    ReportStatus::parse(&status).ok_or(StatusCode::CONFLICT)
+    evidence_contract::ReportStatus::parse(&status).ok_or(StatusCode::CONFLICT)
 }
 
 pub async fn submit(
@@ -281,7 +281,7 @@ pub async fn submit(
         return Err(StatusCode::FORBIDDEN);
     }
     let current_status = lock_report_status(&mut scoped, &report_id).await?;
-    let next_status = ReportStatus::InReview;
+    let next_status = evidence_contract::ReportStatus::InReview;
     if !current_status.can_transition_to(next_status) {
         return Err(StatusCode::CONFLICT);
     }
@@ -356,7 +356,7 @@ pub async fn approve(
         ensure_reviewer_assignment(&mut scoped, &report_id).await?;
     }
     let current_status = lock_report_status(&mut scoped, &report_id).await?;
-    let next_status = ReportStatus::Approved;
+    let next_status = evidence_contract::ReportStatus::Approved;
     if !current_status.can_transition_to(next_status) {
         return Err(StatusCode::CONFLICT);
     }
@@ -405,7 +405,7 @@ pub async fn reject(
         ensure_reviewer_assignment(&mut scoped, &report_id).await?;
     }
     let current_status = lock_report_status(&mut scoped, &report_id).await?;
-    let next_status = ReportStatus::Rejected;
+    let next_status = evidence_contract::ReportStatus::Rejected;
     if !current_status.can_transition_to(next_status) {
         return Err(StatusCode::CONFLICT);
     }
@@ -449,12 +449,12 @@ fn can_list_all_reports(role: TenantRole) -> bool {
     role != TenantRole::ClientViewer
 }
 
-fn can_preview(role: TenantRole, report_status: ReportStatus) -> bool {
-    role != TenantRole::ClientViewer || report_status == ReportStatus::Published
+fn can_preview(role: TenantRole, report_status: evidence_contract::ReportStatus) -> bool {
+    role != TenantRole::ClientViewer || report_status == evidence_contract::ReportStatus::Published
 }
 
-fn can_publish_report(role: TenantRole, report_status: ReportStatus) -> bool {
-    role == TenantRole::TenantAdministrator && report_status == ReportStatus::Approved
+fn can_publish_report(role: TenantRole, report_status: evidence_contract::ReportStatus) -> bool {
+    role == TenantRole::TenantAdministrator && report_status == evidence_contract::ReportStatus::Approved
 }
 
 #[derive(Debug, FromRow)]
@@ -544,7 +544,7 @@ pub async fn preview(
     .map_err(|error| map_error(error, "report preview metadata"))?
     .ok_or(StatusCode::NOT_FOUND)?;
 
-    let report_status = ReportStatus::parse(&report.status).ok_or(StatusCode::NOT_FOUND)?;
+    let report_status = evidence_contract::ReportStatus::parse(&report.status).ok_or(StatusCode::NOT_FOUND)?;
     if !can_preview(role, report_status) {
         return Err(StatusCode::NOT_FOUND);
     }
@@ -1174,7 +1174,7 @@ pub async fn publish_disabled(
     .map_err(|error| map_error(error, "report publication precondition lookup"))?
     .ok_or(StatusCode::NOT_FOUND)?;
 
-    let status = ReportStatus::parse(&status).ok_or(StatusCode::CONFLICT)?;
+    let status = evidence_contract::ReportStatus::parse(&status).ok_or(StatusCode::CONFLICT)?;
     if !can_publish_report(role, status) {
         return Err(StatusCode::CONFLICT);
     }
@@ -1364,7 +1364,7 @@ mod tests {
     fn publication_requires_tenant_administrator_and_approved_status() {
         assert!(can_publish_report(
             TenantRole::TenantAdministrator,
-            ReportStatus::Approved
+            evidence_contract::ReportStatus::Approved
         ));
 
         for role in [
@@ -1374,37 +1374,37 @@ mod tests {
             TenantRole::ClientViewer,
         ] {
             assert!(
-                !can_publish_report(role, ReportStatus::Approved),
+                !can_publish_report(role, evidence_contract::ReportStatus::Approved),
                 "non-administrator role {role:?} must not publish"
             );
         }
 
         for status in [
-            ReportStatus::Draft,
-            ReportStatus::InReview,
-            ReportStatus::Rejected,
-            ReportStatus::Published,
+            evidence_contract::ReportStatus::Draft,
+            evidence_contract::ReportStatus::InReview,
+            evidence_contract::ReportStatus::Rejected,
+            evidence_contract::ReportStatus::Published,
         ] {
             assert!(!can_publish_report(TenantRole::TenantAdministrator, status));
         }
         for status in ["withdrawn", "APPROVED", "", "unknown"] {
-            assert!(ReportStatus::parse(status).is_none());
+            assert!(evidence_contract::ReportStatus::parse(status).is_none());
         }
     }
 
     #[test]
     fn client_viewers_can_preview_only_published_reports() {
         for status in [
-            ReportStatus::Draft,
-            ReportStatus::InReview,
-            ReportStatus::Approved,
-            ReportStatus::Rejected,
+            evidence_contract::ReportStatus::Draft,
+            evidence_contract::ReportStatus::InReview,
+            evidence_contract::ReportStatus::Approved,
+            evidence_contract::ReportStatus::Rejected,
         ] {
             assert!(!can_preview(TenantRole::ClientViewer, status));
         }
         assert!(can_preview(
             TenantRole::ClientViewer,
-            ReportStatus::Published
+            evidence_contract::ReportStatus::Published
         ));
     }
 
@@ -1416,8 +1416,8 @@ mod tests {
             TenantRole::Assessor,
             TenantRole::Reviewer,
         ] {
-            assert!(can_preview(role, ReportStatus::Draft));
-            assert!(can_preview(role, ReportStatus::InReview));
+            assert!(can_preview(role, evidence_contract::ReportStatus::Draft));
+            assert!(can_preview(role, evidence_contract::ReportStatus::InReview));
         }
     }
 
