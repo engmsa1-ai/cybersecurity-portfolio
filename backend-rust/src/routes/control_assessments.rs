@@ -375,7 +375,7 @@ pub async fn create(
     let status = request
         .status
         .as_deref()
-        .and_then(ControlAssessmentStatus::parse);
+        .and_then(evidence_contract::ControlAssessmentStatus::parse);
     let mut scoped = begin_context(&state, &principal, &tenant_id, &engagement_id).await?;
     if !scoped
         .tenant
@@ -465,7 +465,7 @@ pub async fn create(
     .bind(request.scope_item_id.as_deref())
     .bind(&request.control_definition_id)
     .bind(request.maturity_level)
-    .bind(status.map(ControlAssessmentStatus::as_str))
+    .bind(status.map(evidence_contract::ControlAssessmentStatus::as_str))
     .bind(&scoped.tenant.user_id)
     .bind(&request.assigned_reviewer_user_id)
     .bind(request.notes.as_deref())
@@ -501,7 +501,7 @@ pub async fn update(
     let status = request
         .status
         .as_deref()
-        .and_then(ControlAssessmentStatus::parse);
+        .and_then(evidence_contract::ControlAssessmentStatus::parse);
     let mut scoped = begin_context(&state, &principal, &tenant_id, &engagement_id).await?;
     let item = sqlx::query_as::<_, ControlAssessment>(
         r#"UPDATE control_assessments
@@ -532,7 +532,7 @@ pub async fn update(
     .bind(&engagement_id)
     .bind(&assessment_id)
     .bind(request.maturity_level)
-    .bind(status.map(ControlAssessmentStatus::as_str))
+    .bind(status.map(evidence_contract::ControlAssessmentStatus::as_str))
     .bind(request.notes.as_deref())
     .bind(&scoped.tenant.user_id)
     .fetch_optional(&mut *scoped.tx)
@@ -562,7 +562,7 @@ pub async fn review(
     {
         return Err(StatusCode::BAD_REQUEST);
     }
-    let decision = ReviewStatus::parse(&request.decision).ok_or(StatusCode::BAD_REQUEST)?;
+    let decision = evidence_contract::ReviewStatus::parse(&request.decision).ok_or(StatusCode::BAD_REQUEST)?;
     let mut scoped = begin_context(&state, &principal, &tenant_id, &engagement_id).await?;
     if !scoped
         .tenant
