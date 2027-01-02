@@ -74,6 +74,110 @@ pub enum EvidenceWorkerBatchError {
     Task(#[source] WorkerPoolError),
 }
 
+/// Runtime settings for the long-lived scanner polling loop.
+#[derive(Debug, Clone, Copy)]
+pub struct EvidenceWorkerLoopConfig {
+    pub max_concurrency: usize,
+    pub lease_seconds: i32,
+    pub heartbeat_interval: Duration,
+    pub poll_interval: Duration,
+}
+
+/// Aggregate counters contain no tenant identifiers, object keys, filenames, or content.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub struct EvidenceWorkerLoopStats {
+    pub batches: u64,
+    pub items: u64,
+    pub finalized: u64,
+    pub stale_finalizations: u64,
+    pub item_errors: u64,
+}
+
+/// A clean shutdown is observed between tenant batches. In-flight scans finish
+/// under their leases; the loop does not claim another batch after shutdown.
+/// Tenant IDs are explicitly supplied by trusted service configuration so the
+/// scanner role never gains a cross-tenant discovery query.
+pub async fn run_evidence_worker_loop<S, M>(
+    repository: Arc<EvidenceScanRepository>,
+    store: Arc<S>,
+    malware_engine: Arc<M>,
+    tenant_ids: Vec<String>,
+    config: EvidenceWorkerLoopConfig,
+    mut shutdown: tokio::sync::watch::Receiver<bool>,
+) -> Result<EvidenceWorkerLoopStats, EvidenceWorkerLoopError>
+where
+    S: EvidenceObjectStore + 'static,
+    M: EvidenceMalwareScanner + 'static,
+{
+    if tenant_ids.is_empty()
+        || !(1..=100).contains(&config.max_concurrency)
+        || config.lease_seconds <= 0
+        || config.heartbeat_interval.is_zero()
+        || config.poll_interval.is_zero()
+        || config.heartbeat_interval >= Duration::from_secs(config.lease_seconds as u64)
+    {
+        return Err(EvidenceWorkerLoopError::InvalidConfiguration);
+    }
+
+    let mut stats = EvidenceWorkerLoopStats::default();
+    loop {
+        if *shutdown.borrow() {
+            return Ok(stats);
+        }
+
+        for tenant_id in &tenant_ids {
+            if *shutdown.borrow() {
+                return Ok(stats);
+            }
+
+            let results = process_tenant_batch(
+                Arc::clone(&repository),
+                Arc::clone(&store),
+                Arc::clone(&malware_engine),
+                tenant_id,
+                config.max_concurrency,
+                config.lease_seconds,
+                config.heartbeat_interval,
+            )
+            .await
+            .map_err(EvidenceWorkerLoopError::Batch)?;
+
+            stats.batches = stats.batches.saturating_add(1);
+            for result in results {
+                stats.items = stats.items.saturating_add(1);
+                match result {
+                    Ok(item) if item.finalized => {
+                        stats.finalized = stats.finalized.saturating_add(1);
+                    }
+                    Ok(_) => {
+                        stats.stale_finalizations = stats.stale_finalizations.saturating_add(1);
+                    }
+                    Err(_) => {
+                        stats.item_errors = stats.item_errors.saturating_add(1);
+                    }
+                }
+            }
+        }
+
+        tokio::select! {
+            _ = tokio::time::sleep(config.poll_interval) => {}
+            changed = shutdown.changed() => {
+                if changed.is_err() || *shutdown.borrow() {
+                    return Ok(stats);
+                }
+            }
+        }
+    }
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum EvidenceWorkerLoopError {
+    #[error("worker loop configuration or tenant list is invalid")]
+    InvalidConfiguration,
+    #[error("worker batch execution failed")]
+    Batch(#[source] EvidenceWorkerBatchError),
+}
+
 /// Claim and process one tenant-scoped batch. The number of leases requested
 /// never exceeds the worker concurrency, so this process does not hold a large
 /// queue of leased work while waiting for a local slot. Individual item errors
