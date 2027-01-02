@@ -343,14 +343,8 @@ pub async fn update(
     {
         return Err(StatusCode::BAD_REQUEST);
     }
-    let severity = request
-        .severity
-        .as_deref()
-        .and_then(FindingSeverity::parse);
-    let status = request
-        .status
-        .as_deref()
-        .and_then(FindingStatus::parse);
+    let severity = request.severity.as_deref().and_then(FindingSeverity::parse);
+    let status = request.status.as_deref().and_then(FindingStatus::parse);
     let mut scoped = context(&state, &principal, &tenant_id, &engagement_id).await?;
     if !scoped
         .tenant
