@@ -170,7 +170,9 @@ pub fn validate_evidence_worker_loop_config(
     config: EvidenceWorkerLoopConfig,
 ) -> Result<(), EvidenceWorkerLoopError> {
     if tenant_ids.is_empty()
-        || tenant_ids.iter().any(|tenant_id| !crate::tenant_context::is_uuid(tenant_id))
+        || tenant_ids
+            .iter()
+            .any(|tenant_id| !crate::tenant_context::is_uuid(tenant_id))
         || !(1..=100).contains(&config.max_concurrency)
         || !(30..=3600).contains(&config.lease_seconds)
         || config.heartbeat_interval.is_zero()
