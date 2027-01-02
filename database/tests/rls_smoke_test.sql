@@ -316,8 +316,8 @@ DO $$
 BEGIN
   IF (SELECT count(*) FROM evidence_references
        WHERE tenant_id = '11111111-1111-4111-8111-111111111111'
-         AND upload_status = 'available' AND scan_status = 'clean') <> 1 THEN
-    RAISE EXCEPTION 'dedicated scanner role could not mark clean evidence available';
+         AND upload_status = 'available' AND scan_status = 'clean') <> 2 THEN
+    RAISE EXCEPTION 'dedicated scanner role could not mark both tenant-queue evidence records available';
   END IF;
 END $$;
 COMMIT;
