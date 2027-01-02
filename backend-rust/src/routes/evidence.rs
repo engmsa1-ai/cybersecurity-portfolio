@@ -539,6 +539,61 @@ mod tests {
     }
 
     #[test]
+    fn create_response_is_metadata_only_and_never_advertises_transfer_urls() {
+        let item = EvidenceMetadata {
+            id: "11111111-1111-4111-8111-111111111111".into(),
+            evidence_type: "configuration".into(),
+            original_filename: Some("network-config.txt".into()),
+            media_type: Some("text/plain".into()),
+            byte_size: Some(1024),
+            sensitivity: "confidential".into(),
+            verification_status: "pending".into(),
+            upload_status: "pending".into(),
+            scan_status: "pending".into(),
+            control_assessment_id: None,
+            collected_at: None,
+            uploaded_at: None,
+            retention_until: None,
+            created_at: "2027-01-02T00:00:00Z".into(),
+        };
+        let response = EvidenceResponse {
+            item,
+            upload: UploadAvailability {
+                available: false,
+                state: "storage_not_configured",
+            },
+            note: "Metadata only. No upload URL is issued and no file is stored until private object storage and malware scanning are configured.",
+        };
+        let value = serde_json::to_value(response).expect("evidence response serializes");
+
+        assert_eq!(value["upload"]["available"], false);
+        assert_eq!(value["upload"]["state"], "storage_not_configured");
+        for forbidden in [
+            "upload_url",
+            "uploadUrl",
+            "download_url",
+            "downloadUrl",
+            "storage_object_key",
+            "storageObjectKey",
+            "file_bytes",
+        ] {
+            assert!(
+                value.get(forbidden).is_none(),
+                "transfer or storage field leaked: {forbidden}"
+            );
+            assert!(
+                value["item"].get(forbidden).is_none(),
+                "transfer or storage field leaked from item: {forbidden}"
+            );
+        }
+        assert!(
+            value["note"]
+                .as_str()
+                .is_some_and(|note| note.contains("No upload URL is issued"))
+        );
+    }
+
+    #[test]
     fn upload_availability_stays_disabled_until_storage_is_configured() {
         let value = serde_json::to_value(UploadAvailability {
             available: false,
