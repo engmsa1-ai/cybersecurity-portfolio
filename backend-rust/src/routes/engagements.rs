@@ -232,9 +232,170 @@ pub async fn create(
     ))
 }
 
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TransitionEngagementRequest {
+    #[serde(rename = "expectedStatus")]
+    pub expected_status: String,
+    pub status: String,
+}
+
+#[derive(Debug, Serialize)]
+pub struct EngagementUpdated {
+    pub item: EngagementSummary,
+}
+
+fn allowed_transition(from: &str, to: &str) -> bool {
+    matches!(
+        (from, to),
+        ("draft", "active")
+            | ("draft", "cancelled")
+            | ("active", "in_review")
+            | ("active", "cancelled")
+            | ("in_review", "active")
+            | ("in_review", "completed")
+            | ("in_review", "cancelled")
+    )
+}
+
+/// Change engagement lifecycle state using optimistic concurrency and an atomic audit event.
+pub async fn transition(
+    State(state): State<AppState>,
+    AuthenticatedPrincipal(principal): AuthenticatedPrincipal,
+    Path((tenant_id, engagement_id)): Path<(String, String)>,
+    payload: Result<Json<TransitionEngagementRequest>, JsonRejection>,
+) -> Result<Json<EngagementUpdated>, StatusCode> {
+    let Json(request) = payload.map_err(|_| StatusCode::BAD_REQUEST)?;
+    if !is_uuid(&tenant_id)
+        || !is_uuid(&engagement_id)
+        || !matches!(request.expected_status.as_str(), "draft" | "active" | "in_review" | "completed" | "cancelled")
+        || !matches!(request.status.as_str(), "draft" | "active" | "in_review" | "completed" | "cancelled")
+        || !allowed_transition(&request.expected_status, &request.status)
+    {
+        return Err(StatusCode::BAD_REQUEST);
+    }
+
+    let mut scoped = match begin_for_tenant(&state.db, &principal, &tenant_id).await {
+        Ok(value) => value,
+        Err(TenantContextError::Forbidden) => return Err(StatusCode::NOT_FOUND),
+        Err(TenantContextError::Database(error)) => {
+            tracing::error!(%error, "engagement transition authorization failed");
+            return Err(StatusCode::INTERNAL_SERVER_ERROR);
+        }
+    };
+    if scoped.tenant.require_engagement_management().is_err() {
+        return Err(StatusCode::FORBIDDEN);
+    }
+
+    let updated = sqlx::query_as::<_, EngagementSummary>(
+        r#"UPDATE engagements
+              SET status = $4
+            WHERE tenant_id = $1::uuid
+              AND id = $2::uuid
+              AND status = $3
+            RETURNING id::text AS id, name, status,
+                      start_date::text AS start_date,
+                      end_date::text AS end_date,
+                      to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS created_at"#,
+    )
+    .bind(&scoped.tenant.tenant_id)
+    .bind(&engagement_id)
+    .bind(&request.expected_status)
+    .bind(&request.status)
+    .fetch_optional(&mut *scoped.tx)
+    .await
+    .map_err(|error| {
+        tracing::error!(%error, "engagement lifecycle update failed");
+        StatusCode::INTERNAL_SERVER_ERROR
+    })?;
+
+    let Some(updated) = updated else {
+        let visible = sqlx::query_scalar::<_, bool>(
+            "SELECT EXISTS(SELECT 1 FROM engagements WHERE tenant_id=$1::uuid AND id=$2::uuid)",
+        )
+        .bind(&scoped.tenant.tenant_id)
+        .bind(&engagement_id)
+        .fetch_one(&mut *scoped.tx)
+        .await
+        .map_err(|error| {
+            tracing::error!(%error, "engagement lifecycle visibility check failed");
+            StatusCode::INTERNAL_SERVER_ERROR
+        })?;
+        return Err(if visible { StatusCode::CONFLICT } else { StatusCode::NOT_FOUND });
+    };
+
+    sqlx::query(
+        r#"INSERT INTO audit_events
+             (tenant_id, actor_user_id, action, resource_type, resource_id, request_id, outcome, metadata)
+           VALUES ($1::uuid, $2::uuid, 'engagement.status_changed', 'engagement', $3::uuid,
+                   nullif(current_setting('app.request_id', true), ''), 'success',
+                   jsonb_build_object('from', $4::text, 'to', $5::text))"#,
+    )
+    .bind(&scoped.tenant.tenant_id)
+    .bind(&scoped.tenant.user_id)
+    .bind(&updated.id)
+    .bind(&request.expected_status)
+    .bind(&request.status)
+    .execute(&mut *scoped.tx)
+    .await
+    .map_err(|error| {
+        tracing::error!(%error, "engagement lifecycle audit insertion failed");
+        StatusCode::INTERNAL_SERVER_ERROR
+    })?;
+
+    scoped.tx.commit().await.map_err(|error| {
+        tracing::error!(%error, "engagement lifecycle transaction commit failed");
+        StatusCode::INTERNAL_SERVER_ERROR
+    })?;
+
+    Ok(Json(EngagementUpdated { item: updated }))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+
+    #[test]
+    fn engagement_lifecycle_allows_only_forward_review_and_terminal_transitions() {
+        for (from, to) in [
+            ("draft", "active"),
+            ("draft", "cancelled"),
+            ("active", "in_review"),
+            ("active", "cancelled"),
+            ("in_review", "active"),
+            ("in_review", "completed"),
+            ("in_review", "cancelled"),
+        ] {
+            assert!(allowed_transition(from, to), "expected {from} -> {to}");
+        }
+        for (from, to) in [
+            ("draft", "completed"),
+            ("completed", "active"),
+            ("completed", "cancelled"),
+            ("cancelled", "active"),
+            ("cancelled", "completed"),
+            ("active", "completed"),
+            ("active", "draft"),
+            ("in_review", "draft"),
+            ("draft", "draft"),
+        ] {
+            assert!(!allowed_transition(from, to), "unexpected {from} -> {to}");
+        }
+    }
+
+    #[test]
+    fn lifecycle_request_rejects_unknown_fields_and_accepts_camel_case_contract() {
+        let valid = serde_json::from_str::<TransitionEngagementRequest>(
+            r#"{"expectedStatus":"draft","status":"active"}"#,
+        );
+        assert!(valid.is_ok());
+        let unknown = serde_json::from_str::<TransitionEngagementRequest>(
+            r#"{"expectedStatus":"draft","status":"active","tenantId":"attacker"}"#,
+        );
+        assert!(unknown.is_err());
+    }
 
     #[test]
     fn accepts_valid_iso_calendar_dates() {
