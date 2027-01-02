@@ -388,11 +388,60 @@ UPDATE evidence_references
    SET upload_status = 'quarantined'
  WHERE tenant_id = '11111111-1111-4111-8111-111111111111';
 
+-- Atomic claim test: the first batch owns both rows; a second worker gets none
+-- while the first worker's leases are still valid.
+DO $rls$
+DECLARE
+  first_claim_count integer;
+  second_claim_count integer;
+BEGIN
+  SELECT count(*) INTO first_claim_count
+    FROM claim_evidence_scan_batch(10, 120);
+  IF first_claim_count <> 2 THEN
+    RAISE EXCEPTION 'first scanner worker should claim exactly two records, got %', first_claim_count;
+  END IF;
+
+  SELECT count(*) INTO second_claim_count
+    FROM claim_evidence_scan_batch(10, 120);
+  IF second_claim_count <> 0 THEN
+    RAISE EXCEPTION 'second scanner worker duplicated an active claim';
+  END IF;
+
+  IF EXISTS (
+    SELECT 1 FROM evidence_references
+     WHERE tenant_id = '11111111-1111-4111-8111-111111111111'
+       AND (scan_status <> 'scanning' OR scan_claim_token IS NULL
+            OR scan_lease_expires_at <= clock_timestamp() OR scan_attempts <> 1)
+  ) THEN
+    RAISE EXCEPTION 'scanner claim did not persist a valid lease and attempt count';
+  END IF;
+END $rls$;
+
+-- A stale worker token must not be able to finalize a row.
+DO $rls$
+BEGIN
+  UPDATE evidence_references
+     SET scan_status = 'clean',
+         scan_claim_token = NULL,
+         scan_claimed_at = NULL,
+         scan_lease_expires_at = NULL
+   WHERE tenant_id = '11111111-1111-4111-8111-111111111111'
+     AND scan_status = 'scanning'
+     AND scan_claim_token = '00000000-0000-4000-8000-000000000000';
+  IF FOUND THEN
+    RAISE EXCEPTION 'stale scan token unexpectedly finalized evidence';
+  END IF;
+END $rls$;
+
 DO $rls$
 BEGIN
   BEGIN
     UPDATE evidence_references
-       SET upload_status = 'available', scan_status = 'malicious'
+       SET upload_status = 'available',
+           scan_status = 'malicious',
+           scan_claim_token = NULL,
+           scan_claimed_at = NULL,
+           scan_lease_expires_at = NULL
      WHERE tenant_id = '11111111-1111-4111-8111-111111111111';
     RAISE EXCEPTION 'scanner made malicious evidence available unexpectedly';
   EXCEPTION WHEN check_violation THEN
@@ -426,8 +475,18 @@ BEGIN
   END;
 END $rls$;
 
+-- Finalization clears the lease; production workers must include the exact
+-- returned claim token in this WHERE clause to fence off expired workers.
 UPDATE evidence_references
-   SET upload_status = 'available', scan_status = 'clean'
+   SET scan_status = 'clean',
+       scan_claim_token = NULL,
+       scan_claimed_at = NULL,
+       scan_lease_expires_at = NULL
+ WHERE tenant_id = '11111111-1111-4111-8111-111111111111'
+   AND scan_status = 'scanning'
+   AND scan_claim_token IS NOT NULL;
+UPDATE evidence_references
+   SET upload_status = 'available'
  WHERE tenant_id = '11111111-1111-4111-8111-111111111111';
 DO $$
 BEGIN
