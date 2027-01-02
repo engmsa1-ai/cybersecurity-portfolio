@@ -1,7 +1,7 @@
 # Rust Portal Feature-Parity Matrix
 
 **Status:** Active engineering baseline; all unchecked items remain release blockers.
-**Latest implementation commit:** `c912f00b8cbe25c0a33a762580e067f2afe525d7` (Rust portal lifecycle form validation/rendering tests; handler and portal route commits: `249cf3969e276a779932472ea5d75b54b49b53fa`, `173f3f11062885ac45c68d1e0bd0ea92ce4f4d85`, `763a254ba700aefdbbb62ff22373509f62281d13`, `18131d5e694ffc2721c402d1023e03daf139b0ed`).
+**Latest implementation commit:** `52f18f33e2ba65f2ef191c2c5ce220f5addacea2` (Rust portal lifecycle parser formatting and validation; UI and route commits: `18131d5e694ffc2721c402d1023e03daf139b0ed`, `763a254ba700aefdbbb62ff22373509f62281d13`; parser/render tests: `c912f00b8cbe25c0a33a762580e067f2afe525d7`). Earlier API commits: `249cf3969e276a779932472ea5d75b54b49b53fa`, `173f3f11062885ac45c68d1e0bd0ea92ce4f4d85`, `763a254ba700aefdbbb62ff22373509f62281d13`, `18131d5e694ffc2721c402d1023e03daf139b0ed`).
 **Repository:** `engmsa1-ai/cybersecurity-portfolio`
 **Branch:** `migration/remove-typescript-rust-backend`
 **PR:** #61 (Draft/Open; do not merge or deploy)
