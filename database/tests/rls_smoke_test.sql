@@ -11,7 +11,7 @@ CREATE ROLE evidence_scanner_worker_test
   LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOBYPASSRLS;
 GRANT evidence_scanner TO evidence_scanner_worker_test;
 
-DO $
+DO $scanner$
 BEGIN
   IF NOT pg_has_role('evidence_scanner_worker_test', 'evidence_scanner', 'MEMBER') THEN
     RAISE EXCEPTION 'dedicated scanner login is not a member of evidence_scanner';
@@ -22,17 +22,17 @@ BEGIN
   IF pg_has_role('app_runtime', 'evidence_scanner', 'MEMBER') THEN
     RAISE EXCEPTION 'API runtime must not be able to assume evidence_scanner';
   END IF;
-END $;
+END $scanner$;
 
 SET ROLE evidence_scanner_worker_test;
 BEGIN;
 SET LOCAL ROLE evidence_scanner;
-DO $
+DO $scanner$
 BEGIN
   IF current_user <> 'evidence_scanner' THEN
     RAISE EXCEPTION 'dedicated scanner login could not assume the NOLOGIN scanner role';
   END IF;
-END $;
+END $scanner$;
 ROLLBACK;
 RESET ROLE;
 
