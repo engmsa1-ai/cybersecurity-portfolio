@@ -222,3 +222,25 @@ A follow-up source inspection found three scanner-specific PL/pgSQL blocks still
 
 
 The final scanner test delimiter pass at `54764d7e5b113211411fe7d16be11e495cbecd76` also aligns the third scanner PL/pgSQL block's closing `$rls$` tag. The opener/closer count is checked against the exact branch file before any execution claim.
+
+
+## Evidence lifecycle state machine and scanner least privilege — 2027-01-02
+
+Added migration `018_evidence_lifecycle_state_machine.sql` and extended the disposable PostgreSQL RLS smoke test.
+
+The migration:
+- Revokes the scanner's direct UPDATE privilege on `updated_at`; the database trigger maintains that timestamp.
+- Restricts lifecycle mutations to `evidence_scanner`.
+- Enforces explicit upload transitions: pending → uploaded → quarantined → available, with rejection paths and quarantine/rejection/expiry handling from available.
+- Makes rejected and expired references terminal; a replacement must use a new evidence reference.
+- Enforces scan-state transitions and keeps malicious evidence quarantined or rejected.
+- Requires completed upload metadata before availability.
+
+The smoke test now:
+- Asserts the scanner has no UPDATE privilege on `updated_at`.
+- Exercises the staged upload/quarantine/clean-availability path.
+- Rejects a malicious-to-available transition.
+- Rejects reactivation of a rejected evidence reference.
+- Checks server-maintained upload/update timestamps.
+
+Static source review confirms the migration and test assertions are present. PostgreSQL execution, concurrent-session race testing, and CI on the resulting head remain outstanding; this is not a production approval.
