@@ -422,32 +422,79 @@ fn valid_control_assessment_list(
 }
 
 fn valid_assignment_list(payload: &serde_json::Value) -> bool {
-    let Some(object) = payload.as_object() else { return false; };
-    if !has_exact_keys(object, &["items"]) { return false; }
+    let Some(object) = payload.as_object() else {
+        return false;
+    };
+    if !has_exact_keys(object, &["items"]) {
+        return false;
+    }
     let Some(items) = object.get("items").and_then(serde_json::Value::as_array) else {
         return false;
     };
-    if items.len() > 500 { return false; }
+    if items.len() > 500 {
+        return false;
+    }
     let mut ids = std::collections::HashSet::new();
     items.iter().all(|item| {
-        let Some(item) = item.as_object() else { return false; };
-        if !has_exact_keys(item, &[
-            "id", "membership_id", "user_id", "email", "display_name",
-            "assignment_role", "status", "assigned_at", "revoked_at"
-        ]) { return false; }
+        let Some(item) = item.as_object() else {
+            return false;
+        };
+        if !has_exact_keys(
+            item,
+            &[
+                "id",
+                "membership_id",
+                "user_id",
+                "email",
+                "display_name",
+                "assignment_role",
+                "status",
+                "assigned_at",
+                "revoked_at",
+            ],
+        ) {
+            return false;
+        }
         let field = |key: &str| item.get(key).and_then(serde_json::Value::as_str);
-        let (Some(id), Some(membership_id), Some(user_id), Some(role), Some(status), Some(assigned_at)) =
-            (field("id"), field("membership_id"), field("user_id"), field("assignment_role"), field("status"), field("assigned_at"))
-        else { return false; };
-        let optional_text = |key: &str, max: usize| item.get(key).is_some_and(|value| {
-            value.is_null() || value.as_str().is_some_and(|text| text.chars().count() <= max)
-        });
-        let optional_timestamp = |key: &str| item.get(key).is_some_and(|value| {
-            value.is_null() || value.as_str().is_some_and(valid_created_at)
-        });
-        valid_uuid(id) && ids.insert(id)
-            && valid_uuid(membership_id) && valid_uuid(user_id)
-            && matches!(role, "engagement_manager" | "assessor" | "reviewer" | "client_viewer")
+        let (
+            Some(id),
+            Some(membership_id),
+            Some(user_id),
+            Some(role),
+            Some(status),
+            Some(assigned_at),
+        ) = (
+            field("id"),
+            field("membership_id"),
+            field("user_id"),
+            field("assignment_role"),
+            field("status"),
+            field("assigned_at"),
+        )
+        else {
+            return false;
+        };
+        let optional_text = |key: &str, max: usize| {
+            item.get(key).is_some_and(|value| {
+                value.is_null()
+                    || value
+                        .as_str()
+                        .is_some_and(|text| text.chars().count() <= max)
+            })
+        };
+        let optional_timestamp = |key: &str| {
+            item.get(key).is_some_and(|value| {
+                value.is_null() || value.as_str().is_some_and(valid_created_at)
+            })
+        };
+        valid_uuid(id)
+            && ids.insert(id)
+            && valid_uuid(membership_id)
+            && valid_uuid(user_id)
+            && matches!(
+                role,
+                "engagement_manager" | "assessor" | "reviewer" | "client_viewer"
+            )
             && matches!(status, "active" | "revoked")
             && valid_created_at(assigned_at)
             && optional_timestamp("revoked_at")
@@ -1344,23 +1391,40 @@ impl BffState {
         }
         let path = format!("/api/v1/tenants/{tenant_id}/engagements/{engagement_id}/assignments");
         let target = self.target(&path).map_err(|_| ())?;
-        let response = self.client.get(target)
+        let response = self
+            .client
+            .get(target)
             .header(reqwest::header::COOKIE, cookie.as_bytes())
             .header(reqwest::header::ACCEPT, "application/json")
-            .send().await.map_err(|_| ())?;
-        if response.status() != StatusCode::OK { return Err(()); }
-        let content_type = response.headers().get(CONTENT_TYPE)
+            .send()
+            .await
+            .map_err(|_| ())?;
+        if response.status() != StatusCode::OK {
+            return Err(());
+        }
+        let content_type = response
+            .headers()
+            .get(CONTENT_TYPE)
             .and_then(|value| value.to_str().ok())
-            .and_then(|value| value.split(';').next()).map(str::trim);
+            .and_then(|value| value.split(';').next())
+            .map(str::trim);
         if !content_type.is_some_and(|value| value.eq_ignore_ascii_case("application/json")) {
             return Err(());
         }
-        let Some(length) = response.content_length() else { return Err(()); };
-        if length > 512 * 1024 { return Err(()); }
+        let Some(length) = response.content_length() else {
+            return Err(());
+        };
+        if length > 512 * 1024 {
+            return Err(());
+        }
         let bytes = response.bytes().await.map_err(|_| ())?;
-        if bytes.len() > 512 * 1024 || bytes.len() as u64 != length { return Err(()); }
+        if bytes.len() > 512 * 1024 || bytes.len() as u64 != length {
+            return Err(());
+        }
         let payload: serde_json::Value = serde_json::from_slice(&bytes).map_err(|_| ())?;
-        if !valid_assignment_list(&payload) { return Err(()); }
+        if !valid_assignment_list(&payload) {
+            return Err(());
+        }
         Ok(payload)
     }
 
@@ -3545,7 +3609,9 @@ mod tests {
 
 
     async fn mock_assignment_list(headers: HeaderMap) -> Response {
-        if headers.get(COOKIE).and_then(|value| value.to_str().ok())
+        if headers
+            .get(COOKIE)
+            .and_then(|value| value.to_str().ok())
             != Some("__Host-gl_session=valid")
         {
             return StatusCode::UNAUTHORIZED.into_response();
@@ -3560,10 +3626,13 @@ mod tests {
             "status":"active",
             "assigned_at":"2027-01-01T12:30:45.123456Z",
             "revoked_at":null
-        }]}).to_string();
+        }]})
+        .to_string();
         let length = body.len().to_string();
         let mut response = body.into_response();
-        response.headers_mut().insert(CONTENT_TYPE, HeaderValue::from_static("application/json"));
+        response
+            .headers_mut()
+            .insert(CONTENT_TYPE, HeaderValue::from_static("application/json"));
         response.headers_mut().insert(
             axum::http::header::CONTENT_LENGTH,
             HeaderValue::from_str(&length).unwrap(),
@@ -3584,11 +3653,14 @@ mod tests {
         });
         let state = BffState::new(Url::parse(&format!("http://{address}/")).unwrap()).unwrap();
         let cookie = HeaderValue::from_static("__Host-gl_session=valid");
-        let payload = state.portal_assignments(
-            &cookie,
-            "22222222-2222-4222-8222-222222222222",
-            "33333333-3333-4333-8333-333333333333",
-        ).await.unwrap();
+        let payload = state
+            .portal_assignments(
+                &cookie,
+                "22222222-2222-4222-8222-222222222222",
+                "33333333-3333-4333-8333-333333333333",
+            )
+            .await
+            .unwrap();
         assert_eq!(payload["items"][0]["assignment_role"], "reviewer");
         assert_eq!(payload["items"][0]["status"], "active");
         server.abort();
