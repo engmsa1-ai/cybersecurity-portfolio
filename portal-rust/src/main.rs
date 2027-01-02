@@ -208,10 +208,7 @@ async fn tenant_assignments(
     let Some(cookie) = cookies.next() else {
         return Redirect::to("/auth/entra/start").into_response();
     };
-    if cookies.next().is_some()
-        || !bff::valid_uuid(&tenant_id)
-        || !bff::valid_uuid(&engagement_id)
-    {
+    if cookies.next().is_some() || !bff::valid_uuid(&tenant_id) || !bff::valid_uuid(&engagement_id) {
         return StatusCode::BAD_REQUEST.into_response();
     }
     let Some(identity) = request.extensions().get::<serde_json::Value>().cloned() else {
