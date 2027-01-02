@@ -13,10 +13,7 @@ use axum::{
     response::{Html, IntoResponse, Redirect, Response},
     routing::{any, get, post},
 };
-use global_line_assessment_portal::{
-    bff, config,
-    evidence_contract::ControlAssessmentStatus,
-};
+use global_line_assessment_portal::{bff, config, evidence_contract::ControlAssessmentStatus};
 use tokio::net::TcpListener;
 use tower_http::{limit::RequestBodyLimitLayer, timeout::TimeoutLayer};
 use tracing_subscriber::EnvFilter;
