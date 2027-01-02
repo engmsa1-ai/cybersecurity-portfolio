@@ -24,7 +24,7 @@ BEGIN
   END IF;
 END $scanner$;
 
-SET ROLE evidence_scanner_worker_test;
+SET SESSION AUTHORIZATION evidence_scanner_worker_test;
 BEGIN;
 SET LOCAL ROLE evidence_scanner;
 DO $scanner$
@@ -34,7 +34,7 @@ BEGIN
   END IF;
 END $scanner$;
 ROLLBACK;
-RESET ROLE;
+RESET SESSION AUTHORIZATION;
 
 REVOKE evidence_scanner FROM evidence_scanner_worker_test;
 DROP ROLE evidence_scanner_worker_test;
