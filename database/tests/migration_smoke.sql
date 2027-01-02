@@ -59,6 +59,48 @@ BEGIN
     RAISE EXCEPTION 'assessment report status constraint must validate rejected and withdrawn lifecycle states';
   END IF;
 
+  IF has_table_privilege('assessment_api_runtime', 'public.audit_events', 'INSERT')
+     OR has_table_privilege('assessment_api_runtime', 'public.audit_events', 'UPDATE')
+     OR has_table_privilege('assessment_api_runtime', 'public.audit_events', 'DELETE')
+     OR has_table_privilege('assessment_api_runtime', 'public.audit_events', 'TRUNCATE') THEN
+    RAISE EXCEPTION 'API runtime must not mutate audit_events directly';
+  END IF;
+
+  IF NOT has_function_privilege(
+       'assessment_api_runtime',
+       'public.app_record_report_audit(uuid,text)',
+       'EXECUTE'
+     ) THEN
+    RAISE EXCEPTION 'API runtime must execute the restricted report audit function';
+  END IF;
+
+  IF EXISTS (
+    SELECT 1
+      FROM pg_proc p
+      CROSS JOIN LATERAL aclexplode(COALESCE(p.proacl, acldefault('f', p.proowner))) acl_entry
+     WHERE p.oid = 'public.app_record_report_audit(uuid,text)'::regprocedure
+       AND acl_entry.grantee = 0
+       AND acl_entry.privilege_type = 'EXECUTE'
+  ) THEN
+    RAISE EXCEPTION 'PUBLIC must not execute the report audit function';
+  END IF;
+
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_proc p
+     WHERE p.oid = 'public.app_record_report_audit(uuid,text)'::regprocedure
+       AND p.prosecdef
+       AND p.proowner = 'report_audit_executor'::regrole
+       AND NOT ('search_path=pg_catalog, public' = ANY(p.proconfig))
+  ) THEN
+    RAISE EXCEPTION 'report audit function must be SECURITY DEFINER with fixed search_path and restricted owner';
+  END IF;
+
+  IF has_table_privilege('report_audit_executor', 'public.audit_events', 'UPDATE')
+     OR has_table_privilege('report_audit_executor', 'public.audit_events', 'DELETE')
+     OR has_table_privilege('report_audit_executor', 'public.audit_events', 'TRUNCATE') THEN
+    RAISE EXCEPTION 'report audit executor must have append-only privileges';
+  END IF;
+
   IF NOT EXISTS (
     SELECT 1 FROM pg_trigger
      WHERE tgname = 'audit_events_append_only'
