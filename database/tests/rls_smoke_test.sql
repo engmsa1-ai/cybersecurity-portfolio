@@ -443,6 +443,6 @@ BEGIN
   ) THEN
     RAISE EXCEPTION 'scanner lifecycle trigger did not maintain uploaded_at/updated_at consistently';
   END IF;
-END $;
+END $$;
 COMMIT;
 RESET ROLE;
