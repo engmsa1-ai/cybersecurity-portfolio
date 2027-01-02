@@ -3,6 +3,32 @@
 
 CREATE ROLE app_runtime NOLOGIN NOSUPERUSER NOBYPASSRLS;
 GRANT assessment_api_runtime TO app_runtime;
+
+-- Runtime and scanner are separate trust domains; neither may bypass RLS.
+DO $
+DECLARE
+  role_name text;
+  role_super boolean;
+  role_bypass boolean;
+BEGIN
+  FOREACH role_name IN ARRAY ARRAY['app_runtime', 'evidence_scanner'] LOOP
+    SELECT rolsuper, rolbypassrls
+      INTO role_super, role_bypass
+      FROM pg_roles
+     WHERE rolname = role_name;
+    IF NOT FOUND THEN
+      RAISE EXCEPTION 'required database role % is missing', role_name;
+    END IF;
+    IF role_super OR role_bypass THEN
+      RAISE EXCEPTION 'database role % must not be superuser or bypass RLS', role_name;
+    END IF;
+  END LOOP;
+
+  IF pg_has_role('app_runtime', 'evidence_scanner', 'MEMBER') THEN
+    RAISE EXCEPTION 'app_runtime must not inherit or assume evidence_scanner privileges';
+  END IF;
+END $;
+
 CREATE ROLE audit_mutator_test NOLOGIN NOSUPERUSER NOBYPASSRLS;
 GRANT USAGE ON SCHEMA public TO audit_mutator_test;
 GRANT SELECT, UPDATE, DELETE ON audit_events TO audit_mutator_test;
