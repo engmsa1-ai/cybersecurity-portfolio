@@ -90,7 +90,6 @@ At the baseline commit, the following checks were observed:
 
 Recheck the current commit's GitHub Actions status before making any release decision.
 
-
 ## Engagement lifecycle engineering update
 
 - `backend-rust/src/routes/engagements.rs` now exposes a lifecycle transition handler with an explicit allowlist; completed and cancelled engagements are terminal.
