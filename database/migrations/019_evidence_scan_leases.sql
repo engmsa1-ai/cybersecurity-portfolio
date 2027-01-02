@@ -94,7 +94,8 @@ BEGIN
       END IF;
     END IF;
 
-    IF NEW.scan_claim_token IS NULL
+    IF NEW.upload_status <> 'quarantined'
+       OR NEW.scan_claim_token IS NULL
        OR NEW.scan_claimed_at IS NULL
        OR NEW.scan_lease_expires_at IS NULL
        OR NEW.scan_lease_expires_at <= NEW.scan_claimed_at THEN
@@ -117,6 +118,12 @@ BEGIN
         OLD.scan_status, NEW.scan_status
         USING ERRCODE = '23514';
     END IF;
+  END IF;
+
+  IF NEW.scan_status <> 'scanning'
+     AND NEW.scan_attempts IS DISTINCT FROM OLD.scan_attempts THEN
+    RAISE EXCEPTION 'Scan attempt counter can change only when a scan lease is acquired'
+      USING ERRCODE = '23514';
   END IF;
 
   IF NEW.upload_status = 'available'
