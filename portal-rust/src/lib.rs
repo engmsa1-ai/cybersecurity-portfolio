@@ -6,5 +6,6 @@
 
 pub mod bff;
 pub mod config;
+pub mod evidence_contract;
 pub mod session_store;
 pub mod session_tokens;
