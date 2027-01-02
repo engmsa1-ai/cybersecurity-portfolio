@@ -214,3 +214,8 @@ At commit `c0d0c95782d923de17387b72b811c3a3a3266aed`, expanded the disposable Po
 - The test restores Tenant A context before exercising the existing clean/malicious lifecycle checks.
 
 The same edit normalized five malformed single-dollar PL/pgSQL block delimiters in the smoke-test file to standard dollar-quoted delimiters. Static source inspection confirms the scanner isolation assertions and delimiter consistency; the SQL has not been executed against PostgreSQL in this turn.
+
+
+### Scanner smoke-test delimiter correction
+
+A follow-up source inspection found three scanner-specific PL/pgSQL blocks still had incomplete dollar delimiters after the previous edit. Commit `46ca53c6b5c6e00da8eed6b137067b5f61b3e396` changes those blocks to the explicit `$rls$` delimiter and matching terminators. Static inspection is required again before considering this SQL ready to execute.
