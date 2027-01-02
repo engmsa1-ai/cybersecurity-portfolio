@@ -374,7 +374,10 @@ mod tests {
     fn rejects_control_characters_in_descriptive_metadata() {
         let mut lease = sample_lease();
         lease.original_filename = Some("report\nsecret.pdf".into());
-        assert!(matches!(validate_scan_object_metadata(&lease), Err(EvidenceScanError::InvalidEvidenceMetadata)));
+        assert!(matches!(
+            validate_scan_object_metadata(&lease),
+            Err(EvidenceScanError::InvalidEvidenceMetadata)
+        ));
     }
 
     #[tokio::test]
