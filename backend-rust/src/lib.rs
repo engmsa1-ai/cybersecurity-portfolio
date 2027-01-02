@@ -287,6 +287,10 @@ pub fn build_router(state: AppState) -> Router {
             get(engagements::list).post(engagements::create),
         )
         .route(
+            "/api/v1/tenants/{tenant_id}/engagements/{engagement_id}/status",
+            axum::routing::patch(engagements::transition),
+        )
+        .route(
             "/api/v1/tenants/{tenant_id}/engagements/{engagement_id}/assignments",
             get(assignments::list).post(assignments::create),
         )
