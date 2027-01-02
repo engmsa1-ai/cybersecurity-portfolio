@@ -7,6 +7,7 @@
 use std::{future::Future, sync::Arc, time::Duration};
 
 use tokio::{
+    io::{AsyncReadExt, AsyncWriteExt, duplex},
     task::JoinSet,
     time::{Instant, MissedTickBehavior, interval_at, timeout},
 };
@@ -20,6 +21,7 @@ use crate::{
     },
     evidence_scan::{
         EvidenceScanError, EvidenceScanLease, EvidenceScanRepository, ScanVerdict,
+        verify_object_stream_with_signature,
         VerifiedObjectStream,
     },
 };
@@ -427,26 +429,83 @@ where
     S: EvidenceObjectStore,
     M: EvidenceMalwareScanner,
 {
-    let verified = open_and_verify_leased_object(store, lease).await?;
+    crate::evidence_scan::validate_scan_object_metadata(lease)?;
 
+    let expected_size = lease
+        .byte_size
+        .ok_or(EvidenceScanError::InvalidEvidenceMetadata)? as u64;
     let media_type = lease
         .media_type
         .as_deref()
-        .ok_or(crate::evidence_scan::EvidenceScanError::InvalidEvidenceMetadata)?;
-    let reader = store
+        .ok_or(EvidenceScanError::InvalidEvidenceMetadata)?;
+
+    // Open the storage object exactly once. Fan out the same byte stream to
+    // the verifier and malware engine so a mutable key cannot swap content
+    // between a successful integrity check and the actual malware scan.
+    let mut source = store
         .open_private_object(&lease.tenant_id, &lease.storage_object_key)
         .await
         .map_err(EvidenceObjectVerificationError::Storage)?;
 
-    // An engine failure is explicitly not a clean verdict. The caller must
-    // persist Error, which keeps the evidence quarantined.
-    let verdict = timeout(
+    const PIPE_CAPACITY: usize = 64 * 1024;
+    let (mut verify_tx, mut verify_rx) = duplex(PIPE_CAPACITY);
+    let (mut scan_tx, scan_rx) = duplex(PIPE_CAPACITY);
+
+    let verifier = async {
+        verify_object_stream_with_signature(
+            &mut verify_rx,
+            expected_size,
+            lease.sha256_hex.as_deref(),
+            media_type,
+        )
+        .await
+    };
+
+    let scan_reader = Box::pin(scan_rx) as EvidenceObjectReader;
+    let scanner = timeout(
         MAX_MALWARE_SCAN_DURATION,
-        malware_engine.scan(reader, verified.byte_size, media_type),
-    )
-    .await
-    .unwrap_or(Err(MalwareEngineError::ResourceLimit))
-    .unwrap_or(ScanVerdict::Error);
+        malware_engine.scan(scan_reader, expected_size, media_type),
+    );
+
+    let fanout = async {
+        let mut buffer = [0_u8; PIPE_CAPACITY];
+        let mut total = 0_u64;
+        loop {
+            let read = timeout(Duration::from_secs(30), source.read(&mut buffer))
+                .await
+                .map_err(|_| EvidenceScanError::ObjectReadTimeout)?
+                .map_err(EvidenceScanError::ObjectRead)?;
+            if read == 0 {
+                break;
+            }
+            total = total
+                .checked_add(read as u64)
+                .ok_or(EvidenceScanError::EvidenceTooLarge)?;
+            if total > expected_size || total > crate::evidence_scan::MAX_EVIDENCE_BYTES as u64 {
+                return Err(EvidenceScanError::EvidenceTooLarge);
+            }
+            verify_tx
+                .write_all(&buffer[..read])
+                .await
+                .map_err(EvidenceScanError::ObjectRead)?;
+            scan_tx
+                .write_all(&buffer[..read])
+                .await
+                .map_err(EvidenceScanError::ObjectRead)?;
+        }
+        Ok::<(), EvidenceScanError>(())
+    };
+
+    let (fanout_result, verification_result, scan_result) =
+        tokio::join!(fanout, verifier, scanner);
+
+    fanout_result?;
+    let verified = verification_result?;
+    // An engine failure or timeout is explicitly not a clean verdict. The
+    // caller persists Error, keeping the evidence quarantined.
+    let verdict = scan_result
+        .unwrap_or(Err(MalwareEngineError::ResourceLimit))
+        .unwrap_or(ScanVerdict::Error);
 
     Ok(EvidenceScanOutcome {
         verified_object: verified,
