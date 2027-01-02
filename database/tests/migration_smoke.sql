@@ -90,9 +90,15 @@ BEGIN
      WHERE p.oid = 'public.app_record_report_audit(uuid,text)'::regprocedure
        AND p.prosecdef
        AND p.proowner = 'report_audit_executor'::regrole
-       AND NOT ('search_path=pg_catalog, public' = ANY(p.proconfig))
+       AND 'search_path=pg_catalog, public' = ANY(p.proconfig)
   ) THEN
-    RAISE EXCEPTION 'report audit function must be SECURITY DEFINER with fixed search_path and restricted owner';
+    RAISE EXCEPTION 'report audit function security mismatch: owner=%, security_definer=%, config=%',
+      (SELECT pg_get_userbyid(p.proowner) FROM pg_proc p
+        WHERE p.oid = 'public.app_record_report_audit(uuid,text)'::regprocedure),
+      (SELECT p.prosecdef FROM pg_proc p
+        WHERE p.oid = 'public.app_record_report_audit(uuid,text)'::regprocedure),
+      (SELECT p.proconfig FROM pg_proc p
+        WHERE p.oid = 'public.app_record_report_audit(uuid,text)'::regprocedure);
   END IF;
 
   IF has_table_privilege('report_audit_executor', 'public.audit_events', 'UPDATE')
