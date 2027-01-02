@@ -546,7 +546,7 @@ fn valid_evidence_list(payload: &serde_json::Value) -> bool {
                 value.is_null()
                     || value
                         .as_str()
-                        .is_some_and(|text| text.chars().count() <= max)
+                        .is_some_and(|text| text.trim().chars().count() <= max)
             })
         };
         let optional_timestamp = |key: &str| {
