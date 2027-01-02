@@ -389,7 +389,7 @@ BEGIN
   EXCEPTION WHEN check_violation THEN
     NULL;
   END;
-END $$;
+END $rls$;
 UPDATE evidence_references
    SET upload_status = 'available', scan_status = 'clean', uploaded_at = now()
  WHERE tenant_id = '11111111-1111-4111-8111-111111111111';
