@@ -3602,6 +3602,76 @@ fn render_page(active: &str, identity: Option<&serde_json::Value>) -> String {
     render_page_with_csrf(active, identity, None)
 }
 
+fn render_workspace_navigation(
+    identity: Option<&serde_json::Value>,
+    active: &str,
+) -> String {
+    let overview_class = if active == "overview" { "nav active" } else { "nav" };
+    let overview_current = if active == "overview" {
+        " aria-current=\"page\""
+    } else {
+        ""
+    };
+    let mut links = vec![format!(
+        "<a class=\"{overview_class}\" href=\"/\"{overview_current}>نمای کلی</a>"
+    )];
+
+    if active != "overview"
+        && let Some((key, label, _)) = SECTIONS.iter().find(|(key, _, _)| *key == active)
+    {
+        links.push(format!(
+            "<a class=\"nav active\" href=\"/portal/{key}\" aria-current=\"page\">{}</a>",
+            escape_html(label)
+        ));
+    }
+
+    if let Some(memberships) = identity
+        .and_then(|value| value.get("memberships"))
+        .and_then(serde_json::Value::as_array)
+    {
+        for membership in memberships {
+            let Some(tenant_id) = membership
+                .get("tenantId")
+                .and_then(serde_json::Value::as_str)
+                .filter(|value| bff::valid_uuid(value))
+            else {
+                continue;
+            };
+            let tenant_name = membership
+                .get("tenantName")
+                .and_then(serde_json::Value::as_str)
+                .filter(|value| !value.trim().is_empty())
+                .unwrap_or("سازمان");
+            let tenant_label = escape_html(tenant_name);
+            links.push(format!(
+                "<a class=\"nav\" href=\"/portal/tenants/{}/engagements\">ارزیابی‌ها · {}</a>",
+                escape_html(tenant_id),
+                tenant_label
+            ));
+            let role = membership
+                .get("role")
+                .and_then(serde_json::Value::as_str)
+                .unwrap_or_default();
+            if role == "tenant_administrator" {
+                links.push(format!(
+                    "<a class=\"nav\" href=\"/portal/tenants/{}/members\">اعضای سازمان · {}</a>",
+                    escape_html(tenant_id),
+                    tenant_label
+                ));
+            }
+            if matches!(role, "tenant_administrator" | "reviewer") {
+                links.push(format!(
+                    "<a class=\"nav\" href=\"/portal/tenants/{}/audit\">حسابرسی · {}</a>",
+                    escape_html(tenant_id),
+                    tenant_label
+                ));
+            }
+        }
+    }
+
+    links.join("\n")
+}
+
 fn render_page_with_csrf(
     active: &str,
     identity: Option<&serde_json::Value>,
@@ -3611,22 +3681,7 @@ fn render_page_with_csrf(
         .iter()
         .find(|(key, _, _)| *key == active)
         .unwrap_or(&SECTIONS[0]);
-    let navigation = SECTIONS
-        .iter()
-        .map(|(key, label, _)| {
-            let class = if *key == active { "nav active" } else { "nav" };
-            let current = if *key == active {
-                " aria-current=\"page\""
-            } else {
-                ""
-            };
-            format!(
-                "<a class=\"{class}\" href=\"/portal/{key}\"{current}>{}</a>",
-                escape_html(label)
-            )
-        })
-        .collect::<Vec<_>>()
-        .join("\n");
+    let navigation = render_workspace_navigation(identity, active);
     let notice = if active == "overview" {
         "اتصال انتقالی ورود Entra و درخواست‌های API از طریق BFF سمت سرور Rust پیاده‌سازی شده است؛ جریان کامل کاربری، صفحات داده‌محور سازمانی و اعتبارسنجی Staging هنوز تکمیل نشده‌اند."
     } else {
@@ -5436,29 +5491,58 @@ mod tests {
             assert!(!description.is_empty());
             assert!(keys.insert(*key), "duplicate portal section key: {key}");
             let html = render_page(key, None);
-            assert!(
-                html.contains(&format!("href=\"/portal/{key}\" aria-current=\"page\"")),
-                "missing active navigation target for {key}"
-            );
+            if *key == "overview" {
+                assert!(html.contains("href=\"/\" aria-current=\"page\""));
+            } else {
+                assert!(html.contains(&format!(
+                    "href=\"/portal/{key}\" aria-current=\"page\""
+                )));
+            }
             assert!(html.contains(&escape_html(label)));
         }
     }
 
     #[test]
-    fn navigation_marks_exactly_one_current_page() {
+    fn workspace_navigation_marks_exactly_one_current_page() {
         for (active, _, _) in SECTIONS {
             let html = render_page(active, None);
-            let active_count = SECTIONS
-                .iter()
-                .filter(|(key, _, _)| {
-                    html.contains(&format!("href=\"/portal/{key}\" aria-current=\"page\""))
-                })
-                .count();
             assert_eq!(
-                active_count, 1,
+                html.matches("aria-current=\"page\"").count(),
+                1,
                 "unexpected current-page count for {active}"
             );
         }
+    }
+
+    #[test]
+    fn workspace_navigation_links_only_to_valid_tenant_workflows() {
+        let identity = serde_json::json!({
+            "memberships": [
+                {
+                    "tenantId": "22222222-2222-4222-8222-222222222222",
+                    "tenantName": "Research <Tenant>",
+                    "role": "tenant_administrator"
+                },
+                {
+                    "tenantId": "33333333-3333-4333-8333-333333333333",
+                    "tenantName": "Review Tenant",
+                    "role": "reviewer"
+                },
+                {
+                    "tenantId": "not-a-uuid",
+                    "tenantName": "Invalid Tenant",
+                    "role": "tenant_administrator"
+                }
+            ]
+        });
+        let html = render_workspace_navigation(Some(&identity), "overview");
+        assert!(html.contains("/portal/tenants/22222222-2222-4222-8222-222222222222/engagements"));
+        assert!(html.contains("/portal/tenants/22222222-2222-4222-8222-222222222222/members"));
+        assert!(html.contains("/portal/tenants/22222222-2222-4222-8222-222222222222/audit"));
+        assert!(html.contains("/portal/tenants/33333333-3333-4333-8333-333333333333/audit"));
+        assert!(!html.contains("/portal/tenants/33333333-3333-4333-8333-333333333333/members"));
+        assert!(!html.contains("not-a-uuid"));
+        assert!(html.contains("Research &lt;Tenant&gt;"));
     }
 
     #[test]
