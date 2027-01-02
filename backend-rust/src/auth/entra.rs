@@ -317,12 +317,12 @@ impl OidcVerifier {
         })
     }
 
-fn is_json_content_type(value: &str) -> bool {
-    value
-        .split(';')
-        .next()
-        .is_some_and(|media_type| media_type.trim().eq_ignore_ascii_case("application/json"))
-}
+    fn is_json_content_type(value: &str) -> bool {
+        value
+            .split(';')
+            .next()
+            .is_some_and(|media_type| media_type.trim().eq_ignore_ascii_case("application/json"))
+    }
 
     async fn fetch_keys(&self) -> Result<Vec<Jwk>, AuthError> {
         let response = self
