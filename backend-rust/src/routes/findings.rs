@@ -346,13 +346,11 @@ pub async fn update(
     let severity = request
         .severity
         .as_deref()
-        .map(FindingSeverity::parse)
-        .flatten();
+        .and_then(FindingSeverity::parse);
     let status = request
         .status
         .as_deref()
-        .map(FindingStatus::parse)
-        .flatten();
+        .and_then(FindingStatus::parse);
     let mut scoped = context(&state, &principal, &tenant_id, &engagement_id).await?;
     if !scoped
         .tenant
