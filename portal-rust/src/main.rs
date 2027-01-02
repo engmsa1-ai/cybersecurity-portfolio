@@ -1713,6 +1713,10 @@ fn render_engagements(
         .and_then(|item| item.get("tenantName"))
         .and_then(serde_json::Value::as_str)
         .unwrap_or("سازمان");
+    let can_manage = matches!(
+        membership_role(identity, tenant_id),
+        Some("tenant_administrator" | "engagement_manager")
+    );
     let content = match payload
         .and_then(|value| value.get("items"))
         .and_then(serde_json::Value::as_array)
@@ -1743,12 +1747,32 @@ fn render_engagements(
                     .get("id")
                     .and_then(serde_json::Value::as_str)
                     .unwrap_or_default();
+                let lifecycle_form = match (can_manage, csrf_token, status) {
+                    (true, Some(token), "draft" | "active" | "in_review") => {
+                        let options = match status {
+                            "draft" => "<option value=\"active\">فعال</option><option value=\"cancelled\">لغو</option>",
+                            "active" => "<option value=\"in_review\">ارسال برای بازبینی</option><option value=\"cancelled\">لغو</option>",
+                            "in_review" => "<option value=\"active\">بازگشت به فعال</option><option value=\"completed\">تکمیل</option><option value=\"cancelled\">لغو</option>",
+                            _ => "",
+                        };
+                        format!(
+                            "<form method=\"post\" action=\"/portal/tenants/{}/engagements/{}/status\"><input type=\"hidden\" name=\"csrf_token\" value=\"{}\"><input type=\"hidden\" name=\"expected_status\" value=\"{}\"><label>تغییر وضعیت<select name=\"status\">{}</select></label><button type=\"submit\">ثبت تغییر وضعیت</button></form>",
+                            escape_html(tenant_id),
+                            escape_html(id),
+                            escape_html(token),
+                            escape_html(status),
+                            options
+                        )
+                    }
+                    _ => String::new(),
+                };
                 format!(
-                    "<li><strong>{}</strong><span>وضعیت: {}</span><span>شروع: {}</span><span>پایان: {}</span><a href=\"/portal/tenants/{}/engagements/{}/reports\">مشاهده گزارش‌ها</a><a href=\"/portal/tenants/{}/engagements/{}/findings\">مشاهده یافته‌های امنیتی</a><a href=\"/portal/tenants/{}/engagements/{}/controls\">مشاهده کنترل‌های امنیتی</a><a href=\"/portal/tenants/{}/engagements/{}/evidence\">مشاهده مدارک شواهد</a><a href=\"/portal/tenants/{}/engagements/{}/assignments\">مشاهده تخصیص اعضا</a></li>",
+                    "<li><strong>{}</strong><span>وضعیت: {}</span><span>شروع: {}</span><span>پایان: {}</span>{}<a href=\"/portal/tenants/{}/engagements/{}/reports\">مشاهده گزارش‌ها</a><a href=\"/portal/tenants/{}/engagements/{}/findings\">مشاهده یافته‌های امنیتی</a><a href=\"/portal/tenants/{}/engagements/{}/controls\">مشاهده کنترل‌های امنیتی</a><a href=\"/portal/tenants/{}/engagements/{}/evidence\">مشاهده مدارک شواهد</a><a href=\"/portal/tenants/{}/engagements/{}/assignments\">مشاهده تخصیص اعضا</a></li>",
                     escape_html(name),
                     escape_html(status),
                     escape_html(start),
                     escape_html(end),
+                    lifecycle_form,
                     escape_html(tenant_id),
                     escape_html(id),
                     escape_html(tenant_id),
