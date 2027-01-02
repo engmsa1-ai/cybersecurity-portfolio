@@ -165,15 +165,13 @@ pub fn validate_content_signature(
     let normalized = media_type.trim().to_ascii_lowercase();
     let matches = match normalized.as_str() {
         "application/pdf" => prefix.starts_with(b"%PDF-"),
-        "image/png" => prefix.starts_with(b"\\x89PNG\\r\\n\\x1a\\n"),
+        "image/png" => prefix.starts_with(b"\x89PNG\r\n\x1a\n"),
         "image/jpeg" => prefix.starts_with(&[0xff, 0xd8, 0xff]),
-        "image/webp" => {
-            prefix.len() >= 12 && &prefix[..4] == b"RIFF" && &prefix[8..12] == b"WEBP"
-        }
+        "image/webp" => prefix.len() >= 12 && &prefix[..4] == b"RIFF" && &prefix[8..12] == b"WEBP",
         "application/zip" => {
-            prefix.starts_with(b"PK\\x03\\x04")
-                || prefix.starts_with(b"PK\\x05\\x06")
-                || prefix.starts_with(b"PK\\x07\\x08")
+            prefix.starts_with(b"PK\x03\x04")
+                || prefix.starts_with(b"PK\x05\x06")
+                || prefix.starts_with(b"PK\x07\x08")
         }
         "text/plain" | "text/csv" | "application/json" => {
             let utf8_valid = match std::str::from_utf8(prefix) {
@@ -187,17 +185,20 @@ pub fn validate_content_signature(
                 .copied()
                 .skip_while(|byte| byte.is_ascii_whitespace())
                 .collect::<Vec<_>>();
-            let lower = String::from_utf8_lossy(&trimmed[..trimmed.len().min(32)])
-                .to_ascii_lowercase();
+            let lower =
+                String::from_utf8_lossy(&trimmed[..trimmed.len().min(32)]).to_ascii_lowercase();
             let looks_like_html = lower.starts_with("<html")
                 || lower.starts_with("<!doctype html")
                 || lower.starts_with("<script");
             let looks_like_executable = prefix.starts_with(b"MZ")
-                || prefix.starts_with(b"\\x7fELF")
+                || prefix.starts_with(b"\x7fELF")
                 || prefix.starts_with(b"#!");
             let looks_like_json = !normalized.eq("application/json")
                 || trimmed.is_empty()
-                || matches!(trimmed[0], b'{' | b'[' | b'"' | b'-' | b'0'..=b'9' | b't' | b'f' | b'n');
+                || matches!(
+                    trimmed[0],
+                    b'{' | b'[' | b'"' | b'-' | b'0'..=b'9' | b't' | b'f' | b'n'
+                );
             utf8_valid && !looks_like_html && !looks_like_executable && looks_like_json
         }
         _ => false,
@@ -558,15 +559,15 @@ mod tests {
     fn validates_binary_content_signatures_against_declared_media_type() {
         for (media_type, prefix) in [
             ("application/pdf", b"%PDF-1.7".as_slice()),
-            ("image/png", b"\\x89PNG\\r\\n\\x1a\\n".as_slice()),
+            ("image/png", b"\x89PNG\r\n\x1a\n".as_slice()),
             ("image/jpeg", &[0xff, 0xd8, 0xff, 0xe0][..]),
             ("image/webp", b"RIFF0000WEBP".as_slice()),
-            ("application/zip", b"PK\\x03\\x04".as_slice()),
+            ("application/zip", b"PK\x03\x04".as_slice()),
         ] {
             assert!(validate_content_signature(media_type, prefix).is_ok());
         }
         assert!(matches!(
-            validate_content_signature("application/pdf", b"MZ\\x90\\0"),
+            validate_content_signature("application/pdf", b"MZ\x90\\0"),
             Err(EvidenceScanError::InvalidContentSignature)
         ));
         assert!(matches!(
@@ -579,7 +580,7 @@ mod tests {
     fn rejects_html_and_executable_content_declared_as_text() {
         for (media_type, prefix) in [
             ("text/plain", b"<!doctype html><html>".as_slice()),
-            ("text/csv", b"MZ\\x90\\0".as_slice()),
+            ("text/csv", b"MZ\x90\\0".as_slice()),
             ("application/json", b"<script>alert(1)</script>".as_slice()),
             ("application/json", b"plain text".as_slice()),
         ] {
@@ -588,8 +589,8 @@ mod tests {
                 Err(EvidenceScanError::InvalidContentSignature)
             ));
         }
-        assert!(validate_content_signature("text/plain", b"hello, world\\n").is_ok());
-        assert!(validate_content_signature("text/csv", b"name,score\\nA,10\\n").is_ok());
+        assert!(validate_content_signature("text/plain", b"hello, world\n").is_ok());
+        assert!(validate_content_signature("text/csv", b"name,score\nA,10\n").is_ok());
         assert!(validate_content_signature("application/json", br#"{"ok":true}"#).is_ok());
     }
 
