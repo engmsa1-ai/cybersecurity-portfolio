@@ -6,7 +6,12 @@
 
 use sha2::{Digest, Sha256};
 use sqlx::{FromRow, PgPool, Postgres, Transaction};
-use tokio::io::{AsyncRead, AsyncReadExt};
+use std::time::Duration;
+
+use tokio::{
+    io::{AsyncRead, AsyncReadExt},
+    time::timeout,
+};
 
 use crate::tenant_context::is_uuid;
 
@@ -75,6 +80,8 @@ pub enum EvidenceScanError {
     InvalidExpectedDigest,
     #[error("evidence object stream could not be read")]
     ObjectRead(#[source] std::io::Error),
+    #[error("evidence object stream exceeded its read deadline")]
+    ObjectReadTimeout,
     #[error("evidence scan database operation failed")]
     Database(#[from] sqlx::Error),
 }
@@ -144,6 +151,28 @@ pub async fn verify_object_stream<R>(
 where
     R: AsyncRead + Unpin,
 {
+    verify_object_stream_with_timeouts(
+        reader,
+        expected_size,
+        expected_sha256,
+        Duration::from_secs(30),
+        Duration::from_secs(600),
+    )
+    .await
+}
+
+/// Internal timeout-injectable implementation keeps production deadlines fixed
+/// while allowing deterministic, fast timeout regression tests.
+async fn verify_object_stream_with_timeouts<R>(
+    reader: &mut R,
+    expected_size: u64,
+    expected_sha256: Option<&str>,
+    idle_timeout: Duration,
+    total_timeout: Duration,
+) -> Result<VerifiedObjectStream, EvidenceScanError>
+where
+    R: AsyncRead + Unpin,
+{
     if expected_size == 0 {
         return Err(EvidenceScanError::InvalidEvidenceMetadata);
     }
@@ -157,33 +186,40 @@ where
         }
     }
 
-    let mut buffer = [0_u8; 64 * 1024];
-    let mut total = 0_u64;
-    let mut hasher = Sha256::new();
+    let verification = timeout(total_timeout, async {
+        let mut buffer = [0_u8; 64 * 1024];
+        let mut total = 0_u64;
+        let mut hasher = Sha256::new();
 
-    loop {
-        let read = reader
-            .read(&mut buffer)
-            .await
-            .map_err(EvidenceScanError::ObjectRead)?;
-        if read == 0 {
-            break;
+        loop {
+            let read = timeout(idle_timeout, reader.read(&mut buffer))
+                .await
+                .map_err(|_| EvidenceScanError::ObjectReadTimeout)?
+                .map_err(EvidenceScanError::ObjectRead)?;
+            if read == 0 {
+                break;
+            }
+
+            total = total
+                .checked_add(read as u64)
+                .ok_or(EvidenceScanError::EvidenceTooLarge)?;
+            if total > MAX_EVIDENCE_BYTES as u64 || total > expected_size {
+                return Err(EvidenceScanError::EvidenceTooLarge);
+            }
+            hasher.update(&buffer[..read]);
         }
 
-        total = total
-            .checked_add(read as u64)
-            .ok_or(EvidenceScanError::EvidenceTooLarge)?;
-        if total > MAX_EVIDENCE_BYTES as u64 || total > expected_size {
-            return Err(EvidenceScanError::EvidenceTooLarge);
-        }
-        hasher.update(&buffer[..read]);
-    }
+        Ok::<_, EvidenceScanError>((total, hasher.finalize()))
+    })
+    .await
+    .map_err(|_| EvidenceScanError::ObjectReadTimeout)??;
 
+    let (total, hash) = verification;
     if total != expected_size {
         return Err(EvidenceScanError::ObjectLengthMismatch);
     }
 
-    let digest = format!("{:x}", hasher.finalize());
+    let digest = format!("{hash:x}");
     if expected_sha256.is_some_and(|expected| !digest.eq_ignore_ascii_case(expected)) {
         return Err(EvidenceScanError::ObjectDigestMismatch);
     }
@@ -396,6 +432,34 @@ mod tests {
             result.sha256_hex,
             "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
         );
+    }
+
+    #[tokio::test]
+    async fn rejects_streams_that_exceed_the_idle_read_deadline() {
+        let (mut reader, _writer) = tokio::io::duplex(8);
+        let result = verify_object_stream_with_timeouts(
+            &mut reader,
+            1,
+            None,
+            Duration::from_millis(20),
+            Duration::from_secs(1),
+        )
+        .await;
+        assert!(matches!(result, Err(EvidenceScanError::ObjectReadTimeout)));
+    }
+
+    #[tokio::test]
+    async fn rejects_streams_that_exceed_the_total_read_deadline() {
+        let (mut reader, _writer) = tokio::io::duplex(8);
+        let result = verify_object_stream_with_timeouts(
+            &mut reader,
+            1,
+            None,
+            Duration::from_secs(1),
+            Duration::from_millis(20),
+        )
+        .await;
+        assert!(matches!(result, Err(EvidenceScanError::ObjectReadTimeout)));
     }
 
     #[tokio::test]
