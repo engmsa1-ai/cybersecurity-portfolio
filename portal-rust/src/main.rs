@@ -2979,6 +2979,111 @@ async fn review_tenant_control_assessment(
     .await
 }
 
+
+type EvidenceCreateForm = (String, String, String, String, i64, String);
+
+fn parse_evidence_create_form(form: &str) -> Result<EvidenceCreateForm, StatusCode> {
+    let (mut csrf, mut evidence_type, mut filename, mut media_type, mut byte_size, mut sensitivity) =
+        (None, None, None, None, None, None);
+    for (key, value) in url::form_urlencoded::parse(form.as_bytes()) {
+        let target = match key.as_ref() {
+            "csrf_token" => &mut csrf,
+            "evidence_type" => &mut evidence_type,
+            "filename" => &mut filename,
+            "media_type" => &mut media_type,
+            "byte_size" => &mut byte_size,
+            "sensitivity" => &mut sensitivity,
+            _ => return Err(StatusCode::FORBIDDEN),
+        };
+        if target.replace(value.into_owned()).is_some() {
+            return Err(StatusCode::FORBIDDEN);
+        }
+    }
+    let (Some(csrf), Some(evidence_type), Some(filename), Some(media_type), Some(byte_size), Some(sensitivity)) =
+        (csrf, evidence_type, filename, media_type, byte_size, sensitivity)
+    else {
+        return Err(StatusCode::BAD_REQUEST);
+    };
+    let byte_size = byte_size.parse::<i64>().map_err(|_| StatusCode::BAD_REQUEST)?;
+    if !(1..=25_000_000).contains(&byte_size)
+        || !matches!(evidence_type.as_str(), "configuration" | "screenshot" | "log_export" | "policy_document" | "interview_note" | "other")
+        || !matches!(media_type.as_str(), "application/pdf" | "text/plain" | "text/csv" | "application/json" | "image/png" | "image/jpeg" | "image/webp" | "application/zip")
+        || !matches!(sensitivity.as_str(), "internal" | "confidential" | "restricted")
+        || filename.trim().is_empty()
+        || filename.contains('/') || filename.contains('\\')
+        || filename.chars().any(char::is_control)
+        || filename.chars().count() > 255
+    {
+        return Err(StatusCode::BAD_REQUEST);
+    }
+    Ok((csrf, evidence_type, filename.trim().to_owned(), media_type, byte_size, sensitivity))
+}
+
+async fn create_tenant_evidence(
+    Path((tenant_id, engagement_id)): Path<(String, String)>,
+    State(state): State<bff::BffState>,
+    request: axum::extract::Request,
+) -> Response {
+    if !bff::valid_uuid(&tenant_id) || !bff::valid_uuid(&engagement_id) {
+        return StatusCode::BAD_REQUEST.into_response();
+    }
+    let Some(identity) = request.extensions().get::<serde_json::Value>() else {
+        return StatusCode::SERVICE_UNAVAILABLE.into_response();
+    };
+    if !matches!(
+        membership_role(identity, &tenant_id),
+        Some("tenant_administrator" | "engagement_manager" | "assessor")
+    ) {
+        return StatusCode::FORBIDDEN.into_response();
+    }
+    let (cookie, origin, form) = match read_portal_csrf_form(request).await {
+        Ok(values) => values,
+        Err(status) => return status.into_response(),
+    };
+    let (csrf, evidence_type, filename, media_type, byte_size, sensitivity) =
+        match parse_evidence_create_form(&form) {
+            Ok(values) => values,
+            Err(status) => return status.into_response(),
+        };
+    if !global_line_assessment_portal::session_tokens::csrf_token_matches(
+        &[csrf.as_str()],
+        &cookie,
+    ) {
+        return StatusCode::FORBIDDEN.into_response();
+    }
+    let payload = serde_json::json!({
+        "evidenceType": evidence_type,
+        "filename": filename,
+        "mediaType": media_type,
+        "byteSize": byte_size,
+        "sensitivity": sensitivity
+    });
+    let upstream = match axum::http::Request::builder()
+        .method("POST")
+        .uri(format!("/api/v1/tenants/{tenant_id}/engagements/{engagement_id}/evidence"))
+        .header(COOKIE, &cookie)
+        .header(ORIGIN, &origin)
+        .header(
+            global_line_assessment_portal::session_tokens::CSRF_HEADER_NAME,
+            csrf,
+        )
+        .header(CONTENT_TYPE, "application/json")
+        .body(Body::from(payload.to_string()))
+    {
+        Ok(request) => request,
+        Err(_) => return StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+    };
+    let response = bff::proxy(upstream, state).await;
+    if response.status().is_success() {
+        Redirect::to(&format!(
+            "/portal/tenants/{tenant_id}/engagements/{engagement_id}/evidence"
+        ))
+        .into_response()
+    } else {
+        response
+    }
+}
+
 async fn tenant_evidence(
     Path((tenant_id, engagement_id)): Path<(String, String)>,
     State(state): State<bff::BffState>,
@@ -3556,7 +3661,7 @@ fn build_app(session_state: bff::BffState) -> Router {
         )
         .route(
             "/portal/tenants/{tenant_id}/engagements/{engagement_id}/evidence",
-            get(tenant_evidence),
+            get(tenant_evidence).post(create_tenant_evidence),
         )
         .route("/portal/tenants/{tenant_id}/members", get(tenant_members))
         .route(
