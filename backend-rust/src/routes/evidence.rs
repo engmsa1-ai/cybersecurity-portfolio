@@ -332,16 +332,8 @@ pub async fn create(
         .map_err(|error| map_database_error(error, "evidence metadata create"))?;
 
     sqlx::query(
-        r#"INSERT INTO audit_events
-             (tenant_id, actor_user_id, action, resource_type, resource_id, request_id, outcome, metadata)
-           VALUES ($1::uuid, $2::uuid, 'evidence.metadata_registered',
-                   'evidence_reference', $3::uuid,
-                   nullif(current_setting('app.request_id', true), ''),
-                   'success',
-                   jsonb_build_object('engagement_id', $4::uuid, 'evidence_type', $5))"#,
+        "SELECT public.app_record_audit_event('evidence.metadata_registered', 'evidence_reference', $1::uuid, jsonb_build_object('engagement_id', $2::uuid, 'evidence_type', $3::text))",
     )
-    .bind(&scoped.tenant.tenant_id)
-    .bind(&scoped.tenant.user_id)
     .bind(&item.id)
     .bind(&engagement_id)
     .bind(&request.evidence_type)
