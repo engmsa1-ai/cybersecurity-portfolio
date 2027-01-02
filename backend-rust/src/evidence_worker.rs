@@ -6,7 +6,7 @@
 
 use crate::{
     evidence_object_store::{
-        EvidenceObjectReader, EvidenceObjectStore, EvidenceObjectStoreError,
+        EvidenceObjectReader, EvidenceObjectStore,
         EvidenceObjectVerificationError, open_and_verify_leased_object,
     },
     evidence_scan::{EvidenceScanLease, ScanVerdict, VerifiedObjectStream},
@@ -41,6 +41,109 @@ pub trait EvidenceMalwareScanner: Send + Sync {
 pub struct EvidenceScanOutcome {
     pub verified_object: VerifiedObjectStream,
     pub verdict: ScanVerdict,
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum LeaseHeartbeatError<E> {
+    #[error("evidence scan lease is no longer owned by this worker")]
+    LeaseLost,
+    #[error("evidence scan lease renewal failed")]
+    Renewal(E),
+    #[error("lease heartbeat interval must be greater than zero")]
+    InvalidInterval,
+}
+
+/// Keep a long-running scan alive only while its fencing token can be renewed.
+/// If renewal fails or ownership is lost, the scan future is dropped immediately.
+pub async fn run_with_lease_heartbeat<F, Fut, R, RFut, T, E>(
+    operation: F,
+    mut renew: R,
+    heartbeat_interval: Duration,
+) -> Result<T, LeaseHeartbeatError<E>>
+where
+    F: FnOnce() -> Fut,
+    Fut: Future<Output = T>,
+    R: FnMut() -> RFut,
+    RFut: Future<Output = Result<bool, E>>,
+{
+    if heartbeat_interval.is_zero() {
+        return Err(LeaseHeartbeatError::InvalidInterval);
+    }
+
+    let operation = operation();
+    tokio::pin!(operation);
+    let mut heartbeat = interval_at(Instant::now() + heartbeat_interval, heartbeat_interval);
+    heartbeat.set_missed_tick_behavior(MissedTickBehavior::Delay);
+
+    loop {
+        tokio::select! {
+            result = &mut operation => return Ok(result),
+            _ = heartbeat.tick() => {
+                match renew().await {
+                    Ok(true) => {}
+                    Ok(false) => return Err(LeaseHeartbeatError::LeaseLost),
+                    Err(error) => return Err(LeaseHeartbeatError::Renewal(error)),
+                }
+            }
+        }
+    }
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum WorkerPoolError {
+    #[error("worker pool concurrency must be greater than zero")]
+    InvalidConcurrency,
+    #[error("a worker task failed before returning a result")]
+    TaskFailed,
+}
+
+/// Run a batch with a strict upper bound on concurrently active tasks.
+/// Results are returned in completion order. A failed task aborts remaining work.
+pub async fn run_bounded_batch<L, T, F, Fut>(
+    items: Vec<L>,
+    max_concurrency: usize,
+    operation: F,
+) -> Result<Vec<T>, WorkerPoolError>
+where
+    L: Send + 'static,
+    T: Send + 'static,
+    F: Fn(L) -> Fut + Send + Sync + 'static,
+    Fut: Future<Output = T> + Send + 'static,
+{
+    if max_concurrency == 0 {
+        return Err(WorkerPoolError::InvalidConcurrency);
+    }
+
+    let operation = Arc::new(operation);
+    let mut pending = items.into_iter();
+    let mut tasks = JoinSet::new();
+    let mut results = Vec::new();
+
+    loop {
+        while tasks.len() < max_concurrency {
+            let Some(item) = pending.next() else {
+                break;
+            };
+            let operation = Arc::clone(&operation);
+            tasks.spawn(async move { operation(item).await });
+        }
+
+        if tasks.is_empty() {
+            break;
+        }
+
+        match tasks.join_next().await {
+            Some(Ok(result)) => results.push(result),
+            Some(Err(_)) => {
+                tasks.abort_all();
+                while tasks.join_next().await.is_some() {}
+                return Err(WorkerPoolError::TaskFailed);
+            }
+            None => break,
+        }
+    }
+
+    Ok(results)
 }
 
 /// Verify the private object first, then reopen it as a stream for the malware
@@ -84,7 +187,11 @@ where
 mod tests {
     use super::*;
     use crate::evidence_object_store::EvidenceObjectStore;
-    use sha2::{Digest, Sha256};
+    use std::{future::Future, sync::Arc, time::Duration};
+
+use tokio::{task::JoinSet, time::{Instant, interval_at, MissedTickBehavior}};
+
+use sha2::{Digest, Sha256};
     use std::sync::atomic::{AtomicUsize, Ordering};
     use tokio::io::AsyncReadExt;
 
@@ -168,6 +275,82 @@ mod tests {
             opens: AtomicUsize::new(0),
         };
         (store, lease)
+    }
+
+
+    #[tokio::test]
+    async fn heartbeat_renews_until_operation_finishes() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        let renewals = Arc::new(AtomicUsize::new(0));
+        let observed = Arc::clone(&renewals);
+
+        let result = run_with_lease_heartbeat(
+            || async {
+                tokio::time::sleep(Duration::from_millis(35)).await;
+                42_u8
+            },
+            move || {
+                let observed = Arc::clone(&observed);
+                async move {
+                    observed.fetch_add(1, Ordering::SeqCst);
+                    Ok::<bool, ()>(true)
+                }
+            },
+            Duration::from_millis(5),
+        )
+        .await
+        .unwrap();
+
+        assert_eq!(result, 42);
+        assert!(renewals.load(Ordering::SeqCst) >= 1);
+    }
+
+    #[tokio::test]
+    async fn heartbeat_cancels_operation_when_lease_is_lost() {
+        let result = run_with_lease_heartbeat(
+            || async {
+                tokio::time::sleep(Duration::from_secs(5)).await;
+                42_u8
+            },
+            || async { Ok::<bool, ()>(false) },
+            Duration::from_millis(1),
+        )
+        .await;
+
+        assert!(matches!(result, Err(LeaseHeartbeatError::LeaseLost)));
+    }
+
+    #[tokio::test]
+    async fn bounded_pool_never_exceeds_configured_concurrency() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        let active = Arc::new(AtomicUsize::new(0));
+        let peak = Arc::new(AtomicUsize::new(0));
+        let active_for_task = Arc::clone(&active);
+        let peak_for_task = Arc::clone(&peak);
+
+        let results = run_bounded_batch((0_u8..8).collect(), 3, move |item| {
+            let active = Arc::clone(&active_for_task);
+            let peak = Arc::clone(&peak_for_task);
+            async move {
+                let now = active.fetch_add(1, Ordering::SeqCst) + 1;
+                peak.fetch_max(now, Ordering::SeqCst);
+                tokio::time::sleep(Duration::from_millis(3)).await;
+                active.fetch_sub(1, Ordering::SeqCst);
+                item * 2
+            }
+        })
+        .await
+        .unwrap();
+
+        assert_eq!(results.len(), 8);
+        assert!(peak.load(Ordering::SeqCst) <= 3);
+        assert!(peak.load(Ordering::SeqCst) >= 2);
+    }
+
+    #[tokio::test]
+    async fn bounded_pool_rejects_zero_concurrency() {
+        let result = run_bounded_batch::<u8, u8, _, _>(vec![1], 0, |item| async move { item }).await;
+        assert!(matches!(result, Err(WorkerPoolError::InvalidConcurrency)));
     }
 
     #[tokio::test]
