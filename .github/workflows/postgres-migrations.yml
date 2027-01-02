@@ -119,7 +119,12 @@ jobs:
         env:
           OIDC_TEST_DATABASE_URL: postgresql://oidc_ci_login:ci-only-oidc-password@127.0.0.1:5432/global_line_migration_test
         run: |
-          cargo generate-lockfile
+          set -euo pipefail
+          if [[ ! -s Cargo.lock ]]; then
+            echo "::error::Cargo.lock must be committed; PostgreSQL integration tests may not resolve a new dependency graph."
+            exit 1
+          fi
+          cargo metadata --locked --format-version 1 > /tmp/cargo-metadata.json
           cargo test -p global-line-assessment-api --test oidc_transaction_repository --locked
       - name: Provision restricted portal-session runtime login and fixture
         env:
