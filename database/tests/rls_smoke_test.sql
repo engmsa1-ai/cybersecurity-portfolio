@@ -355,7 +355,7 @@ END $$;
 SET ROLE evidence_scanner;
 BEGIN;
 SELECT set_config('app.tenant_id','11111111-1111-4111-8111-111111111111',true);
-DO $
+DO $rls$
 BEGIN
   IF (SELECT count(*) FROM evidence_references) <> 2 THEN
     RAISE EXCEPTION 'tenant A scanner queue must contain exactly its two evidence records';
@@ -370,16 +370,16 @@ BEGIN
   IF FOUND THEN
     RAISE EXCEPTION 'tenant A scanner modified tenant B evidence';
   END IF;
-END $;
+END $rls$;
 SELECT set_config('app.tenant_id','22222222-2222-4222-8222-222222222222',true);
-DO $
+DO $rls$
 BEGIN
   IF (SELECT count(*) FROM evidence_references) <> 1 THEN
     RAISE EXCEPTION 'tenant B scanner queue must contain exactly its own evidence record';
   END IF;
-END $;
+END $rls$;
 SELECT set_config('app.tenant_id','11111111-1111-4111-8111-111111111111',true);
-DO $
+DO $rls$
 BEGIN
   BEGIN
     UPDATE evidence_references
