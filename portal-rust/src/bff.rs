@@ -12,6 +12,7 @@ use axum::{
     },
     response::{IntoResponse, Response},
 };
+use crate::evidence_contract::{ControlAssessmentStatus, ReviewStatus};
 use reqwest::{Client, redirect::Policy};
 use std::time::Duration;
 use url::Url;
@@ -404,15 +405,8 @@ fn valid_control_assessment_list(
             && control_code.chars().count() <= 80
             && !title.trim().is_empty()
             && title.chars().count() <= 300
-            && matches!(
-                status,
-                "not_assessed"
-                    | "in_progress"
-                    | "needs_improvement"
-                    | "meets_expectation"
-                    | "out_of_scope"
-            )
-            && matches!(review_status, "pending" | "accepted" | "rejected")
+            && ControlAssessmentStatus::parse(status).is_some()
+            && ReviewStatus::parse(review_status).is_some()
             && optional_timestamp("assessed_at")
             && optional_text("notes", 5000)
             && optional_text("review_notes", 5000)
