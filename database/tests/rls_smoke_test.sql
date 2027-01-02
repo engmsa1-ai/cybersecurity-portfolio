@@ -401,7 +401,7 @@ UPDATE evidence_references
    SET upload_status = 'quarantined'
  WHERE tenant_id = '11111111-1111-4111-8111-111111111111';
 
--- A scanner cannot bypass the lease API by writing a verdict directly.
+-- A scanner cannot bypass the lease API by writing a verdict or attempt counter directly.
 DO $rls$
 BEGIN
   BEGIN
@@ -409,6 +409,14 @@ BEGIN
        SET scan_status = 'clean'
      WHERE tenant_id = '11111111-1111-4111-8111-111111111111';
     RAISE EXCEPTION 'scanner recorded a clean verdict without a lease';
+  EXCEPTION WHEN check_violation THEN
+    NULL;
+  END;
+  BEGIN
+    UPDATE evidence_references
+       SET scan_attempts = 99
+     WHERE tenant_id = '11111111-1111-4111-8111-111111111111';
+    RAISE EXCEPTION 'scanner modified attempt counter without acquiring a lease';
   EXCEPTION WHEN check_violation THEN
     NULL;
   END;
