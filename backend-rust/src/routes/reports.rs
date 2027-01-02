@@ -454,7 +454,8 @@ fn can_preview(role: TenantRole, report_status: evidence_contract::ReportStatus)
 }
 
 fn can_publish_report(role: TenantRole, report_status: evidence_contract::ReportStatus) -> bool {
-    role == TenantRole::TenantAdministrator && report_status == evidence_contract::ReportStatus::Approved
+    role == TenantRole::TenantAdministrator
+        && report_status == evidence_contract::ReportStatus::Approved
 }
 
 #[derive(Debug, FromRow)]
@@ -544,7 +545,8 @@ pub async fn preview(
     .map_err(|error| map_error(error, "report preview metadata"))?
     .ok_or(StatusCode::NOT_FOUND)?;
 
-    let report_status = evidence_contract::ReportStatus::parse(&report.status).ok_or(StatusCode::NOT_FOUND)?;
+    let report_status =
+        evidence_contract::ReportStatus::parse(&report.status).ok_or(StatusCode::NOT_FOUND)?;
     if !can_preview(role, report_status) {
         return Err(StatusCode::NOT_FOUND);
     }
