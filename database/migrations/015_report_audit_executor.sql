@@ -21,6 +21,8 @@ END
 $roles$;
 
 GRANT USAGE ON SCHEMA public TO report_audit_executor, assessment_api_runtime;
+GRANT EXECUTE ON FUNCTION public.app_can_access_engagement(uuid, uuid)
+  TO report_audit_executor;
 GRANT SELECT ON public.assessment_reports, public.memberships, public.app_users
   TO report_audit_executor;
 REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON public.audit_events FROM assessment_api_runtime;
