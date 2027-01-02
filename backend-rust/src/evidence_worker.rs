@@ -186,7 +186,7 @@ where
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::evidence_object_store::EvidenceObjectStore;
+    use crate::evidence_object_store::{EvidenceObjectStore, EvidenceObjectStoreError};
     use std::{future::Future, sync::Arc, time::Duration};
 
 use tokio::{task::JoinSet, time::{Instant, interval_at, MissedTickBehavior}};
