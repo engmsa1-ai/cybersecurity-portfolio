@@ -6240,4 +6240,5 @@ mod tests {
         );
         assert!(html.contains("ثبت مشخصات مدرک"));
         assert!(html.contains("این فرم فقط فراداده را ثبت می‌کند"));
-    }}
+    }
+}
