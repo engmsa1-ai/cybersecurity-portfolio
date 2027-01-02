@@ -208,8 +208,7 @@ pub async fn create(
     .fetch_one(&mut *scoped.tx)
     .await
     .map_err(|e| map_error(e, "report create"))?;
-    // Migration 012 owns report audit events through its AFTER INSERT/UPDATE trigger.
-    // Do not append a second route-level audit row here.
+    record_report_audit(&mut scoped, &item.id, "report.created").await?;
     scoped
         .tx
         .commit()
@@ -222,6 +221,29 @@ pub async fn create(
             note: "Report workflow record created. On-demand PDF export is available; signed archival and evidence attachment are not configured.",
         }),
     ))
+}
+
+async fn record_report_audit(
+    scoped: &mut crate::tenant_context::TenantScopedTransaction,
+    report_id: &str,
+    action: &'static str,
+) -> Result<(), StatusCode> {
+    sqlx::query(
+        r#"INSERT INTO audit_events
+             (tenant_id, actor_user_id, action, resource_type, resource_id, request_id, outcome)
+           VALUES (
+             $1::uuid, $2::uuid, $3, 'report', $4::uuid,
+             nullif(current_setting('app.request_id', true), ''), 'success'
+           )"#,
+    )
+    .bind(&scoped.tenant.tenant_id)
+    .bind(&scoped.tenant.user_id)
+    .bind(action)
+    .bind(report_id)
+    .execute(&mut *scoped.tx)
+    .await
+    .map_err(|error| map_error(error, "report audit event insertion"))?;
+    Ok(())
 }
 
 async fn lock_report_status(
@@ -276,6 +298,7 @@ pub async fn submit(
     if changed.is_none() {
         return Err(StatusCode::CONFLICT);
     }
+    record_report_audit(&mut scoped, &report_id, "report.submitted").await?;
     scoped
         .tx
         .commit()
@@ -351,6 +374,7 @@ pub async fn approve(
     if changed.is_none() {
         return Err(StatusCode::CONFLICT);
     }
+    record_report_audit(&mut scoped, &report_id, "report.approved").await?;
     scoped
         .tx
         .commit()
@@ -400,6 +424,7 @@ pub async fn reject(
     if changed.is_none() {
         return Err(StatusCode::CONFLICT);
     }
+    record_report_audit(&mut scoped, &report_id, "report.rejected").await?;
     scoped
         .tx
         .commit()
