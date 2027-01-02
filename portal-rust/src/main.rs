@@ -720,6 +720,90 @@ fn parse_engagement_create_form(
     ))
 }
 
+
+fn parse_engagement_transition_form(form: &str) -> Result<(String, String, String), StatusCode> {
+    let (mut csrf, mut expected_status, mut status) = (None, None, None);
+    for (key, value) in url::form_urlencoded::parse(form.as_bytes()) {
+        let target = match key.as_ref() {
+            "csrf_token" => &mut csrf,
+            "expected_status" => &mut expected_status,
+            "status" => &mut status,
+            _ => return Err(StatusCode::FORBIDDEN),
+        };
+        if target.replace(value.into_owned()).is_some() {
+            return Err(StatusCode::FORBIDDEN);
+        }
+    }
+    let (Some(csrf), Some(expected_status), Some(status)) = (csrf, expected_status, status) else {
+        return Err(StatusCode::BAD_REQUEST);
+    };
+    let valid = |value: &str| matches!(value, "draft" | "active" | "in_review" | "completed" | "cancelled");
+    if !valid(&expected_status) || !valid(&status) || expected_status == status {
+        return Err(StatusCode::BAD_REQUEST);
+    }
+    Ok((csrf, expected_status, status))
+}
+
+async fn transition_tenant_engagement(
+    Path((tenant_id, engagement_id)): Path<(String, String)>,
+    State(state): State<bff::BffState>,
+    request: axum::extract::Request,
+) -> Response {
+    if !bff::valid_uuid(&tenant_id) || !bff::valid_uuid(&engagement_id) {
+        return StatusCode::BAD_REQUEST.into_response();
+    }
+    let Some(identity) = request.extensions().get::<serde_json::Value>() else {
+        return StatusCode::SERVICE_UNAVAILABLE.into_response();
+    };
+    if !matches!(
+        membership_role(identity, &tenant_id),
+        Some("tenant_administrator" | "engagement_manager")
+    ) {
+        return StatusCode::FORBIDDEN.into_response();
+    }
+    let (cookie, origin, form) = match read_portal_csrf_form(request).await {
+        Ok(values) => values,
+        Err(status) => return status.into_response(),
+    };
+    let (csrf, expected_status, status) = match parse_engagement_transition_form(&form) {
+        Ok(values) => values,
+        Err(status) => return status.into_response(),
+    };
+    if !global_line_assessment_portal::session_tokens::csrf_token_matches(
+        &[csrf.as_str()],
+        &cookie,
+    ) {
+        return StatusCode::FORBIDDEN.into_response();
+    }
+    let payload = serde_json::json!({
+        "expectedStatus": expected_status,
+        "status": status
+    });
+    let upstream = match axum::http::Request::builder()
+        .method("PATCH")
+        .uri(format!(
+            "/api/v1/tenants/{tenant_id}/engagements/{engagement_id}/status"
+        ))
+        .header(COOKIE, &cookie)
+        .header(ORIGIN, &origin)
+        .header(
+            global_line_assessment_portal::session_tokens::CSRF_HEADER_NAME,
+            csrf,
+        )
+        .header(CONTENT_TYPE, "application/json")
+        .body(Body::from(payload.to_string()))
+    {
+        Ok(request) => request,
+        Err(_) => return StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+    };
+    let response = bff::proxy(upstream, state).await;
+    if response.status().is_success() {
+        Redirect::to(&format!("/portal/tenants/{tenant_id}/engagements")).into_response()
+    } else {
+        response
+    }
+}
+
 async fn create_tenant_engagement(
     Path(tenant_id): Path<String>,
     State(state): State<bff::BffState>,
@@ -3301,6 +3385,10 @@ fn build_app(session_state: bff::BffState) -> Router {
         .route(
             "/portal/tenants/{tenant_id}/engagements",
             get(tenant_engagements).post(create_tenant_engagement),
+        )
+        .route(
+            "/portal/tenants/{tenant_id}/engagements/{engagement_id}/status",
+            post(transition_tenant_engagement),
         )
         .route(
             "/portal/tenants/{tenant_id}/engagements/{engagement_id}/assignments",
