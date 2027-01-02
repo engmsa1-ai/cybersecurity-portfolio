@@ -152,6 +152,24 @@ BEGIN
     RAISE EXCEPTION 'evidence scanner actor guard missing';
   END IF;
 
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_trigger
+     WHERE tgname = 'engagement_assignment_serialize'
+       AND tgrelid = 'public.engagement_assignments'::regclass
+       AND NOT tgisinternal
+  ) THEN
+    RAISE EXCEPTION 'engagement assignment serialization trigger missing';
+  END IF;
+
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_proc p
+     WHERE p.oid = 'public.lock_engagement_assignment_mutation()'::regprocedure
+       AND NOT p.prosecdef
+       AND 'search_path=pg_catalog, public' = ANY(p.proconfig)
+  ) THEN
+    RAISE EXCEPTION 'engagement assignment serialization trigger function contract mismatch';
+  END IF;
+
   IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'evidence_scanner'
                  AND NOT rolsuper AND NOT rolbypassrls) THEN
     RAISE EXCEPTION 'evidence_scanner role must be non-superuser and NOBYPASSRLS';
