@@ -1,5 +1,5 @@
--- Route-level report audit writes use a narrowly scoped SECURITY DEFINER function.
--- The API runtime may append report events but never receives direct audit table INSERT.
+-- All API audit writes use a tenant-scoped SECURITY DEFINER function.
+-- The API runtime may append allowlisted events but never inserts directly.
 BEGIN;
 
 DO $roles$
@@ -25,8 +25,6 @@ GRANT EXECUTE ON FUNCTION public.app_can_access_engagement(uuid, uuid)
   TO report_audit_executor;
 GRANT SELECT ON public.assessment_reports, public.memberships, public.app_users,
   public.engagements, public.findings, public.evidence_references
-  TO report_audit_executor;
-GRANT EXECUTE ON FUNCTION public.app_can_access_engagement(uuid, uuid)
   TO report_audit_executor;
 REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON public.audit_events FROM assessment_api_runtime;
 REVOKE UPDATE, DELETE, TRUNCATE ON public.audit_events FROM report_audit_executor;
@@ -55,6 +53,8 @@ BEGIN
   IF context_tenant_id IS NULL
      OR context_actor_id IS NULL
      OR p_resource_id IS NULL
+     OR p_action IS NULL
+     OR p_resource_type IS NULL
      OR NOT (
        (p_resource_type = 'report' AND p_action IN (
          'report.created', 'report.submitted', 'report.approved',
