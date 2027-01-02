@@ -63,6 +63,72 @@ pub struct EvidenceWorkerResult {
 }
 
 #[derive(Debug, thiserror::Error)]
+pub enum EvidenceWorkerBatchError {
+    #[error("worker batch concurrency must be between 1 and 100")]
+    InvalidConcurrency,
+    #[error("heartbeat interval must be positive and shorter than the lease duration")]
+    InvalidHeartbeatConfiguration,
+    #[error("evidence batch could not be claimed")]
+    Claim(#[source] EvidenceScanError),
+    #[error("worker task failed before returning a result")]
+    Task(#[source] WorkerPoolError),
+}
+
+/// Claim and process one tenant-scoped batch. The number of leases requested
+/// never exceeds the worker concurrency, so this process does not hold a large
+/// queue of leased work while waiting for a local slot. Individual item errors
+/// are returned in the result vector; a panic/join failure aborts remaining tasks.
+pub async fn process_tenant_batch<S, M>(
+    repository: Arc<EvidenceScanRepository>,
+    store: Arc<S>,
+    malware_engine: Arc<M>,
+    tenant_id: &str,
+    max_concurrency: usize,
+    lease_seconds: i32,
+    heartbeat_interval: Duration,
+) -> Result<Vec<Result<EvidenceWorkerResult, EvidenceWorkerProcessError>>, EvidenceWorkerBatchError>
+where
+    S: EvidenceObjectStore + 'static,
+    M: EvidenceMalwareScanner + 'static,
+{
+    if !(1..=100).contains(&max_concurrency) {
+        return Err(EvidenceWorkerBatchError::InvalidConcurrency);
+    }
+    if heartbeat_interval.is_zero()
+        || lease_seconds <= 0
+        || heartbeat_interval >= Duration::from_secs(lease_seconds as u64)
+    {
+        return Err(EvidenceWorkerBatchError::InvalidHeartbeatConfiguration);
+    }
+
+    let batch_size = i32::try_from(max_concurrency)
+        .map_err(|_| EvidenceWorkerBatchError::InvalidConcurrency)?;
+    let leases = repository
+        .claim_batch(tenant_id, batch_size, lease_seconds)
+        .await
+        .map_err(EvidenceWorkerBatchError::Claim)?;
+
+    run_bounded_batch(leases, max_concurrency, move |lease| {
+        let repository = Arc::clone(&repository);
+        let store = Arc::clone(&store);
+        let malware_engine = Arc::clone(&malware_engine);
+        async move {
+            process_leased_evidence(
+                repository.as_ref(),
+                store.as_ref(),
+                malware_engine.as_ref(),
+                &lease,
+                lease_seconds,
+                heartbeat_interval,
+            )
+            .await
+        }
+    })
+    .await
+    .map_err(EvidenceWorkerBatchError::Task)
+}
+
+#[derive(Debug, thiserror::Error)]
 pub enum EvidenceWorkerProcessError {
     #[error("lease heartbeat interval must be shorter than the lease duration")]
     InvalidHeartbeatConfiguration,
