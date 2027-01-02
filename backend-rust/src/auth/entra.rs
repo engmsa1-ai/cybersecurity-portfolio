@@ -335,7 +335,7 @@ impl OidcVerifier {
             .headers()
             .get(reqwest::header::CONTENT_TYPE)
             .and_then(|value| value.to_str().ok())
-            .is_some_and(is_json_content_type);
+            .is_some_and(Self::is_json_content_type);
         if !response.status().is_success()
             || !is_json_response
             || response
@@ -1024,9 +1024,9 @@ mod tests {
 
     #[test]
     fn jwks_requires_json_content_type() {
-        assert!(is_json_content_type("application/json"));
+        assert!(OidcVerifier::is_json_content_type("application/json"));
         assert!(is_json_content_type("Application/JSON; charset=utf-8"));
-        assert!(!is_json_content_type("text/html"));
+        assert!(!OidcVerifier::is_json_content_type("text/html"));
         assert!(!is_json_content_type("application/jsonp"));
         assert!(!is_json_content_type("application/xml"));
         assert!(!is_json_content_type(""));
