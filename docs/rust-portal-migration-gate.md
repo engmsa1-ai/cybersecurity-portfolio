@@ -3,7 +3,7 @@
 **Status:** Open engineering gate — not approved for merge or production.
 **Repository:** `engmsa1-ai/cybersecurity-portfolio`
 **Tracked PR:** #61
-**Reviewed head:** `99fe3201dc0a55e80d22003cb6273c0b0a3c60db`
+**Reviewed head:** `de61f6ce19643fb071f2c425346b5d4278973b88`
 
 This document records verified migration blockers so that legacy assets are removed only after their behavior has a tested Rust replacement. A successful Rust build alone is not evidence of feature parity.
 
@@ -170,3 +170,12 @@ At database test commit `99fe3201dc0a55e80d22003cb6273c0b0a3c60db`, extended the
 - This complements the existing visibility assertion and unassigned-finding write denial, so the evidence table now has explicit same-tenant read-isolation and write-isolation regression coverage.
 
 The test source has been committed and retrieved, but has **not** been executed against PostgreSQL in this turn. No RLS pass is claimed. The test uses the existing disposable-database smoke-test fixture; CI must execute it on the exact PR head before this gate can be accepted.
+
+
+## Scanner queue fixture consistency — 2027-01-02
+
+A follow-up review of the same-tenant evidence fixture found that the dedicated scanner smoke test still expected one clean evidence row even though the fixture now seeds two tenant-A evidence rows (one in the assessor's assigned engagement and one in an unassigned engagement). The scanner policy is intentionally tenant-queue scoped, so the scanner update covers both tenant-A rows.
+
+At commit `de61f6ce19643fb071f2c425346b5d4278973b88`, corrected the scanner assertion to expect both tenant-queue records to transition to the clean/available state. This prevents the new isolation fixture from creating a false-negative scanner lifecycle test.
+
+The SQL test has been source-reviewed only; it has not been executed against PostgreSQL in this turn. The scanner role's production grant graph and deployment configuration still require independent review. No CI or runtime pass is claimed.
