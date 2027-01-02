@@ -206,7 +206,7 @@ BEGIN
     RAISE EXCEPTION 'assessor must see only their own assignment';
   END IF;
 END $$;
-DO $$
+DO $
 BEGIN
   BEGIN
     INSERT INTO findings (tenant_id, engagement_id, title, description, severity)
@@ -216,7 +216,26 @@ BEGIN
   EXCEPTION WHEN insufficient_privilege THEN
     NULL;
   END;
-END $$;
+END $;
+
+DO $
+BEGIN
+  BEGIN
+    INSERT INTO evidence_references
+      (tenant_id, engagement_id, evidence_type, storage_object_key, original_filename, media_type, byte_size)
+    VALUES
+      ('11111111-1111-4111-8111-111111111111',
+       'dddddddd-4444-4444-8444-dddddddddddd',
+       'other',
+       'quarantine/11111111-1111-4111-8111-111111111111/assessor-unassigned-write',
+       'assessor-unassigned.txt',
+       'text/plain',
+       24);
+    RAISE EXCEPTION 'assessor inserted evidence into an unassigned engagement';
+  EXCEPTION WHEN insufficient_privilege THEN
+    NULL;
+  END;
+END $;
 ROLLBACK;
 RESET ROLE;
 
