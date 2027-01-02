@@ -1199,6 +1199,13 @@ fn render_reports(
         membership_role(identity, tenant_id),
         Some("tenant_administrator" | "engagement_manager" | "assessor")
     );
+    let role = membership_role(identity, tenant_id);
+    let can_submit = matches!(role, Some("tenant_administrator" | "engagement_manager"));
+    let can_approve = matches!(role, Some("tenant_administrator" | "reviewer"));
+    let current_user_id = identity
+        .get("user")
+        .and_then(|user| user.get("id"))
+        .and_then(serde_json::Value::as_str);
     let create_form = match (can_create, csrf_token) {
         (true, Some(token)) => format!(
             "<section class=\"panel\"><h2>ایجاد پیش‌نویس گزارش</h2><p>گزارش در وضعیت پیش‌نویس ساخته می‌شود و برای بازبینی باید جداگانه ارسال شود.</p><form method=\"post\" action=\"/portal/tenants/{}/{}/reports\"><input type=\"hidden\" name=\"csrf_token\" value=\"{}\"><button type=\"submit\">ایجاد پیش‌نویس گزارش</button></form></section>",
@@ -1215,7 +1222,7 @@ fn render_reports(
             let version = item.get("report_version").and_then(serde_json::Value::as_i64).unwrap_or_default();
             let status = item.get("status").and_then(serde_json::Value::as_str).unwrap_or("نامشخص");
             let created = item.get("created_at").and_then(serde_json::Value::as_str).unwrap_or("—");
-            let actions = if bff::valid_uuid(id) {
+            let mut actions = if bff::valid_uuid(id) {
                 format!(
                     "<a href=\"/api/v1/tenants/{}/reports/{}/preview\" target=\"_blank\" rel=\"noopener noreferrer\">پیش‌نمایش گزارش</a> <a href=\"/api/v1/tenants/{}/reports/{}/pdf\">دریافت PDF (متن لاتین)</a>",
                     escape_html(tenant_id),
@@ -1225,6 +1232,33 @@ fn render_reports(
                 )
             } else {
                 String::new()
+            };
+            if let Some(token) = csrf_token.filter(|_| bff::valid_uuid(id)) {
+                let generated_by = item
+                    .get("generated_by")
+                    .and_then(serde_json::Value::as_str);
+                let action = if status == "draft" && can_submit {
+                    Some(("submit", "ارسال برای بازبینی"))
+                } else if status == "in_review"
+                    && can_approve
+                    && generated_by.is_some()
+                    && generated_by != current_user_id
+                {
+                    Some(("approve", "تأیید گزارش"))
+                } else {
+                    None
+                };
+                if let Some((action, label)) = action {
+                    actions.push_str(&format!(
+                        "<form method=\"post\" action=\"/portal/tenants/{}/{}/reports/{}/{}\"><input type=\"hidden\" name=\"csrf_token\" value=\"{}\"><button type=\"submit\">{}</button></form>",
+                        escape_html(tenant_id),
+                        escape_html(engagement_id),
+                        escape_html(id),
+                        action,
+                        escape_html(token),
+                        label
+                    ));
+                }
             };
             format!("<tr><td>{}</td><td>{}</td><td>{}</td><td>{}</td><td>{}</td></tr>",
                 version, escape_html(status), escape_html(created), actions, escape_html(id))
