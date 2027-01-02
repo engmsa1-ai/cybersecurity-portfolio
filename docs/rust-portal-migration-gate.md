@@ -310,3 +310,17 @@ Static source inspection is not a Cargo build. Fresh Rust CI, PostgreSQL integra
 The internal Rust lease projection now includes the private object-store key plus original filename, media type, and declared byte size. These fields are returned only by the scanner repository, not by the public evidence API. They provide the minimum metadata needed for the next private-storage adapter and bounded download validation.
 
 The scanner worker must treat the object key as an opaque server-generated locator: it must never accept a client-supplied key, concatenate it into a filesystem path, log it, or expose it in telemetry. The object-storage adapter must enforce a byte limit independently of the declared metadata size and verify the actual content type/signature before scanning.
+
+
+### Pre-retrieval evidence metadata validation
+
+The Rust scanner boundary now exposes `validate_scan_object_metadata` for use before any object-store retrieval. It rejects:
+- empty, oversized, absolute, backslash-containing, control-character, or traversal-style object keys;
+- missing, zero, negative, or greater-than-100-MiB declared object sizes;
+- overlong or control-character-containing filename and media-type metadata.
+
+The 100-MiB limit is a conservative initial application ceiling and must be reconciled with the product's accepted evidence-size policy before deployment. It does not replace a streaming byte counter in the object-store adapter; actual downloaded bytes must be capped independently. Filename and media type remain descriptive metadata and must never be trusted as proof of file type.
+
+Validation is a pre-fetch guard, not a verdict operation. Verdict finalization remains independently fenced by tenant, evidence ID, claim token, active state, and lease expiry so invalid descriptive metadata cannot prevent an error verdict from being recorded when appropriate.
+
+Unit tests cover valid metadata, path traversal/absolute keys, missing/zero/oversized size, and control characters. These tests are authored but await a fresh Cargo CI result.
