@@ -4697,6 +4697,8 @@ mod tests {
         assert!(html.contains("مشاهده یافته‌های امنیتی"));
         assert!(html.contains("مشاهده کنترل‌های امنیتی"));
         assert!(html.contains("مشاهده مدارک شواهد"));
+        assert!(html.contains("<nav aria-label=\"ناوبری اصلی\">"));
+        assert!(html.contains("href=\"/portal/tenants/22222222-2222-4222-8222-222222222222/engagements\" aria-current=\"page\""));
 
         // A valid UUID is only a lookup selector; it does not grant tenant access.
         let outsider = build_app(state)
@@ -5523,6 +5525,53 @@ mod tests {
         assert!(!html.contains("/portal/tenants/33333333-3333-4333-8333-333333333333/members"));
         assert!(!html.contains("not-a-uuid"));
         assert!(html.contains("Research &lt;Tenant&gt;"));
+    }
+
+    #[test]
+    fn tenant_navigation_marks_the_matching_workspace_route_as_current() {
+        let tenant_id = "22222222-2222-4222-8222-222222222222";
+        let identity = serde_json::json!({
+            "memberships": [{
+                "tenantId": tenant_id,
+                "tenantName": "Example Tenant",
+                "role": "tenant_administrator"
+            }]
+        });
+        for active in [
+            format!("/portal/tenants/{tenant_id}/engagements"),
+            format!("/portal/tenants/{tenant_id}/members"),
+            format!("/portal/tenants/{tenant_id}/audit"),
+        ] {
+            let html = render_workspace_navigation(Some(&identity), &active);
+            assert_eq!(html.matches("aria-current=\"page\"").count(), 1);
+            assert!(html.contains(&format!(
+                "href=\"{active}\" aria-current=\"page\""
+            )));
+        }
+    }
+
+    #[test]
+    fn tenant_workspace_wrapper_preserves_document_and_adds_accessible_navigation() {
+        let tenant_id = "22222222-2222-4222-8222-222222222222";
+        let identity = serde_json::json!({
+            "memberships": [{
+                "tenantId": tenant_id,
+                "tenantName": "Example Tenant",
+                "role": "tenant_administrator"
+            }]
+        });
+        let document = "<!doctype html><html lang=\"fa\" dir=\"rtl\"><head></head><body><main class=\"main\" id=\"main-content\"><h1>ارزیابی‌ها</h1></main></body></html>".to_owned();
+        let wrapped = render_tenant_workspace_document(
+            &identity,
+            &format!("/portal/tenants/{tenant_id}/engagements"),
+            document,
+        );
+        assert!(wrapped.contains("<div class=\"shell\">"));
+        assert!(wrapped.contains("<nav aria-label=\"ناوبری اصلی\">"));
+        assert!(wrapped.contains("href=\"/portal/tenants/22222222-2222-4222-8222-222222222222/engagements\" aria-current=\"page\""));
+        assert!(wrapped.contains("<main class=\"main\" id=\"main-content\">"));
+        assert!(wrapped.contains("</main></div></body>"));
+        assert_eq!(wrapped.matches("aria-current=\"page\"").count(), 1);
     }
 
     #[test]
