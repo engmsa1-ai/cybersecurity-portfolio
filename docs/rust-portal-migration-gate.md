@@ -219,3 +219,6 @@ The same edit normalized five malformed single-dollar PL/pgSQL block delimiters 
 ### Scanner smoke-test delimiter correction
 
 A follow-up source inspection found three scanner-specific PL/pgSQL blocks still had incomplete dollar delimiters after the previous edit. Commit `46ca53c6b5c6e00da8eed6b137067b5f61b3e396` changes those blocks to the explicit `$rls$` delimiter and matching terminators. Static inspection is required again before considering this SQL ready to execute.
+
+
+The final scanner test delimiter pass at `54764d7e5b113211411fe7d16be11e495cbecd76` also aligns the third scanner PL/pgSQL block's closing `$rls$` tag. The opener/closer count is checked against the exact branch file before any execution claim.
