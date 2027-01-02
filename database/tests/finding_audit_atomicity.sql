@@ -83,6 +83,49 @@ BEGIN
   IF NOT EXISTS (SELECT 1 FROM findings WHERE id = committed_finding) THEN
     RAISE EXCEPTION 'valid finding mutation is missing';
   END IF;
+
+  -- A failed update audit must roll the UPDATE itself back.
+  BEGIN
+    UPDATE findings SET severity = 'critical'
+     WHERE id = committed_finding AND tenant_id = fixture_tenant;
+
+    INSERT INTO audit_events
+      (tenant_id, actor_user_id, action, resource_type, resource_id, outcome)
+    VALUES
+      (fixture_tenant, gen_random_uuid(), 'finding.updated', 'finding',
+       committed_finding, 'success');
+
+    RAISE EXCEPTION 'update audit insert unexpectedly accepted an unknown actor';
+  EXCEPTION
+    WHEN foreign_key_violation THEN
+      NULL;
+  END;
+
+  IF (SELECT severity FROM findings WHERE id = committed_finding) IS DISTINCT FROM 'moderate' THEN
+    RAISE EXCEPTION 'finding UPDATE survived failed audit insertion';
+  END IF;
+
+  UPDATE findings SET severity = 'high'
+   WHERE id = committed_finding AND tenant_id = fixture_tenant;
+
+  INSERT INTO audit_events
+    (tenant_id, actor_user_id, action, resource_type, resource_id, outcome)
+  VALUES
+    (fixture_tenant, fixture_actor, 'finding.updated', 'finding',
+     committed_finding, 'success');
+
+  IF (SELECT count(*) FROM audit_events
+       WHERE tenant_id = fixture_tenant
+         AND resource_type = 'finding'
+         AND resource_id = committed_finding
+         AND action IN ('finding.created', 'finding.updated')
+         AND actor_user_id = fixture_actor) <> 2 THEN
+    RAISE EXCEPTION 'expected one create and one update audit event';
+  END IF;
+
+  IF (SELECT severity FROM findings WHERE id = committed_finding) IS DISTINCT FROM 'high' THEN
+    RAISE EXCEPTION 'successful finding UPDATE is missing';
+  END IF;
 END
 $$;
 
