@@ -421,6 +421,42 @@ fn valid_control_assessment_list(
     })
 }
 
+fn valid_assignment_list(payload: &serde_json::Value) -> bool {
+    let Some(object) = payload.as_object() else { return false; };
+    if !has_exact_keys(object, &["items"]) { return false; }
+    let Some(items) = object.get("items").and_then(serde_json::Value::as_array) else {
+        return false;
+    };
+    if items.len() > 500 { return false; }
+    let mut ids = std::collections::HashSet::new();
+    items.iter().all(|item| {
+        let Some(item) = item.as_object() else { return false; };
+        if !has_exact_keys(item, &[
+            "id", "membership_id", "user_id", "email", "display_name",
+            "assignment_role", "status", "assigned_at", "revoked_at"
+        ]) { return false; }
+        let field = |key: &str| item.get(key).and_then(serde_json::Value::as_str);
+        let (Some(id), Some(membership_id), Some(user_id), Some(role), Some(status), Some(assigned_at)) =
+            (field("id"), field("membership_id"), field("user_id"), field("assignment_role"), field("status"), field("assigned_at"))
+        else { return false; };
+        let optional_text = |key: &str, max: usize| item.get(key).is_some_and(|value| {
+            value.is_null() || value.as_str().is_some_and(|text| text.chars().count() <= max)
+        });
+        let optional_timestamp = |key: &str| item.get(key).is_some_and(|value| {
+            value.is_null() || value.as_str().is_some_and(valid_created_at)
+        });
+        valid_uuid(id) && ids.insert(id)
+            && valid_uuid(membership_id) && valid_uuid(user_id)
+            && matches!(role, "engagement_manager" | "assessor" | "reviewer" | "client_viewer")
+            && matches!(status, "active" | "revoked")
+            && valid_created_at(assigned_at)
+            && optional_timestamp("revoked_at")
+            && optional_text("email", 254)
+            && optional_text("display_name", 200)
+            && (status != "revoked" || field("revoked_at").is_some())
+    })
+}
+
 fn valid_evidence_list(payload: &serde_json::Value) -> bool {
     let Some(object) = payload.as_object() else {
         return false;
@@ -1288,6 +1324,39 @@ impl BffState {
         if !valid_remediation_list(&payload, tenant_id, finding_id) {
             return Err(());
         }
+        Ok(payload)
+    }
+
+    /// Fetch a bounded assignment list for one tenant engagement. The API independently
+    /// enforces engagement-manager authorization and PostgreSQL RLS.
+    pub async fn portal_assignments(
+        &self,
+        cookie: &HeaderValue,
+        tenant_id: &str,
+        engagement_id: &str,
+    ) -> Result<serde_json::Value, ()> {
+        if !valid_uuid(tenant_id) || !valid_uuid(engagement_id) {
+            return Err(());
+        }
+        let path = format!("/api/v1/tenants/{tenant_id}/engagements/{engagement_id}/assignments");
+        let target = self.target(&path).map_err(|_| ())?;
+        let response = self.client.get(target)
+            .header(reqwest::header::COOKIE, cookie.as_bytes())
+            .header(reqwest::header::ACCEPT, "application/json")
+            .send().await.map_err(|_| ())?;
+        if response.status() != StatusCode::OK { return Err(()); }
+        let content_type = response.headers().get(CONTENT_TYPE)
+            .and_then(|value| value.to_str().ok())
+            .and_then(|value| value.split(';').next()).map(str::trim);
+        if !content_type.is_some_and(|value| value.eq_ignore_ascii_case("application/json")) {
+            return Err(());
+        }
+        let Some(length) = response.content_length() else { return Err(()); };
+        if length > 512 * 1024 { return Err(()); }
+        let bytes = response.bytes().await.map_err(|_| ())?;
+        if bytes.len() > 512 * 1024 || bytes.len() as u64 != length { return Err(()); }
+        let payload: serde_json::Value = serde_json::from_slice(&bytes).map_err(|_| ())?;
+        if !valid_assignment_list(&payload) { return Err(()); }
         Ok(payload)
     }
 
@@ -3438,4 +3507,37 @@ mod tests {
         unexpected["items"][0]["storage_object_key"] = serde_json::json!("private");
         assert!(!valid_remediation_list(&unexpected, tenant_id, finding_id));
     }
+    #[test]
+    fn assignment_list_contract_rejects_malformed_or_ambiguous_records() {
+        let valid = serde_json::json!({"items":[{
+            "id":"88888888-8888-4888-8888-888888888888",
+            "membership_id":"77777777-7777-4777-8777-777777777777",
+            "user_id":"11111111-1111-4111-8111-111111111111",
+            "email":"reviewer@example.test",
+            "display_name":"Reviewer",
+            "assignment_role":"reviewer",
+            "status":"active",
+            "assigned_at":"2027-01-01T12:30:45.123456Z",
+            "revoked_at":null
+        }]});
+        assert!(valid_assignment_list(&valid));
+        assert!(valid_assignment_list(&serde_json::json!({"items":[]})));
+        let mut extra = valid.clone();
+        extra["items"][0]["storage_key"] = serde_json::json!("must-not-leak");
+        assert!(!valid_assignment_list(&extra));
+        let mut invalid_role = valid.clone();
+        invalid_role["items"][0]["assignment_role"] = serde_json::json!("tenant_administrator");
+        assert!(!valid_assignment_list(&invalid_role));
+        let mut duplicate = valid.clone();
+        duplicate["items"].as_array_mut().unwrap().push(valid["items"][0].clone());
+        assert!(!valid_assignment_list(&duplicate));
+        let mut invalid_timestamp = valid.clone();
+        invalid_timestamp["items"][0]["assigned_at"] = serde_json::json!("yesterday");
+        assert!(!valid_assignment_list(&invalid_timestamp));
+        let mut invalid_revocation = valid.clone();
+        invalid_revocation["items"][0]["status"] = serde_json::json!("revoked");
+        assert!(!valid_assignment_list(&invalid_revocation));
+    }
+
+
 }
