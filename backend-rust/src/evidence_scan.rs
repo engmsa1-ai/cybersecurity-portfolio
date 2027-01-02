@@ -120,7 +120,14 @@ pub fn validate_scan_object_metadata(lease: &EvidenceScanLease) -> Result<(), Ev
     }
 
     if lease.original_filename.as_ref().is_some_and(|name| {
-        name.is_empty() || name.len() > MAX_FILENAME_BYTES || name.chars().any(char::is_control)
+        name.is_empty()
+            || name.len() > MAX_FILENAME_BYTES
+            || matches!(name.as_str(), "." | "..")
+            || name.contains('/')
+            || name.contains('\\')
+            || name.ends_with('.')
+            || name.ends_with(' ')
+            || name.chars().any(char::is_control)
     }) {
         return Err(EvidenceScanError::InvalidEvidenceMetadata);
     }
@@ -407,13 +414,23 @@ mod tests {
     }
 
     #[test]
-    fn rejects_control_characters_in_descriptive_metadata() {
-        let mut lease = sample_lease();
-        lease.original_filename = Some("report\nsecret.pdf".into());
-        assert!(matches!(
-            validate_scan_object_metadata(&lease),
-            Err(EvidenceScanError::InvalidEvidenceMetadata)
-        ));
+    fn rejects_unsafe_filename_paths_and_control_characters() {
+        for filename in [
+            "../secret.pdf",
+            r"..\secret.pdf",
+            ".",
+            "..",
+            "trailing-dot.",
+            "trailing-space ",
+            "report\nsecret.pdf",
+        ] {
+            let mut lease = sample_lease();
+            lease.original_filename = Some(filename.into());
+            assert!(matches!(
+                validate_scan_object_metadata(&lease),
+                Err(EvidenceScanError::InvalidEvidenceMetadata)
+            ), "unsafe filename accepted: {filename:?}");
+        }
     }
 
     #[tokio::test]
