@@ -480,7 +480,8 @@ pub async fn preview(
     .map_err(|error| map_error(error, "report preview metadata"))?
     .ok_or(StatusCode::NOT_FOUND)?;
 
-    if !can_preview(role, &report.status) {
+    let report_status = ReportStatus::parse(&report.status).ok_or(StatusCode::NOT_FOUND)?;
+    if !can_preview(role, report_status) {
         return Err(StatusCode::NOT_FOUND);
     }
 
@@ -1299,7 +1300,7 @@ mod tests {
     fn publication_requires_tenant_administrator_and_approved_status() {
         assert!(can_publish_report(
             TenantRole::TenantAdministrator,
-            "approved"
+            ReportStatus::Approved
         ));
 
         for role in [
@@ -1309,34 +1310,35 @@ mod tests {
             TenantRole::ClientViewer,
         ] {
             assert!(
-                !can_publish_report(role, "approved"),
+                !can_publish_report(role, ReportStatus::Approved),
                 "non-administrator role {role:?} must not publish"
             );
         }
 
         for status in [
-            "draft",
-            "in_review",
-            "rejected",
-            "published",
-            "withdrawn",
-            "APPROVED",
-            "",
-            "unknown",
+            ReportStatus::Draft,
+            ReportStatus::InReview,
+            ReportStatus::Rejected,
+            ReportStatus::Published,
         ] {
-            assert!(
-                !can_publish_report(TenantRole::TenantAdministrator, status),
-                "administrator must not publish status {status:?}"
-            );
+            assert!(!can_publish_report(TenantRole::TenantAdministrator, status));
+        }
+        for status in ["withdrawn", "APPROVED", "", "unknown"] {
+            assert!(ReportStatus::parse(status).is_none());
         }
     }
 
     #[test]
     fn client_viewers_can_preview_only_published_reports() {
-        for status in ["draft", "in_review", "approved", "rejected", "withdrawn"] {
-            assert!(!can_preview(TenantRole::ClientViewer, status), "{status}");
+        for status in [
+            ReportStatus::Draft,
+            ReportStatus::InReview,
+            ReportStatus::Approved,
+            ReportStatus::Rejected,
+        ] {
+            assert!(!can_preview(TenantRole::ClientViewer, status));
         }
-        assert!(can_preview(TenantRole::ClientViewer, "published"));
+        assert!(can_preview(TenantRole::ClientViewer, ReportStatus::Published));
     }
 
     #[test]
@@ -1347,8 +1349,8 @@ mod tests {
             TenantRole::Assessor,
             TenantRole::Reviewer,
         ] {
-            assert!(can_preview(role, "draft"));
-            assert!(can_preview(role, "in_review"));
+            assert!(can_preview(role, ReportStatus::Draft));
+            assert!(can_preview(role, ReportStatus::InReview));
         }
     }
 
