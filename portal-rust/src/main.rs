@@ -208,54 +208,156 @@ async fn tenant_assignments(
     let Some(cookie) = cookies.next() else {
         return Redirect::to("/auth/entra/start").into_response();
     };
-    if cookies.next().is_some() || !bff::valid_uuid(&tenant_id) || !bff::valid_uuid(&engagement_id)
-    {
+    if cookies.next().is_some() || !bff::valid_uuid(&tenant_id) || !bff::valid_uuid(&engagement_id) {
         return StatusCode::BAD_REQUEST.into_response();
     }
     let Some(identity) = request.extensions().get::<serde_json::Value>().cloned() else {
         return StatusCode::SERVICE_UNAVAILABLE.into_response();
     };
-    let role = identity
-        .get("memberships")
-        .and_then(serde_json::Value::as_array)
-        .and_then(|memberships| {
-            memberships.iter().find(|membership| {
-                membership
-                    .get("tenantId")
-                    .and_then(serde_json::Value::as_str)
-                    == Some(tenant_id.as_str())
-            })
-        })
-        .and_then(|membership| membership.get("role"))
-        .and_then(serde_json::Value::as_str);
+    let role = membership_role(&identity, &tenant_id);
     if !matches!(role, Some("tenant_administrator" | "engagement_manager")) {
         return StatusCode::FORBIDDEN.into_response();
     }
-    let payload = match state
-        .portal_assignments(cookie, &tenant_id, &engagement_id)
-        .await
-    {
+    let csrf_token = cookie.to_str().ok()
+        .and_then(global_line_assessment_portal::session_tokens::csrf_token_from_cookie_header);
+    let payload = match state.portal_assignments(cookie, &tenant_id, &engagement_id).await {
         Ok(payload) => payload,
-        Err(()) => {
-            return (
-                StatusCode::BAD_GATEWAY,
-                Html(render_assignments(
-                    &identity,
-                    &tenant_id,
-                    &engagement_id,
-                    None,
-                )),
-            )
-                .into_response();
-        }
+        Err(()) => return (
+            StatusCode::BAD_GATEWAY,
+            Html(render_assignments(&identity, &tenant_id, &engagement_id, None, None, role, None)),
+        ).into_response(),
     };
-    Html(render_assignments(
-        &identity,
-        &tenant_id,
-        &engagement_id,
-        Some(&payload),
-    ))
-    .into_response()
+    let members = if role == Some("tenant_administrator") {
+        state.portal_members(cookie, &tenant_id, None, None, Some("active")).await.ok()
+    } else { None };
+    Html(render_assignments(&identity, &tenant_id, &engagement_id, Some(&payload), csrf_token, role, members.as_ref())).into_response()
+}
+
+fn parse_assignment_create_form(form: &str) -> Result<(String, String, String), StatusCode> {
+    let (mut csrf, mut membership_id, mut assignment_role) = (None, None, None);
+    for (key, value) in url::form_urlencoded::parse(form.as_bytes()) {
+        let target = match key.as_ref() {
+            "csrf_token" => &mut csrf,
+            "membership_id" => &mut membership_id,
+            "assignment_role" => &mut assignment_role,
+            _ => return Err(StatusCode::FORBIDDEN),
+        };
+        if target.replace(value.into_owned()).is_some() {
+            return Err(StatusCode::FORBIDDEN);
+        }
+    }
+    let (Some(csrf), Some(membership_id), Some(assignment_role)) = (csrf, membership_id, assignment_role) else {
+        return Err(StatusCode::BAD_REQUEST);
+    };
+    if !bff::valid_uuid(&membership_id)
+        || !matches!(assignment_role.as_str(), "engagement_manager" | "assessor" | "reviewer" | "client_viewer")
+    {
+        return Err(StatusCode::BAD_REQUEST);
+    }
+    Ok((csrf, membership_id, assignment_role))
+}
+
+fn parse_assignment_revoke_form(form: &str) -> Result<String, StatusCode> {
+    let mut csrf = None;
+    for (key, value) in url::form_urlencoded::parse(form.as_bytes()) {
+        if key != "csrf_token" || csrf.is_some() {
+            return Err(StatusCode::FORBIDDEN);
+        }
+        csrf = Some(value.into_owned());
+    }
+    csrf.ok_or(StatusCode::BAD_REQUEST)
+}
+
+async fn create_tenant_assignment(
+    Path((tenant_id, engagement_id)): Path<(String, String)>,
+    State(state): State<bff::BffState>,
+    request: axum::extract::Request,
+) -> Response {
+    if !bff::valid_uuid(&tenant_id) || !bff::valid_uuid(&engagement_id) {
+        return StatusCode::BAD_REQUEST.into_response();
+    }
+    let Some(identity) = request.extensions().get::<serde_json::Value>().cloned() else {
+        return StatusCode::SERVICE_UNAVAILABLE.into_response();
+    };
+    let role = membership_role(&identity, &tenant_id);
+    let (cookie, origin, form) = match read_portal_csrf_form(request).await {
+        Ok(values) => values,
+        Err(status) => return status.into_response(),
+    };
+    let (csrf, membership_id, assignment_role) = match parse_assignment_create_form(&form) {
+        Ok(values) => values,
+        Err(status) => return status.into_response(),
+    };
+    let allowed = match role {
+        Some("tenant_administrator") => true,
+        Some("engagement_manager") => matches!(assignment_role.as_str(), "assessor" | "client_viewer"),
+        _ => false,
+    };
+    if !allowed {
+        return StatusCode::FORBIDDEN.into_response();
+    }
+    if !global_line_assessment_portal::session_tokens::csrf_token_matches(&[csrf.as_str()], &cookie) {
+        return StatusCode::FORBIDDEN.into_response();
+    }
+    let payload = serde_json::json!({"membershipId": membership_id, "assignmentRole": assignment_role});
+    let upstream = match axum::http::Request::builder()
+        .method("POST")
+        .uri(format!("/api/v1/tenants/{tenant_id}/engagements/{engagement_id}/assignments"))
+        .header(COOKIE, &cookie)
+        .header(ORIGIN, &origin)
+        .header(global_line_assessment_portal::session_tokens::CSRF_HEADER_NAME, &csrf)
+        .header(CONTENT_TYPE, "application/json")
+        .body(Body::from(payload.to_string()))
+    {
+        Ok(request) => request,
+        Err(_) => return StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+    };
+    let response = bff::proxy(upstream, state).await;
+    if response.status().is_success() {
+        Redirect::to(&format!("/portal/tenants/{tenant_id}/engagements/{engagement_id}/assignments")).into_response()
+    } else { response }
+}
+
+async fn revoke_tenant_assignment(
+    Path((tenant_id, engagement_id, assignment_id)): Path<(String, String, String)>,
+    State(state): State<bff::BffState>,
+    request: axum::extract::Request,
+) -> Response {
+    if !bff::valid_uuid(&tenant_id) || !bff::valid_uuid(&engagement_id) || !bff::valid_uuid(&assignment_id) {
+        return StatusCode::BAD_REQUEST.into_response();
+    }
+    let Some(identity) = request.extensions().get::<serde_json::Value>() else {
+        return StatusCode::SERVICE_UNAVAILABLE.into_response();
+    };
+    if !matches!(membership_role(identity, &tenant_id), Some("tenant_administrator" | "engagement_manager")) {
+        return StatusCode::FORBIDDEN.into_response();
+    }
+    let (cookie, origin, form) = match read_portal_csrf_form(request).await {
+        Ok(values) => values,
+        Err(status) => return status.into_response(),
+    };
+    let csrf = match parse_assignment_revoke_form(&form) {
+        Ok(value) => value,
+        Err(status) => return status.into_response(),
+    };
+    if !global_line_assessment_portal::session_tokens::csrf_token_matches(&[csrf.as_str()], &cookie) {
+        return StatusCode::FORBIDDEN.into_response();
+    }
+    let upstream = match axum::http::Request::builder()
+        .method("DELETE")
+        .uri(format!("/api/v1/tenants/{tenant_id}/engagements/{engagement_id}/assignments/{assignment_id}"))
+        .header(COOKIE, &cookie)
+        .header(ORIGIN, &origin)
+        .header(global_line_assessment_portal::session_tokens::CSRF_HEADER_NAME, &csrf)
+        .body(Body::empty())
+    {
+        Ok(request) => request,
+        Err(_) => return StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+    };
+    let response = bff::proxy(upstream, state).await;
+    if response.status().is_success() {
+        Redirect::to(&format!("/portal/tenants/{tenant_id}/engagements/{engagement_id}/assignments")).into_response()
+    } else { response }
 }
 
 fn render_assignments(
@@ -263,55 +365,54 @@ fn render_assignments(
     tenant_id: &str,
     engagement_id: &str,
     payload: Option<&serde_json::Value>,
+    csrf_token: Option<&str>,
+    role: Option<&str>,
+    members: Option<&serde_json::Value>,
 ) -> String {
-    let tenant_name = identity
-        .get("memberships")
-        .and_then(serde_json::Value::as_array)
-        .and_then(|items| {
-            items.iter().find(|item| {
-                item.get("tenantId").and_then(serde_json::Value::as_str) == Some(tenant_id)
-            })
-        })
-        .and_then(|item| item.get("tenantName"))
-        .and_then(serde_json::Value::as_str)
-        .unwrap_or("سازمان");
-    let rows = match payload
-        .and_then(|value| value.get("items"))
-        .and_then(serde_json::Value::as_array)
-    {
-        Some(items) if items.is_empty() => {
-            "<tr><td colspan=\"5\">برای این ارزیابی تخصیصی ثبت نشده است.</td></tr>".to_owned()
+    let tenant_name = identity.get("memberships").and_then(serde_json::Value::as_array)
+        .and_then(|items| items.iter().find(|item| item.get("tenantId").and_then(serde_json::Value::as_str) == Some(tenant_id)))
+        .and_then(|item| item.get("tenantName")).and_then(serde_json::Value::as_str).unwrap_or("سازمان");
+    let can_manage = matches!(role, Some("tenant_administrator" | "engagement_manager"));
+    let create_form = match (can_manage, csrf_token) {
+        (true, Some(token)) => {
+            let role_options = if role == Some("tenant_administrator") {
+                "<option value=\"engagement_manager\">مدیر ارزیابی</option><option value=\"assessor\">ارزیاب</option><option value=\"reviewer\">بازبین</option><option value=\"client_viewer\">مشاهده‌گر مشتری</option>"
+            } else {
+                "<option value=\"assessor\">ارزیاب</option><option value=\"client_viewer\">مشاهده‌گر مشتری</option>"
+            };
+            let member_options = members.and_then(|v| v.get("items")).and_then(serde_json::Value::as_array)
+                .map(|items| items.iter().filter_map(|item| {
+                    let id = item.get("id").and_then(serde_json::Value::as_str)?;
+                    if !bff::valid_uuid(id) { return None; }
+                    let name = item.get("display_name").and_then(serde_json::Value::as_str).unwrap_or("عضو بدون نام");
+                    let email = item.get("email").and_then(serde_json::Value::as_str).unwrap_or("—");
+                    Some(format!("<option value=\"{}\">{} — {}</option>", escape_html(id), escape_html(name), escape_html(email)))
+                }).collect::<Vec<_>>().join(""))
+                .filter(|v| !v.is_empty())
+                .unwrap_or_else(|| "<option value=\"\">شناسه عضویت فعال را وارد کنید</option>".to_owned());
+            format!("<section class=\"panel\"><h2>ایجاد تخصیص</h2><form method=\"post\" action=\"/portal/tenants/{}/{}/assignments\"><input type=\"hidden\" name=\"csrf_token\" value=\"{}\"><label for=\"membership_id\">عضویت فعال</label><select id=\"membership_id\" name=\"membership_id\" required>{}</select><label for=\"assignment_role\">نقش</label><select id=\"assignment_role\" name=\"assignment_role\" required>{}</select><button type=\"submit\">ثبت تخصیص</button></form></section>",
+                escape_html(tenant_id), escape_html(engagement_id), escape_html(token), member_options, role_options)
         }
-        Some(items) => items
-            .iter()
-            .map(|item| {
-                let value = |key: &str, fallback: &str| {
-                    item.get(key)
-                        .and_then(serde_json::Value::as_str)
-                        .unwrap_or(fallback)
-                };
-                format!(
-                    "<tr><td>{}</td><td>{}</td><td>{}</td><td>{}</td><td>{}</td></tr>",
-                    escape_html(value("display_name", "عضو بدون نام")),
-                    escape_html(value("email", "—")),
-                    escape_html(value("assignment_role", "—")),
-                    escape_html(value("status", "—")),
-                    escape_html(value("assigned_at", "—"))
-                )
-            })
-            .collect::<Vec<_>>()
-            .join("\n"),
-        None => {
-            "<tr><td colspan=\"5\">دریافت تخصیص‌ها ممکن نشد؛ مجوز مدیریت ارزیابی یا اتصال سرویس را بررسی کنید.</td></tr>".to_owned()
-        }
+        _ => String::new(),
     };
-    format!(
-        "<!doctype html><html lang=\"fa\" dir=\"rtl\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>تخصیص ارزیابی | Global Line</title><link rel=\"stylesheet\" href=\"/assets/app.css\"></head><body><main class=\"main\" id=\"main-content\"><a href=\"/portal/tenants/{}/engagements\">بازگشت به ارزیابی‌ها</a><section class=\"hero\"><h1>تخصیص اعضای ارزیابی</h1><p>سازمان: {}</p><p>شناسه ارزیابی: {}</p></section><section class=\"panel\"><p>این نما فقط تخصیص‌های موجود را نشان می‌دهد. ایجاد یا لغو تخصیص تا تکمیل فرم‌های امن و آزمون گردش‌کار فعال نشده است.</p><table><thead><tr><th>عضو</th><th>ایمیل</th><th>نقش تخصیص‌یافته</th><th>وضعیت</th><th>زمان تخصیص (UTC)</th></tr></thead><tbody>{}</tbody></table></section></main></body></html>",
-        escape_html(tenant_id),
-        escape_html(tenant_name),
-        escape_html(engagement_id),
-        rows
-    )
+    let rows = match payload.and_then(|v| v.get("items")).and_then(serde_json::Value::as_array) {
+        Some(items) if items.is_empty() => "<tr><td colspan=\"6\">برای این ارزیابی تخصیصی ثبت نشده است.</td></tr>".to_owned(),
+        Some(items) => items.iter().map(|item| {
+            let value = |key: &str, fallback: &str| item.get(key).and_then(serde_json::Value::as_str).unwrap_or(fallback);
+            let id = value("id", "");
+            let revoke = if can_manage && value("status", "") == "active" && bff::valid_uuid(id) {
+                csrf_token.map(|token| format!("<form method=\"post\" action=\"/portal/tenants/{}/{}/assignments/{}/revoke\"><input type=\"hidden\" name=\"csrf_token\" value=\"{}\"><button type=\"submit\">لغو تخصیص</button></form>",
+                    escape_html(tenant_id), escape_html(engagement_id), escape_html(id), escape_html(token))).unwrap_or_default()
+            } else { String::new() };
+            format!("<tr><td>{}</td><td>{}</td><td>{}</td><td>{}</td><td>{}</td><td>{}</td></tr>",
+                escape_html(value("display_name", "عضو بدون نام")), escape_html(value("email", "—")),
+                escape_html(value("assignment_role", "—")), escape_html(value("status", "—")),
+                escape_html(value("assigned_at", "—")), revoke)
+        }).collect::<Vec<_>>().join("\n"),
+        None => "<tr><td colspan=\"6\">دریافت تخصیص‌ها ممکن نشد؛ مجوز مدیریت ارزیابی یا اتصال سرویس را بررسی کنید.</td></tr>".to_owned(),
+    };
+    format!("<!doctype html><html lang=\"fa\" dir=\"rtl\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>تخصیص ارزیابی | Global Line</title><link rel=\"stylesheet\" href=\"/assets/app.css\"></head><body><main class=\"main\" id=\"main-content\"><a href=\"/portal/tenants/{}/engagements\">بازگشت به ارزیابی‌ها</a><section class=\"hero\"><h1>تخصیص اعضای ارزیابی</h1><p>سازمان: {}</p><p>شناسه ارزیابی: {}</p></section>{}<section class=\"panel\"><table><thead><tr><th>عضو</th><th>ایمیل</th><th>نقش تخصیص‌یافته</th><th>وضعیت</th><th>زمان تخصیص (UTC)</th><th>عملیات</th></tr></thead><tbody>{}</tbody></table></section></main></body></html>",
+        escape_html(tenant_id), escape_html(tenant_name), escape_html(engagement_id), create_form, rows)
 }
 
 async fn tenant_engagements(
@@ -3034,7 +3135,11 @@ fn build_app(session_state: bff::BffState) -> Router {
         )
         .route(
             "/portal/tenants/{tenant_id}/engagements/{engagement_id}/assignments",
-            get(tenant_assignments),
+            get(tenant_assignments).post(create_tenant_assignment),
+        )
+        .route(
+            "/portal/tenants/{tenant_id}/engagements/{engagement_id}/assignments/{assignment_id}/revoke",
+            post(revoke_tenant_assignment),
         )
         .route(
             "/portal/tenants/{tenant_id}/engagements/{engagement_id}/reports",
@@ -3139,6 +3244,43 @@ mod tests {
     use super::*;
 
     #[test]
+    fn assignment_create_and_revoke_form_parsers_reject_ambiguous_input() {
+        let valid = "csrf_token=token&membership_id=33333333-3333-4333-8333-333333333333&assignment_role=assessor";
+        assert_eq!(parse_assignment_create_form(valid).unwrap(),
+            ("token".to_owned(), "33333333-3333-4333-8333-333333333333".to_owned(), "assessor".to_owned()));
+        for invalid in [
+            "csrf_token=a&csrf_token=b&membership_id=33333333-3333-4333-8333-333333333333&assignment_role=assessor",
+            "csrf_token=a&membership_id=bad&assignment_role=assessor",
+            "csrf_token=a&membership_id=33333333-3333-4333-8333-333333333333&assignment_role=tenant_administrator",
+            "csrf_token=a&membership_id=33333333-3333-4333-8333-333333333333&assignment_role=assessor&extra=1",
+        ] { assert!(parse_assignment_create_form(invalid).is_err(), "{invalid}"); }
+        assert_eq!(parse_assignment_revoke_form("csrf_token=token").unwrap(), "token");
+        assert!(parse_assignment_revoke_form("csrf_token=a&csrf_token=b").is_err());
+        assert!(parse_assignment_revoke_form("csrf_token=a&unexpected=1").is_err());
+    }
+
+    #[test]
+    fn assignment_page_limits_engagement_manager_grants_and_escapes_member_fields() {
+        let tenant_id = "22222222-2222-4222-8222-222222222222";
+        let engagement_id = "33333333-3333-4333-8333-333333333333";
+        let identity = serde_json::json!({"memberships":[{"tenantId":tenant_id,"tenantName":"Example","role":"engagement_manager"}]});
+        let payload = serde_json::json!({"items":[{
+            "id":"44444444-4444-4444-8444-444444444444","membership_id":"55555555-5555-4555-8555-555555555555",
+            "user_id":"66666666-6666-4666-8666-666666666666","email":"member@example.test",
+            "display_name":"<script>alert(1)</script>","assignment_role":"assessor","status":"active",
+            "assigned_at":"2026-12-28T12:30:45.123456Z","revoked_at":null
+        }]});
+        let html = render_assignments(&identity, tenant_id, engagement_id, Some(&payload), Some("csrf-token"), Some("engagement_manager"), None);
+        assert!(html.contains("name=\"membership_id\""));
+        assert!(html.contains("value=\"assessor\""));
+        assert!(html.contains("value=\"client_viewer\""));
+        assert!(!html.contains("value=\"reviewer\""));
+        assert!(html.contains("/assignments/44444444-4444-4444-8444-444444444444/revoke"));
+        assert!(html.contains("&lt;script&gt;alert(1)&lt;/script&gt;"));
+        assert!(!html.contains("<script>alert(1)</script>"));
+    }
+
+    #[test]
     fn assignment_page_escapes_untrusted_member_fields() {
         let identity = serde_json::json!({
             "memberships": [{
@@ -3166,6 +3308,9 @@ mod tests {
             "22222222-2222-4222-8222-222222222222",
             "33333333-3333-4333-8333-333333333333",
             Some(&payload),
+            Some("csrf-test-token"),
+            Some("tenant_administrator"),
+            None,
         );
 
         assert!(!html.contains("<script>"));
@@ -3187,6 +3332,9 @@ mod tests {
             &identity,
             "22222222-2222-4222-8222-222222222222",
             "33333333-3333-4333-8333-333333333333",
+            None,
+            Some("csrf-test-token"),
+            Some("tenant_administrator"),
             None,
         );
 
