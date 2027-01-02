@@ -505,7 +505,11 @@ DO $rls$
 BEGIN
   BEGIN
     UPDATE evidence_references
-       SET upload_status = 'rejected', scan_status = 'malicious'
+       SET upload_status = 'rejected',
+           scan_status = 'malicious',
+           scan_claim_token = NULL,
+           scan_claimed_at = NULL,
+           scan_lease_expires_at = NULL
      WHERE id = (
        SELECT id FROM evidence_references
         WHERE tenant_id = '11111111-1111-4111-8111-111111111111'
