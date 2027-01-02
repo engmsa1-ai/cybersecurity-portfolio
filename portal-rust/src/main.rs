@@ -5448,8 +5448,15 @@ mod tests {
                 .unwrap();
             for directive in [
                 "default-src 'none'",
-                "object-src 'none'",
+                "script-src 'none'",
+                "style-src 'self'",
+                "img-src 'self'",
+                "connect-src 'self'",
+                "font-src 'self'",
                 "frame-src 'none'",
+                "object-src 'none'",
+                "worker-src 'none'",
+                "manifest-src 'self'",
                 "frame-ancestors 'none'",
                 "base-uri 'none'",
                 "form-action 'self'",
