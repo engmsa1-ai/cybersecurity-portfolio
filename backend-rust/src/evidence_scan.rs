@@ -426,10 +426,13 @@ mod tests {
         ] {
             let mut lease = sample_lease();
             lease.original_filename = Some(filename.into());
-            assert!(matches!(
-                validate_scan_object_metadata(&lease),
-                Err(EvidenceScanError::InvalidEvidenceMetadata)
-            ), "unsafe filename accepted: {filename:?}");
+            assert!(
+                matches!(
+                    validate_scan_object_metadata(&lease),
+                    Err(EvidenceScanError::InvalidEvidenceMetadata)
+                ),
+                "unsafe filename accepted: {filename:?}"
+            );
         }
     }
 
