@@ -228,7 +228,7 @@ async fn record_report_audit(
     report_id: &str,
     action: &'static str,
 ) -> Result<(), StatusCode> {
-    sqlx::query("SELECT public.app_record_report_audit($1::uuid, $2)")
+    sqlx::query("SELECT public.app_record_audit_event($2, 'report', $1::uuid, NULL)")
         .bind(report_id)
         .bind(action)
         .execute(&mut *scoped.tx)
