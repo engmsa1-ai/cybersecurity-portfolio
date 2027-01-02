@@ -510,6 +510,28 @@ fn valid_assignment_list(payload: &serde_json::Value) -> bool {
     })
 }
 
+fn valid_evidence_filename(value: &str) -> bool {
+    !value.trim().is_empty()
+        && value.chars().count() <= 255
+        && !value.contains('/')
+        && !value.contains('\\\\')
+        && !value.chars().any(char::is_control)
+}
+
+fn valid_evidence_media_type(value: &str) -> bool {
+    matches!(
+        value.trim().to_ascii_lowercase().as_str(),
+        "application/pdf"
+            | "text/plain"
+            | "text/csv"
+            | "application/json"
+            | "image/png"
+            | "image/jpeg"
+            | "image/webp"
+            | "application/zip"
+    )
+}
+
 fn valid_evidence_list(payload: &serde_json::Value) -> bool {
     let Some(object) = payload.as_object() else {
         return false;
@@ -628,7 +650,13 @@ fn valid_evidence_list(payload: &serde_json::Value) -> bool {
             && byte_size_ok
             && upload_scan_state_consistent
             && optional_text("original_filename", 255)
+            && item.get("original_filename").is_some_and(|value| {
+                value.is_null() || value.as_str().is_some_and(valid_evidence_filename)
+            })
             && optional_text("media_type", 120)
+            && item.get("media_type").is_some_and(|value| {
+                value.is_null() || value.as_str().is_some_and(valid_evidence_media_type)
+            })
             && optional_uuid_value(item.get("control_assessment_id"))
             && optional_timestamp("collected_at")
             && optional_timestamp("uploaded_at")
@@ -1969,6 +1997,33 @@ mod tests {
         let mut invalid_size = evidence_fixture();
         invalid_size["items"][0]["byte_size"] = serde_json::json!(25_000_001);
         assert!(!valid_evidence_list(&invalid_size));
+    }
+
+    #[test]
+    fn evidence_metadata_contract_rejects_unsafe_filenames_and_media_types() {
+        let mut empty_filename = evidence_fixture();
+        empty_filename["items"][0]["original_filename"] = serde_json::json!("  ");
+        assert!(!valid_evidence_list(&empty_filename));
+
+        let mut path_filename = evidence_fixture();
+        path_filename["items"][0]["original_filename"] = serde_json::json!("../private.png");
+        assert!(!valid_evidence_list(&path_filename));
+
+        let mut windows_path_filename = evidence_fixture();
+        windows_path_filename["items"][0]["original_filename"] = serde_json::json!("..\\\\private.png");
+        assert!(!valid_evidence_list(&windows_path_filename));
+
+        let mut control_character_filename = evidence_fixture();
+        control_character_filename["items"][0]["original_filename"] = serde_json::json!("image\\n.png");
+        assert!(!valid_evidence_list(&control_character_filename));
+
+        let mut unsupported_media_type = evidence_fixture();
+        unsupported_media_type["items"][0]["media_type"] = serde_json::json!("text/html");
+        assert!(!valid_evidence_list(&unsupported_media_type));
+
+        let mut mixed_case_media_type = evidence_fixture();
+        mixed_case_media_type["items"][0]["media_type"] = serde_json::json!("Image/PNG");
+        assert!(valid_evidence_list(&mixed_case_media_type));
     }
 
     #[test]
