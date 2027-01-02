@@ -380,7 +380,7 @@ fn render_assignments(
             } else {
                 "<option value=\"assessor\">ارزیاب</option><option value=\"client_viewer\">مشاهده‌گر مشتری</option>"
             };
-            let member_options = members.and_then(|v| v.get("items")).and_then(serde_json::Value::as_array)
+            let member_control = members.and_then(|v| v.get("items")).and_then(serde_json::Value::as_array)
                 .map(|items| items.iter().filter_map(|item| {
                     let id = item.get("id").and_then(serde_json::Value::as_str)?;
                     if !bff::valid_uuid(id) { return None; }
@@ -389,9 +389,10 @@ fn render_assignments(
                     Some(format!("<option value=\"{}\">{} — {}</option>", escape_html(id), escape_html(name), escape_html(email)))
                 }).collect::<Vec<_>>().join(""))
                 .filter(|v| !v.is_empty())
-                .unwrap_or_else(|| "<option value=\"\">شناسه عضویت فعال را وارد کنید</option>".to_owned());
-            format!("<section class=\"panel\"><h2>ایجاد تخصیص</h2><form method=\"post\" action=\"/portal/tenants/{}/{}/assignments\"><input type=\"hidden\" name=\"csrf_token\" value=\"{}\"><label for=\"membership_id\">عضویت فعال</label><select id=\"membership_id\" name=\"membership_id\" required>{}</select><label for=\"assignment_role\">نقش</label><select id=\"assignment_role\" name=\"assignment_role\" required>{}</select><button type=\"submit\">ثبت تخصیص</button></form></section>",
-                escape_html(tenant_id), escape_html(engagement_id), escape_html(token), member_options, role_options)
+                .map(|options| format!("<select id=\"membership_id\" name=\"membership_id\" required>{options}</select>"))
+                .unwrap_or_else(|| "<input id=\"membership_id\" name=\"membership_id\" type=\"text\" inputmode=\"text\" minlength=\"36\" maxlength=\"36\" pattern=\"[0-9A-Fa-f-]{36}\" autocomplete=\"off\" placeholder=\"شناسه UUID عضویت فعال\" required>".to_owned());
+            format!("<section class=\"panel\"><h2>ایجاد تخصیص</h2><form method=\"post\" action=\"/portal/tenants/{}/{}/assignments\"><input type=\"hidden\" name=\"csrf_token\" value=\"{}\"><label for=\"membership_id\">شناسه عضویت فعال</label>{}<label for=\"assignment_role\">نقش</label><select id=\"assignment_role\" name=\"assignment_role\" required>{}</select><button type=\"submit\">ثبت تخصیص</button></form></section>",
+                escape_html(tenant_id), escape_html(engagement_id), escape_html(token), member_control, role_options)
         }
         _ => String::new(),
     };
