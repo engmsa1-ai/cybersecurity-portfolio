@@ -67,7 +67,9 @@ async fn apply_security_headers(request: Request<Body>, next: Next) -> Response 
     );
     headers.insert(
         "content-security-policy",
-        HeaderValue::from_static("default-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'"),
+        HeaderValue::from_static(
+            "default-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'",
+        ),
     );
     response
 }
