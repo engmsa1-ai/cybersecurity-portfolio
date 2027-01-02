@@ -319,3 +319,10 @@ The function rejects:
 It returns only the observed byte count and lowercase SHA-256 digest. It does not buffer the whole object in memory and does not implement a storage provider, authorization, malware detection, or file-signature inspection. The caller must still obtain the reader from a private tenant-authorized storage adapter, independently verify file signatures, and stream into a malware engine or isolated quarantine workflow. A storage adapter must also enforce network timeouts, response-size limits, and cancellation.
 
 Four async unit tests cover the known SHA-256 of `abc`, short streams, digest mismatch/malformed digest, and actual bytes exceeding the declared size. These tests are committed but remain unverified until fresh CI runs on the exact PR head.
+
+
+### Evidence stream deadline enforcement
+
+The Rust stream verifier now enforces both a 30-second idle-read deadline and a 10-minute total-read deadline in addition to the fixed 64-KiB buffer, actual-byte ceiling, declared-length check, and optional SHA-256 comparison. Deadline expiry returns a distinct timeout error and does not produce a clean verdict. The timeout values are currently conservative code defaults and must be reconciled with deployment network characteristics and the product's maximum evidence size before production. Regression tests inject short deadlines to verify both idle and total timeout behavior without waiting for production timeout values.
+
+This remains a provider-neutral stream primitive. It does not create an object-storage client, establish tenant authorization at the storage provider, inspect file signatures, invoke a malware engine, or run a background worker. A production adapter must preserve cancellation, close the remote response on timeout, and finalize the fenced lease as an error or let it expire safely.
