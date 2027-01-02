@@ -12,7 +12,11 @@ pub fn valid_filename(value: &str) -> bool {
         && filename.chars().count() <= MAX_EVIDENCE_FILENAME_CHARS
         && !filename.contains('/')
         && !filename.contains('\\')
-        && !filename.chars().any(char::is_control)
+        // Keep original names safe across common filesystems and HTTP headers.
+        && !filename.chars().any(|character| {
+            character.is_control() || matches!(character, '<' | '>' | ':' | '"' | '|' | '?' | '*')
+        })
+        && !filename.ends_with(['.', ' '])
 }
 
 pub fn valid_media_type(value: &str) -> bool {
@@ -280,6 +284,12 @@ mod tests {
             "..",
             "../private.txt",
             r"..\\private.txt",
+            "alternate:stream.txt",
+            "name?.txt",
+            "name*.txt",
+            "name|pipe.txt",
+            "trailing-dot.",
+            "trailing-space ",
             "line\nfeed",
             "tab\tname",
         ] {
