@@ -1,6 +1,11 @@
--- Grant the API runtime only the report and assignment access required by
--- report lifecycle routes. Tenant and engagement RLS remain authoritative.
+-- Extend the original report schema with fields used by the Rust review
+-- rejection workflow, then grant the runtime only the columns it mutates.
 BEGIN;
+
+ALTER TABLE public.assessment_reports
+  ADD COLUMN IF NOT EXISTS rejected_by uuid REFERENCES public.app_users(id),
+  ADD COLUMN IF NOT EXISTS rejected_at timestamptz,
+  ADD COLUMN IF NOT EXISTS rejection_reason text;
 
 GRANT SELECT ON public.assessment_reports TO assessment_api_runtime;
 GRANT INSERT (
