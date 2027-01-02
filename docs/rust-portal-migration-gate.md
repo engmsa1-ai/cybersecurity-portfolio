@@ -285,3 +285,21 @@ The scanner-only claim-function privilege assertion had a malformed opening doll
 ### Terminal-state regression precision
 
 The rejected-evidence regression now explicitly clears the active scan lease before attempting reactivation. This ensures the expected failure exercises the terminal `rejected` state guard, rather than failing earlier because lease metadata was still present.
+
+
+## Rust evidence scanner database boundary — 2027-01-02
+
+Added `backend-rust/src/evidence_scan.rs` and exported it from the Rust API crate.
+
+The repository boundary:
+- Requires the dedicated database login to report `current_user = evidence_scanner`; it refuses to use the ordinary API database role.
+- Installs the tenant ID with transaction-local `set_config`, preventing tenant context from leaking through the connection pool.
+- Calls the bounded SQL `claim_evidence_scan_batch` function and returns only the lease identity, fencing token, timestamps, and attempt count.
+- Finalizes only when evidence ID, tenant ID, active scan state, exact fencing token, and unexpired lease all match.
+- Maps a clean verdict to `available`; malicious/error verdicts remain quarantined.
+- Treats a stale or superseded claim as a zero-row result, not as a successful finalization.
+- Exposes a closed verdict enum and unit tests for UUID shape, verdict mapping, and batch/lease bounds.
+
+Important limitation: this is the Rust database boundary, not a malware engine, object-storage transport, worker process, or production scanner deployment. No file bytes are read or uploaded by this module. A dedicated scanner DSN and a vetted malware-scanning adapter remain prerequisites.
+
+Static source inspection is not a Cargo build. Fresh Rust CI, PostgreSQL integration tests, and a two-worker contention/lease-expiry test remain outstanding.
