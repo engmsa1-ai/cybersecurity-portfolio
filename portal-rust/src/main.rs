@@ -5502,4 +5502,92 @@ mod tests {
         );
         assert!(empty.contains("برای این یافته اقدام اصلاحی ثبت نشده است"));
     }
+
+    #[tokio::test]
+    async fn assignment_create_and_revoke_forward_csrf_origin_and_exact_api_contract() {
+        use axum::{body::Bytes, routing::{delete, post}};
+        use tower::ServiceExt;
+
+        async fn create_upstream(headers: HeaderMap, body: Bytes) -> Response {
+            let csrf = "Q".repeat(43);
+            let payload: serde_json::Value =
+                serde_json::from_slice(&body).unwrap_or(serde_json::Value::Null);
+            let valid = headers.get(COOKIE).and_then(|v| v.to_str().ok()).is_some_and(
+                |v| v.contains("__Host-gl_session=") && v.contains("__Host-gl_csrf="),
+            ) && headers.get(ORIGIN).and_then(|v| v.to_str().ok())
+                == Some("https://portal.example.org")
+                && headers
+                    .get(global_line_assessment_portal::session_tokens::CSRF_HEADER_NAME)
+                    .and_then(|v| v.to_str().ok())
+                    == Some(csrf.as_str())
+                && headers.get(CONTENT_TYPE).and_then(|v| v.to_str().ok())
+                    == Some("application/json")
+                && payload["membershipId"] == "33333333-3333-4333-8333-333333333333"
+                && payload["assignmentRole"] == "assessor";
+            if valid {
+                (StatusCode::CREATED, axum::Json(serde_json::json!({"item":{}}))).into_response()
+            } else {
+                StatusCode::BAD_REQUEST.into_response()
+            }
+        }
+
+        async fn revoke_upstream(headers: HeaderMap) -> Response {
+            let csrf = "Q".repeat(43);
+            let valid = headers.get(COOKIE).and_then(|v| v.to_str().ok()).is_some_and(
+                |v| v.contains("__Host-gl_session=") && v.contains("__Host-gl_csrf="),
+            ) && headers.get(ORIGIN).and_then(|v| v.to_str().ok())
+                == Some("https://portal.example.org")
+                && headers
+                    .get(global_line_assessment_portal::session_tokens::CSRF_HEADER_NAME)
+                    .and_then(|v| v.to_str().ok())
+                    == Some(csrf.as_str());
+            if valid { StatusCode::OK.into_response() } else { StatusCode::BAD_REQUEST.into_response() }
+        }
+
+        let upstream = Router::new()
+            .route("/api/v1/me", get(mock_portal_identity))
+            .route(
+                "/api/v1/tenants/22222222-2222-4222-8222-222222222222/engagements/33333333-3333-4333-8333-333333333333/assignments",
+                post(create_upstream),
+            )
+            .route(
+                "/api/v1/tenants/22222222-2222-4222-8222-222222222222/engagements/33333333-3333-4333-8333-333333333333/assignments/44444444-4444-4444-8444-444444444444",
+                delete(revoke_upstream),
+            );
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        let server = tokio::spawn(async move { axum::serve(listener, upstream).await.unwrap() });
+        let state =
+            bff::BffState::new(url::Url::parse(&format!("http://{address}/")).unwrap()).unwrap();
+        let cookie = format!(
+            "__Host-gl_session={}; __Host-gl_csrf={}",
+            "A".repeat(43),
+            "Q".repeat(43)
+        );
+        let create = axum::http::Request::builder()
+            .method("POST")
+            .uri("/portal/tenants/22222222-2222-4222-8222-222222222222/engagements/33333333-3333-4333-8333-333333333333/assignments")
+            .header(COOKIE, &cookie)
+            .header(ORIGIN, "https://portal.example.org")
+            .header(CONTENT_TYPE, "application/x-www-form-urlencoded")
+            .body(Body::from(format!(
+                "csrf_token={}&membership_id=33333333-3333-4333-8333-333333333333&assignment_role=assessor",
+                "Q".repeat(43)
+            )))
+            .unwrap();
+        let created = build_app(state.clone()).oneshot(create).await.unwrap();
+        assert_eq!(created.status(), StatusCode::SEE_OTHER);
+
+        let revoke = axum::http::Request::builder()
+            .method("POST")
+            .uri("/portal/tenants/22222222-2222-4222-8222-222222222222/engagements/33333333-3333-4333-8333-333333333333/assignments/44444444-4444-4444-8444-444444444444/revoke")
+            .header(COOKIE, &cookie)
+            .header(ORIGIN, "https://portal.example.org")
+            .header(CONTENT_TYPE, "application/x-www-form-urlencoded")
+            .body(Body::from(format!("csrf_token={}", "Q".repeat(43))))
+            .unwrap();
+        let revoked = build_app(state).oneshot(revoke).await.unwrap();
+        assert_eq!(revoked.status(), StatusCode::SEE_OTHER);
+        server.abort();
+    }
 }
