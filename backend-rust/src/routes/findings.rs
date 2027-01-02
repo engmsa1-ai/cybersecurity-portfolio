@@ -303,7 +303,7 @@ pub async fn create(
              to_char(created_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS created_at"#,
     ).bind(&scoped.tenant.tenant_id).bind(&engagement_id)
         .bind(request.control_assessment_id.as_deref()).bind(request.title.trim())
-        .bind(request.description.trim()).bind(&request.severity).bind(request.likelihood)
+        .bind(request.description.trim()).bind(severity.as_str()).bind(request.likelihood)
         .bind(request.impact).bind(owner.as_deref())
         .fetch_one(&mut *scoped.tx).await.map_err(|e| map_error(e, "finding create"))?;
 
