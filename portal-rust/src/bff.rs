@@ -511,11 +511,12 @@ fn valid_assignment_list(payload: &serde_json::Value) -> bool {
 }
 
 fn valid_evidence_filename(value: &str) -> bool {
-    !value.trim().is_empty()
-        && value.chars().count() <= 255
-        && !value.contains('/')
-        && !value.contains('\\')
-        && !value.chars().any(char::is_control)
+    let filename = value.trim();
+    !filename.is_empty()
+        && filename.chars().count() <= 255
+        && !filename.contains('/')
+        && !filename.contains('\\')
+        && !filename.chars().any(char::is_control)
 }
 
 fn valid_evidence_media_type(value: &str) -> bool {
@@ -1997,6 +1998,18 @@ mod tests {
         let mut invalid_size = evidence_fixture();
         invalid_size["items"][0]["byte_size"] = serde_json::json!(25_000_001);
         assert!(!valid_evidence_list(&invalid_size));
+    }
+
+    #[test]
+    fn evidence_filename_limit_matches_backend_trimmed_unicode_semantics() {
+        let mut accepted = evidence_fixture();
+        accepted["items"][0]["original_filename"] =
+            serde_json::json!(format!(" {} ", "ع".repeat(255)));
+        assert!(valid_evidence_list(&accepted));
+
+        let mut rejected = evidence_fixture();
+        rejected["items"][0]["original_filename"] = serde_json::json!("ع".repeat(256));
+        assert!(!valid_evidence_list(&rejected));
     }
 
     #[test]
