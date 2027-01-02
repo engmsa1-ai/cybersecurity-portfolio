@@ -3,7 +3,7 @@
 **Status:** Open engineering gate — not approved for merge or production.
 **Repository:** `engmsa1-ai/cybersecurity-portfolio`
 **Tracked PR:** #61
-**Reviewed head:** `3e5a953c2f49b0b4bfd8484831c2ebee1e0224ef`
+**Reviewed head:** `e0c1073feb487fbd445a2212d6367b39e5168d15`
 
 This document records verified migration blockers so that legacy assets are removed only after their behavior has a tested Rust replacement. A successful Rust build alone is not evidence of feature parity.
 
@@ -54,3 +54,22 @@ Do not delete these files until the Rust portal is the validated replacement and
 **Keep the five legacy files for now.** The available evidence establishes that the Rust portal is substantial, but does not establish complete feature parity or production identity/storage readiness. This is a deliberate safety gate, not a claim that migration is finished.
 
 PR #61 must remain Draft/Open until its validation gates pass. No merge or production deployment is authorized by this document.
+
+
+## Verified CI evidence — 2027-01-02
+
+Reviewed against PR #61 head `e0c1073feb487fbd445a2212d6367b39e5168d15`.
+
+Successful GitHub Actions runs on this exact head:
+
+- Rust workspace quality and security — run `53243028496`: formatting, Clippy with warnings denied, Rust unit/binary tests, non-database membership HTTP integration tests, workspace build, and Rust dependency advisory audit all succeeded.
+- PostgreSQL migration validation — run `53243028546`: ordered migrations, runtime privilege checks, RLS, audit atomicity/append-only behavior, OIDC transaction functions, portal session lifecycle, tenant membership lifecycle, concurrent administrator demotion, and reviewer-assignment revocation race tests succeeded.
+- Repository quality — run `53243028555`: PostgreSQL migration/RLS, documentation and defensive artifact validation, Rust migration invariants, backend authorization invariants, portal security invariants, and transitional legacy portal build succeeded.
+- Dependency and supply-chain checks — run `53243028495`: Rust dependency advisory audit succeeded.
+- Full Git history secret scan — run `53243028559`: succeeded.
+
+The release-candidate run `53243028531` has passed the Rust-only release-path check, legacy inventory check, production preflight validator, formatting, static analysis, Rust unit/binary tests, non-database HTTP integration tests, and workspace build. Hardened container builds, non-root runtime verification, container smoke test, and release-bundle assembly/upload were still running or pending at the latest inspection. Do not treat the release candidate as complete until that run concludes successfully.
+
+The repository inventory at this head contains no `.ts` or `.tsx` files. The five transitional legacy portal files remain: `portal/package.json`, `portal/package-lock.json`, `portal/vite.config.js`, `portal/src/main.js`, and `portal/public/config.js`. The three JavaScript files and two npm manifests remain intentional blockers until the Rust portal has accepted feature parity. The Vercel status checks reported `build-rate-limit`; they are not successful deployment evidence.
+
+These CI results validate substantial Rust backend, database, security, and packaging preparation. They do not establish Entra staging integration, full browser workflow parity, secure evidence file storage/scanning, Persian/Arabic PDF rendering, or production readiness. PR #61 remains Draft/Open and unmerged; no production deployment is authorized.
