@@ -75,17 +75,15 @@ jobs:
         run: |
           rustup toolchain install 1.94.1 --profile minimal
           rustup default 1.94.1
-      - name: Use the reviewed workspace lockfile when present
+      - name: Require the reviewed workspace lockfile
         shell: bash
         run: |
           set -euo pipefail
-          if [[ -s Cargo.lock ]]; then
-            echo "Auditing the committed Cargo.lock without dependency re-resolution."
-            cargo metadata --locked --format-version 1 > /tmp/cargo-metadata.json
-          else
-            echo "::warning::Cargo.lock is not committed yet; generating a temporary audit lockfile. Run the refresh-rust-lockfile workflow before release."
-            cargo generate-lockfile
+          if [[ ! -s Cargo.lock ]]; then
+            echo "::error::Cargo.lock must be committed; dependency re-resolution is not permitted during security audit."
+            exit 1
           fi
+          cargo metadata --locked --format-version 1 > /tmp/cargo-metadata.json
       - name: Install cargo-audit
         run: cargo install cargo-audit --locked --version 0.23.0
       - name: Audit dependency advisories
