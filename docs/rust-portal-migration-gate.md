@@ -179,3 +179,14 @@ A follow-up review of the same-tenant evidence fixture found that the dedicated 
 At commit `de61f6ce19643fb071f2c425346b5d4278973b88`, corrected the scanner assertion to expect both tenant-queue records to transition to the clean/available state. This prevents the new isolation fixture from creating a false-negative scanner lifecycle test.
 
 The SQL test has been source-reviewed only; it has not been executed against PostgreSQL in this turn. The scanner role's production grant graph and deployment configuration still require independent review. No CI or runtime pass is claimed.
+
+
+## Runtime/scanner role separation regression — 2027-01-02
+
+At commit `c7fc745d22b82603ee34b35da2139f054e0adafb`, extended the PostgreSQL RLS smoke test with database-role boundary assertions:
+
+- Require both `app_runtime` and `evidence_scanner` to exist.
+- Assert neither role is a PostgreSQL superuser nor has `BYPASSRLS`.
+- Assert `app_runtime` is not a member of `evidence_scanner`, preventing the application runtime role from inheriting or assuming scanner privileges through role membership.
+
+This is a source-level regression gate, not proof of production grants or deployment configuration. The smoke test has not been executed against PostgreSQL in this turn; CI and a deployment-role audit remain required.
