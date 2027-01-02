@@ -16,7 +16,7 @@ use crate::{
         EvidenceObjectReader, EvidenceObjectStore, EvidenceObjectVerificationError,
         open_and_verify_leased_object,
     },
-    evidence_scan::{EvidenceScanLease, ScanVerdict, VerifiedObjectStream},
+    evidence_scan::{EvidenceScanError, EvidenceScanLease, EvidenceScanRepository, ScanVerdict, VerifiedObjectStream},
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
@@ -48,6 +48,83 @@ pub trait EvidenceMalwareScanner: Send + Sync {
 pub struct EvidenceScanOutcome {
     pub verified_object: VerifiedObjectStream,
     pub verdict: ScanVerdict,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EvidenceWorkerResult {
+    /// Absent when storage verification or malware scanning did not complete.
+    pub verified_object: Option<VerifiedObjectStream>,
+    pub verdict: ScanVerdict,
+    /// False means the lease expired or was superseded before finalization.
+    pub finalized: bool,
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum EvidenceWorkerProcessError {
+    #[error("lease heartbeat interval must be shorter than the lease duration")]
+    InvalidHeartbeatConfiguration,
+    #[error("evidence scan lease was lost before the worker could finish")]
+    LeaseLost,
+    #[error("evidence scan lease renewal failed")]
+    LeaseRenewal(#[source] EvidenceScanError),
+    #[error("evidence scan result could not be finalized")]
+    Finalization(#[source] EvidenceScanError),
+}
+
+/// Complete one leased evidence item: verify and scan under a renewing lease,
+/// then persist the verdict using the same fencing token. Verification and
+/// engine failures are finalized as Error (never Clean), leaving evidence
+/// quarantined. A lost lease is not finalized by this worker.
+pub async fn process_leased_evidence<S, M>(
+    repository: &EvidenceScanRepository,
+    store: &S,
+    malware_engine: &M,
+    lease: &EvidenceScanLease,
+    lease_seconds: i32,
+    heartbeat_interval: Duration,
+) -> Result<EvidenceWorkerResult, EvidenceWorkerProcessError>
+where
+    S: EvidenceObjectStore,
+    M: EvidenceMalwareScanner,
+{
+    if heartbeat_interval.is_zero()
+        || lease_seconds <= 0
+        || heartbeat_interval >= Duration::from_secs(lease_seconds as u64)
+    {
+        return Err(EvidenceWorkerProcessError::InvalidHeartbeatConfiguration);
+    }
+
+    let scan_result = run_with_lease_heartbeat(
+        || scan_leased_evidence(store, malware_engine, lease),
+        || repository.renew_lease(lease, lease_seconds),
+        heartbeat_interval,
+    )
+    .await;
+
+    let (verified_object, verdict) = match scan_result {
+        Ok(Ok(outcome)) => (Some(outcome.verified_object), outcome.verdict),
+        Ok(Err(_verification_or_storage_error)) => (None, ScanVerdict::Error),
+        Err(LeaseHeartbeatError::LeaseLost) => {
+            return Err(EvidenceWorkerProcessError::LeaseLost);
+        }
+        Err(LeaseHeartbeatError::Renewal(error)) => {
+            return Err(EvidenceWorkerProcessError::LeaseRenewal(error));
+        }
+        Err(LeaseHeartbeatError::InvalidInterval) => {
+            return Err(EvidenceWorkerProcessError::InvalidHeartbeatConfiguration);
+        }
+    };
+
+    let finalized = repository
+        .finalize(lease, verdict)
+        .await
+        .map_err(EvidenceWorkerProcessError::Finalization)?;
+
+    Ok(EvidenceWorkerResult {
+        verified_object,
+        verdict,
+        finalized,
+    })
 }
 
 #[derive(Debug, thiserror::Error)]
