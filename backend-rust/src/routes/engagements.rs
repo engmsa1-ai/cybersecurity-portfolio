@@ -232,7 +232,6 @@ pub async fn create(
     ))
 }
 
-
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct TransitionEngagementRequest {
@@ -269,8 +268,14 @@ pub async fn transition(
     let Json(request) = payload.map_err(|_| StatusCode::BAD_REQUEST)?;
     if !is_uuid(&tenant_id)
         || !is_uuid(&engagement_id)
-        || !matches!(request.expected_status.as_str(), "draft" | "active" | "in_review" | "completed" | "cancelled")
-        || !matches!(request.status.as_str(), "draft" | "active" | "in_review" | "completed" | "cancelled")
+        || !matches!(
+            request.expected_status.as_str(),
+            "draft" | "active" | "in_review" | "completed" | "cancelled"
+        )
+        || !matches!(
+            request.status.as_str(),
+            "draft" | "active" | "in_review" | "completed" | "cancelled"
+        )
         || !allowed_transition(&request.expected_status, &request.status)
     {
         return Err(StatusCode::BAD_REQUEST);
@@ -322,7 +327,11 @@ pub async fn transition(
             tracing::error!(%error, "engagement lifecycle visibility check failed");
             StatusCode::INTERNAL_SERVER_ERROR
         })?;
-        return Err(if visible { StatusCode::CONFLICT } else { StatusCode::NOT_FOUND });
+        return Err(if visible {
+            StatusCode::CONFLICT
+        } else {
+            StatusCode::NOT_FOUND
+        });
     };
 
     sqlx::query(
@@ -355,7 +364,6 @@ pub async fn transition(
 #[cfg(test)]
 mod tests {
     use super::*;
-
 
     #[test]
     fn engagement_lifecycle_allows_only_forward_review_and_terminal_transitions() {
