@@ -203,10 +203,7 @@ fn valid_engagement_list(payload: &serde_json::Value) -> bool {
             && ids.insert(id)
             && !name.trim().is_empty()
             && name.chars().count() <= 160
-            && matches!(
-                status,
-                "draft" | "active" | "in_review" | "completed" | "cancelled"
-            )
+            && crate::evidence_contract::valid_engagement_status(status)
             && date_ok("start_date")
             && date_ok("end_date")
             && valid_created_at(created)
@@ -600,7 +597,8 @@ fn valid_evidence_list(payload: &serde_json::Value) -> bool {
                     && uploaded_at.is_some_and(|value| value.as_str().is_some_and(valid_created_at))
             }
             _ => true,
-        } && (scan != "malicious" || matches!(upload, "quarantined" | "rejected"));
+        } && (scan != "malicious"
+            || matches!(upload, "quarantined" | "rejected"));
         valid_uuid(id)
             && ids.insert(id)
             && matches!(
@@ -626,11 +624,17 @@ fn valid_evidence_list(payload: &serde_json::Value) -> bool {
             && upload_scan_state_consistent
             && optional_text("original_filename", 255)
             && item.get("original_filename").is_some_and(|value| {
-                value.is_null() || value.as_str().is_some_and(crate::evidence_contract::valid_filename)
+                value.is_null()
+                    || value
+                        .as_str()
+                        .is_some_and(crate::evidence_contract::valid_filename)
             })
             && optional_text("media_type", 120)
             && item.get("media_type").is_some_and(|value| {
-                value.is_null() || value.as_str().is_some_and(crate::evidence_contract::valid_media_type)
+                value.is_null()
+                    || value
+                        .as_str()
+                        .is_some_and(crate::evidence_contract::valid_media_type)
             })
             && optional_uuid_value(item.get("control_assessment_id"))
             && optional_timestamp("collected_at")
@@ -1979,17 +1983,26 @@ mod tests {
         for accepted in ["internal", "confidential", "restricted"] {
             let mut payload = evidence_fixture();
             payload["items"][0]["sensitivity"] = serde_json::json!(accepted);
-            assert!(valid_evidence_list(&payload), "accepted sensitivity: {accepted}");
+            assert!(
+                valid_evidence_list(&payload),
+                "accepted sensitivity: {accepted}"
+            );
         }
 
         let mut public = evidence_fixture();
         public["items"][0]["sensitivity"] = serde_json::json!("public");
-        assert!(!valid_evidence_list(&public), "public sensitivity is not accepted by create API");
+        assert!(
+            !valid_evidence_list(&public),
+            "public sensitivity is not accepted by create API"
+        );
 
         for invalid in ["", "secret", "Restricted"] {
             let mut payload = evidence_fixture();
             payload["items"][0]["sensitivity"] = serde_json::json!(invalid);
-            assert!(!valid_evidence_list(&payload), "invalid sensitivity: {invalid}");
+            assert!(
+                !valid_evidence_list(&payload),
+                "invalid sensitivity: {invalid}"
+            );
         }
     }
 
@@ -1998,13 +2011,19 @@ mod tests {
         for accepted in [1_i64, 25_000_000_i64] {
             let mut payload = evidence_fixture();
             payload["items"][0]["byte_size"] = serde_json::json!(accepted);
-            assert!(valid_evidence_list(&payload), "accepted byte size: {accepted}");
+            assert!(
+                valid_evidence_list(&payload),
+                "accepted byte size: {accepted}"
+            );
         }
 
         for rejected in [0_i64, -1_i64, 25_000_001_i64] {
             let mut payload = evidence_fixture();
             payload["items"][0]["byte_size"] = serde_json::json!(rejected);
-            assert!(!valid_evidence_list(&payload), "rejected byte size: {rejected}");
+            assert!(
+                !valid_evidence_list(&payload),
+                "rejected byte size: {rejected}"
+            );
         }
     }
 
@@ -2031,11 +2050,13 @@ mod tests {
         assert!(!valid_evidence_list(&path_filename));
 
         let mut windows_path_filename = evidence_fixture();
-        windows_path_filename["items"][0]["original_filename"] = serde_json::json!("..\\\\private.png");
+        windows_path_filename["items"][0]["original_filename"] =
+            serde_json::json!("..\\\\private.png");
         assert!(!valid_evidence_list(&windows_path_filename));
 
         let mut control_character_filename = evidence_fixture();
-        control_character_filename["items"][0]["original_filename"] = serde_json::json!("image\\n.png");
+        control_character_filename["items"][0]["original_filename"] =
+            serde_json::json!("image\\n.png");
         assert!(!valid_evidence_list(&control_character_filename));
 
         let mut unsupported_media_type = evidence_fixture();
