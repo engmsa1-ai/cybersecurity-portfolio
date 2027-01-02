@@ -317,6 +317,13 @@ impl OidcVerifier {
         })
     }
 
+fn is_json_content_type(value: &str) -> bool {
+    value
+        .split(';')
+        .next()
+        .is_some_and(|media_type| media_type.trim().eq_ignore_ascii_case("application/json"))
+}
+
     async fn fetch_keys(&self) -> Result<Vec<Jwk>, AuthError> {
         let response = self
             .client
@@ -324,7 +331,13 @@ impl OidcVerifier {
             .send()
             .await
             .map_err(|_| AuthError::KeyServiceUnavailable)?;
+        let is_json_response = response
+            .headers()
+            .get(reqwest::header::CONTENT_TYPE)
+            .and_then(|value| value.to_str().ok())
+            .is_some_and(is_json_content_type);
         if !response.status().is_success()
+            || !is_json_response
             || response
                 .content_length()
                 .is_some_and(|length| length > MAX_JWKS_DOCUMENT_BYTES as u64)
@@ -1007,6 +1020,16 @@ mod tests {
             "valid and invalid tokens must reuse the trusted JWKS cache"
         );
         server.abort();
+    }
+
+    #[test]
+    fn jwks_requires_json_content_type() {
+        assert!(is_json_content_type("application/json"));
+        assert!(is_json_content_type("Application/JSON; charset=utf-8"));
+        assert!(!is_json_content_type("text/html"));
+        assert!(!is_json_content_type("application/jsonp"));
+        assert!(!is_json_content_type("application/xml"));
+        assert!(!is_json_content_type(""));
     }
 
     #[test]
