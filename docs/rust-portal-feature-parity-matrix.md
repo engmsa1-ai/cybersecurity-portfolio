@@ -62,6 +62,12 @@ This matrix prevents the legacy browser portal from being removed based only on 
 - **P1 — localization/accessibility:** deliver Persian/Arabic PDF shaping/bidi tests and portal accessibility checks.
 - **P2 — legacy retirement:** only after all gates pass, remove legacy manifests/assets and migrate CI/container/deployment references; then run a clean Rust-only build and repository-wide forbidden-tool scan.
 
+## Reproducible dependency resolution
+
+At the current migration branch, the workspace `Cargo.lock` is committed. The Rust quality and dependency-audit workflows now fail closed if it is absent and run `cargo metadata --locked`; they no longer generate a temporary lockfile during CI. This ensures that formatting, lint, tests, builds, and advisory scans evaluate the reviewed dependency graph rather than silently resolving a different graph.
+
+Release-candidate packaging already requires the committed lockfile and runs locked metadata, lint, tests, release builds, container smoke checks, and checksum packaging. A passing release-candidate workflow still does not authorize deployment or merge; the feature-parity and identity/storage gates above remain controlling.
+
 ## CI baseline snapshot
 
 At the baseline commit, the following checks were observed:
