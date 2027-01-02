@@ -110,6 +110,11 @@ jobs:
           PGPASSWORD: postgres
         run: |
           psql --host=127.0.0.1 --username=postgres --dbname=global_line_migration_test --set=ON_ERROR_STOP=1 --file=database/tests/audit_events_append_only.sql
+      - name: Exercise restricted report audit function and transaction rollback
+        env:
+          PGPASSWORD: postgres
+        run: |
+          psql --host=127.0.0.1 --username=postgres --dbname=global_line_migration_test --set=ON_ERROR_STOP=1 --file=database/tests/report_audit_function.sql
       - name: Exercise OIDC transaction functions as restricted runtime role
         env:
           PGPASSWORD: postgres
