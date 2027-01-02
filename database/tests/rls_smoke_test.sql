@@ -34,7 +34,8 @@ BEGIN
   END IF;
 END $scanner$;
 ROLLBACK;
-RESET SESSION AUTHORIZATION;
+-- Reconnect using psql's original postgres connection identity; the test role is unprivileged.
+\connect
 
 REVOKE evidence_scanner FROM evidence_scanner_worker_test;
 DROP ROLE evidence_scanner_worker_test;
