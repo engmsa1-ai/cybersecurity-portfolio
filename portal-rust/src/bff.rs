@@ -203,7 +203,10 @@ fn valid_engagement_list(payload: &serde_json::Value) -> bool {
             && ids.insert(id)
             && !name.trim().is_empty()
             && name.chars().count() <= 160
-            && matches!(status, "draft" | "active" | "in_review" | "completed" | "cancelled")
+            && matches!(
+                status,
+                "draft" | "active" | "in_review" | "completed" | "cancelled"
+            )
             && date_ok("start_date")
             && date_ok("end_date")
             && valid_created_at(created)
