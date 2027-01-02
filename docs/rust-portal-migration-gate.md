@@ -141,3 +141,10 @@ Reviewed the backend evidence route at commit `65a3f56f3fe5ae2447660f74d7c8ab2c8
 - No storage or file bytes are accepted by this route. It remains metadata-only and reports `storage_not_configured`.
 
 The changes have been committed and source-retrieved, but no Rust test, Clippy, build, or CI success is claimed until a fresh run reports results for the exact PR head. The evidence storage/scanning integration, browser parity, Entra staging, and internationalized PDF gates remain open. PR #61 remains Draft/Open; do not merge or deploy.
+
+
+## Evidence response contract regression — 2027-01-02
+
+At backend commit `24132ef88a893938d939a03e1339af5693999486`, added a serialization regression test for the evidence-create response. It asserts that the API reports `available: false` and `storage_not_configured`, and that neither the response nor its metadata item exposes upload/download URLs, storage object keys, or file bytes. It also checks that the response note explicitly describes the metadata-only state.
+
+This test protects the current fail-closed contract; it does not implement storage or prove end-to-end upload safety. A real private storage adapter, short-lived authorized transfer flow, quarantine, malware scanning, and lifecycle tests remain required before enabling evidence transfer.
