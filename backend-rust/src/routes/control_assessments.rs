@@ -6,9 +6,10 @@ use axum::{
 use serde::{Deserialize, Serialize};
 use sqlx::FromRow;
 
+use global_line_assessment_portal::evidence_contract;
+
 use crate::{
     auth::{AuthenticatedPrincipal, Principal},
-    evidence_contract::{ControlAssessmentStatus, ReviewStatus},
     state::AppState,
     tenant_context::{TenantContextError, TenantRole, begin_for_tenant, is_uuid},
 };
@@ -104,7 +105,7 @@ fn can_list_control_reviewers(role: TenantRole) -> bool {
 }
 
 fn valid_status(value: &str) -> bool {
-    ControlAssessmentStatus::parse(value).is_some()
+    evidence_contract::ControlAssessmentStatus::parse(value).is_some()
 }
 
 fn valid_text(value: &str, max_chars: usize) -> bool {
@@ -138,7 +139,7 @@ fn validate_update(request: &UpdateControlAssessmentRequest) -> bool {
 }
 
 fn validate_review(request: &ReviewControlAssessmentRequest) -> bool {
-    ReviewStatus::parse(&request.decision).is_some()
+    evidence_contract::ReviewStatus::parse(&request.decision).is_some()
         && request
             .review_notes
             .as_deref()
