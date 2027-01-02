@@ -954,6 +954,39 @@ mod tests {
             Err(AuthError::InvalidToken)
         ));
 
+        let mut wrong_tenant = claims.clone();
+        wrong_tenant.tid = "33333333-3333-4333-8333-333333333333".into();
+        assert!(matches!(
+            verifier
+                .verify_id_token(&signed_token("id-token-key", &wrong_tenant), expected_nonce)
+                .await,
+            Err(AuthError::InvalidToken)
+        ));
+
+        let mut wrong_token_version = claims.clone();
+        wrong_token_version.ver = "1.0".into();
+        assert!(matches!(
+            verifier
+                .verify_id_token(
+                    &signed_token("id-token-key", &wrong_token_version),
+                    expected_nonce
+                )
+                .await,
+            Err(AuthError::InvalidToken)
+        ));
+
+        let mut future_issued_token = claims.clone();
+        future_issued_token.iat = future_issued_token.iat.saturating_add(600);
+        assert!(matches!(
+            verifier
+                .verify_id_token(
+                    &signed_token("id-token-key", &future_issued_token),
+                    expected_nonce
+                )
+                .await,
+            Err(AuthError::InvalidToken)
+        ));
+
         let mut multiple_audiences_without_azp = claims.clone();
         multiple_audiences_without_azp.aud =
             serde_json::json!([SPA, "33333333-3333-4333-8333-333333333333"]);
