@@ -302,11 +302,28 @@ async fn ensure_reviewer_assignment(
     scoped: &mut crate::tenant_context::TenantScopedTransaction,
     report_id: &str,
 ) -> Result<(), StatusCode> {
-    // Keep the assignment and membership stable until the report decision commits.
-    // Without row locks, a concurrent revocation could race with this authorization check.
-    let assignment_id = sqlx::query_scalar::<_, String>(
-        r#"SELECT ea.id::text
-             FROM assessment_reports r
+    // Serialize reviewer authorization with assignment grants/revocations.
+    // The database trigger on engagement_assignments acquires this same
+    // transaction-scoped advisory lock before any assignment mutation.
+    sqlx::query(
+        r#"SELECT pg_catalog.pg_advisory_xact_lock(
+             pg_catalog.hashtextextended(
+               'engagement-assignment:' || r.tenant_id::text || ':' || r.engagement_id::text,
+               0
+             )
+           )
+           FROM assessment_reports r
+          WHERE r.tenant_id=$1::uuid AND r.id=$2::uuid"#,
+    )
+    .bind(&scoped.tenant.tenant_id)
+    .bind(report_id)
+    .execute(&mut *scoped.tx)
+    .await
+    .map_err(|e| map_error(e, "report reviewer assignment serialization lock"))?;
+
+    let assigned = sqlx::query_scalar::<_, bool>(
+        r#"SELECT EXISTS(
+             SELECT 1 FROM assessment_reports r
              JOIN engagement_assignments ea
                ON ea.tenant_id=r.tenant_id AND ea.engagement_id=r.engagement_id
              JOIN memberships m
@@ -314,17 +331,15 @@ async fn ensure_reviewer_assignment(
             WHERE r.tenant_id=$1::uuid AND r.id=$2::uuid
               AND m.user_id=$3::uuid AND m.role='reviewer' AND m.status='active'
               AND ea.assignment_role='reviewer' AND ea.status='active'
-            ORDER BY ea.id
-            LIMIT 1
-            FOR UPDATE OF ea, m"#,
+           )"#,
     )
     .bind(&scoped.tenant.tenant_id)
     .bind(report_id)
     .bind(&scoped.tenant.user_id)
-    .fetch_optional(&mut *scoped.tx)
+    .fetch_one(&mut *scoped.tx)
     .await
-    .map_err(|e| map_error(e, "report reviewer assignment lock"))?;
-    if assignment_id.is_some() {
+    .map_err(|e| map_error(e, "report reviewer assignment"))?;
+    if assigned {
         Ok(())
     } else {
         Err(StatusCode::FORBIDDEN)
