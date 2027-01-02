@@ -1791,7 +1791,10 @@ mod tests {
         assert!(valid_pdf_download_body(path, b"%PDF-1.7\\n"));
         assert!(!valid_pdf_download_body(path, b"<html>not a PDF</html>"));
         assert!(!valid_pdf_download_body(path, b""));
-        assert!(valid_pdf_download_body("/api/v1/tenants/22222222-2222-4222-8222-222222222222/reports", b"{}"));
+        assert!(valid_pdf_download_body(
+            "/api/v1/tenants/22222222-2222-4222-8222-222222222222/reports",
+            b"{}"
+        ));
     }
 
     #[test]
