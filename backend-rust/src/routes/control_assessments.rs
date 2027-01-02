@@ -138,8 +138,7 @@ fn validate_update(request: &UpdateControlAssessmentRequest) -> bool {
 }
 
 fn validate_review(request: &ReviewControlAssessmentRequest) -> bool {
-    matches!(request.decision.as_str(), "accepted" | "rejected")
-        && ReviewStatus::parse(&request.decision).is_some()
+    ReviewStatus::parse(&request.decision).is_some()
         && request
             .review_notes
             .as_deref()
@@ -375,8 +374,7 @@ pub async fn create(
     let status = request
         .status
         .as_deref()
-        .map(ControlAssessmentStatus::parse)
-        .flatten();
+        .and_then(ControlAssessmentStatus::parse);
     let mut scoped = begin_context(&state, &principal, &tenant_id, &engagement_id).await?;
     if !scoped
         .tenant
