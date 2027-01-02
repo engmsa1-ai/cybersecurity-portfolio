@@ -321,6 +321,34 @@ impl EvidenceScanRepository {
         Ok(leases)
     }
 
+    /// Extend an active lease only while this worker still owns its exact fencing token.
+    /// The database preserves the token and attempt count; expired leases cannot be renewed.
+    pub async fn renew_lease(
+        &self,
+        lease: &EvidenceScanLease,
+        lease_seconds: i32,
+    ) -> Result<bool, EvidenceScanError> {
+        if !(MIN_LEASE_SECONDS..=MAX_LEASE_SECONDS).contains(&lease_seconds) {
+            return Err(EvidenceScanError::InvalidLeaseDuration);
+        }
+        if !is_uuid(&lease.tenant_id) || !is_uuid(&lease.id) || !is_uuid(&lease.scan_claim_token) {
+            return Err(EvidenceScanError::InvalidTenant);
+        }
+
+        let mut tx = self.begin_tenant_transaction(&lease.tenant_id).await?;
+        let renewed: bool = sqlx::query_scalar(
+            "SELECT renew_evidence_scan_lease($1::uuid, $2::uuid, $3)",
+        )
+        .bind(&lease.id)
+        .bind(&lease.scan_claim_token)
+        .bind(lease_seconds)
+        .fetch_one(&mut *tx)
+        .await?;
+
+        tx.commit().await?;
+        Ok(renewed)
+    }
+
     /// Finalize only the exact lease owner. A late worker with an expired or
     /// superseded token updates zero rows and cannot overwrite a newer verdict.
     pub async fn finalize(
