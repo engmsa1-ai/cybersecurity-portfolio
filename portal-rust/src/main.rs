@@ -995,7 +995,13 @@ async fn tenant_reports(
     Html(render_tenant_workspace_document(
         &identity,
         &format!("/portal/tenants/{tenant_id}/engagements"),
-        render_reports(&identity, &tenant_id, &engagement_id, Some(&payload), csrf_token),
+        render_reports(
+            &identity,
+            &tenant_id,
+            &engagement_id,
+            Some(&payload),
+            csrf_token,
+        ),
     ))
     .into_response()
 }
