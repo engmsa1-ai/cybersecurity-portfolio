@@ -254,14 +254,15 @@ pub async fn transition(
     payload: Result<Json<TransitionEngagementRequest>, JsonRejection>,
 ) -> Result<Json<EngagementUpdated>, StatusCode> {
     let Json(request) = payload.map_err(|_| StatusCode::BAD_REQUEST)?;
+    let (Some(expected_status), Some(next_status)) = (
+        evidence_contract::EngagementStatus::parse(&request.expected_status),
+        evidence_contract::EngagementStatus::parse(&request.status),
+    ) else {
+        return Err(StatusCode::BAD_REQUEST);
+    };
     if !is_uuid(&tenant_id)
         || !is_uuid(&engagement_id)
-        || !evidence_contract::valid_engagement_status(&request.expected_status)
-        || !evidence_contract::valid_engagement_status(&request.status)
-        || !evidence_contract::allowed_engagement_transition(
-            &request.expected_status,
-            &request.status,
-        )
+        || !expected_status.can_transition_to(next_status)
     {
         return Err(StatusCode::BAD_REQUEST);
     }
@@ -291,8 +292,8 @@ pub async fn transition(
     )
     .bind(&scoped.tenant.tenant_id)
     .bind(&engagement_id)
-    .bind(&request.expected_status)
-    .bind(&request.status)
+    .bind(expected_status.as_str())
+    .bind(next_status.as_str())
     .fetch_optional(&mut *scoped.tx)
     .await
     .map_err(|error| {
@@ -329,8 +330,8 @@ pub async fn transition(
     .bind(&scoped.tenant.tenant_id)
     .bind(&scoped.tenant.user_id)
     .bind(&updated.id)
-    .bind(&request.expected_status)
-    .bind(&request.status)
+    .bind(expected_status.as_str())
+    .bind(next_status.as_str())
     .execute(&mut *scoped.tx)
     .await
     .map_err(|error| {
