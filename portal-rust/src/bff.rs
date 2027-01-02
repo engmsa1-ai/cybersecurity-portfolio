@@ -203,8 +203,7 @@ fn valid_engagement_list(payload: &serde_json::Value) -> bool {
             && ids.insert(id)
             && !name.trim().is_empty()
             && name.chars().count() <= 160
-            && !status.trim().is_empty()
-            && status.len() <= 64
+            && matches!(status, "draft" | "active" | "in_review" | "completed" | "cancelled")
             && date_ok("start_date")
             && date_ok("end_date")
             && valid_created_at(created)
@@ -2360,6 +2359,14 @@ mod tests {
         let mut bad_time = engagement_fixture();
         bad_time["items"][0]["created_at"] = serde_json::json!("yesterday");
         assert!(!valid_engagement_list(&bad_time));
+        for invalid_status in ["pending", "published", "ACTIVE", "", "suspended"] {
+            let mut invalid = engagement_fixture();
+            invalid["items"][0]["status"] = serde_json::json!(invalid_status);
+            assert!(
+                !valid_engagement_list(&invalid),
+                "accepted unsupported engagement status: {invalid_status}"
+            );
+        }
         let item = engagement_fixture()["items"][0].clone();
         let many = serde_json::json!({"items":vec![item;101]});
         assert!(!valid_engagement_list(&many));
