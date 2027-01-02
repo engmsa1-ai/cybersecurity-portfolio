@@ -8,8 +8,10 @@ use std::{future::Future, sync::Arc, time::Duration};
 
 use tokio::{
     task::JoinSet,
-    time::{Instant, MissedTickBehavior, interval_at},
+    time::{Instant, MissedTickBehavior, interval_at, timeout},
 };
+
+const MAX_MALWARE_SCAN_DURATION: Duration = Duration::from_secs(10 * 60);
 
 use crate::{
     evidence_object_store::{
@@ -438,10 +440,13 @@ where
 
     // An engine failure is explicitly not a clean verdict. The caller must
     // persist Error, which keeps the evidence quarantined.
-    let verdict = malware_engine
-        .scan(reader, verified.byte_size, media_type)
-        .await
-        .unwrap_or(ScanVerdict::Error);
+    let verdict = timeout(
+        MAX_MALWARE_SCAN_DURATION,
+        malware_engine.scan(reader, verified.byte_size, media_type),
+    )
+    .await
+    .unwrap_or(Err(MalwareEngineError::ResourceLimit))
+    .unwrap_or(ScanVerdict::Error);
 
     Ok(EvidenceScanOutcome {
         verified_object: verified,
