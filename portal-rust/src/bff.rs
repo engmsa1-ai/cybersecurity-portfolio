@@ -588,7 +588,7 @@ fn valid_evidence_list(payload: &serde_json::Value) -> bool {
             value.is_null()
                 || value
                     .as_i64()
-                    .is_some_and(|size| (1..=25_000_000).contains(&size))
+                    .is_some_and(crate::evidence_contract::valid_byte_size)
         });
         let uploaded_at = item.get("uploaded_at");
         let upload_scan_state_consistent = match upload {
