@@ -150,12 +150,12 @@ impl TokenExchangeClient {
             return Err(TokenExchangeError::ProviderUnavailable);
         }
 
-        let mut body = Vec::with_capacity(
+        let mut body = Zeroizing::new(Vec::with_capacity(
             response
                 .content_length()
                 .unwrap_or_default()
                 .min(MAX_TOKEN_RESPONSE_BYTES as u64) as usize,
-        );
+        ));
         let mut response = response;
         while let Some(chunk) = response
             .chunk()
@@ -170,13 +170,12 @@ impl TokenExchangeClient {
 
         let parsed: TokenResponse =
             serde_json::from_slice(&body).map_err(|_| TokenExchangeError::ProviderUnavailable)?;
-        if parsed.id_token.is_empty() || parsed.id_token.len() > MAX_ID_TOKEN_BYTES {
+        let id_token = Zeroizing::new(parsed.id_token);
+        if id_token.is_empty() || id_token.len() > MAX_ID_TOKEN_BYTES {
             return Err(TokenExchangeError::ProviderUnavailable);
         }
 
-        Ok(ExchangedTokens {
-            id_token: Zeroizing::new(parsed.id_token),
-        })
+        Ok(ExchangedTokens { id_token })
     }
 }
 
