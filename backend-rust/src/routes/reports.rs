@@ -228,23 +228,13 @@ async fn record_report_audit(
     report_id: &str,
     action: &'static str,
 ) -> Result<(), StatusCode> {
-    sqlx::query(
-        r#"INSERT INTO audit_events
-             (tenant_id, actor_user_id, action, resource_type, resource_id, request_id, outcome)
-           VALUES (
-             $1::uuid, $2::uuid, $3, 'report', $4::uuid,
-             nullif(current_setting('app.request_id', true), ''), 'success'
-           )"#,
-    )
-    .bind(&scoped.tenant.tenant_id)
-    .bind(&scoped.tenant.user_id)
-    .bind(action)
-    .bind(report_id)
-    .execute(&mut *scoped.tx)
-    .await
-    .map_err(|error| map_error(error, "report audit event insertion"))?;
+    sqlx::query("SELECT public.app_record_report_audit($1::uuid, $2)")
+        .bind(report_id)
+        .bind(action)
+        .execute(&mut *scoped.tx)
+        .await
+        .map_err(|error| map_error(error, "report audit event insertion"))?;
     Ok(())
-}
 
 async fn lock_report_status(
     scoped: &mut crate::tenant_context::TenantScopedTransaction,
