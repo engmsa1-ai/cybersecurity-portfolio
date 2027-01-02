@@ -54,10 +54,24 @@ mod tests {
 
     #[test]
     fn media_type_contract_is_case_insensitive_but_exact_and_bounded() {
-        for accepted in ["application/pdf", "TEXT/PLAIN", "text/csv", "application/json", "image/png", "image/jpeg", "image/webp", "application/zip"] {
+        for accepted in [
+            "application/pdf",
+            "TEXT/PLAIN",
+            "text/csv",
+            "application/json",
+            "image/png",
+            "image/jpeg",
+            "image/webp",
+            "application/zip",
+        ] {
             assert!(valid_media_type(accepted), "accepted media type: {accepted}");
         }
-        for rejected in ["", "text/plain; charset=utf-8", "application/x-executable", "text/html"] {
+        for rejected in [
+            "",
+            "text/plain; charset=utf-8",
+            "application/x-executable",
+            "text/html",
+        ] {
             assert!(!valid_media_type(rejected), "rejected media type: {rejected}");
         }
     }
