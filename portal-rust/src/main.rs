@@ -6092,6 +6092,26 @@ mod tests {
     }
 
     #[test]
+    fn engagement_transition_form_accepts_only_supported_lifecycle_edges() {
+        let token = "Q".repeat(43);
+        for (expected, status) in [
+            ("draft", "active"),
+            ("draft", "cancelled"),
+            ("active", "in_review"),
+            ("active", "cancelled"),
+            ("in_review", "active"),
+            ("in_review", "completed"),
+            ("in_review", "cancelled"),
+        ] {
+            let form = format!("csrf_token={token}&expected_status={expected}&status={status}");
+            assert_eq!(
+                parse_engagement_transition_form(&form).unwrap(),
+                (token.clone(), expected.to_owned(), status.to_owned())
+            );
+        }
+    }
+
+    #[test]
     fn engagement_list_renders_lifecycle_form_only_for_managers_and_nonterminal_states() {
         let identity = serde_json::json!({
             "memberships": [{
