@@ -175,3 +175,14 @@ jobs:
           MEMBERSHIP_TEST_DATABASE_URL: postgresql://membership_ci_login:ci-only-membership-password@127.0.0.1:5432/global_line_migration_test
         run: |
           cargo test -p global-line-assessment-api --test membership_concurrency --locked
+      - name: Provision reviewer assignment race fixture
+        env:
+          PGPASSWORD: postgres
+        run: |
+          psql --host=127.0.0.1 --username=postgres --dbname=global_line_migration_test --set=ON_ERROR_STOP=1 --file=database/tests/reviewer_assignment_concurrency_fixture.sql
+      - name: Verify reviewer authorization serializes assignment revocation
+        env:
+          REVIEWER_RACE_RUNTIME_DATABASE_URL: postgresql://membership_ci_login:ci-only-membership-password@127.0.0.1:5432/global_line_migration_test
+          REVIEWER_RACE_ADMIN_DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/global_line_migration_test
+        run: |
+          cargo test -p global-line-assessment-api --test reviewer_assignment_concurrency --locked
