@@ -3597,7 +3597,10 @@ mod tests {
         invalid_role["items"][0]["assignment_role"] = serde_json::json!("tenant_administrator");
         assert!(!valid_assignment_list(&invalid_role));
         let mut duplicate = valid.clone();
-        duplicate["items"].as_array_mut().unwrap().push(valid["items"][0].clone());
+        duplicate["items"]
+            .as_array_mut()
+            .unwrap()
+            .push(valid["items"][0].clone());
         assert!(!valid_assignment_list(&duplicate));
         let mut invalid_timestamp = valid.clone();
         invalid_timestamp["items"][0]["assigned_at"] = serde_json::json!("yesterday");
@@ -3609,9 +3612,7 @@ mod tests {
 
 
     async fn mock_assignment_list(headers: HeaderMap) -> Response {
-        if headers
-            .get(COOKIE)
-            .and_then(|value| value.to_str().ok())
+        if headers.get(COOKIE).and_then(|value| value.to_str().ok())
             != Some("__Host-gl_session=valid")
         {
             return StatusCode::UNAUTHORIZED.into_response();
@@ -3665,6 +3666,4 @@ mod tests {
         assert_eq!(payload["items"][0]["status"], "active");
         server.abort();
     }
-
-
 }
