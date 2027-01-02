@@ -100,6 +100,11 @@ jobs:
           PGPASSWORD: postgres
         run: |
           psql --host=127.0.0.1 --username=postgres --dbname=global_line_migration_test --set=ON_ERROR_STOP=1 --file=database/tests/migration_smoke.sql
+      - name: Verify audit events reject UPDATE and DELETE
+        env:
+          PGPASSWORD: postgres
+        run: |
+          psql --host=127.0.0.1 --username=postgres --dbname=global_line_migration_test --set=ON_ERROR_STOP=1 --file=database/tests/audit_events_append_only.sql
       - name: Exercise OIDC transaction functions as restricted runtime role
         env:
           PGPASSWORD: postgres
