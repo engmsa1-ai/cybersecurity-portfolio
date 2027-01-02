@@ -4,10 +4,17 @@
 //! bounded integrity verification, and an independently implemented malware
 //! engine. It does not implement malware detection or provider credentials.
 
+use std::{future::Future, sync::Arc, time::Duration};
+
+use tokio::{
+    task::JoinSet,
+    time::{Instant, MissedTickBehavior, interval_at},
+};
+
 use crate::{
     evidence_object_store::{
-        EvidenceObjectReader, EvidenceObjectStore,
-        EvidenceObjectVerificationError, open_and_verify_leased_object,
+        EvidenceObjectReader, EvidenceObjectStore, EvidenceObjectVerificationError,
+        open_and_verify_leased_object,
     },
     evidence_scan::{EvidenceScanLease, ScanVerdict, VerifiedObjectStream},
 };
@@ -187,11 +194,7 @@ where
 mod tests {
     use super::*;
     use crate::evidence_object_store::{EvidenceObjectStore, EvidenceObjectStoreError};
-    use std::{future::Future, sync::Arc, time::Duration};
-
-use tokio::{task::JoinSet, time::{Instant, interval_at, MissedTickBehavior}};
-
-use sha2::{Digest, Sha256};
+    use sha2::{Digest, Sha256};
     use std::sync::atomic::{AtomicUsize, Ordering};
     use tokio::io::AsyncReadExt;
 
@@ -277,7 +280,6 @@ use sha2::{Digest, Sha256};
         (store, lease)
     }
 
-
     #[tokio::test]
     async fn heartbeat_renews_until_operation_finishes() {
         use std::sync::atomic::{AtomicUsize, Ordering};
@@ -349,7 +351,8 @@ use sha2::{Digest, Sha256};
 
     #[tokio::test]
     async fn bounded_pool_rejects_zero_concurrency() {
-        let result = run_bounded_batch::<u8, u8, _, _>(vec![1], 0, |item| async move { item }).await;
+        let result =
+            run_bounded_batch::<u8, u8, _, _>(vec![1], 0, |item| async move { item }).await;
         assert!(matches!(result, Err(WorkerPoolError::InvalidConcurrency)));
     }
 
