@@ -51,6 +51,7 @@ BEGIN
   END IF;
 
   PERFORM public.app_record_report_audit(fixture_report, 'report.submitted');
+  PERFORM public.app_record_report_audit(fixture_report, 'report.pdf_generated');
 
   BEGIN
     PERFORM public.app_record_report_audit(fixture_report, 'report.deleted');
@@ -87,6 +88,18 @@ BEGIN
        AND outcome = 'success'
   ) <> 1 THEN
     RAISE EXCEPTION 'restricted report audit function did not append the expected event';
+  END IF;
+
+  IF (
+    SELECT count(*) FROM audit_events
+     WHERE tenant_id = fixture_tenant
+       AND resource_id = fixture_report
+       AND action = 'report.pdf_generated'
+       AND resource_type = 'report'
+       AND request_id = 'report-audit-ci-request'
+       AND outcome = 'success'
+  ) <> 1 THEN
+    RAISE EXCEPTION 'restricted report audit function did not append the PDF export event';
   END IF;
 END
 $verify$;
