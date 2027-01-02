@@ -5840,8 +5840,8 @@ mod tests {
             Some(&"Q".repeat(43)),
         );
         assert!(html.contains("/engagements/33333333-3333-4333-8333-333333333333/status"));
-        assert!(html.contains("name=\\"expected_status\\" value=\\"active\\""));
-        assert!(html.contains("name=\\"status\\""));
+        assert!(html.contains(r#"name="expected_status" value="active""#));
+        assert!(html.contains(r#"name="status""#));
     }
 
 
