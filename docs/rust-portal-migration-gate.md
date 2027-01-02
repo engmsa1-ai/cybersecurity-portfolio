@@ -249,3 +249,29 @@ Static source review confirms the migration and test assertions are present. Pos
 ### Final SQL delimiter audit correction
 
 Static delimiter pairing found one remaining malformed `END $` terminator in the final lifecycle timestamp assertion. Commit `009b065d69eddd8da55e5b5605f9b2e70e506ff7` repairs it to `END $$;`. The exact branch file is rechecked for balanced standard and named PL/pgSQL blocks. This correction is source-level only until the PostgreSQL smoke test executes.
+
+
+## Atomic evidence scan leases and worker fencing — 2027-01-02
+
+Added migration `019_evidence_scan_leases.sql` and expanded the PostgreSQL RLS smoke test.
+
+The migration introduces:
+- Per-evidence scan claim tokens, claim timestamps, bounded lease expiry, and attempt counters.
+- A tenant-scoped `claim_evidence_scan_batch` function using `FOR UPDATE SKIP LOCKED`, so concurrent workers cannot claim the same currently eligible row.
+- A 1–100 item batch limit and a 30–3600 second lease bound.
+- Expired-lease reclaim with a new random fencing token; workers must finalize with the exact token returned by the claim.
+- Scanner-only execution privilege; the application runtime is denied access.
+- Trigger enforcement that prevents direct scan verdict writes without first acquiring a lease, and disallows stealing an unexpired claim.
+- Re-scan eligibility for clean evidence only after it has been moved back to quarantine.
+
+The smoke test now checks:
+- Scanner-only claim-function access and least-privilege lease-column grants.
+- Rejection of direct clean verdicts without a claim.
+- Invalid batch and lease arguments.
+- First worker claims both eligible tenant records and a second immediate claim receives zero.
+- Persisted lease token, expiry, and attempt counter.
+- A stale token cannot finalize a record.
+- Malicious evidence cannot be made available.
+- Successful scan finalization clears lease metadata before availability.
+
+Static source review and SQL delimiter checks are not a substitute for running PostgreSQL. The actual CI migration/RLS integration result and a true two-session contention/expired-lease recovery test remain required before this gate can be marked passed. No scanner service or object-storage integration is claimed as deployed.
