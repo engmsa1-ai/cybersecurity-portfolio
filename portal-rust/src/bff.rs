@@ -514,7 +514,7 @@ fn valid_evidence_filename(value: &str) -> bool {
     !value.trim().is_empty()
         && value.chars().count() <= 255
         && !value.contains('/')
-        && !value.contains('\\\\')
+        && !value.contains('\\')
         && !value.chars().any(char::is_control)
 }
 
