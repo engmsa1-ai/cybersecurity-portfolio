@@ -398,10 +398,8 @@ async fn revoke_tenant_assignment(
         Ok(value) => value,
         Err(status) => return status.into_response(),
     };
-    if !global_line_assessment_portal::session_tokens::csrf_token_matches(
-        &[csrf.as_str()],
-        &cookie,
-    ) {
+    if !global_line_assessment_portal::session_tokens::csrf_token_matches(&[csrf.as_str()], &cookie)
+    {
         return StatusCode::FORBIDDEN.into_response();
     }
     let upstream = match axum::http::Request::builder()
