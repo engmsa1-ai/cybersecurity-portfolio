@@ -6197,7 +6197,6 @@ mod tests {
         assert!(html.contains("/reports/44444444-4444-4444-8444-444444444444/submit"));
     }
 
-
     #[test]
     fn evidence_metadata_form_rejects_unknown_fields_and_invalid_sizes() {
         let valid = format!(
@@ -6242,6 +6241,5 @@ mod tests {
         assert!(html.contains("ثبت مشخصات مدرک"));
         assert!(html.contains("این فرم فقط فراداده را ثبت می‌کند"));
     }
-
 
 }
