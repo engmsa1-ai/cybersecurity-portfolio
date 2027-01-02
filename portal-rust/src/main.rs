@@ -1016,7 +1016,6 @@ fn membership_role<'a>(identity: &'a serde_json::Value, tenant_id: &str) -> Opti
         .as_str()
 }
 
-
 async fn transition_tenant_report(
     Path((tenant_id, engagement_id, report_id, action)): Path<(String, String, String, String)>,
     State(state): State<bff::BffState>,
@@ -1049,15 +1048,15 @@ async fn transition_tenant_report(
         Ok(value) => value,
         Err(status) => return status.into_response(),
     };
-    if !global_line_assessment_portal::session_tokens::csrf_token_matches(
-        &[csrf.as_str()],
-        &cookie,
-    ) {
+    if !global_line_assessment_portal::session_tokens::csrf_token_matches(&[csrf.as_str()], &cookie)
+    {
         return StatusCode::FORBIDDEN.into_response();
     }
     let upstream = match axum::http::Request::builder()
         .method("POST")
-        .uri(format!("/api/v1/tenants/{tenant_id}/reports/{report_id}/{action}"))
+        .uri(format!(
+            "/api/v1/tenants/{tenant_id}/reports/{report_id}/{action}"
+        ))
         .header(COOKIE, &cookie)
         .header(ORIGIN, &origin)
         .header(
@@ -6024,6 +6023,5 @@ mod tests {
         );
         assert!(html.contains("/reports/44444444-4444-4444-8444-444444444444/submit"));
     }
-
 
 }
