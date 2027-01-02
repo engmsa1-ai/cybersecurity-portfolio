@@ -111,15 +111,7 @@ where
     S: EvidenceObjectStore + 'static,
     M: EvidenceMalwareScanner + 'static,
 {
-    if tenant_ids.is_empty()
-        || !(1..=100).contains(&config.max_concurrency)
-        || !(30..=3600).contains(&config.lease_seconds)
-        || config.heartbeat_interval.is_zero()
-        || config.poll_interval.is_zero()
-        || config.heartbeat_interval >= Duration::from_secs(config.lease_seconds as u64)
-    {
-        return Err(EvidenceWorkerLoopError::InvalidConfiguration);
-    }
+    validate_evidence_worker_loop_config(&tenant_ids, config)?;
 
     let mut stats = EvidenceWorkerLoopStats::default();
     loop {
@@ -170,6 +162,24 @@ where
             }
         }
     }
+}
+
+/// Validate worker settings independently from database and storage startup.
+pub fn validate_evidence_worker_loop_config(
+    tenant_ids: &[String],
+    config: EvidenceWorkerLoopConfig,
+) -> Result<(), EvidenceWorkerLoopError> {
+    if tenant_ids.is_empty()
+        || tenant_ids.iter().any(|tenant_id| !crate::evidence_scan::is_uuid(tenant_id))
+        || !(1..=100).contains(&config.max_concurrency)
+        || !(30..=3600).contains(&config.lease_seconds)
+        || config.heartbeat_interval.is_zero()
+        || config.poll_interval.is_zero()
+        || config.heartbeat_interval >= Duration::from_secs(config.lease_seconds as u64)
+    {
+        return Err(EvidenceWorkerLoopError::InvalidConfiguration);
+    }
+    Ok(())
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -599,6 +609,52 @@ mod tests {
             opens: AtomicUsize::new(0),
         };
         (store, lease)
+    }
+
+    fn valid_loop_config() -> EvidenceWorkerLoopConfig {
+        EvidenceWorkerLoopConfig {
+            max_concurrency: 8,
+            lease_seconds: 300,
+            heartbeat_interval: Duration::from_secs(20),
+            poll_interval: Duration::from_secs(5),
+        }
+    }
+
+    #[test]
+    fn worker_loop_accepts_valid_tenant_scoped_configuration() {
+        let tenants = vec!["22222222-2222-4222-8222-222222222222".to_owned()];
+        assert!(validate_evidence_worker_loop_config(&tenants, valid_loop_config()).is_ok());
+    }
+
+    #[test]
+    fn worker_loop_rejects_empty_or_malformed_tenant_allowlist() {
+        assert!(matches!(
+            validate_evidence_worker_loop_config(&[], valid_loop_config()),
+            Err(EvidenceWorkerLoopError::InvalidConfiguration)
+        ));
+        let tenants = vec!["not-a-tenant-uuid".to_owned()];
+        assert!(matches!(
+            validate_evidence_worker_loop_config(&tenants, valid_loop_config()),
+            Err(EvidenceWorkerLoopError::InvalidConfiguration)
+        ));
+    }
+
+    #[test]
+    fn worker_loop_rejects_unsafe_concurrency_and_timing_bounds() {
+        let tenants = vec!["22222222-2222-4222-8222-222222222222".to_owned()];
+        let mut config = valid_loop_config();
+        config.max_concurrency = 0;
+        assert!(validate_evidence_worker_loop_config(&tenants, config).is_err());
+        config = valid_loop_config();
+        config.lease_seconds = 29;
+        assert!(validate_evidence_worker_loop_config(&tenants, config).is_err());
+        config = valid_loop_config();
+        config.heartbeat_interval = config.poll_interval;
+        config.heartbeat_interval = Duration::from_secs(300);
+        assert!(validate_evidence_worker_loop_config(&tenants, config).is_err());
+        config = valid_loop_config();
+        config.poll_interval = Duration::ZERO;
+        assert!(validate_evidence_worker_loop_config(&tenants, config).is_err());
     }
 
     #[tokio::test]
