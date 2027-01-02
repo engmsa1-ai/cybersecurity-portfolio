@@ -12,9 +12,10 @@ use printpdf::{BuiltinFont, Mm, Op, PdfDocument, PdfPage, PdfSaveOptions, Point,
 use serde::{Deserialize, Serialize};
 use sqlx::FromRow;
 
+use global_line_assessment_portal::evidence_contract;
+
 use crate::{
     auth::AuthenticatedPrincipal,
-    evidence_contract::ReportStatus,
     state::AppState,
     tenant_context::{TenantContextError, TenantRole, begin_for_tenant, is_uuid},
 };
@@ -226,7 +227,7 @@ pub async fn create(
 async fn lock_report_status(
     scoped: &mut crate::tenant_context::TenantScopedTransaction,
     report_id: &str,
-) -> Result<ReportStatus, StatusCode> {
+) -> Result<evidence_contract::ReportStatus, StatusCode> {
     let status = sqlx::query_scalar::<_, String>(
         "SELECT status FROM assessment_reports WHERE tenant_id=$1::uuid AND id=$2::uuid FOR UPDATE",
     )
