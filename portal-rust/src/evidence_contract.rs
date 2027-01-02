@@ -90,6 +90,70 @@ pub fn allowed_engagement_transition(from: &str, to: &str) -> bool {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FindingStatus {
+    Open,
+    Accepted,
+    InRemediation,
+    Resolved,
+    Closed,
+}
+
+impl FindingStatus {
+    pub fn parse(value: &str) -> Option<Self> {
+        match value {
+            "open" => Some(Self::Open),
+            "accepted" => Some(Self::Accepted),
+            "in_remediation" => Some(Self::InRemediation),
+            "resolved" => Some(Self::Resolved),
+            "closed" => Some(Self::Closed),
+            _ => None,
+        }
+    }
+
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Open => "open",
+            Self::Accepted => "accepted",
+            Self::InRemediation => "in_remediation",
+            Self::Resolved => "resolved",
+            Self::Closed => "closed",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FindingSeverity {
+    Informational,
+    Low,
+    Moderate,
+    High,
+    Critical,
+}
+
+impl FindingSeverity {
+    pub fn parse(value: &str) -> Option<Self> {
+        match value {
+            "informational" => Some(Self::Informational),
+            "low" => Some(Self::Low),
+            "moderate" => Some(Self::Moderate),
+            "high" => Some(Self::High),
+            "critical" => Some(Self::Critical),
+            _ => None,
+        }
+    }
+
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Informational => "informational",
+            Self::Low => "low",
+            Self::Moderate => "moderate",
+            Self::High => "high",
+            Self::Critical => "critical",
+        }
+    }
+}
+
 pub fn valid_byte_size(value: i64) -> bool {
     (1..=MAX_EVIDENCE_BYTES).contains(&value)
 }
@@ -224,6 +288,24 @@ mod tests {
         }
         for invalid in ["", "unknown", "ACTIVE"] {
             assert!(!valid_engagement_status(invalid), "{invalid}");
+        }
+    }
+
+    #[test]
+    fn finding_status_and_severity_round_trip_only_canonical_values() {
+        for value in ["open", "accepted", "in_remediation", "resolved", "closed"] {
+            let parsed = FindingStatus::parse(value).expect("known finding status");
+            assert_eq!(parsed.as_str(), value);
+        }
+        for value in ["informational", "low", "moderate", "high", "critical"] {
+            let parsed = FindingSeverity::parse(value).expect("known finding severity");
+            assert_eq!(parsed.as_str(), value);
+        }
+        for value in ["", "OPEN", "pending", "reopened"] {
+            assert!(FindingStatus::parse(value).is_none(), "{value}");
+        }
+        for value in ["", "Critical", "urgent", "blocker"] {
+            assert!(FindingSeverity::parse(value).is_none(), "{value}");
         }
     }
 
