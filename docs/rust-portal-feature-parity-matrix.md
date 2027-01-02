@@ -1,6 +1,6 @@
 # Rust Portal Feature-Parity Matrix
 
-**Latest implementation commit:** `9812070b96270bb82eda344e00a9edf55a1f72f6` (evidence metadata registration form, CSRF-protected proxy handler, and parser/render tests; report workflow commits `22a7aac396ee29032f2a8fe3d7c27833a8d3be84`, `47bd40f9abc38668632d9d181a099c84bfacdfaf`, `4b4dfb36283dfa3cf951a9dfef2d5ebc09471fd4`).
+**Latest implementation commit:** `c24be679d6866ed07474565d8731873cb715b144` (Rust evidence metadata form parser/handler formatting and validation; implementation `64b2d5b945464614cd30f65c0dcb34f334448cc3`, render form `82384946fbe17d0779beb6cd59ba88e7027f6d66`, tests `9812070b96270bb82eda344e00a9edf55a1f72f6`).
 **Latest implementation commit:** `52f18f33e2ba65f2ef191c2c5ce220f5addacea2` (Rust portal lifecycle parser formatting and validation; UI and route commits: `18131d5e694ffc2721c402d1023e03daf139b0ed`, `763a254ba700aefdbbb62ff22373509f62281d13`; parser/render tests: `c912f00b8cbe25c0a33a762580e067f2afe525d7`). Earlier API commits: `249cf3969e276a779932472ea5d75b54b49b53fa`, `173f3f11062885ac45c68d1e0bd0ea92ce4f4d85`, `763a254ba700aefdbbb62ff22373509f62281d13`, `18131d5e694ffc2721c402d1023e03daf139b0ed`).
 **Repository:** `engmsa1-ai/cybersecurity-portfolio`
 **Branch:** `migration/remove-typescript-rust-backend`
