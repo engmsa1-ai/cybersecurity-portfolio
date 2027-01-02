@@ -14,6 +14,7 @@ use sqlx::FromRow;
 
 use crate::{
     auth::AuthenticatedPrincipal,
+    evidence_contract::ReportStatus,
     state::AppState,
     tenant_context::{TenantContextError, TenantRole, begin_for_tenant, is_uuid},
 };
@@ -384,12 +385,12 @@ fn can_list_all_reports(role: TenantRole) -> bool {
     role != TenantRole::ClientViewer
 }
 
-fn can_preview(role: TenantRole, report_status: &str) -> bool {
-    role != TenantRole::ClientViewer || report_status == "published"
+fn can_preview(role: TenantRole, report_status: ReportStatus) -> bool {
+    role != TenantRole::ClientViewer || report_status == ReportStatus::Published
 }
 
-fn can_publish_report(role: TenantRole, report_status: &str) -> bool {
-    role == TenantRole::TenantAdministrator && report_status == "approved"
+fn can_publish_report(role: TenantRole, report_status: ReportStatus) -> bool {
+    role == TenantRole::TenantAdministrator && report_status == ReportStatus::Approved
 }
 
 #[derive(Debug, FromRow)]
@@ -1108,7 +1109,8 @@ pub async fn publish_disabled(
     .map_err(|error| map_error(error, "report publication precondition lookup"))?
     .ok_or(StatusCode::NOT_FOUND)?;
 
-    if !can_publish_report(role, &status) {
+    let status = ReportStatus::parse(&status).ok_or(StatusCode::CONFLICT)?;
+    if !can_publish_report(role, status) {
         return Err(StatusCode::CONFLICT);
     }
 
