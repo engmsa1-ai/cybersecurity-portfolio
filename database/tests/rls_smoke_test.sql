@@ -4,6 +4,41 @@
 CREATE ROLE app_runtime NOLOGIN NOSUPERUSER NOBYPASSRLS;
 GRANT assessment_api_runtime TO app_runtime;
 
+
+-- Prove the documented production trust boundary: a dedicated LOGIN role can
+-- explicitly assume the NOLOGIN scanner role, while the API runtime cannot.
+CREATE ROLE evidence_scanner_worker_test
+  LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOBYPASSRLS;
+GRANT evidence_scanner TO evidence_scanner_worker_test;
+
+DO $
+BEGIN
+  IF NOT pg_has_role('evidence_scanner_worker_test', 'evidence_scanner', 'MEMBER') THEN
+    RAISE EXCEPTION 'dedicated scanner login is not a member of evidence_scanner';
+  END IF;
+  IF pg_has_role('evidence_scanner_worker_test', 'evidence_scanner', 'USAGE') THEN
+    RAISE EXCEPTION 'dedicated scanner login must use explicit SET ROLE, not inherited privileges';
+  END IF;
+  IF pg_has_role('app_runtime', 'evidence_scanner', 'MEMBER') THEN
+    RAISE EXCEPTION 'API runtime must not be able to assume evidence_scanner';
+  END IF;
+END $;
+
+SET ROLE evidence_scanner_worker_test;
+BEGIN;
+SET LOCAL ROLE evidence_scanner;
+DO $
+BEGIN
+  IF current_user <> 'evidence_scanner' THEN
+    RAISE EXCEPTION 'dedicated scanner login could not assume the NOLOGIN scanner role';
+  END IF;
+END $;
+ROLLBACK;
+RESET ROLE;
+
+REVOKE evidence_scanner FROM evidence_scanner_worker_test;
+DROP ROLE evidence_scanner_worker_test;
+
 -- Runtime and scanner are separate trust domains; neither may bypass RLS.
 DO $$
 DECLARE
