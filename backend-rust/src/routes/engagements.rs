@@ -205,15 +205,8 @@ pub async fn create(
     })?;
 
     sqlx::query(
-        r#"INSERT INTO audit_events
-             (tenant_id, actor_user_id, action, resource_type, resource_id, request_id, outcome)
-           VALUES (
-             $1::uuid, $2::uuid, 'engagement.created', 'engagement', $3::uuid,
-             nullif(current_setting('app.request_id', true), ''), 'success'
-           )"#,
+        "SELECT public.app_record_audit_event('engagement.created', 'engagement', $1::uuid, NULL)",
     )
-    .bind(&scoped.tenant.tenant_id)
-    .bind(&scoped.tenant.user_id)
     .bind(&created.id)
     .execute(&mut *scoped.tx)
     .await
@@ -321,14 +314,8 @@ pub async fn transition(
     };
 
     sqlx::query(
-        r#"INSERT INTO audit_events
-             (tenant_id, actor_user_id, action, resource_type, resource_id, request_id, outcome, metadata)
-           VALUES ($1::uuid, $2::uuid, 'engagement.status_changed', 'engagement', $3::uuid,
-                   nullif(current_setting('app.request_id', true), ''), 'success',
-                   jsonb_build_object('from', $4::text, 'to', $5::text))"#,
+        "SELECT public.app_record_audit_event('engagement.status_changed', 'engagement', $1::uuid, jsonb_build_object('from', $2::text, 'to', $3::text))",
     )
-    .bind(&scoped.tenant.tenant_id)
-    .bind(&scoped.tenant.user_id)
     .bind(&updated.id)
     .bind(expected_status.as_str())
     .bind(next_status.as_str())
