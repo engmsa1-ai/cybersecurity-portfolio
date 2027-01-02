@@ -185,13 +185,13 @@ pub fn validate_content_signature(
                 .unwrap_or(prefix)
                 .iter()
                 .copied()
-                .skip_while(u8::is_ascii_whitespace)
+                .skip_while(|byte| byte.is_ascii_whitespace())
                 .collect::<Vec<_>>();
             let lower = String::from_utf8_lossy(&trimmed[..trimmed.len().min(32)])
                 .to_ascii_lowercase();
-            let looks_like_html = lower.starts_with(b"<html")
-                || lower.starts_with(b"<!doctype html")
-                || lower.starts_with(b"<script");
+            let looks_like_html = lower.starts_with("<html")
+                || lower.starts_with("<!doctype html")
+                || lower.starts_with("<script");
             let looks_like_executable = prefix.starts_with(b"MZ")
                 || prefix.starts_with(b"\\x7fELF")
                 || prefix.starts_with(b"#!");
