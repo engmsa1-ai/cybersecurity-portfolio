@@ -53,6 +53,11 @@ INSERT INTO evidence_references (tenant_id, engagement_id, evidence_type, storag
 VALUES ('11111111-1111-4111-8111-111111111111','aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa',
         'other','quarantine/11111111-1111-4111-8111-111111111111/ci-evidence-a','synthetic.txt','text/plain',12);
 
+-- Evidence in a same-tenant but unassigned engagement must remain invisible to the assessor.
+INSERT INTO evidence_references (tenant_id, engagement_id, evidence_type, storage_object_key, original_filename, media_type, byte_size)
+VALUES ('11111111-1111-4111-8111-111111111111','dddddddd-4444-4444-8444-dddddddddddd',
+        'other','quarantine/11111111-1111-4111-8111-111111111111/ci-evidence-unassigned','restricted.txt','text/plain',16);
+
 INSERT INTO assessment_reports (id, tenant_id, engagement_id, report_version, status, generated_by, generated_at)
 VALUES ('cccccccc-3333-4333-8333-cccccccccccc','11111111-1111-4111-8111-111111111111',
         'aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa',1,'approved',
@@ -125,8 +130,8 @@ END $$;
 
 DO $$
 BEGIN
-  IF (SELECT count(*) FROM evidence_references) <> 1 THEN
-    RAISE EXCEPTION 'tenant A should see only its evidence metadata';
+  IF (SELECT count(*) FROM evidence_references) <> 2 THEN
+    RAISE EXCEPTION 'tenant administrator should see evidence metadata from both tenant A engagements';
   END IF;
 END $$;
 
@@ -195,7 +200,7 @@ BEGIN
     RAISE EXCEPTION 'unassigned engagement leaked to assessor';
   END IF;
   IF (SELECT count(*) FROM evidence_references) <> 1 THEN
-    RAISE EXCEPTION 'assessor must see evidence only from the assigned engagement';
+    RAISE EXCEPTION 'assessor must see only assigned-engagement evidence, not same-tenant unassigned evidence';
   END IF;
   IF (SELECT count(*) FROM engagement_assignments) <> 1 THEN
     RAISE EXCEPTION 'assessor must see only their own assignment';
