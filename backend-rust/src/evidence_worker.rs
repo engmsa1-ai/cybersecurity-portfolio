@@ -20,8 +20,7 @@ use crate::{
     },
     evidence_scan::{
         EvidenceScanError, EvidenceScanLease, EvidenceScanRepository, ScanVerdict,
-        verify_object_stream_with_signature,
-        VerifiedObjectStream,
+        VerifiedObjectStream, verify_object_stream_with_signature,
     },
 };
 
@@ -495,8 +494,7 @@ where
         Ok::<(), EvidenceScanError>(())
     };
 
-    let (fanout_result, verification_result, scan_result) =
-        tokio::join!(fanout, verifier, scanner);
+    let (fanout_result, verification_result, scan_result) = tokio::join!(fanout, verifier, scanner);
 
     fanout_result?;
     let verified = verification_result?;
