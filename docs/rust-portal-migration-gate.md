@@ -55,7 +55,6 @@ Do not delete these files until the Rust portal is the validated replacement and
 
 PR #61 must remain Draft/Open until its validation gates pass. No merge or production deployment is authorized by this document.
 
-
 ## Verified CI evidence — 2027-01-02
 
 Reviewed against PR #61 head `e0c1073feb487fbd445a2212d6367b39e5168d15`.
