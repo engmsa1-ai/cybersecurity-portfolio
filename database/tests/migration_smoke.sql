@@ -553,4 +553,4 @@ BEGIN
     RAISE EXCEPTION 'API runtime report/assignment privileges exceed or miss the reviewed policy';
   END IF;
 
-END$;
+END$$;
