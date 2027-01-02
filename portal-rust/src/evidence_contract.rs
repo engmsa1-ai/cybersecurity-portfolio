@@ -16,7 +16,8 @@ pub fn valid_filename(value: &str) -> bool {
         && !filename.chars().any(|character| {
             character.is_control() || matches!(character, '<' | '>' | ':' | '"' | '|' | '?' | '*')
         })
-        && !filename.ends_with(['.', ' '])
+        && !filename.ends_with('.')
+        && !filename.ends_with(' ')
 }
 
 pub fn valid_media_type(value: &str) -> bool {
