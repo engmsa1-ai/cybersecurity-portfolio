@@ -1025,7 +1025,9 @@ mod tests {
     #[test]
     fn jwks_requires_json_content_type() {
         assert!(OidcVerifier::is_json_content_type("application/json"));
-        assert!(OidcVerifier::is_json_content_type("Application/JSON; charset=utf-8"));
+        assert!(OidcVerifier::is_json_content_type(
+            "Application/JSON; charset=utf-8"
+        ));
         assert!(!OidcVerifier::is_json_content_type("text/html"));
         assert!(!OidcVerifier::is_json_content_type("application/jsonp"));
         assert!(!OidcVerifier::is_json_content_type("application/xml"));
