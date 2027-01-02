@@ -4,7 +4,9 @@
 //! independently configured malware engine. It deliberately does not pretend
 //! that a scanner engine or object-storage transport is implemented here.
 
+use sha2::{Digest, Sha256};
 use sqlx::{FromRow, PgPool, Postgres, Transaction};
+use tokio::io::{AsyncRead, AsyncReadExt};
 
 use crate::tenant_context::is_uuid;
 
@@ -28,6 +30,7 @@ pub struct EvidenceScanLease {
     pub original_filename: Option<String>,
     pub media_type: Option<String>,
     pub byte_size: Option<i64>,
+    pub sha256_hex: Option<String>,
     pub scan_attempts: i32,
 }
 
@@ -64,6 +67,14 @@ pub enum EvidenceScanError {
     InvalidEvidenceMetadata,
     #[error("evidence exceeds the scanner size limit")]
     EvidenceTooLarge,
+    #[error("evidence stream length does not match its declared size")]
+    ObjectLengthMismatch,
+    #[error("evidence stream SHA-256 does not match its recorded digest")]
+    ObjectDigestMismatch,
+    #[error("recorded evidence SHA-256 is invalid")]
+    InvalidExpectedDigest,
+    #[error("evidence object stream could not be read")]
+    ObjectRead(#[source] std::io::Error),
     #[error("evidence scan database operation failed")]
     Database(#[from] sqlx::Error),
 }
@@ -112,6 +123,75 @@ pub fn validate_scan_object_metadata(
         return Err(EvidenceScanError::InvalidEvidenceMetadata);
     }
     Ok(())
+}
+
+/// Result of bounded streaming verification. The digest is lowercase hexadecimal.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct VerifiedObjectStream {
+    pub byte_size: u64,
+    pub sha256_hex: String,
+}
+
+/// Consume an object stream with a fixed 64-KiB buffer, enforcing the actual
+/// byte limit while hashing. The declared length and optional recorded digest
+/// are checked only after EOF; callers must fetch from a private authorized
+/// object store and must not expose this stream to browser/API clients.
+pub async fn verify_object_stream<R>(
+    reader: &mut R,
+    expected_size: u64,
+    expected_sha256: Option<&str>,
+) -> Result<VerifiedObjectStream, EvidenceScanError>
+where
+    R: AsyncRead + Unpin,
+{
+    if expected_size == 0 {
+        return Err(EvidenceScanError::InvalidEvidenceMetadata);
+    }
+    if expected_size > MAX_EVIDENCE_BYTES as u64 {
+        return Err(EvidenceScanError::EvidenceTooLarge);
+    }
+
+    if let Some(expected) = expected_sha256 {
+        if expected.len() != 64 || !expected.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+            return Err(EvidenceScanError::InvalidExpectedDigest);
+        }
+    }
+
+    let mut buffer = [0_u8; 64 * 1024];
+    let mut total = 0_u64;
+    let mut hasher = Sha256::new();
+
+    loop {
+        let read = reader
+            .read(&mut buffer)
+            .await
+            .map_err(EvidenceScanError::ObjectRead)?;
+        if read == 0 {
+            break;
+        }
+
+        total = total
+            .checked_add(read as u64)
+            .ok_or(EvidenceScanError::EvidenceTooLarge)?;
+        if total > MAX_EVIDENCE_BYTES as u64 || total > expected_size {
+            return Err(EvidenceScanError::EvidenceTooLarge);
+        }
+        hasher.update(&buffer[..read]);
+    }
+
+    if total != expected_size {
+        return Err(EvidenceScanError::ObjectLengthMismatch);
+    }
+
+    let digest = format!("{:x}", hasher.finalize());
+    if expected_sha256.is_some_and(|expected| !digest.eq_ignore_ascii_case(expected)) {
+        return Err(EvidenceScanError::ObjectDigestMismatch);
+    }
+
+    Ok(VerifiedObjectStream {
+        byte_size: total,
+        sha256_hex: digest,
+    })
 }
 
 impl EvidenceScanRepository {
@@ -170,6 +250,7 @@ impl EvidenceScanRepository {
                       original_filename,
                       media_type,
                       byte_size,
+                      sha256_hex,
                       scan_attempts
                  FROM claim_evidence_scan_batch($1, $2)"#,
         )
@@ -242,6 +323,7 @@ mod tests {
             original_filename: Some("assessment.pdf".into()),
             media_type: Some("application/pdf".into()),
             byte_size: Some(1024),
+            sha256_hex: None,
             scan_attempts: 1,
         }
     }
@@ -276,6 +358,54 @@ mod tests {
         let mut lease = sample_lease();
         lease.original_filename = Some("report\nsecret.pdf".into());
         assert!(matches!(validate_scan_object_metadata(&lease), Err(EvidenceScanError::InvalidEvidenceMetadata)));
+    }
+
+
+    #[tokio::test]
+    async fn streams_and_hashes_with_expected_sha256() {
+        let bytes = b"abc";
+        let mut reader = std::io::Cursor::new(bytes);
+        let result = verify_object_stream(
+            &mut reader,
+            3,
+            Some("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"),
+        )
+        .await
+        .unwrap();
+        assert_eq!(result.byte_size, 3);
+        assert_eq!(result.sha256_hex, "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
+    }
+
+    #[tokio::test]
+    async fn rejects_stream_length_mismatch() {
+        let mut reader = std::io::Cursor::new(b"short");
+        assert!(matches!(
+            verify_object_stream(&mut reader, 10, None).await,
+            Err(EvidenceScanError::ObjectLengthMismatch)
+        ));
+    }
+
+    #[tokio::test]
+    async fn rejects_digest_mismatch_and_malformed_expected_digest() {
+        let mut reader = std::io::Cursor::new(b"abc");
+        assert!(matches!(
+            verify_object_stream(&mut reader, 3, Some(&"0".repeat(64))).await,
+            Err(EvidenceScanError::ObjectDigestMismatch)
+        ));
+        let mut reader = std::io::Cursor::new(b"abc");
+        assert!(matches!(
+            verify_object_stream(&mut reader, 3, Some("not-a-digest")).await,
+            Err(EvidenceScanError::InvalidExpectedDigest)
+        ));
+    }
+
+    #[tokio::test]
+    async fn rejects_actual_stream_exceeding_declared_size() {
+        let mut reader = std::io::Cursor::new(b"more-than-declared");
+        assert!(matches!(
+            verify_object_stream(&mut reader, 3, None).await,
+            Err(EvidenceScanError::EvidenceTooLarge)
+        ));
     }
 
     #[test]
