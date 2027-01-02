@@ -118,3 +118,14 @@ Reviewed against PR #61 head `666686f0f095c313eb9e6461f5e1aa2542c65f88`.
 - PR #61 remains Draft/Open and unmerged. GitHub currently reports `mergeable=false`; the reason has not yet been established.
 
 This is a narrow input-validation hardening change only. It does not enable evidence upload, storage, download, malware scanning, or production use. Those capabilities remain gated on a real private-storage and scanner integration with tenant-isolation and lifecycle tests.
+
+
+## Filename portability hardening — 2027-01-02
+
+The shared Rust evidence metadata contract was tightened further:
+
+- Reject filesystem- and header-ambiguous characters `<`, `>`, `: `, `"`, `|`, `?`, and `*` (the colon rule is represented without the display-space in source).
+- Reject names ending in a dot or a space, in addition to the existing empty, dot-only, path-separator, control-character, and length checks.
+- Add regression cases for alternate-stream syntax, wildcard characters, pipe, trailing dot, and trailing space.
+
+This is a filename metadata validation improvement only. It is not content-type sniffing, malware scanning, safe file transfer, or a storage integration. CI and Rust test execution must still be confirmed on the resulting commit.
