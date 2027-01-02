@@ -3,6 +3,7 @@ use axum::{
     extract::{Path, State, rejection::JsonRejection},
     http::StatusCode,
 };
+use global_line_assessment_portal::evidence_contract;
 use serde::{Deserialize, Serialize};
 use sqlx::FromRow;
 
@@ -11,8 +12,6 @@ use crate::{
     state::AppState,
     tenant_context::{TenantContextError, TenantRole, begin_for_tenant, is_uuid},
 };
-
-const MAX_EVIDENCE_BYTES: i64 = 25_000_000;
 
 #[derive(Debug, Serialize, FromRow)]
 pub struct EvidenceMetadata {
@@ -81,20 +80,6 @@ pub struct CreateEvidenceRequest {
     pub retention_until: Option<String>,
 }
 
-fn allowed_media_type(value: &str) -> bool {
-    matches!(
-        value.to_ascii_lowercase().as_str(),
-        "application/pdf"
-            | "text/plain"
-            | "text/csv"
-            | "application/json"
-            | "image/png"
-            | "image/jpeg"
-            | "image/webp"
-            | "application/zip"
-    )
-}
-
 fn valid_evidence_type(value: &str) -> bool {
     matches!(
         value,
@@ -107,25 +92,15 @@ fn valid_evidence_type(value: &str) -> bool {
     )
 }
 
-fn valid_sensitivity(value: &str) -> bool {
-    matches!(value, "internal" | "confidential" | "restricted")
-}
-
 fn valid_create(request: &CreateEvidenceRequest) -> bool {
     let filename = request.filename.trim();
     let media_type = request.media_type.trim();
     valid_evidence_type(&request.evidence_type)
-        && !filename.is_empty()
-        && !filename.contains('/')
-        && !filename.contains('\\')
-        && !filename.chars().any(char::is_control)
-        && filename.chars().count() <= 255
-        && !media_type.is_empty()
-        && media_type.chars().count() <= 120
-        && allowed_media_type(media_type)
-        && (1..=MAX_EVIDENCE_BYTES).contains(&request.byte_size)
+        && evidence_contract::valid_filename(filename)
+        && evidence_contract::valid_media_type(media_type)
+        && evidence_contract::valid_byte_size(request.byte_size)
         && request.control_assessment_id.as_deref().is_none_or(is_uuid)
-        && request.sensitivity.as_deref().is_none_or(valid_sensitivity)
+        && request.sensitivity.as_deref().is_none_or(evidence_contract::valid_sensitivity)
         && request
             .retention_until
             .as_deref()
