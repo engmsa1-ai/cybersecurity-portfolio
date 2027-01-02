@@ -736,17 +736,13 @@ fn parse_engagement_transition_form(form: &str) -> Result<(String, String, Strin
     let (Some(csrf), Some(expected_status), Some(status)) = (csrf, expected_status, status) else {
         return Err(StatusCode::BAD_REQUEST);
     };
-    let allowed_transition = matches!(
-        (expected_status.as_str(), status.as_str()),
-        ("draft", "active")
-            | ("draft", "cancelled")
-            | ("active", "in_review")
-            | ("active", "cancelled")
-            | ("in_review", "active")
-            | ("in_review", "completed")
-            | ("in_review", "cancelled")
-    );
-    if !allowed_transition {
+    if !global_line_assessment_portal::evidence_contract::valid_engagement_status(&expected_status)
+        || !global_line_assessment_portal::evidence_contract::valid_engagement_status(&status)
+        || !global_line_assessment_portal::evidence_contract::allowed_engagement_transition(
+            &expected_status,
+            &status,
+        )
+    {
         return Err(StatusCode::BAD_REQUEST);
     }
     Ok((csrf, expected_status, status))
