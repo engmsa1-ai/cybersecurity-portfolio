@@ -611,7 +611,7 @@ fn valid_evidence_list(payload: &serde_json::Value) -> bool {
             value.is_null()
                 || value
                     .as_i64()
-                    .is_some_and(|size| (0..=25_000_000).contains(&size))
+                    .is_some_and(|size| (1..=25_000_000).contains(&size))
         });
         let uploaded_at = item.get("uploaded_at");
         let upload_scan_state_consistent = match upload {
@@ -635,10 +635,7 @@ fn valid_evidence_list(payload: &serde_json::Value) -> bool {
                     | "interview_note"
                     | "other"
             )
-            && matches!(
-                sensitivity,
-                "public" | "internal" | "confidential" | "restricted"
-            )
+            && matches!(sensitivity, "internal" | "confidential" | "restricted")
             && matches!(verification, "unverified" | "verified" | "rejected")
             && matches!(
                 upload,
@@ -1998,6 +1995,40 @@ mod tests {
         let mut invalid_size = evidence_fixture();
         invalid_size["items"][0]["byte_size"] = serde_json::json!(25_000_001);
         assert!(!valid_evidence_list(&invalid_size));
+    }
+
+    #[test]
+    fn evidence_sensitivity_allowlist_matches_backend_create_contract() {
+        for accepted in ["internal", "confidential", "restricted"] {
+            let mut payload = evidence_fixture();
+            payload["items"][0]["sensitivity"] = serde_json::json!(accepted);
+            assert!(valid_evidence_list(&payload), "accepted sensitivity: {accepted}");
+        }
+
+        let mut public = evidence_fixture();
+        public["items"][0]["sensitivity"] = serde_json::json!("public");
+        assert!(!valid_evidence_list(&public), "public sensitivity is not accepted by create API");
+
+        for invalid in ["", "secret", "Restricted"] {
+            let mut payload = evidence_fixture();
+            payload["items"][0]["sensitivity"] = serde_json::json!(invalid);
+            assert!(!valid_evidence_list(&payload), "invalid sensitivity: {invalid}");
+        }
+    }
+
+    #[test]
+    fn evidence_byte_size_bounds_match_backend_create_contract() {
+        for accepted in [1_i64, 25_000_000_i64] {
+            let mut payload = evidence_fixture();
+            payload["items"][0]["byte_size"] = serde_json::json!(accepted);
+            assert!(valid_evidence_list(&payload), "accepted byte size: {accepted}");
+        }
+
+        for rejected in [0_i64, -1_i64, 25_000_001_i64] {
+            let mut payload = evidence_fixture();
+            payload["items"][0]["byte_size"] = serde_json::json!(rejected);
+            assert!(!valid_evidence_list(&payload), "rejected byte size: {rejected}");
+        }
     }
 
     #[test]
