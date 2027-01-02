@@ -336,14 +336,13 @@ impl EvidenceScanRepository {
         }
 
         let mut tx = self.begin_tenant_transaction(&lease.tenant_id).await?;
-        let renewed: bool = sqlx::query_scalar(
-            "SELECT renew_evidence_scan_lease($1::uuid, $2::uuid, $3)",
-        )
-        .bind(&lease.id)
-        .bind(&lease.scan_claim_token)
-        .bind(lease_seconds)
-        .fetch_one(&mut *tx)
-        .await?;
+        let renewed: bool =
+            sqlx::query_scalar("SELECT renew_evidence_scan_lease($1::uuid, $2::uuid, $3)")
+                .bind(&lease.id)
+                .bind(&lease.scan_claim_token)
+                .bind(lease_seconds)
+                .fetch_one(&mut *tx)
+                .await?;
 
         tx.commit().await?;
         Ok(renewed)
