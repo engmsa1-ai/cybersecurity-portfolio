@@ -436,6 +436,13 @@ BEGIN
          AND upload_status = 'available' AND scan_status = 'clean') <> 2 THEN
     RAISE EXCEPTION 'dedicated scanner role could not mark both tenant-queue evidence records available';
   END IF;
-END $$;
+  IF EXISTS (
+    SELECT 1 FROM evidence_references
+     WHERE tenant_id = '11111111-1111-4111-8111-111111111111'
+       AND (uploaded_at IS NULL OR updated_at < uploaded_at)
+  ) THEN
+    RAISE EXCEPTION 'scanner lifecycle trigger did not maintain uploaded_at/updated_at consistently';
+  END IF;
+END $;
 COMMIT;
 RESET ROLE;
