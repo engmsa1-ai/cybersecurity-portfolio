@@ -3,7 +3,7 @@
 **Status:** Open engineering gate — not approved for merge or production.
 **Repository:** `engmsa1-ai/cybersecurity-portfolio`
 **Tracked PR:** #61
-**Reviewed head:** `666686f0f095c313eb9e6461f5e1aa2542c65f88`
+**Reviewed head:** `99fe3201dc0a55e80d22003cb6273c0b0a3c60db`
 
 This document records verified migration blockers so that legacy assets are removed only after their behavior has a tested Rust replacement. A successful Rust build alone is not evidence of feature parity.
 
@@ -159,3 +159,14 @@ At database test commit `6fe2a1b97f99d4e401ab27aee12f15e73276389b`, extended `da
 - This distinguishes tenant isolation from engagement-assignment isolation for evidence rows.
 
 This is a test-suite change only. It has not been executed against PostgreSQL in this turn; no RLS test pass is claimed. The migration files remain marked draft pending independent PostgreSQL/security review and disposable-database integration validation.
+
+
+## Assessor evidence-write denial regression — 2027-01-02
+
+At database test commit `99fe3201dc0a55e80d22003cb6273c0b0a3c60db`, extended the assessor RLS smoke-test transaction with a negative write case:
+
+- The assessor attempts to insert evidence metadata into a same-tenant engagement that is not assigned to that assessor.
+- The test expects PostgreSQL to reject the insert with `insufficient_privilege`, matching the row-level security `WITH CHECK` denial path.
+- This complements the existing visibility assertion and unassigned-finding write denial, so the evidence table now has explicit same-tenant read-isolation and write-isolation regression coverage.
+
+The test source has been committed and retrieved, but has **not** been executed against PostgreSQL in this turn. No RLS pass is claimed. The test uses the existing disposable-database smoke-test fixture; CI must execute it on the exact PR head before this gate can be accepted.
