@@ -22,9 +22,15 @@ fn test_keyring() -> Arc<TransactionKeyring> {
 
 #[tokio::test]
 async fn postgres_repository_enforces_pkce_nonce_single_use_and_concurrency() {
-    let Ok(database_url) = env::var("OIDC_TEST_DATABASE_URL") else {
-        eprintln!("OIDC_TEST_DATABASE_URL not set; database integration test skipped");
-        return;
+    let database_url = match env::var("OIDC_TEST_DATABASE_URL") {
+        Ok(database_url) => database_url,
+        Err(_) if env::var_os("CI").is_some() => {
+            panic!("OIDC_TEST_DATABASE_URL must be set in CI; database integration tests may not silently skip");
+        }
+        Err(_) => {
+            eprintln!("OIDC_TEST_DATABASE_URL not set; database integration test skipped outside CI");
+            return;
+        }
     };
 
     let repository = OidcTransactionRepository::connect_runtime(&database_url, test_keyring())
