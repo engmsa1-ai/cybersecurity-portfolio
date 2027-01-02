@@ -54,7 +54,8 @@ BEGIN
        'report.created',
        'report.submitted',
        'report.approved',
-       'report.rejected'
+       'report.rejected',
+       'report.pdf_generated'
      ) THEN
     RAISE EXCEPTION 'invalid report audit context or action'
       USING ERRCODE = '42501';
