@@ -141,10 +141,7 @@ fn validate_update(request: &UpdateControlAssessmentRequest) -> bool {
 fn validate_review(request: &ReviewControlAssessmentRequest) -> bool {
     matches!(
         evidence_contract::ReviewStatus::parse(&request.decision),
-        Some(
-            evidence_contract::ReviewStatus::Accepted
-                | evidence_contract::ReviewStatus::Rejected
-        )
+        Some(evidence_contract::ReviewStatus::Accepted | evidence_contract::ReviewStatus::Rejected)
     ) && request
         .review_notes
         .as_deref()
