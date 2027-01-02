@@ -273,7 +273,10 @@ mod tests {
 
     #[test]
     fn filename_contract_rejects_paths_controls_and_oversized_unicode() {
+        // Boundary validation intentionally evaluates the trimmed filename.
+        // Callers must persist/use the normalized value, not the untrimmed input.
         assert!(valid_filename("  network-config.txt  "));
+        assert!(valid_filename("trailing-space "));
         assert!(valid_filename(&"ع".repeat(MAX_EVIDENCE_FILENAME_CHARS)));
         assert!(!valid_filename(
             &"ع".repeat(MAX_EVIDENCE_FILENAME_CHARS + 1)
@@ -290,7 +293,6 @@ mod tests {
             "name*.txt",
             "name|pipe.txt",
             "trailing-dot.",
-            "trailing-space ",
             "line\nfeed",
             "tab\tname",
         ] {
