@@ -2998,24 +2998,68 @@ fn parse_evidence_create_form(form: &str) -> Result<EvidenceCreateForm, StatusCo
             return Err(StatusCode::FORBIDDEN);
         }
     }
-    let (Some(csrf), Some(evidence_type), Some(filename), Some(media_type), Some(byte_size), Some(sensitivity)) =
-        (csrf, evidence_type, filename, media_type, byte_size, sensitivity)
+    let (
+        Some(csrf),
+        Some(evidence_type),
+        Some(filename),
+        Some(media_type),
+        Some(byte_size),
+        Some(sensitivity),
+    ) = (
+        csrf,
+        evidence_type,
+        filename,
+        media_type,
+        byte_size,
+        sensitivity,
+    )
     else {
         return Err(StatusCode::BAD_REQUEST);
     };
-    let byte_size = byte_size.parse::<i64>().map_err(|_| StatusCode::BAD_REQUEST)?;
+    let byte_size = byte_size
+        .parse::<i64>()
+        .map_err(|_| StatusCode::BAD_REQUEST)?;
     if !(1..=25_000_000).contains(&byte_size)
-        || !matches!(evidence_type.as_str(), "configuration" | "screenshot" | "log_export" | "policy_document" | "interview_note" | "other")
-        || !matches!(media_type.as_str(), "application/pdf" | "text/plain" | "text/csv" | "application/json" | "image/png" | "image/jpeg" | "image/webp" | "application/zip")
-        || !matches!(sensitivity.as_str(), "internal" | "confidential" | "restricted")
+        || !matches!(
+            evidence_type.as_str(),
+            "configuration"
+                | "screenshot"
+                | "log_export"
+                | "policy_document"
+                | "interview_note"
+                | "other"
+        )
+        || !matches!(
+            media_type.as_str(),
+            "application/pdf"
+                | "text/plain"
+                | "text/csv"
+                | "application/json"
+                | "image/png"
+                | "image/jpeg"
+                | "image/webp"
+                | "application/zip"
+        )
+        || !matches!(
+            sensitivity.as_str(),
+            "internal" | "confidential" | "restricted"
+        )
         || filename.trim().is_empty()
-        || filename.contains('/') || filename.contains('\\')
+        || filename.contains('/')
+        || filename.contains('\\')
         || filename.chars().any(char::is_control)
         || filename.chars().count() > 255
     {
         return Err(StatusCode::BAD_REQUEST);
     }
-    Ok((csrf, evidence_type, filename.trim().to_owned(), media_type, byte_size, sensitivity))
+    Ok((
+        csrf,
+        evidence_type,
+        filename.trim().to_owned(),
+        media_type,
+        byte_size,
+        sensitivity,
+    ))
 }
 
 async fn create_tenant_evidence(
@@ -3044,10 +3088,8 @@ async fn create_tenant_evidence(
             Ok(values) => values,
             Err(status) => return status.into_response(),
         };
-    if !global_line_assessment_portal::session_tokens::csrf_token_matches(
-        &[csrf.as_str()],
-        &cookie,
-    ) {
+    if !global_line_assessment_portal::session_tokens::csrf_token_matches(&[csrf.as_str()], &cookie)
+    {
         return StatusCode::FORBIDDEN.into_response();
     }
     let payload = serde_json::json!({
@@ -3059,7 +3101,9 @@ async fn create_tenant_evidence(
     });
     let upstream = match axum::http::Request::builder()
         .method("POST")
-        .uri(format!("/api/v1/tenants/{tenant_id}/engagements/{engagement_id}/evidence"))
+        .uri(format!(
+            "/api/v1/tenants/{tenant_id}/engagements/{engagement_id}/evidence"
+        ))
         .header(COOKIE, &cookie)
         .header(ORIGIN, &origin)
         .header(
@@ -3130,7 +3174,13 @@ async fn tenant_evidence(
         Err(()) => {
             return (
                 StatusCode::BAD_GATEWAY,
-                Html(render_evidence(&identity, &tenant_id, &engagement_id, None, csrf_token)),
+                Html(render_evidence(
+                    &identity,
+                    &tenant_id,
+                    &engagement_id,
+                    None,
+                    csrf_token,
+                )),
             )
                 .into_response();
         }
