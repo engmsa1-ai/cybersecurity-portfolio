@@ -823,20 +823,12 @@ pub async fn pdf(
         return Err(StatusCode::INTERNAL_SERVER_ERROR);
     }
 
-    sqlx::query(
-        r#"INSERT INTO audit_events
-             (tenant_id, actor_user_id, action, resource_type, resource_id, request_id, outcome)
-           VALUES (
-             $1::uuid, $2::uuid, 'report.pdf_generated', 'assessment_report', $3::uuid,
-             nullif(current_setting('app.request_id', true), ''), 'success'
-           )"#,
-    )
-    .bind(&scoped.tenant.tenant_id)
-    .bind(&scoped.tenant.user_id)
-    .bind(&report_id)
-    .execute(&mut *scoped.tx)
-    .await
-    .map_err(|error| map_error(error, "report PDF audit event"))?;
+    sqlx::query("SELECT public.app_record_report_audit($1::uuid, $2)")
+        .bind(&report_id)
+        .bind("report.pdf_generated")
+        .execute(&mut *scoped.tx)
+        .await
+        .map_err(|error| map_error(error, "report PDF audit event"))?;
 
     scoped
         .tx
