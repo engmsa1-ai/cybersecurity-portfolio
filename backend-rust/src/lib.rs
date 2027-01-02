@@ -3,6 +3,7 @@ pub mod config;
 pub mod db;
 pub mod error;
 pub mod evidence_object_store;
+pub mod evidence_worker;
 pub mod evidence_scan;
 pub mod identity;
 pub mod request_deserialization;
