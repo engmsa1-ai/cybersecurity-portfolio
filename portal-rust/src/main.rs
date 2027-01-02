@@ -2979,7 +2979,6 @@ async fn review_tenant_control_assessment(
     .await
 }
 
-
 type EvidenceCreateForm = (String, String, String, String, i64, String);
 
 fn parse_evidence_create_form(form: &str) -> Result<EvidenceCreateForm, StatusCode> {
@@ -6065,7 +6064,6 @@ mod tests {
         assert!(html.contains(r#"name="expected_status" value="active""#));
         assert!(html.contains(r#"name="status""#));
     }
-
 
     #[test]
     fn report_workflow_forms_are_role_and_author_gated() {
