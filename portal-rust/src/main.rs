@@ -3141,6 +3141,62 @@ mod tests {
     use super::*;
 
     #[test]
+    fn assignment_page_escapes_untrusted_member_fields() {
+        let identity = serde_json::json!({
+            "memberships": [{
+                "tenantId": "22222222-2222-4222-8222-222222222222",
+                "tenantName": "Tenant <script>alert(1)</script>",
+                "role": "tenant_administrator"
+            }]
+        });
+        let payload = serde_json::json!({
+            "items": [{
+                "id": "88888888-8888-4888-8888-888888888888",
+                "membership_id": "77777777-7777-4777-8777-777777777777",
+                "user_id": "11111111-1111-4111-8111-111111111111",
+                "email": "<img src=x onerror=alert(1)>@example.test",
+                "display_name": "<script>alert('xss')</script>",
+                "assignment_role": "reviewer",
+                "status": "active",
+                "assigned_at": "2027-01-01T12:30:45.123456Z",
+                "revoked_at": null
+            }]
+        });
+
+        let html = render_assignments(
+            &identity,
+            "22222222-2222-4222-8222-222222222222",
+            "33333333-3333-4333-8333-333333333333",
+            Some(&payload),
+        );
+
+        assert!(!html.contains("<script>"));
+        assert!(!html.contains("<img"));
+        assert!(html.contains("&lt;script&gt;"));
+        assert!(html.contains("&lt;img"));
+        assert!(html.contains("dir=\"rtl\""));
+    }
+
+    #[test]
+    fn assignment_page_shows_safe_unavailable_state_without_member_data() {
+        let identity = serde_json::json!({
+            "memberships": [{
+                "tenantId": "22222222-2222-4222-8222-222222222222",
+                "tenantName": "Example Tenant"
+            }]
+        });
+        let html = render_assignments(
+            &identity,
+            "22222222-2222-4222-8222-222222222222",
+            "33333333-3333-4333-8333-333333333333",
+            None,
+        );
+
+        assert!(html.contains("دریافت تخصیص‌ها ممکن نشد"));
+        assert!(!html.contains("reviewer@example.test"));
+    }
+
+    #[test]
     fn control_assessment_forms_reject_unknown_duplicate_and_invalid_values() {
         let valid = "csrf_token=token&control_definition_id=66666666-6666-4666-8666-666666666666&assigned_reviewer_user_id=77777777-7777-4777-8777-777777777777&maturity_level=4&status=meets_expectation&notes=Reviewed";
         let (_, create) = parse_control_form(valid, "create").expect("valid create");
