@@ -88,16 +88,16 @@ pub struct EvidenceScanRepository {
 
 /// Validate untrusted metadata before an object-store adapter is allowed to fetch bytes.
 /// The key remains opaque: it is never interpreted as a local filesystem path.
-pub fn validate_scan_object_metadata(
-    lease: &EvidenceScanLease,
-) -> Result<(), EvidenceScanError> {
+pub fn validate_scan_object_metadata(lease: &EvidenceScanLease) -> Result<(), EvidenceScanError> {
     let key = lease.storage_object_key.as_str();
     if key.is_empty()
         || key.len() > MAX_OBJECT_KEY_BYTES
         || key.starts_with('/')
         || key.contains('\\')
         || key.chars().any(char::is_control)
-        || key.split('/').any(|part| part.is_empty() || part == "." || part == "..")
+        || key
+            .split('/')
+            .any(|part| part.is_empty() || part == "." || part == "..")
     {
         return Err(EvidenceScanError::InvalidObjectKey);
     }
@@ -311,7 +311,6 @@ impl EvidenceScanRepository {
 mod tests {
     use super::*;
 
-
     fn sample_lease() -> EvidenceScanLease {
         EvidenceScanLease {
             id: "11111111-1111-4111-8111-111111111111".into(),
@@ -335,10 +334,19 @@ mod tests {
 
     #[test]
     fn rejects_object_key_path_traversal_and_absolute_paths() {
-        for key in ["../secret", "tenant/../secret", "/absolute/key", "tenant\\secret", "tenant//key"] {
+        for key in [
+            "../secret",
+            "tenant/../secret",
+            "/absolute/key",
+            "tenant\\secret",
+            "tenant//key",
+        ] {
             let mut lease = sample_lease();
             lease.storage_object_key = key.into();
-            assert!(matches!(validate_scan_object_metadata(&lease), Err(EvidenceScanError::InvalidObjectKey)));
+            assert!(matches!(
+                validate_scan_object_metadata(&lease),
+                Err(EvidenceScanError::InvalidObjectKey)
+            ));
         }
     }
 
@@ -346,11 +354,20 @@ mod tests {
     fn rejects_missing_zero_and_oversized_objects_before_download() {
         let mut lease = sample_lease();
         lease.byte_size = None;
-        assert!(matches!(validate_scan_object_metadata(&lease), Err(EvidenceScanError::InvalidEvidenceMetadata)));
+        assert!(matches!(
+            validate_scan_object_metadata(&lease),
+            Err(EvidenceScanError::InvalidEvidenceMetadata)
+        ));
         lease.byte_size = Some(0);
-        assert!(matches!(validate_scan_object_metadata(&lease), Err(EvidenceScanError::InvalidEvidenceMetadata)));
+        assert!(matches!(
+            validate_scan_object_metadata(&lease),
+            Err(EvidenceScanError::InvalidEvidenceMetadata)
+        ));
         lease.byte_size = Some(MAX_EVIDENCE_BYTES + 1);
-        assert!(matches!(validate_scan_object_metadata(&lease), Err(EvidenceScanError::EvidenceTooLarge)));
+        assert!(matches!(
+            validate_scan_object_metadata(&lease),
+            Err(EvidenceScanError::EvidenceTooLarge)
+        ));
     }
 
     #[test]
@@ -359,7 +376,6 @@ mod tests {
         lease.original_filename = Some("report\nsecret.pdf".into());
         assert!(matches!(validate_scan_object_metadata(&lease), Err(EvidenceScanError::InvalidEvidenceMetadata)));
     }
-
 
     #[tokio::test]
     async fn streams_and_hashes_with_expected_sha256() {
@@ -373,7 +389,10 @@ mod tests {
         .await
         .unwrap();
         assert_eq!(result.byte_size, 3);
-        assert_eq!(result.sha256_hex, "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
+        assert_eq!(
+            result.sha256_hex,
+            "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+        );
     }
 
     #[tokio::test]
