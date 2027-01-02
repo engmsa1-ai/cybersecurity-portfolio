@@ -6,12 +6,22 @@ on:
     paths:
       - "database/migrations/**"
       - "database/tests/**"
+      - "backend-rust/**"
+      - "portal-rust/**"
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - "rust-toolchain.toml"
       - ".github/workflows/postgres-migrations.yml"
   push:
     branches: [main]
     paths:
       - "database/migrations/**"
       - "database/tests/**"
+      - "backend-rust/**"
+      - "portal-rust/**"
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - "rust-toolchain.toml"
       - ".github/workflows/postgres-migrations.yml"
   workflow_dispatch:
 
