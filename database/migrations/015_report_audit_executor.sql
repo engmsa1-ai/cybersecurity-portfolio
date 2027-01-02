@@ -23,6 +23,8 @@ $roles$;
 GRANT USAGE ON SCHEMA public TO report_audit_executor, assessment_api_runtime;
 GRANT SELECT ON public.assessment_reports, public.memberships, public.app_users
   TO report_audit_executor;
+REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON public.audit_events FROM assessment_api_runtime;
+REVOKE UPDATE, DELETE, TRUNCATE ON public.audit_events FROM report_audit_executor;
 GRANT INSERT ON public.audit_events TO report_audit_executor;
 GRANT USAGE, SELECT ON SEQUENCE public.audit_events_id_seq TO report_audit_executor;
 
