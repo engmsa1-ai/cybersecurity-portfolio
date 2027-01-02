@@ -524,4 +524,33 @@ BEGIN
     RAISE EXCEPTION 'membership lifecycle functions must be SECURITY DEFINER with fixed search_path and restricted owner';
   END IF;
 
-END$$;
+
+  IF NOT has_table_privilege('assessment_api_runtime', 'public.assessment_reports', 'SELECT')
+     OR NOT has_table_privilege('assessment_api_runtime', 'public.engagement_assignments', 'SELECT')
+     OR NOT has_column_privilege('assessment_api_runtime', 'public.assessment_reports', 'tenant_id', 'INSERT')
+     OR NOT has_column_privilege('assessment_api_runtime', 'public.assessment_reports', 'engagement_id', 'INSERT')
+     OR NOT has_column_privilege('assessment_api_runtime', 'public.assessment_reports', 'report_version', 'INSERT')
+     OR NOT has_column_privilege('assessment_api_runtime', 'public.assessment_reports', 'status', 'UPDATE')
+     OR NOT has_column_privilege('assessment_api_runtime', 'public.assessment_reports', 'approved_by', 'UPDATE')
+     OR NOT has_column_privilege('assessment_api_runtime', 'public.assessment_reports', 'rejected_by', 'UPDATE') THEN
+    RAISE EXCEPTION 'API runtime is missing least-privilege report workflow access';
+  END IF;
+
+  IF has_table_privilege('assessment_api_runtime', 'public.assessment_reports', 'DELETE')
+     OR has_table_privilege('assessment_api_runtime', 'public.engagement_assignments', 'INSERT')
+     OR has_table_privilege('assessment_api_runtime', 'public.engagement_assignments', 'UPDATE')
+     OR has_table_privilege('assessment_api_runtime', 'public.engagement_assignments', 'DELETE')
+     OR NOT has_function_privilege(
+       'assessment_api_runtime',
+       'public.app_can_access_engagement(uuid,uuid)',
+       'EXECUTE'
+     )
+     OR NOT has_function_privilege(
+       'assessment_api_runtime',
+       'public.app_can_manage_engagement(uuid,uuid)',
+       'EXECUTE'
+     ) THEN
+    RAISE EXCEPTION 'API runtime report/assignment privileges exceed or miss the reviewed policy';
+  END IF;
+
+END$;
