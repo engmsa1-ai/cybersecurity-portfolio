@@ -442,7 +442,14 @@ mod tests {
 
     #[test]
     fn report_status_round_trip_and_transition_graph_are_closed() {
-        let statuses = ["draft", "in_review", "approved", "rejected", "published", "withdrawn"];
+        let statuses = [
+            "draft",
+            "in_review",
+            "approved",
+            "rejected",
+            "published",
+            "withdrawn",
+        ];
         for value in statuses {
             assert_eq!(
                 ReportStatus::parse(value).map(ReportStatus::as_str),
