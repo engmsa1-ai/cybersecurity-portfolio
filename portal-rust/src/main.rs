@@ -5505,17 +5505,22 @@ mod tests {
 
     #[tokio::test]
     async fn assignment_create_and_revoke_forward_csrf_origin_and_exact_api_contract() {
-        use axum::{body::Bytes, routing::{delete, post}};
+        use axum::{
+            body::Bytes,
+            routing::{delete, post},
+        };
         use tower::ServiceExt;
 
         async fn create_upstream(headers: HeaderMap, body: Bytes) -> Response {
             let csrf = "Q".repeat(43);
             let payload: serde_json::Value =
                 serde_json::from_slice(&body).unwrap_or(serde_json::Value::Null);
-            let valid = headers.get(COOKIE).and_then(|v| v.to_str().ok()).is_some_and(
-                |v| v.contains("__Host-gl_session=") && v.contains("__Host-gl_csrf="),
-            ) && headers.get(ORIGIN).and_then(|v| v.to_str().ok())
-                == Some("https://portal.example.org")
+            let valid = headers
+                .get(COOKIE)
+                .and_then(|v| v.to_str().ok())
+                .is_some_and(|v| v.contains("__Host-gl_session=") && v.contains("__Host-gl_csrf="))
+                && headers.get(ORIGIN).and_then(|v| v.to_str().ok())
+                    == Some("https://portal.example.org")
                 && headers
                     .get(global_line_assessment_portal::session_tokens::CSRF_HEADER_NAME)
                     .and_then(|v| v.to_str().ok())
@@ -5525,7 +5530,11 @@ mod tests {
                 && payload["membershipId"] == "33333333-3333-4333-8333-333333333333"
                 && payload["assignmentRole"] == "assessor";
             if valid {
-                (StatusCode::CREATED, axum::Json(serde_json::json!({"item":{}}))).into_response()
+                (
+                    StatusCode::CREATED,
+                    axum::Json(serde_json::json!({"item":{}})),
+                )
+                    .into_response()
             } else {
                 StatusCode::BAD_REQUEST.into_response()
             }
@@ -5541,7 +5550,11 @@ mod tests {
                     .get(global_line_assessment_portal::session_tokens::CSRF_HEADER_NAME)
                     .and_then(|v| v.to_str().ok())
                     == Some(csrf.as_str());
-            if valid { StatusCode::OK.into_response() } else { StatusCode::BAD_REQUEST.into_response() }
+            if valid {
+                StatusCode::OK.into_response()
+            } else {
+                StatusCode::BAD_REQUEST.into_response()
+            }
         }
 
         let upstream = Router::new()
