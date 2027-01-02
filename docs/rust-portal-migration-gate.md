@@ -122,7 +122,7 @@ This is a narrow input-validation hardening change only. It does not enable evid
 
 The shared Rust evidence metadata contract was tightened further:
 
-- Reject filesystem- and header-ambiguous characters `<`, `>`, `: `, `"`, `|`, `?`, and `*` (the colon rule is represented without the display-space in source).
+- Reject filesystem- and header-ambiguous characters `<`, `>`, `:`, `"`, `|`, `?`, and `*` (the colon rule is represented without the display-space in source).
 - Reject names ending in a dot or a space, in addition to the existing empty, dot-only, path-separator, control-character, and length checks.
 - Add regression cases for alternate-stream syntax, wildcard characters, pipe, trailing dot, and trailing space.
 
