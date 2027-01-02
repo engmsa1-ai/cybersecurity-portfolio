@@ -331,10 +331,36 @@ BEGIN
   END IF;
 END $$;
 
+-- Scanner receives lifecycle-only column privileges, not ownership or row-shaping powers.
+DO $
+BEGIN
+  IF has_column_privilege('evidence_scanner', 'evidence_references', 'tenant_id', 'UPDATE')
+     OR has_column_privilege('evidence_scanner', 'evidence_references', 'engagement_id', 'UPDATE')
+     OR has_column_privilege('evidence_scanner', 'evidence_references', 'storage_object_key', 'UPDATE')
+     OR has_column_privilege('evidence_scanner', 'evidence_references', 'evidence_type', 'UPDATE') THEN
+    RAISE EXCEPTION 'evidence_scanner has UPDATE access to protected evidence metadata';
+  END IF;
+  IF has_table_privilege('evidence_scanner', 'evidence_references', 'INSERT')
+     OR has_table_privilege('evidence_scanner', 'evidence_references', 'DELETE') THEN
+    RAISE EXCEPTION 'evidence_scanner must not insert or delete evidence records';
+  END IF;
+END $;
+
 -- Only the dedicated scanner role may advance evidence lifecycle state.
 SET ROLE evidence_scanner;
 BEGIN;
 SELECT set_config('app.tenant_id','11111111-1111-4111-8111-111111111111',true);
+DO $
+BEGIN
+  BEGIN
+    UPDATE evidence_references
+       SET upload_status = 'available', scan_status = 'malicious', uploaded_at = now()
+     WHERE tenant_id = '11111111-1111-4111-8111-111111111111';
+    RAISE EXCEPTION 'scanner made malicious evidence available unexpectedly';
+  EXCEPTION WHEN check_violation THEN
+    NULL;
+  END;
+END $;
 UPDATE evidence_references
    SET upload_status = 'available', scan_status = 'clean', uploaded_at = now()
  WHERE tenant_id = '11111111-1111-4111-8111-111111111111';
