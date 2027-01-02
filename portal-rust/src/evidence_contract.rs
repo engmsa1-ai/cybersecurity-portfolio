@@ -468,6 +468,58 @@ mod tests {
     }
 
     #[test]
+    fn report_lifecycle_transition_matrix_is_exhaustive_and_fail_closed() {
+        let cases = [
+            (ReportStatus::Draft, ReportStatus::Draft, false),
+            (ReportStatus::Draft, ReportStatus::InReview, true),
+            (ReportStatus::Draft, ReportStatus::Approved, false),
+            (ReportStatus::Draft, ReportStatus::Rejected, false),
+            (ReportStatus::Draft, ReportStatus::Published, false),
+            (ReportStatus::Draft, ReportStatus::Withdrawn, false),
+            (ReportStatus::InReview, ReportStatus::Draft, false),
+            (ReportStatus::InReview, ReportStatus::InReview, false),
+            (ReportStatus::InReview, ReportStatus::Approved, true),
+            (ReportStatus::InReview, ReportStatus::Rejected, true),
+            (ReportStatus::InReview, ReportStatus::Published, false),
+            (ReportStatus::InReview, ReportStatus::Withdrawn, false),
+            (ReportStatus::Approved, ReportStatus::Draft, false),
+            (ReportStatus::Approved, ReportStatus::InReview, false),
+            (ReportStatus::Approved, ReportStatus::Approved, false),
+            (ReportStatus::Approved, ReportStatus::Rejected, false),
+            (ReportStatus::Approved, ReportStatus::Published, true),
+            (ReportStatus::Approved, ReportStatus::Withdrawn, false),
+            (ReportStatus::Rejected, ReportStatus::Draft, false),
+            (ReportStatus::Rejected, ReportStatus::InReview, false),
+            (ReportStatus::Rejected, ReportStatus::Approved, false),
+            (ReportStatus::Rejected, ReportStatus::Rejected, false),
+            (ReportStatus::Rejected, ReportStatus::Published, false),
+            (ReportStatus::Rejected, ReportStatus::Withdrawn, false),
+            (ReportStatus::Published, ReportStatus::Draft, false),
+            (ReportStatus::Published, ReportStatus::InReview, false),
+            (ReportStatus::Published, ReportStatus::Approved, false),
+            (ReportStatus::Published, ReportStatus::Rejected, false),
+            (ReportStatus::Published, ReportStatus::Published, false),
+            (ReportStatus::Published, ReportStatus::Withdrawn, false),
+            (ReportStatus::Withdrawn, ReportStatus::Draft, false),
+            (ReportStatus::Withdrawn, ReportStatus::InReview, false),
+            (ReportStatus::Withdrawn, ReportStatus::Approved, false),
+            (ReportStatus::Withdrawn, ReportStatus::Rejected, false),
+            (ReportStatus::Withdrawn, ReportStatus::Published, false),
+            (ReportStatus::Withdrawn, ReportStatus::Withdrawn, false),
+        ];
+
+        for (current, next, allowed) in cases {
+            assert_eq!(
+                current.can_transition_to(next),
+                allowed,
+                "unexpected report transition: {} -> {}",
+                current.as_str(),
+                next.as_str()
+            );
+        }
+    }
+
+    #[test]
     fn byte_size_contract_enforces_inclusive_bounds() {
         assert!(valid_byte_size(1));
         assert!(valid_byte_size(MAX_EVIDENCE_BYTES));
