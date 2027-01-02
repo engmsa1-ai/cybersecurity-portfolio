@@ -672,6 +672,36 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn worker_loop_honors_preexisting_shutdown_without_claiming_work() {
+        let pool = sqlx::postgres::PgPoolOptions::new()
+            .connect_lazy("postgres://scanner:unused@127.0.0.1/unused")
+            .expect("lazy pool configuration should be valid");
+        let repository = Arc::new(EvidenceScanRepository::new(pool));
+        let (store, lease) = fixture(b"%PDF-1.7 worker fixture".to_vec());
+        let store = Arc::new(store);
+        let engine = Arc::new(FixtureEngine {
+            verdict: ScanVerdict::Clean,
+            fail: false,
+        });
+        let (shutdown_tx, shutdown_rx) = tokio::sync::watch::channel(true);
+
+        let stats = run_evidence_worker_loop(
+            repository,
+            store.clone(),
+            engine,
+            vec![lease.tenant_id],
+            valid_loop_config(),
+            shutdown_rx,
+        )
+        .await
+        .expect("preexisting shutdown should exit cleanly");
+
+        assert_eq!(stats, EvidenceWorkerLoopStats::default());
+        assert_eq!(store.opens.load(Ordering::SeqCst), 0);
+        drop(shutdown_tx);
+    }
+
+    #[tokio::test]
     async fn heartbeat_renews_until_operation_finishes() {
         use std::sync::atomic::{AtomicUsize, Ordering};
         let renewals = Arc::new(AtomicUsize::new(0));
