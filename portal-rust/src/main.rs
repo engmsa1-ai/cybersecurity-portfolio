@@ -3202,7 +3202,7 @@ fn render_evidence(
         None => "<p>دریافت فهرست مدارک ممکن نشد؛ اتصال سرویس را بررسی کنید.</p>".to_owned(),
     };
     format!(
-        "<!doctype html><html lang=\"fa\" dir=\"rtl\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>مدارک شواهد | Global Line</title><link rel=\"stylesheet\" href=\"/assets/app.css\"></head><body><main class=\"main\" id=\"main-content\"><a href=\"/portal/tenants/{}/engagements\">بازگشت به ارزیابی‌ها</a><section class=\"hero\"><h1>مدارک و شواهد امنیتی</h1><p>سازمان: {}</p><p>شناسه ارزیابی: {}</p></section><section class=\"panel\"><h2>فهرست مدارک ثبت‌شده</h2><ul>{}</ul><p>فایل‌ها و کلیدهای ذخیره‌سازی خصوصی از این صفحه ارائه نمی‌شوند.</p></section></main></body></html>",
+        "<!doctype html><html lang=\"fa\" dir=\"rtl\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>مدارک شواهد | Global Line</title><link rel=\"stylesheet\" href=\"/assets/app.css\"></head><body><main class=\"main\" id=\"main-content\"><a href=\"/portal/tenants/{}/engagements\">بازگشت به ارزیابی‌ها</a><section class=\"hero\"><h1>مدارک و شواهد امنیتی</h1><p>سازمان: {}</p><p>شناسه ارزیابی: {}</p></section>{}<section class=\"panel\"><h2>فهرست مدارک ثبت‌شده</h2><ul>{}</ul><p>فایل‌ها و کلیدهای ذخیره‌سازی خصوصی از این صفحه ارائه نمی‌شوند.</p></section></main></body></html>",
         escape_html(tenant_id),
         escape_html(tenant_name),
         escape_html(engagement_id),
@@ -6146,5 +6146,52 @@ mod tests {
         );
         assert!(html.contains("/reports/44444444-4444-4444-8444-444444444444/submit"));
     }
+
+
+    #[test]
+    fn evidence_metadata_form_rejects_unknown_fields_and_invalid_sizes() {
+        let valid = format!(
+            "csrf_token={}&evidence_type=configuration&filename=network.txt&media_type=text%2Fplain&byte_size=1024&sensitivity=confidential",
+            "Q".repeat(43)
+        );
+        assert!(parse_evidence_create_form(&valid).is_ok());
+        let too_large = format!(
+            "csrf_token={}&evidence_type=configuration&filename=network.txt&media_type=text%2Fplain&byte_size=25000001&sensitivity=confidential",
+            "Q".repeat(43)
+        );
+        assert_eq!(
+            parse_evidence_create_form(&too_large).unwrap_err(),
+            StatusCode::BAD_REQUEST
+        );
+        let extra = format!(
+            "csrf_token={}&evidence_type=configuration&filename=network.txt&media_type=text%2Fplain&byte_size=1024&sensitivity=confidential&storage_key=private",
+            "Q".repeat(43)
+        );
+        assert_eq!(
+            parse_evidence_create_form(&extra).unwrap_err(),
+            StatusCode::FORBIDDEN
+        );
+    }
+
+    #[test]
+    fn evidence_metadata_form_is_rendered_only_for_assessment_roles() {
+        let identity = serde_json::json!({
+            "memberships": [{
+                "tenantId": "22222222-2222-4222-8222-222222222222",
+                "tenantName": "Example",
+                "role": "assessor"
+            }]
+        });
+        let html = render_evidence(
+            &identity,
+            "22222222-2222-4222-8222-222222222222",
+            "33333333-3333-4333-8333-333333333333",
+            Some(&serde_json::json!({"items": []})),
+            Some(&"Q".repeat(43)),
+        );
+        assert!(html.contains("ثبت مشخصات مدرک"));
+        assert!(html.contains("این فرم فقط فراداده را ثبت می‌کند"));
+    }
+
 
 }
