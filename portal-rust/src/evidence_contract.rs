@@ -34,24 +34,60 @@ pub fn valid_sensitivity(value: &str) -> bool {
     matches!(value, "internal" | "confidential" | "restricted")
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum EngagementStatus {
+    Draft,
+    Active,
+    InReview,
+    Completed,
+    Cancelled,
+}
+
+impl EngagementStatus {
+    pub fn parse(value: &str) -> Option<Self> {
+        match value {
+            "draft" => Some(Self::Draft),
+            "active" => Some(Self::Active),
+            "in_review" => Some(Self::InReview),
+            "completed" => Some(Self::Completed),
+            "cancelled" => Some(Self::Cancelled),
+            _ => None,
+        }
+    }
+
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Draft => "draft",
+            Self::Active => "active",
+            Self::InReview => "in_review",
+            Self::Completed => "completed",
+            Self::Cancelled => "cancelled",
+        }
+    }
+
+    pub const fn can_transition_to(self, next: Self) -> bool {
+        matches!(
+            (self, next),
+            (Self::Draft, Self::Active)
+                | (Self::Draft, Self::Cancelled)
+                | (Self::Active, Self::InReview)
+                | (Self::Active, Self::Cancelled)
+                | (Self::InReview, Self::Active)
+                | (Self::InReview, Self::Completed)
+                | (Self::InReview, Self::Cancelled)
+        )
+    }
+}
+
 pub fn valid_engagement_status(value: &str) -> bool {
-    matches!(
-        value,
-        "draft" | "active" | "in_review" | "completed" | "cancelled"
-    )
+    EngagementStatus::parse(value).is_some()
 }
 
 pub fn allowed_engagement_transition(from: &str, to: &str) -> bool {
-    matches!(
-        (from, to),
-        ("draft", "active")
-            | ("draft", "cancelled")
-            | ("active", "in_review")
-            | ("active", "cancelled")
-            | ("in_review", "active")
-            | ("in_review", "completed")
-            | ("in_review", "cancelled")
-    )
+    match (EngagementStatus::parse(from), EngagementStatus::parse(to)) {
+        (Some(from), Some(to)) => from.can_transition_to(to),
+        _ => false,
+    }
 }
 
 pub fn valid_byte_size(value: i64) -> bool {
@@ -119,6 +155,40 @@ mod tests {
         for rejected in ["", "public", "secret", "Restricted"] {
             assert!(!valid_sensitivity(rejected));
         }
+    }
+
+    #[test]
+    fn engagement_status_round_trips_canonical_wire_values() {
+        for value in ["draft", "active", "in_review", "completed", "cancelled"] {
+            let status = EngagementStatus::parse(value).expect("known lifecycle status");
+            assert_eq!(status.as_str(), value);
+        }
+        for value in ["", "ACTIVE", "pending", "unknown"] {
+            assert!(EngagementStatus::parse(value).is_none(), "{value}");
+        }
+    }
+
+    #[test]
+    fn typed_engagement_status_enforces_lifecycle_edges() {
+        let draft = EngagementStatus::Draft;
+        let active = EngagementStatus::Active;
+        let review = EngagementStatus::InReview;
+        let completed = EngagementStatus::Completed;
+        let cancelled = EngagementStatus::Cancelled;
+
+        assert!(draft.can_transition_to(active));
+        assert!(draft.can_transition_to(cancelled));
+        assert!(active.can_transition_to(review));
+        assert!(active.can_transition_to(cancelled));
+        assert!(review.can_transition_to(active));
+        assert!(review.can_transition_to(completed));
+        assert!(review.can_transition_to(cancelled));
+
+        assert!(!draft.can_transition_to(completed));
+        assert!(!active.can_transition_to(draft));
+        assert!(!completed.can_transition_to(active));
+        assert!(!cancelled.can_transition_to(active));
+        assert!(!completed.can_transition_to(cancelled));
     }
 
     #[test]
