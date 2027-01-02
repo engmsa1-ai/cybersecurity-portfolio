@@ -3,7 +3,7 @@
 **Status:** Open engineering gate — not approved for merge or production.
 **Repository:** `engmsa1-ai/cybersecurity-portfolio`
 **Tracked PR:** #61
-**Reviewed head:** `e0c1073feb487fbd445a2212d6367b39e5168d15`
+**Reviewed head:** `666686f0f095c313eb9e6461f5e1aa2542c65f88`
 
 This document records verified migration blockers so that legacy assets are removed only after their behavior has a tested Rust replacement. A successful Rust build alone is not evidence of feature parity.
 
@@ -105,3 +105,16 @@ The legacy `portal/README.md` still documents a Node.js/npm build and browser OI
 6. Run the full CI and release-candidate workflows on the exact resulting PR head. Do not reuse the earlier `e0c1073` run results as proof for a later commit.
 
 **Decision unchanged:** keep PR #61 Draft/Open; do not merge or deploy. This reinspection does not authorize destructive legacy removal.
+
+
+## Follow-up verification — 2027-01-02
+
+Reviewed against PR #61 head `666686f0f095c313eb9e6461f5e1aa2542c65f88`.
+
+- Tightened the shared Rust evidence filename contract to reject the special dot-only names `.` and `..`, in addition to path separators, control characters, empty names, and overlong names.
+- Added unit-test cases for both dot-only names. The source update is committed as `666686f0f095c313eb9e6461f5e1aa2542c65f88`.
+- Re-fetched the committed source and confirmed the validator and both regression cases are present.
+- The GitHub Actions workflow-run query for this exact commit returned no runs, and its combined commit-status query returned no statuses. Therefore no build, lint, test, audit, or release result is claimed for this head.
+- PR #61 remains Draft/Open and unmerged. GitHub currently reports `mergeable=false`; the reason has not yet been established.
+
+This is a narrow input-validation hardening change only. It does not enable evidence upload, storage, download, malware scanning, or production use. Those capabilities remain gated on a real private-storage and scanner integration with tenant-isolation and lifecycle tests.
