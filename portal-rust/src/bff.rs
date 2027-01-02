@@ -510,29 +510,6 @@ fn valid_assignment_list(payload: &serde_json::Value) -> bool {
     })
 }
 
-fn valid_evidence_filename(value: &str) -> bool {
-    let filename = value.trim();
-    !filename.is_empty()
-        && filename.chars().count() <= 255
-        && !filename.contains('/')
-        && !filename.contains('\\')
-        && !filename.chars().any(char::is_control)
-}
-
-fn valid_evidence_media_type(value: &str) -> bool {
-    matches!(
-        value.trim().to_ascii_lowercase().as_str(),
-        "application/pdf"
-            | "text/plain"
-            | "text/csv"
-            | "application/json"
-            | "image/png"
-            | "image/jpeg"
-            | "image/webp"
-            | "application/zip"
-    )
-}
-
 fn valid_evidence_list(payload: &serde_json::Value) -> bool {
     let Some(object) = payload.as_object() else {
         return false;
@@ -635,7 +612,7 @@ fn valid_evidence_list(payload: &serde_json::Value) -> bool {
                     | "interview_note"
                     | "other"
             )
-            && matches!(sensitivity, "internal" | "confidential" | "restricted")
+            && crate::evidence_contract::valid_sensitivity(sensitivity)
             && matches!(verification, "unverified" | "verified" | "rejected")
             && matches!(
                 upload,
@@ -649,11 +626,11 @@ fn valid_evidence_list(payload: &serde_json::Value) -> bool {
             && upload_scan_state_consistent
             && optional_text("original_filename", 255)
             && item.get("original_filename").is_some_and(|value| {
-                value.is_null() || value.as_str().is_some_and(valid_evidence_filename)
+                value.is_null() || value.as_str().is_some_and(crate::evidence_contract::valid_filename)
             })
             && optional_text("media_type", 120)
             && item.get("media_type").is_some_and(|value| {
-                value.is_null() || value.as_str().is_some_and(valid_evidence_media_type)
+                value.is_null() || value.as_str().is_some_and(crate::evidence_contract::valid_media_type)
             })
             && optional_uuid_value(item.get("control_assessment_id"))
             && optional_timestamp("collected_at")
