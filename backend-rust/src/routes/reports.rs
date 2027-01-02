@@ -1338,7 +1338,10 @@ mod tests {
         ] {
             assert!(!can_preview(TenantRole::ClientViewer, status));
         }
-        assert!(can_preview(TenantRole::ClientViewer, ReportStatus::Published));
+        assert!(can_preview(
+            TenantRole::ClientViewer,
+            ReportStatus::Published
+        ));
     }
 
     #[test]
