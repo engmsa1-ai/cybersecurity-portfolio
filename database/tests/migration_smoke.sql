@@ -4,6 +4,7 @@ DO $$
 DECLARE
   required_table text;
   required_constraint text;
+  report_status_constraint text;
 BEGIN
   FOREACH required_table IN ARRAY ARRAY[
     'tenants','app_users','memberships','engagements','scope_items',
@@ -42,6 +43,20 @@ BEGIN
       AND c.relforcerowsecurity
   ) THEN
     RAISE EXCEPTION 'engagements must have RLS enabled and forced';
+  END IF;
+
+  SELECT lower(pg_get_constraintdef(oid))
+    INTO report_status_constraint
+    FROM pg_constraint
+   WHERE conrelid = 'public.assessment_reports'::regclass
+     AND conname = 'assessment_reports_status_check'
+     AND contype = 'c'
+     AND convalidated;
+
+  IF report_status_constraint IS NULL
+     OR position('rejected' IN report_status_constraint) = 0
+     OR position('withdrawn' IN report_status_constraint) = 0 THEN
+    RAISE EXCEPTION 'assessment report status constraint must validate rejected and withdrawn lifecycle states';
   END IF;
 
   IF NOT EXISTS (
