@@ -1,7 +1,7 @@
 # Rust Portal Feature-Parity Matrix
 
 **Status:** Active engineering baseline; all unchecked items remain release blockers.
-**Latest implementation commit:** `249cf3969e276a779932472ea5d75b54b49b53fa` (audited optimistic engagement lifecycle transition handler; route wiring follows in `173f3f11062885ac45c68d1e0bd0ea92ce4f4d85`).
+**Latest implementation commit:** `c912f00b8cbe25c0a33a762580e067f2afe525d7` (Rust portal lifecycle form validation/rendering tests; handler and portal route commits: `249cf3969e276a779932472ea5d75b54b49b53fa`, `173f3f11062885ac45c68d1e0bd0ea92ce4f4d85`, `763a254ba700aefdbbb62ff22373509f62281d13`, `18131d5e694ffc2721c402d1023e03daf139b0ed`).
 **Repository:** `engmsa1-ai/cybersecurity-portfolio`
 **Branch:** `migration/remove-typescript-rust-backend`
 **PR:** #61 (Draft/Open; do not merge or deploy)
@@ -24,7 +24,7 @@ This matrix prevents the legacy browser portal from being removed based only on 
 | Session lifecycle | Browser OIDC session | Opaque server-side session, PostgreSQL lifecycle functions, CSRF digest checks, revocation | Implemented — needs acceptance evidence | Browser E2E for login, rotation, expiry, logout, revocation, cookie flags, CSRF and duplicate-cookie rejection |
 | Tenant selection / isolation | Select tenant from authenticated identity and scope every request | Rust API/BFF architecture delegates principal and tenant authorization to API/RLS | Partial | Cross-tenant denial tests for every read/write route and forged tenant/engagement identifiers |
 | Overview / dashboard | Tenant summary and navigation | RTL server-rendered shell and section routes | Partial | Route-by-route content parity, role visibility, empty/error/loading states, accessibility checks |
-| Engagements | List, create, select and manage engagements | Rust API supports tenant-scoped list/create plus explicit lifecycle transitions (draft→active/cancelled, active→in_review/cancelled, in_review→active/completed/cancelled); transitions require management role, optimistic expected-status matching, and an atomic audit event | Partial | PostgreSQL-backed API integration, browser list/create/select/transition parity, concurrency conflict test, role/tenant isolation and full lifecycle audit verification |
+| Engagements | List, create, select and manage engagements | Rust API and portal UI support tenant-scoped list/create and role-gated lifecycle transitions (draft→active/cancelled, active→in_review/cancelled, in_review→active/completed/cancelled); portal form enforces CSRF/Origin and the API enforces management role, optimistic expected-status matching, and an atomic audit event | Partial | PostgreSQL-backed API integration, browser list/create/select/transition parity, concurrency conflict test, role/tenant isolation and full lifecycle audit verification |
 | Findings | List and create/update findings | Rust API supports tenant/engagement-scoped list/create/update, role checks, owner-assignment validation, and blocks mutations after engagement closure; server-rendered portal workflow and remediation lifecycle are not complete | Partial | PostgreSQL-backed API integration for create/update, role/tenant matrix, status transition rules, browser parity and remediation lifecycle |
 | Controls / assessments | Control catalog, assessment, reviewer assignment and review | Section/view foundation; full assessment/reviewer workflow not established | Not migrated | Assessment lifecycle, reviewer separation, assignment, approval/rejection, concurrency and audit tests |
 | Evidence metadata | Create and view evidence metadata | Metadata-related view/API foundation is documented | Partial | Metadata CRUD, tenant/engagement binding, authorization and audit tests |
@@ -97,3 +97,9 @@ Recheck the current commit's GitHub Actions status before making any release dec
 - The transition and `engagement.status_changed` audit event share one tenant-scoped SQL transaction; audit failure prevents the lifecycle change from committing.
 - The route is exposed at `PATCH /api/v1/tenants/{tenant_id}/engagements/{engagement_id}/status`.
 - Unit tests cover allowed/forbidden transitions and strict request deserialization. PostgreSQL-backed handler tests, browser workflow parity, and CI validation on the new head remain outstanding.
+
+## Portal lifecycle UI update
+
+- The Rust portal now renders lifecycle controls for tenant administrators and engagement managers while an engagement is in a non-terminal state.
+- The form posts an explicit expected status and proposed status; the portal validates the form shape, cookie, Origin, and CSRF token before proxying a PATCH to the Rust API.
+- Parser and rendering tests cover duplicate/unknown fields, invalid terminal transitions, and presence of the manager-only form. Full request-to-database integration and real Entra browser testing remain acceptance gates.
