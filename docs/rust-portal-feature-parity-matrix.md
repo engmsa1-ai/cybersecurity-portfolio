@@ -1,0 +1,78 @@
+# Rust Portal Feature-Parity Matrix
+
+**Status:** Engineering baseline; all unchecked items remain release blockers.
+**Repository:** `engmsa1-ai/cybersecurity-portfolio`
+**Branch:** `migration/remove-typescript-rust-backend`
+**PR:** #61 (Draft/Open; do not merge or deploy)
+**Baseline commit:** `8660768ab2281fdbbc3ecee619b56be53c827381`
+
+This matrix prevents the legacy browser portal from being removed based only on a successful Rust compilation. Statuses below are conservative and based on the migration documentation present at the baseline commit. A feature is not "complete" until its acceptance evidence is linked from CI or a reviewed test report.
+
+## Status definitions
+
+- **Implemented — needs acceptance evidence:** code is documented, but end-to-end parity/security proof is still required.
+- **Partial:** a subset of the workflow exists; the legacy capability is not fully replaced.
+- **Not migrated:** the legacy workflow has no equivalent Rust portal workflow.
+- **Blocked:** required infrastructure or policy is not configured.
+
+## Workflow matrix
+
+| Capability | Legacy behavior | Rust replacement at baseline | Status | Required acceptance evidence |
+|---|---|---|---|---|
+| Sign-in / Entra ID | Browser OIDC Authorization Code + PKCE | Rust BFF forwards Entra start/callback/logout to API; API callback/token exchange/session issuance is documented | Partial | Dedicated Entra test tenant; PKCE S256, one-time state, nonce, issuer/audience/signature/expiry validation; callback replay and error tests |
+| Session lifecycle | Browser OIDC session | Opaque server-side session, PostgreSQL lifecycle functions, CSRF digest checks, revocation | Implemented — needs acceptance evidence | Browser E2E for login, rotation, expiry, logout, revocation, cookie flags, CSRF and duplicate-cookie rejection |
+| Tenant selection / isolation | Select tenant from authenticated identity and scope every request | Rust API/BFF architecture delegates principal and tenant authorization to API/RLS | Partial | Cross-tenant denial tests for every read/write route and forged tenant/engagement identifiers |
+| Overview / dashboard | Tenant summary and navigation | RTL server-rendered shell and section routes | Partial | Route-by-route content parity, role visibility, empty/error/loading states, accessibility checks |
+| Engagements | List, create, select and manage engagements | Section/view foundation; create/select workflow not established as complete | Not migrated | CRUD API integration, validation, role checks, concurrency and tenant isolation tests |
+| Findings | List and create/update findings | Section/view foundation; complete write workflow not established | Not migrated | Create/edit/status/remediation tests, field validation, audit trail and authorization matrix |
+| Controls / assessments | Control catalog, assessment, reviewer assignment and review | Section/view foundation; full assessment/reviewer workflow not established | Not migrated | Assessment lifecycle, reviewer separation, assignment, approval/rejection, concurrency and audit tests |
+| Evidence metadata | Create and view evidence metadata | Metadata-related view/API foundation is documented | Partial | Metadata CRUD, tenant/engagement binding, authorization and audit tests |
+| Evidence files | Upload/download evidence | No secure file lifecycle established | Blocked | Private object storage, signed/authorized transfer, size/type limits, malware quarantine, retention/deletion and audit tests |
+| Reports list | Tenant-scoped report list and versions/statuses | Rust portal retrieves and validates a bounded report-list response through same-origin BFF | Implemented — needs acceptance evidence | Contract tests, pagination/size limits, role/tenant isolation and browser E2E |
+| Report preview | Authorized report preview | Same-origin authenticated preview proxy | Implemented — needs acceptance evidence | Cross-tenant denial, reviewer/author policy, cache/content-type/disposition and audit tests |
+| Report creation / submission / review / publication | Create, submit, approve and publish report | Final publication intentionally disabled; full workflow not migrated | Not migrated | Immutable snapshot model, state machine, reviewer separation, audit, authorization and persistence tests |
+| PDF export | On-demand PDF export | Rust report workflow has documented PDF/internationalization limitations | Partial / blocked | Persian/Arabic shaping + bidi layout, mixed-direction generated-PDF tests, authorization, size limits and safe headers |
+| Audit trail | Tenant audit view | Audit section exists in Rust navigation; complete query/filter parity not evidenced | Partial | Event coverage matrix, immutable/append-only policy, tenant scoping, pagination and access tests |
+| Assignments | Assignment list and lifecycle | Rust section foundation; complete assignment workflows not evidenced | Not migrated | Assign/unassign/reassign, role policy, notification behavior and audit tests |
+| Member directory | Tenant member list, role/status filters and keyset pagination | Rust route and bounded/validated API response are documented | Implemented — needs acceptance evidence | Browser E2E, cursor tampering, duplicate IDs, escaping, tenant isolation and pagination tests |
+| Member role/status changes | Admin changes roles and suspends/reactivates members | Rust same-origin form handlers with CSRF/Origin checks and allowlisted values; API lifecycle protects final active admin | Implemented — needs acceptance evidence | Admin/non-admin matrix, last-admin invariant, race/concurrency and audit tests |
+| Invitations | Invite members to tenant | Not included in Rust member workflow | Not migrated | Invitation creation, expiry, one-time acceptance, domain policy and audit tests |
+| Accessibility / RTL | Persian RTL responsive interface | RTL shell and CSS exist | Partial | Keyboard-only flow, semantic labels, contrast, screen-reader checks, responsive snapshots |
+| Runtime / packaging | Vite static build and browser JavaScript | Rust server-rendered Axum portal and non-root container | Partial | Clean locked release build, container smoke test, read-only filesystem, no capabilities, SBOM/provenance and artifact inspection |
+
+## Mandatory exit gates
+
+1. Replace every **Not migrated**, **Partial**, and **Blocked** workflow in scope with an explicitly tested Rust implementation, or explicitly remove that capability from the approved release scope and UI.
+2. Link each acceptance artifact to a test name, CI run, or reviewed evidence document. A README statement alone is not test evidence.
+3. Run role-based browser end-to-end tests, including tenant administrator, reviewer, author, and read-only member roles where applicable.
+4. Verify all mutations require server-side authorization, same-origin/CSRF protection for cookie sessions, input validation, bounded request bodies, and auditable outcomes.
+5. Verify all tenant and engagement identifiers are authorized server-side; never rely on hidden UI controls.
+6. Complete Entra ID integration against a dedicated test tenant. Do not substitute mocked identity tests for provider integration.
+7. Complete secure evidence storage and Persian/Arabic PDF requirements before enabling those features.
+8. Update CI, Docker, deployment manifests, documentation, and repository checks to use the Rust portal only.
+9. Search the full repository and reachable Git history for legacy runtime references. The five legacy portal files must remain until parity and acceptance gates pass.
+10. Keep PR #61 Draft/Open. No merge, production deployment, or customer-data use is authorized by this matrix.
+
+## Immediate engineering sequence
+
+- **P0 — identity/session:** complete Entra integration and browser E2E for PKCE, state, nonce, session rotation, CSRF, logout and revocation.
+- **P0 — tenant authorization:** build a route/role/tenant matrix and automated cross-tenant denial tests for every endpoint.
+- **P1 — core business workflows:** implement and test engagements, findings, control assessment/review, assignments and audit.
+- **P1 — evidence/report lifecycle:** implement private evidence storage and complete report state transitions; keep unsupported operations disabled.
+- **P1 — localization/accessibility:** deliver Persian/Arabic PDF shaping/bidi tests and portal accessibility checks.
+- **P2 — legacy retirement:** only after all gates pass, remove legacy manifests/assets and migrate CI/container/deployment references; then run a clean Rust-only build and repository-wide forbidden-tool scan.
+
+## CI baseline snapshot
+
+At the baseline commit, the following checks were observed:
+
+- Documentation/defensive artifact validation: **success**.
+- PostgreSQL migration and tenant RLS integration: **success**.
+- Git history secret scan: **success**.
+- Existing legacy portal build validation: **success** (this confirms the transitional Vite app still builds; it does not prove Rust parity).
+- Rust workspace build/lint/tests: **in progress**.
+- Rust dependency audit: **in progress**.
+- Ordered PostgreSQL migration validation: **in progress**.
+- Release-candidate workflow: **pending**.
+
+Recheck the current commit's GitHub Actions status before making any release decision.
