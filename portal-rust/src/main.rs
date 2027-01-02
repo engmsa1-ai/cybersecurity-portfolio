@@ -13,7 +13,7 @@ use axum::{
     response::{Html, IntoResponse, Redirect, Response},
     routing::{any, get, post},
 };
-use global_line_assessment_portal::{bff, config};
+use global_line_assessment_portal::{bff, config, evidence_contract::{ControlAssessmentStatus, ReviewStatus}};
 use tokio::net::TcpListener;
 use tower_http::{limit::RequestBodyLimitLayer, timeout::TimeoutLayer};
 use tracing_subscriber::EnvFilter;
@@ -2794,14 +2794,7 @@ fn parse_control_form(form: &str, mode: &str) -> Result<(String, serde_json::Val
             payload.insert("maturity_level".into(), serde_json::json!(level));
         }
         if let Some(v) = status.filter(|v| !v.is_empty()) {
-            if !matches!(
-                v.as_str(),
-                "not_assessed"
-                    | "in_progress"
-                    | "needs_improvement"
-                    | "meets_expectation"
-                    | "out_of_scope"
-            ) {
+            if ControlAssessmentStatus::parse(&v).is_none() {
                 return Err(StatusCode::BAD_REQUEST);
             }
             payload.insert("status".into(), serde_json::json!(v));
@@ -2814,7 +2807,7 @@ fn parse_control_form(form: &str, mode: &str) -> Result<(String, serde_json::Val
         }
     } else {
         let decision = decision.ok_or(StatusCode::BAD_REQUEST)?;
-        if !matches!(decision.as_str(), "accepted" | "rejected") {
+        if ReviewStatus::parse(&decision).is_none() {
             return Err(StatusCode::BAD_REQUEST);
         }
         let notes = notes.filter(|v| !v.is_empty());
