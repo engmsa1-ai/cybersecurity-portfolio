@@ -721,9 +721,7 @@ fn parse_engagement_create_form(
 }
 
 
-fn parse_engagement_transition_form(
-    form: &str,
-) -> Result<(String, String, String), StatusCode> {
+fn parse_engagement_transition_form(form: &str) -> Result<(String, String, String), StatusCode> {
     let (mut csrf, mut expected_status, mut status) = (None, None, None);
     for (key, value) in url::form_urlencoded::parse(form.as_bytes()) {
         let target = match key.as_ref() {
@@ -5805,9 +5803,7 @@ mod tests {
             ("active", "active"),
             ("draft", "completed"),
         ] {
-            let form = format!(
-                "csrf_token={token}&expected_status={expected}&status={status}"
-            );
+            let form = format!("csrf_token={token}&expected_status={expected}&status={status}");
             assert_eq!(
                 parse_engagement_transition_form(&form).unwrap_err(),
                 StatusCode::BAD_REQUEST
