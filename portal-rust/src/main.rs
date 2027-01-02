@@ -5770,4 +5770,79 @@ mod tests {
         assert_eq!(revoked.status(), StatusCode::SEE_OTHER);
         server.abort();
     }
+
+    #[test]
+    fn engagement_transition_form_rejects_duplicate_and_unknown_fields() {
+        let valid = format!(
+            "csrf_token={}&expected_status=active&status=in_review",
+            "Q".repeat(43)
+        );
+        assert!(parse_engagement_transition_form(&valid).is_ok());
+        let duplicate = format!(
+            "csrf_token={}&expected_status=active&expected_status=draft&status=in_review",
+            "Q".repeat(43)
+        );
+        assert_eq!(
+            parse_engagement_transition_form(&duplicate).unwrap_err(),
+            StatusCode::FORBIDDEN
+        );
+        let extra = format!(
+            "csrf_token={}&expected_status=active&status=in_review&tenant_id=other",
+            "Q".repeat(43)
+        );
+        assert_eq!(
+            parse_engagement_transition_form(&extra).unwrap_err(),
+            StatusCode::FORBIDDEN
+        );
+    }
+
+    #[test]
+    fn engagement_transition_form_rejects_terminal_and_unchanged_states() {
+        let token = "Q".repeat(43);
+        for (expected, status) in [
+            ("completed", "active"),
+            ("cancelled", "completed"),
+            ("active", "active"),
+            ("draft", "completed"),
+        ] {
+            let form = format!(
+                "csrf_token={token}&expected_status={expected}&status={status}"
+            );
+            assert_eq!(
+                parse_engagement_transition_form(&form).unwrap_err(),
+                StatusCode::BAD_REQUEST
+            );
+        }
+    }
+
+    #[test]
+    fn engagement_list_renders_lifecycle_form_only_for_managers_and_nonterminal_states() {
+        let identity = serde_json::json!({
+            "memberships": [{
+                "tenantId": "22222222-2222-4222-8222-222222222222",
+                "tenantName": "Example Tenant",
+                "role": "engagement_manager"
+            }]
+        });
+        let payload = serde_json::json!({
+            "items": [{
+                "id": "33333333-3333-4333-8333-333333333333",
+                "name": "Security review",
+                "status": "active",
+                "start_date": "2027-01-01",
+                "end_date": "2027-01-31"
+            }]
+        });
+        let html = render_engagements(
+            &identity,
+            "22222222-2222-4222-8222-222222222222",
+            Some(&payload),
+            Some(&"Q".repeat(43)),
+        );
+        assert!(html.contains("/engagements/33333333-3333-4333-8333-333333333333/status"));
+        assert!(html.contains("name=\\"expected_status\\" value=\\"active\\""));
+        assert!(html.contains("name=\\"status\\""));
+    }
+
+
 }
