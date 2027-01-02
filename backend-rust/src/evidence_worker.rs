@@ -414,10 +414,11 @@ where
     Ok(results)
 }
 
-/// Verify the private object first, then reopen it as a stream for the malware
-/// engine. Reopening avoids buffering evidence in application memory. The
-/// caller remains responsible for persisting the verdict with the exact lease
-/// fencing token through EvidenceScanRepository::finalize.
+/// Read the private object once and fan the same bounded stream into integrity
+/// verification and malware scanning. A verdict is returned only after the
+/// complete source stream, signature, size, and optional digest are verified.
+/// The caller persists the result with the exact lease fencing token through
+/// EvidenceScanRepository::finalize.
 pub async fn scan_leased_evidence<S, M>(
     store: &S,
     malware_engine: &M,
@@ -695,7 +696,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn verifies_then_streams_to_engine_without_application_buffering() {
+    async fn verifies_and_scans_the_same_single_object_stream() {
         let bytes = b"%PDF-1.7 worker fixture".to_vec();
         let (store, lease) = fixture(bytes.clone());
         let engine = FixtureEngine {
@@ -707,6 +708,20 @@ mod tests {
 
         assert_eq!(outcome.verdict, ScanVerdict::Clean);
         assert_eq!(outcome.verified_object.byte_size, bytes.len() as u64);
+        assert_eq!(store.opens.load(Ordering::SeqCst), 1);
+    }
+
+    #[tokio::test]
+    async fn digest_mismatch_never_produces_a_clean_outcome() {
+        let bytes = b"%PDF-1.7 worker fixture".to_vec();
+        let (store, mut lease) = fixture(bytes);
+        lease.sha256_hex = Some("0".repeat(64));
+        let engine = FixtureEngine {
+            verdict: ScanVerdict::Clean,
+            fail: false,
+        };
+
+        assert!(scan_leased_evidence(&store, &engine, &lease).await.is_err());
         assert_eq!(store.opens.load(Ordering::SeqCst), 1);
     }
 
@@ -737,7 +752,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn invalid_signature_prevents_engine_invocation() {
+    async fn invalid_signature_never_produces_a_clean_outcome() {
         let bytes = b"MZ\x90\0".to_vec();
         let (store, lease) = fixture(bytes);
         let engine = FixtureEngine {
