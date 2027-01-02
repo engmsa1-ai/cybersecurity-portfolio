@@ -1016,6 +1016,71 @@ fn membership_role<'a>(identity: &'a serde_json::Value, tenant_id: &str) -> Opti
         .as_str()
 }
 
+
+async fn transition_tenant_report(
+    Path((tenant_id, engagement_id, report_id, action)): Path<(String, String, String, String)>,
+    State(state): State<bff::BffState>,
+    request: axum::extract::Request,
+) -> Response {
+    if !bff::valid_uuid(&tenant_id)
+        || !bff::valid_uuid(&engagement_id)
+        || !bff::valid_uuid(&report_id)
+        || !matches!(action.as_str(), "submit" | "approve")
+    {
+        return StatusCode::BAD_REQUEST.into_response();
+    }
+    let Some(identity) = request.extensions().get::<serde_json::Value>() else {
+        return StatusCode::SERVICE_UNAVAILABLE.into_response();
+    };
+    let role = membership_role(identity, &tenant_id);
+    let allowed = match action.as_str() {
+        "submit" => matches!(role, Some("tenant_administrator" | "engagement_manager")),
+        "approve" => matches!(role, Some("tenant_administrator" | "reviewer")),
+        _ => false,
+    };
+    if !allowed {
+        return StatusCode::FORBIDDEN.into_response();
+    }
+    let (cookie, origin, form) = match read_portal_csrf_form(request).await {
+        Ok(values) => values,
+        Err(status) => return status.into_response(),
+    };
+    let csrf = match parse_report_create_form(&form) {
+        Ok(value) => value,
+        Err(status) => return status.into_response(),
+    };
+    if !global_line_assessment_portal::session_tokens::csrf_token_matches(
+        &[csrf.as_str()],
+        &cookie,
+    ) {
+        return StatusCode::FORBIDDEN.into_response();
+    }
+    let upstream = match axum::http::Request::builder()
+        .method("POST")
+        .uri(format!("/api/v1/tenants/{tenant_id}/reports/{report_id}/{action}"))
+        .header(COOKIE, &cookie)
+        .header(ORIGIN, &origin)
+        .header(
+            global_line_assessment_portal::session_tokens::CSRF_HEADER_NAME,
+            csrf,
+        )
+        .header(CONTENT_TYPE, "application/json")
+        .body(Body::from("{}"))
+    {
+        Ok(request) => request,
+        Err(_) => return StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+    };
+    let response = bff::proxy(upstream, state).await;
+    if response.status().is_success() {
+        Redirect::to(&format!(
+            "/portal/tenants/{tenant_id}/engagements/{engagement_id}/reports"
+        ))
+        .into_response()
+    } else {
+        response
+    }
+}
+
 async fn create_tenant_report(
     Path((tenant_id, engagement_id)): Path<(String, String)>,
     State(state): State<bff::BffState>,
@@ -3427,6 +3492,10 @@ fn build_app(session_state: bff::BffState) -> Router {
         .route(
             "/portal/tenants/{tenant_id}/engagements/{engagement_id}/reports",
             get(tenant_reports).post(create_tenant_report),
+        )
+        .route(
+            "/portal/tenants/{tenant_id}/engagements/{engagement_id}/reports/{report_id}/{action}",
+            post(transition_tenant_report),
         )
         .route(
             "/portal/tenants/{tenant_id}/engagements/{engagement_id}/findings",
