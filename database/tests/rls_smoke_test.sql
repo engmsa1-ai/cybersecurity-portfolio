@@ -401,6 +401,36 @@ UPDATE evidence_references
    SET upload_status = 'quarantined'
  WHERE tenant_id = '11111111-1111-4111-8111-111111111111';
 
+-- A scanner cannot bypass the lease API by writing a verdict directly.
+DO $rls$
+BEGIN
+  BEGIN
+    UPDATE evidence_references
+       SET scan_status = 'clean'
+     WHERE tenant_id = '11111111-1111-4111-8111-111111111111';
+    RAISE EXCEPTION 'scanner recorded a clean verdict without a lease';
+  EXCEPTION WHEN check_violation THEN
+    NULL;
+  END;
+END $rls$;
+
+-- Invalid batch and lease parameters fail closed.
+DO $rls$
+BEGIN
+  BEGIN
+    PERFORM * FROM claim_evidence_scan_batch(0, 120);
+    RAISE EXCEPTION 'zero-sized scanner batch was accepted';
+  EXCEPTION WHEN invalid_parameter_value THEN
+    NULL;
+  END;
+  BEGIN
+    PERFORM * FROM claim_evidence_scan_batch(10, 10);
+    RAISE EXCEPTION 'too-short scanner lease was accepted';
+  EXCEPTION WHEN invalid_parameter_value THEN
+    NULL;
+  END;
+END $rls$;
+
 -- Atomic claim test: the first batch owns both rows; a second worker gets none
 -- while the first worker's leases are still valid.
 DO $rls$
