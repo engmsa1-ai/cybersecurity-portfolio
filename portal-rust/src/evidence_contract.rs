@@ -34,7 +34,6 @@ pub fn valid_sensitivity(value: &str) -> bool {
     matches!(value, "internal" | "confidential" | "restricted")
 }
 
-
 pub fn valid_engagement_status(value: &str) -> bool {
     matches!(value, "draft" | "active" | "in_review" | "completed" | "cancelled")
 }
@@ -64,8 +63,17 @@ mod tests {
     fn filename_contract_rejects_paths_controls_and_oversized_unicode() {
         assert!(valid_filename("  network-config.txt  "));
         assert!(valid_filename(&"ع".repeat(MAX_EVIDENCE_FILENAME_CHARS)));
-        assert!(!valid_filename(&"ع".repeat(MAX_EVIDENCE_FILENAME_CHARS + 1)));
-        for invalid in ["", "  ", "../private.txt", r"..\\private.txt", "line\nfeed", "tab\tname"] {
+        assert!(!valid_filename(
+            &"ع".repeat(MAX_EVIDENCE_FILENAME_CHARS + 1)
+        ));
+        for invalid in [
+            "",
+            "  ",
+            "../private.txt",
+            r"..\\private.txt",
+            "line\nfeed",
+            "tab\tname",
+        ] {
             assert!(!valid_filename(invalid), "invalid filename: {invalid:?}");
         }
     }
@@ -82,7 +90,10 @@ mod tests {
             "image/webp",
             "application/zip",
         ] {
-            assert!(valid_media_type(accepted), "accepted media type: {accepted}");
+            assert!(
+                valid_media_type(accepted),
+                "accepted media type: {accepted}"
+            );
         }
         for rejected in [
             "",
@@ -90,7 +101,10 @@ mod tests {
             "application/x-executable",
             "text/html",
         ] {
-            assert!(!valid_media_type(rejected), "rejected media type: {rejected}");
+            assert!(
+                !valid_media_type(rejected),
+                "rejected media type: {rejected}"
+            );
         }
     }
 
