@@ -1,6 +1,6 @@
 //! Same-origin, narrowly scoped backend-for-frontend transport.
 //! The API remains the authority for OIDC, sessions, CSRF, tenant access and RLS.
-use crate::evidence_contract::{ControlAssessmentStatus, ReviewStatus};
+use crate::evidence_contract::{ControlAssessmentStatus, ReportStatus, ReviewStatus};
 use axum::{
     body::{Body, to_bytes},
     extract::State,
@@ -1281,10 +1281,7 @@ impl BffState {
                 || !report_ids.insert(id)
                 || parent != engagement_id
                 || version < 1
-                || !matches!(
-                    status,
-                    "draft" | "in_review" | "approved" | "rejected" | "published"
-                )
+                || ReportStatus::parse(status).is_none()
                 || !valid_created_at(created)
                 || !valid_optional(item, "generated_by")
                 || !valid_optional(item, "approved_by")
